@@ -1,3 +1,9 @@
+## 0.6.180 – Korrekturen Mac-Prüfung 0.6.177/0.6.178 (BEFUND-06177-06178) mit 0.6.179; auf 0.6.179
+- `catalog.reihe_episode`: Kandidat trägt `series_film=1`, `series_film_title` („Reihe – Film“), `series_film_year`; `mark_series_films` liest auch `reihe_episode`-Werke (SERIES_FILM_CANDIDATES) und behält bzw. ergänzt deren Filmeintrag ohne Sender-„Spielfilm“-Text. Vorher: 413 Filme verschwanden aus Filme (Hotel Heidelberg 11 → 1).
+- `ui_prefs.save`: Sperre um Lesen–Ergänzen–Schreiben, eindeutige Temp-Datei (vorher 4× „No such file: display.tmp -> display.json“).
+- `web/style.css` `#atlas-watch`: `grid-template-columns:minmax(0,1fr)`, `min-width:0` (Seite 2.180 px bei 1.265 px Fenster).
+- tests/test_v06180.py, tests/browser/catalog_cards.cjs Breitenprüfung (gegen 0.6.179 rot: Seite 4.052 px).
+
 ## 0.6.179 – Korrekturen Mac-Prüfung 0.6.176 (BEFUND-06176); auf 0.6.178
 - `unified_index.renewing`: nur noch ein durch `invalidate(soft=True)` veralteter, noch nicht neu gebauter Index zählt. Die TTL-Erneuerung (45 s), die `kids_catalog._inputs` mit der eigenen `page()`-Abfrage selbst anstieß, ließ den Stempel jedes Mal `None` werden → Neuaufbau alle TTL+8 s, `kept_before` immer 0.
 - `kids_catalog.SHOW_MEMO_TTL` 15 → 60 min (Fingerabdruck je Reihe schützt; voller Aufbau alle 15 min nutzt das Gedächtnis).

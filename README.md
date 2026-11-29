@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.179
+# MediathekAtlas · 0.6.180
 
-## Neu in 0.6.179: Korrekturen nach der Prüfung von 0.6.176
+## Neu in 0.6.180: Korrekturen nach der Prüfung von 0.6.176 bis 0.6.178
+- Fernsehfilmreihen: Filme, die seit 0.6.177 als Folge ihrer Reihe erkannt werden („Bretonisches Gold – Kommissar Dupin“, „Hotel Heidelberg – Kommen und Gehen“), stehen wieder einzeln unter Filme und zugleich in ihrer Reihe.
+- Darstellung: Schnelles Umschalten mehrerer Schalter speichert jetzt jeden Schalter ohne Fehler.
+- Die Weiterschauen-Reihe macht die Seite nicht mehr breiter als das Fenster (kein waagerechter Balken); sie scrollt in sich.
 - Kinderecke: Die Liste bleibt jetzt wirklich stehen, solange sich nichts ändert. In 0.6.176 wurde sie trotzdem alle gut zwei Minuten neu gebaut (am Mac 5 bis 6 Sekunden), weil die eigene Nachfrage beim Katalog als Änderung zählte. Die Bewertung der einzelnen Reihen wird eine Stunde lang wiederverwendet statt 15 Minuten.
 - Erkennung: Folgen gleichnamiger Sendungen, die kürzer oder etwas länger sind als die übrigen Werke ihres Themas (DW „Made in Germany“, „Shift“, ZDF „frontal“, ARTE-Serien wie „Happiness“ oder „Blood“), werden wieder der Sendung zugeordnet. Offen bleibt nur ein Werk ab 60 Minuten, das mehr als dreimal so lang ist wie üblich (ORF „History“, ZDF „Panorama“).
 

@@ -968,8 +968,8 @@ body.atlas-hide-card-poster :is(#atlas-source-content,#portals,#display) .atlas-
 }
 
 /* 0.5.81: Merkliste and "Weiterschauen" above the dashboard catalogue (web/watchlist.js) */
-#atlas-watch{margin:0 0 20px;display:grid;gap:10px}
-.atlas-watch-group{border:1px solid #2c3b49;border-radius:13px;background:#101d29;padding:10px 14px}
+#atlas-watch{margin:0 0 20px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%}
+.atlas-watch-group{min-width:0;border:1px solid #2c3b49;border-radius:13px;background:#101d29;padding:10px 14px}
 .atlas-watch-group>summary{cursor:pointer;display:flex;align-items:center;gap:9px;font-size:15px;list-style:none}
 .atlas-watch-group>summary::-webkit-details-marker{display:none}
 .atlas-watch-group>summary::before{content:'▸';color:#91dcc7;font-size:12px}

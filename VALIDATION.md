@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.180 – Korrekturen nach Mac-Prüfung 0.6.176–0.6.178 (29. November 2026)
+- Automatisch: tests/test_v06179.py und tests/test_v06180.py (gegen den Vorstand jeweils rot), catalog_cards.cjs mit Breitenprüfung, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.180.
+
 ## 0.6.179 – Korrekturen nach Mac-Prüfung 0.6.176 (29. November 2026)
 - Automatisch: tests/test_v06179.py (gegen 0.6.178 geprüft: 4 von 6 rot), test_v06175/06176, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.179 (Kinderecke 30 min offen, probe_0675 erneut).
 

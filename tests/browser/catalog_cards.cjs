@@ -128,6 +128,21 @@ async function waitFor(url, seconds) {
     if (!result.pop.open || result.pop.names.join('|') !== 'Rakuten TV|ARD, ZDF & Co.') problems.push('Anbieter-Popover: ' + JSON.stringify(result.pop));
     if (!/Ansehen/.test(byName['Pluto 30 Tage'].main) || !/Folgen/.test(byName['Serie'].main) || !/↗/.test(byName['Nur Link'].main)) problems.push('Hauptknöpfe: ' + result.out.map(r => r.main).join(' | '));
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'katalogkarten.json'), JSON.stringify(result, null, 1));
+    // 0.6.180 (Mac-Prüfung 0.6.178: Seite 2.180 px bei 1.265 px Fenster wegen der Weiterschauen-Reihe)
+    await page.setViewportSize({ width: 1265, height: 900 });
+    const wide = await page.evaluate(() => {
+      const discover = document.getElementById('atlas-watch')?.parentElement || document.querySelector('#discover, [data-view="discover"], main');
+      const box = document.getElementById('atlas-watch') || document.createElement('section');
+      box.id = 'atlas-watch'; box.hidden = false; box.innerHTML = '';
+      const group = document.createElement('details'); group.className = 'atlas-watch-group'; group.open = true;
+      group.innerHTML = '<summary><strong>Weiterschauen</strong></summary>';
+      const row = document.createElement('div'); row.className = 'atlas-watch-row';
+      for (let i = 0; i < 12; i++) { const t = document.createElement('article'); t.className = 'atlas-watch-tile'; t.innerHTML = '<div class="atlas-watch-art"></div><div class="atlas-watch-text"><strong>Titel ' + i + '</strong></div>'; row.append(t); }
+      group.append(row); box.append(group);
+      if (!box.isConnected) (document.getElementById('atlas-cross-items')?.closest('section') || discover || document.body).prepend(box);
+      return { page: document.documentElement.scrollWidth, window: window.innerWidth, row: row.scrollWidth > row.clientWidth };
+    });
+    if (wide.page > wide.window + 1 || !wide.row) problems.push('Weiterschauen macht die Seite breiter: ' + JSON.stringify(wide));
   } catch (e) {
     problems.push(String(e && e.stack || e));
   } finally {

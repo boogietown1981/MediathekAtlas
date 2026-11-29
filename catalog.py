@@ -968,7 +968,8 @@ def series_film(c,wid,meta=None,cache=None):
     return {'title':name[:200],'year':int(found.group(1)) if found else None,'key':film_key}
 
 SERIES_FILM_CANDIDATES="""(w.state IN ('identified','matched','manual') AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id
-    AND CAST(json_extract(o.payload,'$.duration') AS INTEGER)>=?) OR json_valid(w.meta) AND json_extract(w.meta,'$.series_film')=1)"""
+    AND CAST(json_extract(o.payload,'$.duration') AS INTEGER)>=?) OR json_valid(w.meta) AND (json_extract(w.meta,'$.series_film')=1
+    OR json_extract(w.meta,'$.reihe_episode')=1))"""
 
 def mark_series_films(c,after='',limit=500,cache=None):
     """0.6.137, every format pass with the genre backfill: sets or clears meta.series_film (with series_film_title and
@@ -986,6 +987,11 @@ def mark_series_films(c,after='',limit=500,cache=None):
         except (TypeError,ValueError):continue
         was=(m.get('series_film_title'),m.get('series_film_year')) if m.get('series_film') else None
         info=series_film(c,row['id'],m,cache) if row['state'] in SERIES_FILM_STATES else None
+        if not info and m.get('reihe_episode') and row['state'] in SERIES_FILM_STATES:
+            # 0.6.180: ein Film, der als IMDb-Folge seiner Reihe erkannt wurde (reihe_episode), bleibt Reihenfilm – auch ohne
+            # „Spielfilm“-Text des Senders; Werke aus 0.6.177/0.6.178 ohne Filmeintrag bekommen ihn hier nachträglich
+            name=m.get('series_film_title') or ' – '.join(x for x in (str(m.get('title') or ''),str(m.get('episode_title') or '')) if x)
+            info={'title':name[:200],'year':m.get('series_film_year'),'key':key(name)}
         if info:
             # 0.6.141 (Mac-Prüfung 0.6.140: Praxis mit Meerblick „Die Kämpferin (20) (S04/E02)“ und „(S01/E20)“ in zwei
             # Serienwerken verschiedener Reihenschlüssel): one film per Reihe name and film name (with part), not per show_key
@@ -2898,7 +2904,12 @@ def reihe_episode(m,source):
                 found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(meta,cand))
     if len(found)!=1:return None
     meta,cand=next(iter(found.values()))
-    return meta,dict(cand,reihe_episode=True)
+    # 0.6.180 (Mac-Prüfung 0.6.177: Hotel Heidelberg 11 → 1 unter Filme, alle „… – Kommissar Dupin“ weg): der Reihenfilm
+    # trägt seinen Filmeintrag gleich mit (Björn 26.11.: einzeln unter Filme UND in der Reihe); mark_series_films behält ihn
+    import metadata as _md
+    year=m.get('year') or _md.film_suffix_year(m.get('title'))
+    return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
+                     series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
 
 def reihe_works(c):
     """0.6.177: ids of open films whose search title has the form „A – B“ (searched again once, catalog_service)."""
