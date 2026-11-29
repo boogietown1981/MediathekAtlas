@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.175 – Erkennung ARD/ZDF & Co., Befunde Lokale Medien (29. November 2026)
+- Automatisch: tests/test_v06175.py (Suchtitel-Rauschen und Einmal-Neusuche, gleichnamige Serien ab 10 Werken, Film/Folgenbeleg hält offen, Sendung vorn im Titel unter ARTE-Rubrik, Rubrik-Serie „Sport“, ARTE Concert, abgelaufene getrennt, `lokal.state` nach Entfernen), Klicktest lokal_archive.cjs („/“ bleibt im Fenster mit Meldung, Entfernen leert die Liste, Quellen-Knopf), gesamte Suite, Node-Tests, Klicktests. Am Mac: probe_0675.py an DB-Kopie mit IMDb-Klon, PRUEFLISTE in releases/0.6.175.
+
 ## 0.6.174 – Ordner-Auswahlfenster, „Lokale Medien“ unter Plattformen, „Mehr davon“ (29. November 2026)
 - Automatisch: tests/test_v06174.py (Ordnerliste, versteckte Einträge, Dateimodus, Abschneiden, Fehlertexte, Orte, Finder-Dialog mit Ersatz-Aufrufer, Adressen und Kinderecken-Sperre, Verdrahtung), Klicktest tests/browser/lokal_archive.cjs (Verweis aus den Einstellungen, Reiter „Lokale Medien“, Ordner per Auswahlfenster hinzufügen und einlesen, Dateimodus mit .nfo-Filter, Knöpfe an Bibliotheks-/Verbund-/Speicherort-Feldern), Klicktest tests/browser/kids_corner.cjs (Scroll-Einstellungen an „Mehr davon“; am 0.6.173-CSS rot, jetzt grün), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.174.
 

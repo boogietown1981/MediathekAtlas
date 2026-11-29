@@ -203,10 +203,24 @@ class Service:
             self.busy('truncated_notes');return 0
         if ids:diagnostics.event('catalog_truncated_notes_requeued',works=len(ids))
         return len(ids)
+    def requeue_query_noise(self):
+        """0.6.175, once: films/unknown works with a language version, a cut 3sat genre, „| Märchen“ or «…» in the title
+        are searched again with the cleaned search title (Mac-Abfrage 29.11.2026, metadata.query_noise_v06175)."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'query_noise_v06175',False):return 0
+                ids=catalog.query_noise_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'query_noise_v06175',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('query_noise');return 0
+        if ids:diagnostics.event('catalog_query_noise_requeued',works=len(ids))
+        return len(ids)
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -1816,8 +1830,10 @@ class Service:
                        total_changed=int(last.get('total_changed') or 0)+changed)
         with self.db() as c:
             summary['unknown_by_state']=catalog.unknown_overview(c)
-            remaining=sum(summary['unknown_by_state'].values())
+            # 0.6.175: „noch offen“ nur mit aktivem Angebot; abgelaufene getrennt (Diagnose V5)
+            remaining=catalog.unknown_active(summary['unknown_by_state'])
             summary['unknown_left']=remaining
+            summary['unknown_expired']=sum(summary['unknown_by_state'].values())-remaining
             catalog.set_state(c,'unknown_sweep',summary)
         if changed or reopened or restored:catalog.invalidate_listings()
         diagnostics.event('unknown_classified',changed=changed,candidates=len(ids),unknown_left=remaining,

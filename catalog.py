@@ -2538,7 +2538,7 @@ def unknown_hard_reason(row,m):
 # this title) keeps the work open. Einzelsendungen and films are never decided against a suggestion.
 # 0.6.78 (Mac-Prüfung 0.6.77): rev 6 for the Wikidata rule of 0.6.77; without the raise the sweep waited up to
 # UNKNOWN_SWEEP_INTERVAL (6 h) after the update, so the check saw no effect within 30 minutes.
-UNKNOWN_RULES_REV=8              # 0.6.108: re-pass for 0.6.97 rules (Mac-Prüfung B2: never ran on existing works); 0.6.88: Sendungsvorschlag → Folge; raise when the rules change: the next sweep then runs at once
+UNKNOWN_RULES_REV=9              # 0.6.175: gleichnamige Serien (namesake_sendung), Sendung vorn im Titel unter einer Rubrik (title_sendung), Rubrikname als Serie; 0.6.108: re-pass for 0.6.97 rules (Mac-Prüfung B2: never ran on existing works); 0.6.88: Sendungsvorschlag → Folge; raise when the rules change: the next sweep then runs at once
 SENDUNG_GROUPINGS=('edition','segment','part','contribution')
 UNKNOWN_SUGGESTION_MIN_WORKS=3   # a Sendung with at least this many works outweighs weak suggestions
 UNKNOWN_WARNING_ATTEMPTS=3       # a provider error that came back on this many checks no longer blocks
@@ -2643,7 +2643,15 @@ def unknown_soft_check(row,m,source,grouping,name,topic_works):
             # 4,684 works) and TVDB/TMDB with fuzzy names ("Politik" → "POLITI", "Politika"). Series hits of that
             # kind say nothing about the work itself; an Einzelsendung may be decided against them. A film
             # suggestion still keeps it open (it may be the programme itself).
-            if grouping=='single' and all(isinstance(x,dict) and x.get('kind')=='series' and suggestion_weak(x,source,'',cleaned(source.get('title')))
+            # 0.6.175 (Mac-Abfrage: ZDF „Sport“ 306 Werke, IMDb-Serien „Sport“ 2001/2013): eine Serie, die nur so heißt wie
+            # die Rubrik selbst, sagt über den Beitrag nichts
+            rubric=key(cleaned(source.get('topic')))
+            # 0.6.175 (Diagnose V4): unter „ARTE Concert - …“ ein Konzert; TMDB nennt dafür ungenau benannte „Filme“
+            # (französische Konzerttitel, Ähnlichkeit 0,86–0,96) – kein Beleg gegen die Einzelsendung
+            concert=rubric.startswith('arte concert')
+            if grouping=='single' and all(isinstance(x,dict) and ((x.get('kind')=='series' and (suggestion_weak(x,source,'',cleaned(source.get('title')))
+                                                                                              or (rubric and key(x.get('title'))==rubric)))
+                                                                   or (concert and x.get('kind')=='movie' and float(x.get('similarity') or 0)<.985))
                                           for x in suggestions):
                 pass
             else:return 'suggestions_no_sendung'
@@ -2700,6 +2708,51 @@ def sendung_suggestion(m,source,sendung):
     if not usable:return None
     rank={p:i for i,p in enumerate(SENDUNG_SUGGESTION_ORDER)}
     return sorted(usable,key=lambda x:rank.get(x.get('provider'),len(rank)))[0]
+
+# 0.6.175 (Diagnose Pro 29.11.2026 E1, Mac-Abfrage ohne-art-vorschlaege-0675: 8.416 Werke ohne Art seit einer Woche
+# unverändert). Was SRF „Arena“ (290 Werke), „Club“ (265), „DOK“, „1 gegen 100“, „Einstein“, DW „Made in Germany“, ZDF
+# „frontal“, „Teletubbies“, ARTE „In Therapie“, „Catastrophe“, „The Paradise“ … festhält, sind gleichnamige Serien: IMDb
+# kennt acht Serien „Arena“ (1954 … 2023), fünf „Einstein“, drei „Club“. Keine davon lässt sich automatisch wählen
+# (sendung_suggestion: Namensvettern bleiben offen) – aber jede sagt nur: es gibt eine Sendung dieses Namens. Gegen das
+# Ablegen als Folge der Sendung des Senders spricht keine. Ab NAMESAKE_MIN_WORKS Werken unter dem Thema wird die Folge
+# deshalb unter der Sendung abgelegt, ohne Datenbankkennung; die Vorschläge bleiben in unknown_before („Erneut prüfen“).
+# Offen bleibt, was ein Film oder eine andere Serie sein könnte oder eine belegte Folge (Staffel/Folge) hat.
+NAMESAKE_MIN_WORKS=10
+
+def namesake_sendung(m,source,sendung,topic_works):
+    """True if the only suggestions that hold a work open are series of the Sendung's own name (namesakes)."""
+    if not sendung or topic_works<NAMESAKE_MIN_WORKS or sender_topic(source):return False
+    work_title=cleaned(source.get('title'))
+    strong=[x for x in (m.get('suggestions') or []) if isinstance(x,dict) and not suggestion_weak(x,source,sendung,work_title)]
+    if not strong:return False
+    want=key(sendung);exact=False
+    import metadata
+    numbered=bool(metadata.RUBRIC_SERIES.match(cleaned(source.get('topic'))) and metadata.PART.search(str(source.get('title') or '')))
+    for x in strong:
+        # eine nummerierte Folge („The Paradise - Staffel 2 (7/8)“) unter einer Serienrubrik ist kein gleichnamiger Film
+        if x.get('kind')=='movie' and numbered:continue
+        if x.get('kind')!='series':return False
+        if x.get('episode_verified') or (x.get('season') is not None and x.get('episode') is not None):return False
+        name=key(x.get('title'))
+        if name==want:exact=True
+        # „Twin Peaks“ neben „Twin Peaks: The Return“: dieselbe Sendung in kürzerer oder längerer Schreibweise
+        elif not (name and want and (name.startswith(want+' ') or want.startswith(name+' '))):return False
+    return exact
+
+# 0.6.175 (Mac-Abfrage: ARTE.DE „Kino – Rund um den Film“ 318 Werke „Blow up - …“, „Entdeckung der Welt – Kulinarik“
+# 225 Werke „Küchen der Welt - …“): unter einer ARTE-Rubrik steht der Name der Sendung vorn im Titel. Nennen die
+# Filmdatenbanken eine Serie genau dieses Namens, ist das Werk ein Beitrag dieser Sendung, keine Einzelsendung.
+TITLE_SENDUNG=re.compile(r'^(.{3,60}?)\s+[-–]\s+\S')
+def title_sendung(m,source):
+    """Name of the Sendung at the start of the title, when a database names a series of exactly that name."""
+    found=TITLE_SENDUNG.match(cleaned(source.get('title')))
+    if not found:return ''
+    name=found.group(1).strip()
+    import metadata
+    if metadata.generic_topic(name) or key(name) in FORMAT_GENERIC or key(name) in TEMPLATE_GENERIC:return ''
+    for x in m.get('suggestions') or []:
+        if isinstance(x,dict) and x.get('kind')=='series' and key(x.get('title'))==key(name):return name
+    return ''
 
 YEAR_CLOSE_REASON='Film: Titel und Laufzeit stimmen, Jahr ein Jahr versetzt (Produktions-/Erscheinungsjahr)'
 YEAR_TWO_REASON='Film: Titel exakt und Laufzeit stimmen, Jahr zwei Jahre versetzt (Produktions-/Erscheinungsjahr, 0.6.135)'
@@ -2789,6 +2842,13 @@ def truncated_note_works(c):
     rows=c.execute("""SELECT id,title FROM works WHERE kind IN ('movie','unknown','series') AND state IN ('review','retry','pending')
         AND (title LIKE '%(%' OR title LIKE '%[%')""").fetchall()
     return [r[0] for r in rows if metadata.TRUNCATED_NOTE.search(str(r[1] or ''))]
+
+def query_noise_works(c):
+    """0.6.175: ids of open films/unknown works the new search-title rules search differently (searched again once)."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if metadata.query_noise_v06175(r[1])]
 
 def film_suffix_works(c):
     """0.6.97: ids of open films/unknown works whose title carries 3sat's „- Spielfilm, Land Jahr“ (searched again)."""
@@ -3157,7 +3217,7 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
     done=summary.setdefault('classified',{});summary.setdefault('remaining',{})
     channels=summary.setdefault('channels',{});samples=summary.setdefault('samples',{})
     aside=summary.setdefault('set_aside',{})
-    changed=0
+    changed=0;prefix_works={}
     for wid in ids:
         row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
         if not row:continue
@@ -3179,6 +3239,20 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
         if grouping=='series_rubric':
             _count(summary,'series_rubric',ch,cleaned(topic));continue
         soft=None if singles else unknown_soft_check(row,m,source,grouping,name,counts.get(topic,1))
+        sendung_works=None
+        # 0.6.175: unter einer Rubrik nennt der Titel die Sendung („Blow up - …“, „Küchen der Welt - …“)
+        if soft=='suggestions_no_sendung' and grouping=='single':
+            prefix=title_sendung(m,source)
+            if prefix:
+                grouping,name='contribution',prefix
+                pk=(topic,key(prefix))
+                if pk not in prefix_works:
+                    pat=prefix.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
+                    prefix_works[pk]=c.execute("SELECT COUNT(*) FROM works WHERE topic=? AND (title LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')",
+                                               (topic,pat+' - %',pat+' – %')).fetchone()[0]
+                sendung_works=prefix_works[pk]
+                soft=unknown_soft_check(row,m,source,grouping,name,sendung_works)
+        namesake=False
         if soft=='suggestions':
             chosen=sendung_suggestion(m,source,name)
             episodes=sendung_has_episodes(chosen) if chosen else None
@@ -3195,6 +3269,8 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
                 if len(bucket)<5:bucket.append({'title':str(source.get('title') or '')[:120],'topic':str(source.get('topic') or '')[:80],
                                                  'channel':ch,'suggestion':suggestion_brief(chosen)})
                 continue
+            if not chosen and namesake_sendung(m,source,name,sendung_works if sendung_works is not None else counts.get(topic,1)):
+                soft=None;namesake=True
         if soft:
             _count(summary,soft,ch,cleaned(topic))
             if soft=='suggestions':
@@ -3233,11 +3309,14 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
             if singles:m.pop('format_grouping',None)
             note=''
             before=m.get('unknown_before') or {}
-            if not singles and before.get('suggestions'):
+            if namesake:
+                summary['namesake']=summary.get('namesake',0)+1
+            elif not singles and before.get('suggestions'):
                 note=' '+str(len(before['suggestions']))+' Vorschläge der Filmdatenbanken passten nicht (andere Laufzeit, ungenauer Titel oder die Sendung selbst); „Erneut prüfen“ zeigt sie wieder.'
             file_under_sendung(c,row,m,source,name,grouping,
-                               reason=label+' der Sendung „'+name+'“; die Sendung ist in den Filmdatenbanken nicht verzeichnet, '
-                                      'deshalb wird sie nicht einzeln abgeglichen.'+note)
+                               reason=label+' der Sendung „'+name+'“; '+('die Filmdatenbanken kennen mehrere Sendungen dieses Namens und keine eindeutig, '
+                                      'deshalb ohne Datenbankkennung abgelegt; „Erneut prüfen“ zeigt die Vorschläge wieder.' if namesake else
+                                      'die Sendung ist in den Filmdatenbanken nicht verzeichnet, deshalb wird sie nicht einzeln abgeglichen.'+note))
         changed+=1;done[grouping]=done.get(grouping,0)+1
         channels.setdefault(ch,{});channels[ch][grouping]=channels[ch].get(grouping,0)+1
         bucket=samples.setdefault(grouping,[])
@@ -3300,11 +3379,19 @@ def _reopen(c,row,m):
     return 1
 
 def unknown_overview(c):
-    """Works of unknown kind by state (also those the sweep never sees: unchecked, user decisions)."""
+    """Works of unknown kind by state (also those the sweep never sees: unchecked, user decisions).
+
+    0.6.175 (Diagnose Pro 29.11.2026, V5: 2.362 der 8.416 ohne aktives Angebot): works whose offers have all expired
+    can no longer be recognised; they are counted apart („… · abgelaufen“) and not in unknown_active."""
     out={}
-    for state,checked,n in c.execute("SELECT state,attempts>0,COUNT(*) FROM works WHERE kind='unknown' GROUP BY state,attempts>0"):
-        k=str(state)+('' if checked else ' (ungeprüft)');out[k]=out.get(k,0)+n
+    for state,checked,active,n in c.execute("""SELECT state,attempts>0,EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1),COUNT(*)
+            FROM works w WHERE kind='unknown' GROUP BY 1,2,3"""):
+        k=str(state)+('' if checked else ' (ungeprüft)')+('' if active else ' · abgelaufen');out[k]=out.get(k,0)+n
     return out
+
+def unknown_active(overview):
+    """Works of unknown kind that still have an active offer (the number the status shows as „noch offen“)."""
+    return sum(n for k,n in (overview or {}).items() if not k.endswith(' · abgelaufen'))
 
 KIND_KEYS=('movie','series','unknown','other')
 def recognition(c):

@@ -91,6 +91,15 @@ async function waitFor(url, seconds) {
     await page.waitForFunction(() => document.querySelectorAll('#picker-roots .picker-root').length > 0, null, { timeout: 10000 })
       .catch(() => problems.push('Auswahlfenster ohne Orte'));
     await page.locator('#folder-picker .picker-type > summary').click();
+    // 0.6.175: „/“ wird abgelehnt, das Fenster bleibt dabei offen und zeigt die Meldung
+    await page.fill('#picker-path', '/');
+    await page.click('#picker-go');
+    await page.waitForFunction(() => document.getElementById('picker-chosen').textContent === 'Ordner: /', null, { timeout: 10000 })
+      .catch(async () => problems.push('„/“ nicht geöffnet: ' + await page.textContent('#picker-chosen')));
+    await page.click('#picker-ok');
+    await page.waitForFunction(() => /ganzes Laufwerk/.test(document.getElementById('picker-status').textContent), null, { timeout: 10000 })
+      .catch(async () => problems.push('Meldung bei „/“ im Fenster: ' + await page.textContent('#picker-status')));
+    if (!await page.locator('#folder-picker[open]').count()) problems.push('Auswahlfenster schließt bei „/“');
     await page.fill('#picker-path', home);
     await page.click('#picker-go');
     await page.waitForFunction(() => [...document.querySelectorAll('#picker-list .picker-dir')].map(b => b.textContent).join('|').includes('Freigabe'),
@@ -102,7 +111,8 @@ async function waitFor(url, seconds) {
       .catch(async () => problems.push('Gewählter Ordner: ' + await page.textContent('#picker-chosen')));
     if (SHOTS) await page.locator('#folder-picker').screenshot({ path: path.join(SHOTS, 'ordner-auswahl.png') });
     await page.click('#picker-ok');
-    if (await page.locator('#folder-picker[open]').count()) problems.push('Auswahlfenster bleibt nach „Diesen Ordner wählen“ offen');
+    await page.waitForFunction(() => !document.querySelector('#folder-picker[open]'), null, { timeout: 10000 })
+      .catch(() => problems.push('Auswahlfenster bleibt nach „Diesen Ordner wählen“ offen'));
     await page.waitForFunction(() => /[23] Filme/.test(document.getElementById('lokal-archive-status').textContent), null, { timeout: 30000 })
       .catch(async () => problems.push('Stand nach dem Einlesen: ' + await page.textContent('#lokal-archive-status')));
     const status = await page.textContent('#lokal-archive-status');
@@ -174,6 +184,17 @@ async function waitFor(url, seconds) {
     await page.locator('[data-cross-kind="series"]').click();
     await page.waitForFunction(() => [...document.querySelectorAll('#atlas-cross-items .atlas-uc-card')].some(n => /Babylon Berlin/.test(n.textContent)),
       null, { timeout: 30000 }).catch(() => problems.push('Serie fehlt im Katalog'));
+    // 0.6.175 (Mac-Prüfung 0.6.174): nach „Entfernen“ verschwindet die Ordnerzeile sofort
+    await page.evaluate(() => window.atlasShowView('portals'));
+    await page.click('.platform-tab[data-platform="lokal"]');
+    await page.waitForSelector('#lokal-archive-folders .lokal-folder-remove', { timeout: 10000 });
+    page.once('dialog', d => d.accept());
+    await page.click('#lokal-archive-folders .lokal-folder-remove');
+    await page.waitForFunction(() => /Noch kein Archivordner/.test(document.getElementById('lokal-archive-status').textContent), null, { timeout: 10000 })
+      .catch(async () => problems.push('Stand nach Entfernen: ' + await page.textContent('#lokal-archive-status')));
+    if (await page.locator('#lokal-archive-folders li').count()) problems.push('Entfernter Ordner steht noch in der Liste: ' + await page.textContent('#lokal-archive-folders'));
+    const tip = await page.getAttribute('[data-catalog-source="lokal"]', 'title');
+    if (!/Plattformen → Lokale Medien/.test(tip)) problems.push('Quellen-Knopf verweist auf: ' + tip);
   } catch (e) {
     problems.push(String(e && e.stack || e));
   } finally {

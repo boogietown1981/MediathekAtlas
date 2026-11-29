@@ -613,7 +613,12 @@ def state(root):
         counts = dict(db.execute("SELECT kind, COUNT(*) FROM lokal_items WHERE state IN ('ok','offline') GROUP BY kind"))
         nfo = db.execute("SELECT COUNT(*) FROM lokal_items WHERE kind IN ('movie','episode') AND nfo=1 AND state IN ('ok','offline')").fetchone()[0]
         offline = db.execute("SELECT COUNT(*) FROM lokal_items WHERE kind IN ('movie','episode') AND state='offline'").fetchone()[0]
-        return {'running': _ACTIVE, 'auto': True, 'dirs': dirs(root),
+        # 0.6.175 (Mac-Prüfung 0.6.174): ein entfernter Ordner stand bis zum nächsten Einlesen weiter in der Liste
+        configured = dirs(root)
+        seen = {e.get('folder') for e in summary if isinstance(e, dict)}
+        summary = [e for e in summary if isinstance(e, dict) and e.get('folder') in configured]
+        summary += [{'folder': f, 'reachable': True, 'pending': True} for f in configured if f not in seen]
+        return {'running': _ACTIVE, 'auto': True, 'dirs': configured,
                 'last_attempt': float(_get(db, 'last_attempt', '0') or 0), 'last_success': float(_get(db, 'last_success', '0') or 0),
                 'next_attempt': float(_get(db, 'next_attempt', '0') or 0), 'last_result': _get(db, 'last_result', 'never'),
                 'last_error': _get(db, 'last_error'), 'folders': summary,

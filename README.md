@@ -1,4 +1,11 @@
-# MediathekAtlas · 0.6.174
+# MediathekAtlas · 0.6.175
+
+## Neu in 0.6.175: mehr Sendungen von ARD, ZDF & Co. zugeordnet
+- Sendungen, deren Name die Filmdatenbanken mehrfach kennen (SRF „Arena“, „Einstein“, „Club“, ZDF „frontal“, „Made in Germany“, ARTE „The Paradise“ …), landen als Folgen ihrer Sendung statt unter „Unbekannt“. „Erneut prüfen“ zeigt die Vorschläge wieder.
+- Unter ARTE-Rubriken erkennt MediathekAtlas den Sendungsnamen vorn im Titel („Blow up - …“). Eine Serie, die nur wie die Rubrik heißt („Sport“), und ungenaue Film-Treffer bei ARTE Concert halten nichts mehr fest.
+- Filme mit „(Englisch)“, „(OmU)“, abgeschnittener 3sat-Gattung, „| Märchen“ oder «…» im Titel werden einmal mit bereinigtem Titel neu gesucht.
+- „Unbekannt“ zählt Werke ohne aktives Angebot (abgelaufen) getrennt.
+- Lokale Medien: ein entfernter Ordner verschwindet sofort aus der Liste; das Auswahlfenster bleibt bei einem abgelehnten Ordner („/“) offen und zeigt die Meldung; der Quellen-Knopf im Katalog verweist auf Plattformen → Lokale Medien.
 
 ## Neu in 0.6.174: Ordner aussuchen statt Pfade tippen, „Lokale Medien“ unter Plattformen
 - Ordner und Dateien wählst du jetzt in einem Fenster aus: links die Orte (Benutzerordner, Laufwerke, Netzwerkfreigaben), rechts die Ordner zum Durchklicken. Am Mac gibt es zusätzlich den gewohnten Finder-Dialog. Tippen geht weiterhin.

@@ -38,13 +38,23 @@ function build(){
  q('picker-up').onclick=()=>{if(state.parent)go(state.parent);};
  q('picker-go').onclick=()=>{const p=q('picker-path').value.trim();if(p)go(p);};
  q('picker-path').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q('picker-go').click();}};
- q('picker-ok').onclick=()=>{const p=state.opts.mode==='file'?state.file:state.path;if(p)finish(p);};
+ q('picker-ok').onclick=()=>{const p=state.opts.mode==='file'?state.file:state.path;if(p)choose(p);};
  q('picker-native').onclick=async()=>{
   const b=q('picker-native');b.disabled=true;q('picker-status').textContent='Finder-Fenster ist geöffnet – dort auswählen oder abbrechen …';
   try{const r=await api('fs-native',{mode:state.opts.mode,start:state.path||'',prompt:state.opts.title||''});
-   if(r.path){finish(r.path);return;}q('picker-status').textContent='Im Finder abgebrochen.';}
+   if(r.path){await choose(r.path);return;}q('picker-status').textContent='Im Finder abgebrochen.';}
   catch(e){q('picker-status').textContent=e.message;}finally{b.disabled=false;}};
  dialog.q=q;}
+// 0.6.175 (Mac-Prüfung 0.6.174: „/“ gewählt → richtige Meldung, aber Fenster zu): opts.accept(value) prüft bzw.
+// übernimmt die Wahl; scheitert es, bleibt das Fenster offen und zeigt die Meldung.
+async function choose(value){
+ if(!state||!value)return;const s=state,ok=dialog.q('picker-ok');
+ if(s.opts.accept){
+  ok.disabled=true;dialog.q('picker-status').textContent='Wird übernommen …';
+  try{await s.opts.accept(value);}
+  catch(e){if(state===s){dialog.q('picker-status').textContent=e.message||String(e);update();}return;}
+ }
+ if(state===s)finish(value);}
 function finish(value){
  if(!state)return;const done=state.resolve,opts=state.opts;
  if(value&&opts.mode!=='file')remember(opts.remember,value);
@@ -69,7 +79,7 @@ function render(d){
  if(file)for(const f of d.files){
   const b=el('button','📄 '+f.name,'picker-item picker-file');b.type='button';b.setAttribute('role','option');b.title=f.path;
   b.onclick=()=>{state.file=f.path;for(const x of list.querySelectorAll('.picker-file'))x.classList.toggle('active',x===b);update();};
-  b.ondblclick=()=>finish(f.path);list.append(b);}
+  b.ondblclick=()=>choose(f.path);list.append(b);}
  const empty=!d.dirs.length&&!(file&&d.files.length);
  q('picker-status').textContent=(empty?(file?'Keine passenden Dateien und keine Unterordner.':'Keine Unterordner.'):'')+
   (d.truncated?' Sehr großer oder langsamer Ordner – nicht alles gezeigt, bitte Pfad eintippen.':'')+
