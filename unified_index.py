@@ -541,10 +541,16 @@ def content_stamp(entries):
 
 
 def renewing(root, kind, genre):
-    """True while an outdated index of this list is being rebuilt (its content may still change)."""
+    """True while an index of this list is outdated by a content change (invalidate(soft=True)) and not yet rebuilt.
+
+    0.6.179 (Mac-Prüfung 0.6.176: Kinderecke alle 2 min 08 s neu, kept_before immer 0): die gewöhnliche Erneuerung nach
+    TTL (45 s) zählt nicht – die Kinderecke stieß sie mit ihrer eigenen Abfrage selbst an und baute deshalb jedes Mal neu.
+    Katalogänderungen ohne invalidate sieht der Eingaben-Stempel der Kinderecke an Werken, Angeboten und Genres."""
+    def mine(k):
+        return isinstance(k, tuple) and k[:2] == (str(root), kind) and k[3] == str(genre).casefold()
     with _LOCK:
-        return any(isinstance(k, tuple) and k[:2] == (str(root), kind) and k[3] == str(genre).casefold() and
-                   (k in _BUSY or (k in _CACHE and _CACHE[k][0] == float('-inf'))) for k in list(_BUSY) + list(_CACHE))
+        return any(mine(k) and (k not in _CACHE or _CACHE[k][0] == float('-inf')) for k in _BUSY) or \
+            any(mine(k) and hit[0] == float('-inf') for k, hit in _CACHE.items())
 
 
 def _renew(key, builder):

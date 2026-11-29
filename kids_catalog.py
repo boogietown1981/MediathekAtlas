@@ -1723,7 +1723,9 @@ def _kids_shows(db, tiles, timings=None):
 # Kinder-Themen aller Reihen liest): Ergebnis je Reihe gemerkt, solange sich ihre Werke, aktiven Angebote und Genres
 # nicht ändern (eine Abfrage für alle Reihen); die Kinder-Themen einmal je Merkzeit. Sperren/Freigaben/Altersgrenze
 # (invalidate) und spätestens SHOW_MEMO_TTL leeren das Gedächtnis.
-SHOW_MEMO_TTL = 15 * 60.0
+# 0.6.179 (Mac-Prüfung 0.6.176: alle 15 min voller Aufbau 10,5 s, kids_shows 5 s ohne Wiederverwendung): das Gedächtnis
+# hängt am Fingerabdruck jeder Reihe; die Merkzeit fällt nicht mehr mit KEEP_MAX zusammen.
+SHOW_MEMO_TTL = 60 * 60.0
 _SHOW_MEMO = {}   # db -> {'at', 'gen', 'shows': {show_key: (marke, basis, ok)}, 'curated': {...}}
 
 

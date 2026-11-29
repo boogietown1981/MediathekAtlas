@@ -2733,6 +2733,7 @@ def topic_median(c,topic,memo):
     return memo[topic]
 
 NAMESAKE_SPREAD=3.0
+NAMESAKE_LONG=60*60
 def namesake_sendung(m,source,sendung,topic_works,median=None):
     """True if the only suggestions that hold a work open are series of the Sendung's own name (namesakes).
 
@@ -2741,7 +2742,10 @@ def namesake_sendung(m,source,sendung,topic_works,median=None):
     sonst ist das Thema eher eine Rubrik und das Werk bleibt offen."""
     if not sendung or topic_works<NAMESAKE_MIN_WORKS or sender_topic(source):return False
     duration=int(source.get('duration') or 0)
-    if median and duration and not median/NAMESAKE_SPREAD<=duration<=median*NAMESAKE_SPREAD:return False
+    # 0.6.179 (Mac-Prüfung 0.6.176: DW „Made in Germany“ 118 → 4, „Shift“ 74 → 0, ARTE-Serien-Rubriken → 0 – kürzere oder
+    # längere Folgen neben Clips bzw. anderen Serien der Rubrik): nur ein abendfüllendes Werk weit über dem Themen-Median
+    # (Dokumentation oder Film unter einem Sendungsnamen) bleibt offen; kürzere Werke sind Folgen oder Clips der Sendung.
+    if median and duration>=NAMESAKE_LONG and duration>median*NAMESAKE_SPREAD:return False
     work_title=cleaned(source.get('title'))
     strong=[x for x in (m.get('suggestions') or []) if isinstance(x,dict) and not suggestion_weak(x,source,sendung,work_title)]
     if not strong:return False

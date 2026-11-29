@@ -1,3 +1,9 @@
+## 0.6.179 – Korrekturen Mac-Prüfung 0.6.176 (BEFUND-06176); auf 0.6.178
+- `unified_index.renewing`: nur noch ein durch `invalidate(soft=True)` veralteter, noch nicht neu gebauter Index zählt. Die TTL-Erneuerung (45 s), die `kids_catalog._inputs` mit der eigenen `page()`-Abfrage selbst anstieß, ließ den Stempel jedes Mal `None` werden → Neuaufbau alle TTL+8 s, `kept_before` immer 0.
+- `kids_catalog.SHOW_MEMO_TTL` 15 → 60 min (Fingerabdruck je Reihe schützt; voller Aufbau alle 15 min nutzt das Gedächtnis).
+- `catalog.namesake_sendung`: Median-Regel nur noch nach oben und erst ab `NAMESAKE_LONG` (60 min): offen bleibt ein Werk ≥ 60 min und > 3× Themen-Median. Gegenrechnung probe_0676 vs. probe_0675: die 310 verlorenen namesake-Werke sind bis auf die langen Werke (History 89/94 min, Panorama 90/95 min, einzelne bei DOK/Blow up/ECO/frontal) Folgen < 60 min und kommen zurück.
+- tests/test_v06179.py (renewing, Behalten mit echtem Index-Cache bei TTL 0, Längenregel).
+
 ## 0.6.178 – Katalogkarten Variante A (Björn 29.11.2026: „variante a“); auf 0.6.177
 - Vorgabe entwuerfe/katalogkarten/UMSETZUNG-VARIANTE-A.md (Entwurf-Artifact DktTtGYU4gzNcGzEBgBekc).
 - `web/unified_catalog.js` `makeCard`: feste Zeilen (Anbieterzeile mit `+N`-Popover statt `<details> Auch bei`, Titel 2 Zeilen, Fakten 1 Zeile, Kennzeichen-Zeile Bewertung mit kleiner Quelle/Sprache/„Großes Kino“, Beschreibung 3 Zeilen reserviert, Zustandszeile, Knopfzeile Hauptknopf + 3 Icon-Felder 34 px). `saveState` (fester Zustand: ARD/ZDF dauerhaft speicherbar über den Herunterladen-Dialog, geladen, lokal, nur Link, kopiergeschützt, Serie/Filmreihe), `saveSlot`, `mainButton` (Joyn & Co. ohne eigenen Player: ↗ Anbieter), `providerRow`. `actionNodes(…, save)` ohne Download-Knöpfe für Hauptknopf und Popover. Klassen für die Darstellungsschalter `body.atlas-hide-card-*` bleiben (Zustandszeile trägt `atlas-offline`).
