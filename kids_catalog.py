@@ -190,7 +190,7 @@ def build(root, db, modules=None, merge=True, page=None):
         started = time.monotonic()
         tiles, pend = _collect(root, db, page, view, merge, modules, limit)
         try:
-            tiles += _allowed_local(root, db, view, {t['id'] for t in tiles}, modules)
+            tiles += _allowed_local(root, db, view, {t['id'] for t in tiles}, modules, limit)
         except Exception as exc:          # das lokale Archiv kostet nie die Liste
             _skipped({'source': 'lokal'}, exc)
         timings['collect_' + view] = round(time.monotonic() - started, 2)
@@ -212,24 +212,44 @@ def _local_choices(db):
         return {r[0][5:]: r[1] for r in c.execute("SELECT key,choice FROM kids_choices WHERE key LIKE 'tile:lokal:%'")}
 
 
-def _allowed_local(root, db, view, present, modules):
-    """Lokale Titel, die die Eltern einzeln freigegeben haben (ohne eigene Kategorie „Kinder“)."""
+def local_auto(item, limit):
+    """0.6.184 (Björn 29.11.2026, FSK lokaler Filme): ein lokaler Familien-/Animationstitel mit bekannter Freigabe bis zur
+    Altersgrenze kommt von selbst in die Kinderecke (ohne Freigabe bleibt es bei der Warteliste)."""
+    import categories
+    age = item.get('fsk')
+    if not isinstance(age, int) or isinstance(age, bool) or limit is None or age > limit or age > categories.FAMILY_MAX_AGE:
+        return False
+    cats = [str(x) for x in item.get('categories') or ()]
+    labels = ' '.join(cats + [str(item.get('genre') or '')] + [str(x) for x in item.get('source_genres') or ()])
+    if 'Kinder' in cats or not LOCAL_HINT.search(labels):
+        return False
+    return not any(bad in cats for bad in categories.NOT_FOR_KIDS) and not word_blocked(item.get('title'))
+
+
+def _allowed_local(root, db, view, present, modules, limit=None):
+    """Lokale Titel, die die Eltern einzeln freigegeben haben (ohne eigene Kategorie „Kinder“), und seit 0.6.184
+    Familie/Animation mit bekannter FSK bis zur Grenze (local_auto)."""
     mod = _local_module(modules)
     if mod is None:
         return []
-    allowed = {k for k, v in _local_choices(db).items() if v == 'allow'}
-    if not allowed:
+    choices = _local_choices(db)
+    allowed = {k for k, v in choices.items() if v == 'allow'}
+    blocked = {k for k, v in choices.items() if v == 'block'}
+    if not allowed and limit is None:
         return []
     out = []
     for item in mod.listing(root, view, limit='all').get('items') or []:
         tile = _from_offer({'source': 'lokal', 'item': item}, view)
-        if tile and tile['id'] in allowed and tile['id'] not in present:
+        if tile and tile['id'] not in present and tile['id'] not in blocked and (
+                tile['id'] in allowed or local_auto(item, limit)):
             try:
                 tile['group'] = group_of({'offers': [{'source': 'lokal', 'item': item}]})
             except Exception:
                 tile['group'] = 'mehr'
             tile['local'] = True
-            tile['freigabe'] = True
+            tile['freigabe'] = tile['id'] in allowed
+            if not tile['freigabe']:
+                tile['fsk'] = item.get('fsk')
             out.append(tile)
     return out
 
@@ -243,13 +263,14 @@ def local_waiting(root, c, modules=None):
         return []
     kids_rules.ensure(c)
     chosen = {r[0][5:] for r in c.execute("SELECT key FROM kids_choices WHERE key LIKE 'tile:lokal:%'")}
+    limit = kids_rules.max_age(c)
     out = []
     for view, label in (('movies', 'Film'), ('series', 'Serie')):
         for item in mod.listing(root, view, limit='all').get('items') or []:
             cats = [str(x) for x in item.get('categories') or ()]
             labels = ' '.join(cats + [str(item.get('genre') or '')] + [str(x) for x in item.get('source_genres') or ()])
             tid = 'lokal:%s' % item.get('id')
-            if item.get('offline_share'):
+            if item.get('offline_share') or local_auto(item, limit):
                 continue          # 0.6.183 (Mac-Prüfung 0.6.182, e): Freigabe nicht erreichbar – Freigeben hätte keine Wirkung
             if 'Kinder' in cats or tid in chosen or not LOCAL_HINT.search(labels):
                 continue
@@ -259,7 +280,7 @@ def local_waiting(root, c, modules=None):
             out.append({'kind': 'tile', 'id': tid, 'title': item.get('title') or 'Ohne Titel', 'year': item.get('year'),
                         'type': label, 'source': 'lokal', 'works': item.get('episode_count') or len(item.get('versions') or ()) or 1,
                         'reason': 'Lokale Medien · %s – ohne Kategorie „Kinder“, bitte selbst entscheiden' % (genres or 'Familie/Animation'),
-                        'age': None})
+                        'age': item.get('fsk')})
     out.sort(key=lambda e: str(e['title']).casefold())
     return out
 
@@ -971,6 +992,7 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
             _LAST[str(root)] = value
             _KEEP_OLD[0] = 0.0
             _NARROW.clear()
+            _REMOVED.pop(str(root), None)
         shown = value
         if value.get('pending') and _LAST.get(str(root)) and time.monotonic() < _KEEP_OLD[0]:
             # 0.6.181: bisherige fertige Liste statt Zwischenstand (Nachläufe bauen weiter); 0.6.183: ohne Gesperrtes
@@ -1066,6 +1088,8 @@ def _inputs(root, db, modules, merge, page):
         if mod is not None:          # 0.6.182: neu eingelesene lokale Titel und Freigaben ändern die Liste
             stamp.append(float(mod.state(root).get('last_attempt') or 0))
             stamp.append(tuple(sorted(_local_choices(db).items())))
+            if hasattr(mod, 'age_stamp'):
+                stamp.append(mod.age_stamp(root))      # 0.6.184: nachgeladene FSK ändert, was von selbst hineinkommt
     except Exception:
         return None
     return tuple(stamp)
@@ -1123,15 +1147,63 @@ def _narrowed(value, targets):
     return out
 
 
-def invalidate(widen=False, narrow=None):
+def _target_keys(targets):
+    return {(t.get('kind'), str(t.get('id'))) for t in targets or ()}
+
+
+def _removed_by(value, targets):
+    """{view: [(Position, Kachel)]} der Kacheln, die ``_narrowed`` für diese Ziele herausnimmt."""
+    drop = _target_keys(targets)
+    out = {}
+    for view in ('movies', 'series'):
+        for i, t in enumerate(value.get(view) or []):
+            b = t.get('block') or {}
+            if (b.get('kind'), str(b.get('id'))) in drop or ('tile', str(t.get('id'))) in drop:
+                out.setdefault(view, []).append((i, t))
+    return out
+
+
+def _restored(value, removed):
+    out = dict(value)
+    for view, items in removed.items():
+        tiles = list(value.get(view) or [])
+        have = {str(t.get('id')) for t in tiles}
+        for i, t in sorted(items, key=lambda x: x[0]):
+            if str(t.get('id')) not in have:
+                tiles.insert(min(i, len(tiles)), t)
+        out[view] = tiles
+    return out
+
+
+_REMOVED = {}   # 0.6.184: {Datenordner: {Sperrziel: herausgenommene Kacheln}} bis zur nächsten fertigen Liste
+
+
+def invalidate(widen=False, narrow=None, restore=None):
     """Liste verwerfen (der nächste Aufruf baut neu). ``widen``: die Änderung fügt nur Titel hinzu – bis die neue Liste
     fertig ist, gilt die bisherige fertige weiter (kein Zwischenstand). ``narrow`` (0.6.183, Mac-Prüfung 0.6.181: nach
-    einer Sperre ~20 s „14 Serien“): Sperrziele {'kind','id'} – bis zur neuen Liste gilt die bisherige ohne sie."""
+    einer Sperre ~20 s „14 Serien“): Sperrziele {'kind','id'} – bis zur neuen Liste gilt die bisherige ohne sie.
+    ``restore`` (0.6.184, Mac-Prüfung 0.6.183 a: Heidi nach „Zurücknehmen“ direkt nach der Sperre erst nach 2:23 min
+    zurück, weil der Neuaufbau bei laufender Erkennung dauert): die eben herausgenommenen Kacheln dieser Ziele kommen
+    sofort an ihre Stelle in der bisherigen Liste zurück."""
     with _LOCK:
         if narrow:
             for root, last in list(_LAST.items()):
+                saved = _REMOVED.setdefault(root, {})
+                for target in narrow:
+                    found = _removed_by(last, [target])
+                    if found:
+                        saved[(target.get('kind'), str(target.get('id')))] = found
                 _LAST[root] = _narrowed(last, narrow)
             _NARROW.extend(narrow)
+        elif restore:
+            keys = _target_keys(restore)
+            for root, last in list(_LAST.items()):
+                saved = _REMOVED.get(root) or {}
+                for k in keys:
+                    if k in saved:
+                        last = _restored(last, saved.pop(k))
+                _LAST[root] = last
+            _NARROW[:] = [t for t in _NARROW if (t.get('kind'), str(t.get('id'))) not in keys]
         else:
             _NARROW.clear()
         _KEEP_OLD[0] = time.monotonic() + KEEP_OLD_SECONDS if (widen or narrow) else 0.0

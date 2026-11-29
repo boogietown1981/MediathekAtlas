@@ -418,6 +418,49 @@ def store(c, refs, found, source='Wikidata FSK', now=None):
                   (ref, age, found.get(ref + '#label', '') if age is not None else '', source, now))
 
 
+# 0.6.184 (Björn 29.11.2026: lokale Filme „Die Unglaublichen, Die Schlümpfe“ ohne FSK): weitere Kennungsquellen außerhalb
+# der Werke-Tabelle, je (refs() -> [tt…], store({tt: Alter|None})). Das lokale Archiv meldet sich in server.py an.
+EXTRA_SOURCES = []
+
+
+def _extra_refs(c, now):
+    fresh = now - RECHECK_DAYS * 86400
+    out = []
+    for refs, _ in list(EXTRA_SOURCES):
+        try:
+            wanted = [r for r in refs() if isinstance(r, str) and re.fullmatch(r'tt\d{5,10}', r)]
+        except Exception:
+            continue
+        for i in range(0, len(wanted), 500):
+            part = wanted[i:i + 500]
+            done = {r[0] for r in c.execute('SELECT ref FROM reference_ages WHERE checked>? AND ref IN (%s)' % ','.join('?' * len(part)),
+                                            [fresh] + part)}
+            out += [r for r in part if r not in done and r not in out]
+    return out
+
+
+def sync_extra(c):
+    """Gespeicherte Freigaben an die weiteren Quellen geben (auch ohne neue Abfrage). Rückgabe: geänderte Einträge."""
+    ensure(c)
+    total = 0
+    for refs, store_fn in list(EXTRA_SOURCES):
+        try:
+            wanted = [r for r in refs(all_refs=True) if isinstance(r, str)]
+        except TypeError:
+            wanted = [r for r in refs() if isinstance(r, str)]
+        except Exception:
+            continue
+        ages = {}
+        for i in range(0, len(wanted), 500):
+            part = wanted[i:i + 500]
+            ages.update({r[0]: r[1] for r in c.execute('SELECT ref,age FROM reference_ages WHERE ref IN (%s)' % ','.join('?' * len(part)), part)})
+        try:
+            total += store_fn(ages) or 0
+        except Exception:
+            continue
+    return total
+
+
 def fetch_round(db, version='', query=None, stop=None, gap=3.0):
     """Eine Runde: bis ROUND_REFS Kennungen in Bündeln abfragen. Rückgabe: Anzahl geprüft."""
     query = query or _query
@@ -425,7 +468,10 @@ def fetch_round(db, version='', query=None, stop=None, gap=3.0):
     if _PAUSE[0] > now:
         return 0
     with db() as c:
-        refs = _candidates(c, now, ROUND_REFS)
+        ensure(c)
+        extra = _extra_refs(c, now) if EXTRA_SOURCES else []
+        refs = extra + [r for r in _candidates(c, now, ROUND_REFS) if r not in set(extra)]
+        refs = refs[:max(ROUND_REFS, len(extra))]
     done = 0
     for i in range(0, len(refs), BATCH):
         if stop is not None and stop.is_set():
@@ -445,6 +491,12 @@ def fetch_round(db, version='', query=None, stop=None, gap=3.0):
             STATUS['last_error'] = ''
         if gap and i + BATCH < len(refs):
             time.sleep(gap)
+    if EXTRA_SOURCES:
+        try:
+            with db() as c:
+                sync_extra(c)
+        except Exception:
+            pass
     with _LOCK:
         STATUS['last_round'] = time.time()
     return done

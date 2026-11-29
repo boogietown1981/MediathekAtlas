@@ -1491,8 +1491,8 @@ def runtime_explained(meta,source,rows):
     if duration<RUNTIME_EXPLAIN_MIN:return rows
     part=RUNTIME_PART.search(title)
     parts=int(part.group(2)) if part and 1<=int(part.group(1))<=int(part.group(2))<=4 and int(part.group(2))>=2 else 0
-    short=None if part else RUNTIME_PART_SHORT.search(title)
-    number=int(part.group(1)) if parts else (int(short.group(1)) if short else 0)
+    short=None if part else (RUNTIME_PART_SHORT.search(title) or metadata.PART_ORDINAL.search(title))
+    number=int(part.group(1)) if parts else (int(next(g for g in short.groups() if g)) if short else 0)
     year=metadata.film_suffix_year(title) or metadata.film_suffix_year(meta.get('title'))
     doc=bool(re.search(r'(?i)\bDokumentarfilm\b',title))
     found=[]
@@ -2951,17 +2951,50 @@ def query_noise_works(c):
 # Folge. Findet sich ohne bestätigten Film genau EINE belegte Folge (Reihe und Folgentitel exakt, beide Reihenfolgen),
 # wird das Werk diese Folge; als Reihenfilm (mark_series_films) bleibt es unter Filme und steht zugleich in der Reihe.
 REIHE_SPLIT=re.compile(r'\s+[–|-]\s+')
+# 0.6.184 (Diagnose Pro 29.11.2026 nachmittags, R2: 381 Reihenfilme „später erneut“, dieselben Reihen in anderer
+# Schreibweise erkannt): „Daheim in den Bergen: Alte Pfade – Neue Wege“ (Reihe vor dem Doppelpunkt), „Donna Leon 82) –
+# Venezianische Scharade“ (Tippfehler im Sendertitel), „Offene Rechnungen – Mankells Wallander“ (Vorsatz „Mankells“),
+# „Maria Wern, Kripo Gotland - Eine andere Welt“ (Komma-Zusatz). Die Belegregel bleibt: genau EINE IMDb-Folge mit
+# exaktem Folgentitel unter exaktem Reihennamen.
+REIHE_STRAY=re.compile(r'\s*\(?\s*\d{1,3}\s*\)\s*$')
+REIHE_POSSESSIVE=re.compile(r'^([A-ZÄÖÜ][a-zäöüß]{3,}s)\s+(\S.{2,})$')
+REIHE_NOT_POSSESSIVE=frozenset('eines keines meines alles altes neues gutes böses gross großes kleines letztes erstes anders bis'.split())
+def reihe_names(name):
+    """The Reihe name and its spelling variants (stray number, comma addition, possessive author prefix)."""
+    out=[]
+    for value in (name,REIHE_STRAY.sub('',name).strip()):
+        for cut in (value,value.split(',')[0].strip()):
+            if len(cut)>=3 and cut not in out:out.append(cut)
+    for value in list(out):
+        m=REIHE_POSSESSIVE.match(value)
+        if m and not m.group(1).endswith('es') and m.group(1).casefold() not in REIHE_NOT_POSSESSIVE and m.group(2) not in out:out.append(m.group(2))
+    return out
+def reihe_pairs(title):
+    """(Reihe, Folge) pairs a film title can name: „A – B“ both ways, „Reihe: Folge“, each with the name variants."""
+    import metadata
+    text=metadata.query_title(title or '')
+    raw=[]
+    parts=[x.strip() for x in REIHE_SPLIT.split(text) if x.strip()]
+    if len(parts)==2:raw+=[(parts[1],parts[0]),(parts[0],parts[1])]
+    head,sep,tail=text.partition(': ')
+    if sep and head.strip() and tail.strip() and ': ' not in tail:raw.append((head.strip(),tail.strip()))
+    out=[]
+    for series,ep in raw:
+        ep=REIHE_STRAY.sub('',ep).strip() or ep
+        for name in reihe_names(series):
+            if (name,ep) not in out:out.append((name,ep))
+    return out
 def reihe_episode(m,source):
     """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None."""
     import imdb_archive,matching,metadata
     if (m or {}).get('kind')!='movie' or not getattr(imdb_archive.ACTIVE,'updated',0):return None
-    parts=[x.strip() for x in REIHE_SPLIT.split(metadata.query_title(m.get('title') or '')) if x.strip()]
-    if len(parts)!=2:return None
+    pairs=reihe_pairs(m.get('title'))
+    if not pairs:return None
     source=source or {}
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
          'timestamp':source.get('timestamp')}
     found={}
-    for series,ep in ((parts[1],parts[0]),(parts[0],parts[1])):
+    for series,ep in pairs:
         if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
         meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
         for cand in imdb_archive.ACTIVE.candidates(row,meta):
@@ -3014,6 +3047,65 @@ def sender_series_works(c):
             AND state IN ('matched','identified') AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)"""%
             ','.join('?'*len(broadcaster.PROVIDERS)),broadcaster.PROVIDERS).fetchall():
         if topic_database_series(c,title,topic):out.append(wid)
+    return out
+
+# 0.6.184 (Diagnose Pro 29.11.2026 nachmittags, M1: „Kronprinz Rudolf (1/2)“, „Unschuldig (2/2)“, „Der Club der
+# singenden Metzger (1/2)“ blieben „prüfen“ ohne Kandidat): IMDb führt solche Zweiteiler nicht als Film, sondern als
+# Miniserie mit n Folgen. Teil k von n = Folge k der EINEN gleichnamigen Miniserie mit genau n Folgen (Jahr ±1, sonst
+# ohne Jahr nur bei eindeutigem Namen). Wie ein Reihenfilm steht der Teil weiter unter Filme (Mehrteiler-Kachel).
+def miniseries_part(m,source):
+    """(meta, candidate) for part k of an n-part TV film that IMDb lists as a miniseries, or None."""
+    import imdb_archive,metadata
+    archive=imdb_archive.ACTIVE
+    if (m or {}).get('kind')!='movie' or not getattr(archive,'updated',0):return None
+    title=str((source or {}).get('title') or m.get('title') or '')
+    part=RUNTIME_PART.search(title) or RUNTIME_PART.search(str(m.get('title') or ''))
+    if not part:return None
+    k,n=int(part.group(1)),int(part.group(2))
+    if not 1<=k<=n or not 2<=n<=6:return None
+    base=metadata.query_title(m.get('title') or title)
+    base=re.sub(r'\s+[–-]\s+(?:Spielfilm|Fernsehfilm|Film|Zweiteiler|Mehrteiler)\b.*$','',base).strip()
+    if len(base)<3 or metadata.generic_topic(base):return None
+    year=m.get('year') or metadata.film_suffix_year(title)
+    archive._reader()
+    hits=archive._lookup('SELECT DISTINCT b.* FROM names x JOIN title_basics b ON b.tconst=x.tconst WHERE x.name=? AND b.titleType=? LIMIT 6',
+                         (imdb_archive.norm(base),'tvMiniSeries'),('miniseries_title',imdb_archive.norm(base)))
+    if isinstance(year,int) and not isinstance(year,bool):
+        hits=[h for h in hits if h['startYear'] and abs(h['startYear']-year)<=1]
+    fits=[]
+    for h in hits:
+        eps=archive._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? LIMIT 12',
+                            (h['tconst'],),('miniseries_eps',h['tconst']))
+        if len(eps)!=n:continue
+        numbered=[e for e in eps if e['episodeNumber']==k and e['seasonNumber'] in (None,1)]
+        if len(numbered)==1:fits.append((h,numbered[0]))
+    if len(fits)!=1:return None
+    h,e=fits[0]
+    meta=dict(m,kind='series',title=h['primaryTitle'],episode_title=e['primaryTitle'] or 'Teil %d'%k,season=1,episode=k,year=None)
+    cand={**meta,'provider':'IMDb Offline','reference_id':h['tconst'],'year':h['startYear'],
+          'genres':(h['genres'] or '').split(',') if h['genres'] else [],'genre_source':'IMDb Offline','similarity':1.0,
+          'confidence':'high','year_mismatch':False,'episode_verified':True,'episode_reference_id':e['tconst'],
+          'runtime_agrees':False,'runtime_mismatch':False,'poster':'','imdb_series_id':h['tconst'],'episode_source':'IMDb Offline',
+          'reason':'Teil %d/%d = Folge %d der IMDb-Miniserie (%d Folgen)'%(k,n,k,n),
+          'reihe_episode':True,'series_film':1,'series_film_title':('%s (%d/%d)'%(base,k,n))[:200],
+          'series_film_year':year if isinstance(year,int) and not isinstance(year,bool) else h['startYear'],
+          'film_part':k,'film_parts':n}
+    if e['runtimeMinutes']:cand['episode_runtime_seconds']=e['runtimeMinutes']*60
+    return meta,cand
+
+def reihe_v06184_works(c):
+    """0.6.184: ids of open films the new Reihe spellings (reihe_pairs) or the miniseries rule (k/n) can name."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    out=[]
+    for wid,title in rows:
+        old=[x for x in REIHE_SPLIT.split(metadata.query_title(title or '')) if x.strip()]
+        olds={(old[1].strip(),old[0].strip()),(old[0].strip(),old[1].strip())} if len(old)==2 else set()
+        # 0.6.184 (Mac-Prüfung 0.6.183, b/c): auch „, 2. Teil“ und Filme mit Senderjahr („Die Giacomettis – … – Dokumentarfilm
+        # von …, Schweiz 2023“), deren Titelteil-Regel aus 0.6.183 ohne Neusuche blieb
+        if (RUNTIME_PART.search(title or '') or metadata.PART_ORDINAL.search(title or '') or metadata.film_suffix_year(title)
+                or any(p not in olds for p in reihe_pairs(title))):out.append(wid)
     return out
 
 def runtime_works(c):
@@ -3685,6 +3777,32 @@ def news_backfill_heal(c,after='',limit=500):
         if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'before':old,'after':['Nachrichten']})
     return changed,samples,(rows[-1]['id'] if rows else None)
 
+def _offer_channel(c,work_id):
+    row=c.execute("SELECT json_extract(payload,'$.channel') FROM offers WHERE work_id=? AND active=1 ORDER BY rank DESC LIMIT 1",(work_id,)).fetchone()
+    return str(row[0] or '') if row else ''
+
+def magazine_backfill_heal(c,after='',limit=500):
+    """0.6.184 (Diagnose Pro 0.6.181, G2): aus der Reihe nachgetragene Genres bekannter Wissens-/Technikmagazine
+    (broadcaster.MAGAZINE_GENRES: SRF „Einstein“ → Nachrichten, DW „Shift“ → Kultur) werden deren eigenes Genre.
+    Returns (changed, samples, last id)."""
+    import broadcaster
+    rows=c.execute("""SELECT id,title,topic,meta FROM works WHERE id>? AND json_valid(meta)
+        AND json_extract(meta,'$.genre_source') IN (?,?) ORDER BY id LIMIT ?""",(after,BACKFILL_SOURCE,'Sender (abgeleitet)',limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        m=json.loads(row['meta'])
+        found=broadcaster.magazine_genres(row['topic'] or m.get('sendung_name') or m.get('title'),_offer_channel(c,row['id']))
+        if not found:continue
+        old=list(m.get('genres') or [])
+        if old==found:continue
+        m['genres']=found;m['genre_source']='Sender (abgeleitet)'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(row['id'],))
+        for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row['id'],g))
+        changed+=1
+        if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'before':old,'after':found})
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
 def undo_series_genre_backfill(c,limit=500):
     """0.6.132: nimmt alle bis 0.6.131 aus der Reihe nachgetragenen Genres zurück (Werke werden danach von backfill_genres
     mit der strengeren Regel neu bewertet). Returns Anzahl."""
@@ -3725,6 +3843,11 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None):
             # 0.6.139 (Prüfvermerk 0.6.138: „buten un binnen | sportblitz“ bekam Nachrichten): ein Sportname geht vor
             if broadcaster.NEWS_NAMES.search(names) and not broadcaster.SPORT_HINT.search(names):
                 found=['Nachrichten'];source='Sender (abgeleitet)'
+            # 0.6.184 (G2): ein bekanntes Wissens-/Technikmagazin trägt sein eigenes Genre statt dem der Geschwister
+            else:
+                topic=c.execute('SELECT topic FROM works WHERE id=?',(row['id'],)).fetchone()[0]
+                found=broadcaster.magazine_genres(topic or m.get('sendung_name') or m.get('title'),_offer_channel(c,row['id']))
+                if found:source='Sender (abgeleitet)'
         if not found and row['kind']=='series' and row['show_key']:
             if row['show_key'] not in siblings:
                 # 0.6.132 (Diagnose Air 0.6.131: „Rudis Rasselbande“, „Kunst + Krempel“ als Nachrichten): nur Geschwister

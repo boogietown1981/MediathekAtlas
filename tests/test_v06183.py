@@ -194,7 +194,7 @@ class BlockKeepsListTests(unittest.TestCase):
 
     def test_server_narrows_on_block(self):
         src = (Path(__file__).resolve().parents[1] / 'server.py').read_text(encoding='utf-8')
-        self.assertIn('kids_catalog.invalidate(widen=widen,narrow=narrow)', src)
+        self.assertIn('kids_catalog.invalidate(widen=widen,narrow=narrow', src)
 
 
 if __name__ == '__main__':

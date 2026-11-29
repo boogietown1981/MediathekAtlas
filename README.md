@@ -1,4 +1,14 @@
-# MediathekAtlas · 0.6.183
+# MediathekAtlas · 0.6.184
+
+## Neu in 0.6.184: Cover und FSK für lokale Medien, mehr Reihenfilme und Mehrteiler erkannt
+- Lokale Filme und Serien zeigen ihre Altersfreigabe (FSK) auf Karte und Titelseite. Gelesen wird sie aus der NFO-Datei (mpaa, certification, fsk, z. B. „FSK 6“, „Germany:12“, „Rated PG“), sonst nachgeladen: deutsche Freigabe bei TMDB über die TMDB- oder IMDb-Nummer, FSK aus Wikidata. Deutsche Angaben gehen vor amerikanischen.
+- Fehlt ein Cover, wird es über die Zuordnung nachgeladen (deutsches TMDB-Plakat, sonst das Bild des Abgleichs); alte NFO-Bildadressen mit http:// bekannter Bilddienste werden über https geladen. In die Archivordner wird nichts geschrieben, alles liegt in der eigenen Datenbank.
+- Kinderecke: Lokale Familien- und Animationsfilme mit bekannter FSK bis zur eingestellten Altersgrenze kommen von selbst hinein; ohne FSK bleiben sie in der Warteliste der Elternansicht. Sperren gelten weiter.
+- Reihenfilme in weiteren Schreibweisen werden ihrer IMDb-Folge zugeordnet: „Daheim in den Bergen: Alte Pfade – Neue Wege“, „Offene Rechnungen – Mankells Wallander“, „Maria Wern, Kripo Gotland - …“, „Donna Leon 82) – …“.
+- Zwei- und Mehrteiler wie „Kronprinz Rudolf (1/2)“, die IMDb als Miniserie führt, werden Teil für Teil der passenden Folge zugeordnet und stehen weiter unter Filme.
+- SRF „Einstein“, DW „Shift“, „nano“, „Quarks“, „Xenius“ und weitere Wissensmagazine tragen ihr eigenes Genre statt „Nachrichten“ oder „Kultur“ aus der Reihe; „ttt – titel, thesen, temperamente“ ist Kultur.
+- Kinderecke: Wird eine Sperre gleich wieder zurückgenommen, steht der Titel sofort wieder an seiner Stelle.
+- „Das Konto, 2. Teil“ wird wie „Das Konto (2)“ als Teil des Mehrteilers erkannt; Dokumentarfilme mit Senderjahr wie „Die Giacomettis“ werden einmal neu gesucht.
 
 ## Neu in 0.6.183: Korrekturen nach der Prüfung von 0.6.181 und der Diagnose von 0.6.180
 - Regionalmagazine wie „Hallo Niedersachsen“, „Hamburg Journal“, „Schleswig-Holstein Magazin“ oder „Aktuelle Stunde“ gelten als Nachrichten. Das fälschlich aus der Reihe nachgetragene „Kultur“ wird einmal korrigiert.

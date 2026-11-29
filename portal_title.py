@@ -133,6 +133,13 @@ def _portal(root, source, item_id):
         m['notes'] += [_text(n, 300) for n in it.get('notes') or []]
         if it.get('nfo'):
             m['provider_facts'].append(['Angaben', 'NFO-Datei im Archiv'])
+        # 0.6.184 (Björn 29.11.2026: „keine FSK bzw. Daten, ab wann der Film geschaut werden sollte“)
+        if isinstance(it.get('fsk'), int) and not isinstance(it.get('fsk'), bool):
+            m['age_rating'] = 'FSK %d' % it['fsk']
+            if it.get('age_source'):
+                m['provider_facts'].append(['Altersfreigabe laut', _text(it['age_source'], 60)])
+        if it.get('poster_source') and m.get('poster'):
+            m['provider_facts'].append(['Cover', 'aus dem Abgleich nachgeladen'])
         # 0.6.182: gleiche Filme in mehreren Dateien (Auflösung, Codec, Ton) – eine Kachel, Fassung wählbar
         m['versions'] = [{'id': _text(v.get('id'), 40), 'label': _text(v.get('label'), 120), 'file': _text(v.get('file'), 200),
                           'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0}

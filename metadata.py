@@ -524,7 +524,10 @@ FILM_SUFFIX_CUT=re.compile(r'(?i)\s+[-–]\s+(?:spielfilm|fernsehfilm|dokumentar
                            r'(?:\s+(?:von|nach|mit)\b[^,]*|,[^,]*)?$')
 SRF_QUOTED=re.compile(r'^«([^«»]{2,120})»\s*[-–]\s*(?!«).{3,}$')
 RUBRIC_PIPE=re.compile(r'(?i)\s+\|\s+(?:märchen|film|spielfilm|fernsehfilm|komödie|krimi|drama|dokumentation|doku|kinderfilm|familienfilm|heimatfilm)\s*$')
-QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(LANGUAGE_NOTE,FILM_SUFFIX_CUT,RUBRIC_PIPE)
+# 0.6.184 (Mac-Prüfung 0.6.183, b: „Das Konto, 2. Teil“ als dritte Karte neben „Das Konto (1)/(2)“): Teilangabe als
+# Ordnungszahl am Ende („, 2. Teil“, „ – Teil 2“) – gesucht wird der Film, der Teil folgt aus der Laufzeit
+PART_ORDINAL=re.compile(r'(?i)\s*(?:,|\s[-–])\s*(?:([1-4])\.\s*teil|teil\s+([1-4]))\s*$')
+QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(LANGUAGE_NOTE,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL)
 def query_noise_v06175(title):
     """True if 0.6.175 searches this title differently (requeue once, catalog.query_noise_works)."""
     t=str(title or '')
@@ -534,7 +537,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06175'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»
+SEARCH_REV='v06184'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local

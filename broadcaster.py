@@ -302,6 +302,29 @@ NAME_ONLY=('Kinder',)
 # aus der Beschreibung („Politik, Wirtschaft, Kultur“) entfällt. BR24 nicht (#BR24 Zeitreise ist Geschichte).
 # 0.6.183 (Diagnose Pro 0.6.180, G1: „Hallo Niedersachsen“ 5.288 Werke mit „Kultur“ aus der Reihe nachgetragen): weitere
 # Regional- und Ländermagazine der Dritten mit täglichen Nachrichten.
+# 0.6.184 (Diagnose Pro 0.6.181, G2: DW „Shift“ → Kultur, SRF „Einstein“ → Nachrichten aus den Geschwistern): Wissens- und
+# Technikmagazine, deren Name allein kein Genre verrät. Gilt nur für genau diesen Sendungsnamen beim genannten Sender.
+MAGAZINE_GENRES=(
+    ('einstein',('srf',),['Wissenschaft']),
+    ('shift',('dw',),['Technik']),
+    ('nano',('3sat',),['Wissenschaft']),
+    ('quarks',('wdr','ard'),['Wissenschaft']),
+    ('xenius',('arte',),['Wissenschaft']),
+    ('odysso',('swr',),['Wissenschaft']),
+    ('w wie wissen',('ard','das erste'),['Wissenschaft']),
+    ('planet e.',('zdf',),['Wissenschaft']),
+    ('puls',('srf',),['Wissenschaft']),
+    ('ttt - titel thesen temperamente',('ard','das erste'),['Kultur']),   # Mac-Prüfung 0.6.183 (e): 402 ohne Genre
+    ('ttt',('ard','das erste'),['Kultur']),
+)
+def magazine_genres(name,channel):
+    """Genres of a known science/technology magazine (exact name, its own channel), else []."""
+    import catalog
+    want=catalog.key(name);where=str(channel or '').casefold()
+    for title,channels,genres in MAGAZINE_GENRES:
+        if want==catalog.key(title) and any(where==c or where.startswith(c+' ') or where.startswith(c+'-') for c in channels):
+            return list(genres)
+    return []
 NEWS_NAMES=re.compile(r'(?i)\b(?:hessenschau|abendschau|rbb24|lokalzeit|sachsenspiegel|nordmagazin|buten un binnen|'
                       r'der tag in berlin|brandenburg aktuell|regionalzeit|landesschau aktuell|hallo niedersachsen|'
                       r'schleswig-holstein magazin|sh magazin|hamburg journal|th(?:ü|ue)ringen journal|sachsen-anhalt heute|'

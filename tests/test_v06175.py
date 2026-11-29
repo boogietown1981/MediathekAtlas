@@ -49,7 +49,7 @@ class QueryTitleTests(unittest.TestCase):
                 self.assertEqual(metadata.query_title(title), want)
         self.assertEqual(metadata.film_suffix_year('Taxi für eine Leiche - Fernsehkrimi, Österreich 2002'), 2002)
         self.assertEqual(metadata.film_title_parts('Das Lied der Tochter | Wolfsland'), ['Das Lied der Tochter', 'Wolfsland'])
-        self.assertEqual(metadata.SEARCH_REV, 'v06175')
+        self.assertGreaterEqual(metadata.SEARCH_REV, 'v06175')   # 0.6.184: v06184 („, 2. Teil“)
 
     def test_requeue_selects_only_new_noise(self):
         self.assertTrue(metadata.query_noise_v06175('Tatami (Englisch)'))

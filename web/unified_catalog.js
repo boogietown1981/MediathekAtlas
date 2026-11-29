@@ -328,7 +328,7 @@
     return {source:src,night:!!item.night,offline:src==='youtube'?!!item.offline:undefined,playable:item.playable!==0&&item.playable!==false,web_url:item.web_url||'',id:item.id||'',raw:item,kind:item.kind==='series'?'series':item.kind==='episode'?'episode':'movie',
       title:item.title||'Ohne Titel',year:item.year||null,poster:item.poster||'',description:item.summary||'',
       genres:(item.categories||[]).filter(c=>!SPECIAL.includes(c)),score:item.score||null,duration:item.duration||null,
-      season:item.season,episode:item.episode,badge:typeof item.badge==='string'?item.badge:'',
+      season:item.season,episode:item.episode,badge:typeof item.badge==='string'?item.badge:'',fsk:Number.isInteger(item.fsk)?item.fsk:null,
       lang:typeof item.lang==='string'?item.lang:'',langText:typeof item.lang_text==='string'?item.lang_text:''};
   }
   function genreList(value) {
@@ -522,6 +522,9 @@
     if (langOffer) {const chip=el('span',langOffer.lang,'atlas-uc-lang');chip.title='Sprache: '+(langOffer.langText||langOffer.lang)+(offers.length>1?' ('+labelSource(langOffer)+')':'');badges.append(chip);}
     const pick=pickLabel(scored);
     if (pick) badges.append(el('span',pick,'pick-badge'));
+    // 0.6.184: Altersfreigabe (lokale Medien: NFO, TMDB, Wikidata)
+    const aged=offers.find(o=>Number.isInteger(o.fsk));
+    if (aged) {const chip=el('span','FSK '+aged.fsk,'atlas-uc-fsk');chip.title='Altersfreigabe'+(aged.raw?.age_source?' laut '+aged.raw.age_source:'');badges.append(chip);}
     text.append(badges);
     const description=pickFrom('description',d=>!!d);
     const desc=el('p',description?description.slice(0,260):'','atlas-uc-desc');if(description)desc.title=description.slice(0,600);

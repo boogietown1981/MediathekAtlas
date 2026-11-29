@@ -90,9 +90,28 @@ _ACTIVE = False
 _SYNC_LOCK = threading.Lock()
 
 
+# 0.6.184 (Björn 29.11.2026: „ein paar ohne Cover … dann wäre eine Erwartung, dass ein Cover online nachgeladen wird“;
+# „Die Unglaublichen, Die Schlümpfe, Die Eiskönigin keine FSK“): Altersfreigabe aus der NFO (age, age_source) und aus
+# dem Netz (TMDB-Freigabe DE, Wikidata-FSK über die IMDb-Nummer) sowie ein nachgeladenes Cover – alles nur in
+# lokal.sqlite3, nichts in den Archivordnern.
+EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"), ('online_age', 'INTEGER'),
+                 ('online_age_source', "TEXT NOT NULL DEFAULT ''"), ('online_poster', "TEXT NOT NULL DEFAULT ''"),
+                 ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'))
+_MIGRATED = set()
+DESCRIBE_VERSION = '6184'          # einmal alle NFO neu lesen (Altersfeld, http-Bilder)
+
+
 def _connect(root):
     db = provider_base.connect(root, 'lokal.sqlite3', private=True)
     db.executescript(SCHEMA)
+    key = str(root)
+    if key not in _MIGRATED:
+        have = {r[1] for r in db.execute('PRAGMA table_info(lokal_items)')}
+        for name, decl in EXTRA_COLUMNS:
+            if name not in have:
+                db.execute('ALTER TABLE lokal_items ADD COLUMN %s %s' % (name, decl))
+        db.commit()
+        _MIGRATED.add(key)
     return db
 
 
@@ -237,6 +256,53 @@ def _text(node, tag):
     return (found.text or '').strip() if found is not None and found.text else ''
 
 
+# 0.6.184: Bildadressen alter NFO-Dateien stehen oft noch auf http:// (Kodi, tinyMediaManager). Bekannte Bilddienste
+# liefern dasselbe Bild über https; andere http-Adressen und lokale Pfade bleiben unbenutzt.
+HTTPS_HOSTS = ('image.tmdb.org', 'assets.fanart.tv', 'artworks.thetvdb.com', 'www.thetvdb.com', 'thetvdb.com',
+               'm.media-amazon.com', 'ia.media-imdb.com', 'images-na.ssl-images-amazon.com', 'upload.wikimedia.org')
+
+
+def https_image(value):
+    url = str(value or '').strip()
+    if re.fullmatch(r'https://[A-Za-z0-9.-]+/\S+', url) and not re.search(r'[<>"\']', url):
+        return url
+    m = re.fullmatch(r'http://([A-Za-z0-9.-]+)(/\S+)', url)
+    if m and m.group(1).lower() in HTTPS_HOSTS and not re.search(r'[<>"\']', url):
+        return 'https://' + m.group(1).lower() + m.group(2)
+    return ''
+
+
+# Altersfreigabe in Kodi-/Jellyfin-/Emby-NFO: <mpaa> („FSK 12“, „Germany:12“, „de/12“, „Rated PG-13“, „PG“),
+# <certification> („Germany:6 / USA:PG“), <fsk>, <contentrating>. Deutsche Angabe zählt vor der amerikanischen.
+AGE_TAGS = ('mpaa', 'certification', 'fsk', 'contentrating', 'officialrating')
+_DE_AGE = re.compile(r'(?i)^(?:germany|deutschland|de|ger|fsk)\s*[:/ -]?\s*(?:fsk\s*[-: ]?\s*)?(?:ab\s*)?(0|6|12|16|18)\b')
+_FSK_AGE = re.compile(r'(?i)\bfsk\s*[-: ]?\s*(?:ab\s*)?(0|6|12|16|18)\b|\bfreigegeben ab (0|6|12|16|18)\b|\bohne altersbeschränkung\b')
+_US_AGE = {'G': 0, 'TV-Y': 0, 'TV-G': 0, 'TV-Y7': 6, 'PG': 6, 'TV-PG': 6, 'PG-13': 12, 'TV-14': 12, 'R': 16, 'TV-MA': 16, 'NC-17': 18}
+
+
+def nfo_age(values):
+    """(Alter, Quelle) aus den Altersfeldern einer NFO; None ohne verwertbare Angabe."""
+    german, us = None, None
+    for value in values:
+        for part in re.split(r'\s*[/|,;]\s*(?=[A-Za-z])', str(value or '').strip()):
+            part = part.strip()
+            if not part:
+                continue
+            m = _DE_AGE.match(part) or _FSK_AGE.search(part)
+            if m:
+                age = next((int(g) for g in m.groups() if g is not None), 0)
+                german = age if german is None else max(german, age)
+                continue
+            text = re.sub(r'(?i)^(?:rated\s+|us(?:a)?\s*[:/]\s*)', '', part).strip().upper()
+            if text in _US_AGE:
+                us = _US_AGE[text] if us is None else max(us, _US_AGE[text])
+    if german is not None:
+        return german, 'NFO (FSK)'
+    if us is not None:
+        return us, 'NFO (US-Freigabe)'
+    return None
+
+
 def read_nfo(path):
     """Kodi-/Jellyfin-NFO lesen; {} bei Fehler. Reiner URL-Text: nur die IMDb-Kennung."""
     try:
@@ -283,11 +349,16 @@ def read_nfo(path):
             out['imdb_id'] = value
     if 'tmdb_id' not in out and _text(node, 'tmdbid').isdigit():
         out['tmdb_id'] = _text(node, 'tmdbid')
-    for thumb in node.findall('thumb'):
-        url = (thumb.text or '').strip()
-        if url.startswith('https://') and (thumb.get('aspect') in (None, '', 'poster')):
+    for thumb in list(node.findall('thumb')) + list(node.findall('art/poster')):
+        if thumb.tag == 'thumb' and thumb.get('aspect') not in (None, '', 'poster'):
+            continue
+        url = https_image(thumb.text) or https_image(thumb.get('preview'))
+        if url:
             out['poster'] = url[:600]
             break
+    age = nfo_age([el.text for t in AGE_TAGS for el in node.iter(t)])
+    if age:
+        out['age'], out['age_source'] = age
     seconds = node.find('fileinfo/streamdetails/video/durationinseconds')
     if seconds is not None and (seconds.text or '').strip().isdigit():
         out['seconds'] = int(seconds.text.strip())
@@ -324,6 +395,7 @@ def describe(path, single_in_folder=True):
         out = {'kind': 'episode', 'show': show.get('title') or nfo.get('showtitle') or guess.get('show') or _words(Path(path).parent.name),
                'show_year': show.get('year') or guess.get('year'), 'show_imdb': show.get('imdb_id', ''),
                'show_genres': show.get('genres') or [], 'show_plot': show.get('plot', ''), 'show_poster': show.get('poster', ''),
+               'show_age': (show['age'], show.get('age_source', '')) if show.get('age') is not None else None,
                'season': nfo.get('season', guess.get('season')), 'episode': nfo.get('episode', guess.get('episode')),
                'title': nfo.get('title') or guess.get('title') or '', 'summary': nfo.get('plot', ''),
                'duration': nfo.get('seconds') or (nfo.get('runtime', 0) * 60) or None, 'nfo': bool(nfo or show)}
@@ -332,7 +404,7 @@ def describe(path, single_in_folder=True):
             'year': nfo.get('year') or guess.get('year'), 'imdb_id': nfo.get('imdb_id', ''), 'tmdb_id': nfo.get('tmdb_id', ''),
             'genres': nfo.get('genres') or [], 'summary': nfo.get('plot') or nfo.get('outline', ''),
             'poster': nfo.get('poster', ''), 'duration': nfo.get('seconds') or (nfo.get('runtime', 0) * 60) or None,
-            'nfo': bool(nfo)}
+            'age': (nfo['age'], nfo.get('age_source', '')) if nfo.get('age') is not None else None, 'nfo': bool(nfo)}
 
 
 # ------------------------------------------------------------------ Einlesen
@@ -385,6 +457,11 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
     started = time.monotonic()
     deadline = started + seconds
     summary = []
+    db = _connect(root)
+    try:
+        described = _get(db, 'describe_version')
+    finally:
+        db.close()
     for folder in dirs(root):
         entry = {'folder': folder, 'reachable': _reachable(folder), 'new': 0, 'changed': 0, 'gone': 0, 'files': 0}
         db = _connect(root)
@@ -417,10 +494,11 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
         finally:
             db.close()
         rows, touched, retired = [], [], []
+        fresh_describe = described != DESCRIBE_VERSION
         for path, size, mtime, siblings in files:
             entry['files'] += 1
             old = known.pop(path, None)
-            if old and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
+            if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
                     old['kind'] == 'movie' and _episode_name(path)):
                 touched.append(old['id'])
                 continue
@@ -455,6 +533,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
         with db:
             if all(e['reachable'] and not e.get('incomplete') for e in summary):
                 _set(db, 'last_success', now)
+                _set(db, 'describe_version', DESCRIBE_VERSION)
             _set(db, 'last_attempt', now)
             hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
             hours = hours if hours in RHYTHMS else RESCAN // 3600
@@ -494,8 +573,11 @@ def _store(db, folder, path, size, mtime, info, now):
                     series_id, info.get('season'), info.get('episode'), '', '', int(info.get('nfo', False)), path, folder,
                     size, mtime, now))
         # Angaben der Serie (tvshow.nfo) merken; _series legt die Serienzeile an
-        db.execute('''INSERT INTO lokal_items(id,kind,title,year,genre,summary,poster,imdb_id,nfo,folder,state,seen)
-            VALUES(?,'series',?,?,?,?,?,?,?,?,'ok',?) ON CONFLICT(id) DO UPDATE SET
+        age = info.get('show_age') or (None, '')
+        db.execute('''INSERT INTO lokal_items(id,kind,title,year,genre,summary,poster,imdb_id,nfo,folder,state,seen,age,age_source)
+            VALUES(?,'series',?,?,?,?,?,?,?,?,'ok',?,?,?) ON CONFLICT(id) DO UPDATE SET
+            age=COALESCE(excluded.age,lokal_items.age),
+            age_source=CASE WHEN excluded.age IS NOT NULL THEN excluded.age_source ELSE lokal_items.age_source END,
             year=COALESCE(excluded.year,lokal_items.year),
             genre=CASE WHEN excluded.genre!='' THEN excluded.genre ELSE lokal_items.genre END,
             summary=CASE WHEN excluded.summary!='' THEN excluded.summary ELSE lokal_items.summary END,
@@ -504,16 +586,18 @@ def _store(db, folder, path, size, mtime, info, now):
             nfo=MAX(excluded.nfo,lokal_items.nfo),seen=excluded.seen''',
                    (series_id, show[:240], info.get('show_year'), ', '.join(info.get('show_genres') or []),
                     info.get('show_plot', '')[:4000], info.get('show_poster', ''), info.get('show_imdb', ''),
-                    int(bool(info.get('show_imdb') or info.get('show_genres'))), folder, now))
+                    int(bool(info.get('show_imdb') or info.get('show_genres'))), folder, now, age[0], age[1]))
         return
+    age = info.get('age') or (None, '')
     db.execute('''INSERT INTO lokal_items(id,kind,title,year,duration,genre,summary,poster,imdb_id,tmdb_id,nfo,path,folder,size,
-        mtime,state,seen) VALUES(?,'movie',?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,
+        mtime,state,seen,age,age_source) VALUES(?,'movie',?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',?,?,?) ON CONFLICT(id) DO UPDATE SET
+        title=excluded.title,age=excluded.age,age_source=excluded.age_source,
         year=excluded.year,duration=excluded.duration,genre=excluded.genre,summary=excluded.summary,poster=excluded.poster,
         imdb_id=excluded.imdb_id,tmdb_id=excluded.tmdb_id,nfo=excluded.nfo,size=excluded.size,mtime=excluded.mtime,
         state='ok',seen=excluded.seen''',
                (_hash('f', path), info['title'][:240], info.get('year'), info.get('duration'), ', '.join(info.get('genres') or []),
                 info.get('summary', '')[:4000], info.get('poster', ''), info.get('imdb_id', ''), info.get('tmdb_id', ''),
-                int(info.get('nfo', False)), path, folder, size, mtime, now))
+                int(info.get('nfo', False)), path, folder, size, mtime, now, age[0], age[1]))
 
 
 def _series(db, folder, now):
@@ -537,11 +621,37 @@ def _summary(root, row, reports=None):
     import lokal_enrichment
     report = (reports if reports is not None else lokal_enrichment.all_cached(root)).get(row['id'])
     # NFO mit IMDb-Nummer (Kodi/Jellyfin-Scraper): ihre Genres gelten wie bei JustWatch als eingeordnet
-    return portal_reference.summary(row.get('genre'), report, identified=bool(row.get('imdb_id')), age=None)
+    out = portal_reference.summary(row.get('genre'), report, identified=bool(row.get('imdb_id')), age=row.get('fsk'))
+    if not https_image(row.get('poster')):
+        # 0.6.184: Cover aus dem Abgleich (TMDB/TVDB/Wikidata-Treffer), wenn weder NFO noch Nachladen eines hatten
+        found = https_image(((report or {}).get('metadata') or {}).get('poster'))
+        if found:
+            out['poster'] = found
+            out['poster_source'] = 'Abgleich'
+    return out
+
+
+def effective_age(row):
+    """(Alter, Quelle): deutsche NFO-Angabe, TMDB-Freigabe DE, Wikidata-FSK, zuletzt die US-Freigabe der NFO."""
+    row = row or {}
+    nfo, source = row.get('age'), str(row.get('age_source') or '')
+    if nfo is not None and 'FSK' in source:
+        return nfo, source
+    if row.get('online_age') is not None:
+        return row['online_age'], row.get('online_age_source') or 'TMDB'
+    if row.get('wiki_age') is not None:
+        return row['wiki_age'], 'Wikidata (FSK)'
+    if nfo is not None:
+        return nfo, source or 'NFO'
+    return None, ''
 
 
 def _public(row):
     row = dict(row)
+    row['fsk'], row['age_source'] = effective_age(row)
+    row['poster'] = https_image(row.get('poster')) or https_image(row.get('online_poster'))
+    for key in ('age', 'online_age', 'online_age_source', 'online_poster', 'online_checked', 'wiki_age'):
+        row.pop(key, None)
     row['playable'] = 1 if row['kind'] in ('movie', 'episode') and row['state'] == 'ok' else 0
     row['offline_share'] = row['state'] == 'offline'
     row['local'] = True
@@ -776,11 +886,14 @@ def item(root, item_id):
         except Exception:
             versions = []
     base = parent if row['kind'] == 'episode' and parent else row
-    summary = _summary(root, base, {base['id']: report})
+    base_public = _public(base)
+    summary = _summary(root, base_public, {base['id']: report})
     public = _public(row)
+    if row['kind'] == 'episode' and parent:
+        public['fsk'], public['age_source'] = base_public['fsk'], base_public['age_source']
     if row['state'] == 'offline':
         public['notes'] = ['Freigabe gerade nicht erreichbar: %s' % row['folder']]
-    return {'item': {**public, **summary, 'poster': row.get('poster') or (parent or {}).get('poster') or '', 'versions': versions,
+    return {'item': {**public, **summary, 'poster': public['poster'] or base_public['poster'] or summary.get('poster') or '', 'versions': versions,
                      'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
             'series': _public(parent) if parent else None, 'reference': report}
 
@@ -816,6 +929,16 @@ def play_source(root, item_id):
         raise ValueError('Freigabe nicht erreichbar oder Datei verschoben: %s' % row['folder'])
     title = row['title'] + (' (%s)' % row['year'] if row.get('year') else '')
     return {'kind': 'file', 'path': path, 'title': title, 'duration': row.get('duration') or 0, 'provider': 'lokal'}
+
+
+def age_stamp(root):
+    """Fingerabdruck der nachgeladenen Freigaben (Kinderecke baut neu, wenn sich eine ändert; 0.6.184)."""
+    db = _connect(root)
+    try:
+        return tuple(db.execute("SELECT COUNT(online_age), TOTAL(online_age), COUNT(wiki_age), TOTAL(wiki_age), COUNT(age) "
+                                "FROM lokal_items WHERE kind IN ('movie','series')").fetchone())
+    finally:
+        db.close()
 
 
 def ids(root):

@@ -4,6 +4,8 @@ Dieselbe Umsetzung wie bei den Film-Plattformen (portal_enrichment): Titel und J
 nur eine eindeutige Referenz; Folgen nutzen den Bericht ihrer Serie; Berichte in lokal.sqlite3."""
 from __future__ import annotations
 
+import time
+
 import portal_enrichment as engine
 import lokal
 
@@ -78,17 +80,180 @@ def nfo_lookup(lookup, imdb_id, tmdb_id, row, archive=archive_candidate):
     return wrapped
 
 
-def enrich(root, item_id, settings, *, lookup=None, now=None, force=False):
+def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch=None):
     imdb_id, tmdb_id, row = _nfo_ids(root, item_id)
     if lookup is None:
         import core
         lookup = core.candidates
-    return engine.enrich(SPEC, root, item_id, settings, lookup=nfo_lookup(lookup, imdb_id, tmdb_id, row), now=now, force=force)
+    result = engine.enrich(SPEC, root, item_id, settings, lookup=nfo_lookup(lookup, imdb_id, tmdb_id, row), now=now, force=force)
+    try:
+        artwork(root, item_id, settings, fetch=fetch, now=now, report=result)
+    except Exception as exc:       # das Nachladen kostet nie den Abgleich
+        try:
+            import diagnostics
+            diagnostics.error('lokal_artwork_failed', exc)
+        except Exception:
+            pass
+    return result
+
+
+# ------------------------------------------------------------------ Cover und Altersfreigabe (0.6.184)
+# Björn 29.11.2026: lokale Filme ohne Cover („dann wäre eine Erwartung, dass ein Cover online nachgeladen wird“) und
+# ohne FSK („Die Unglaublichen, Die Schlümpfe, Die Eiskönigin“). Über die Kennung aus NFO oder Abgleich: TMDB-Datensatz
+# (deutsches Plakat, Freigabe DE aus release_dates bzw. content_ratings); ohne TMDB-Kennung über die IMDb-Nummer
+# (TMDB find). Gespeichert in lokal.sqlite3 (online_poster, online_age), nie in den Archivordnern.
+ARTWORK_TTL = 30 * 86400
+ARTWORK_RETRY = 86400
+TMDB_IMAGE = 'https://image.tmdb.org/t/p/w500'
+
+
+def _needs(row):
+    poster = not lokal.https_image(row.get('poster')) and not lokal.https_image(row.get('online_poster'))
+    age = not (row.get('age') is not None and 'FSK' in str(row.get('age_source') or '')) and row.get('online_age') is None
+    return poster, age
+
+
+def known_ids(row, report):
+    """(IMDb-Nummer, TMDB-Nummer) aus NFO, sonst aus dem eindeutigen Abgleich."""
+    import portal_reference
+    imdb, tmdb = str(row.get('imdb_id') or ''), str(row.get('tmdb_id') or '')
+    sel = portal_reference.selected(report) or {}
+    ref = str(sel.get('reference_id') or '')
+    if not imdb and sel.get('provider') in ('IMDb Offline', 'OMDb') and lokal.IMDB.fullmatch(ref):
+        imdb = ref
+    if not tmdb and sel.get('provider') == 'TMDB' and ref.split('/')[-1].isdigit():
+        tmdb = ref.split('/')[-1]
+    if not imdb and lokal.IMDB.fullmatch(str(((report or {}).get('metadata') or {}).get('imdb_id') or '')):
+        imdb = report['metadata']['imdb_id']
+    return (imdb if lokal.IMDB.fullmatch(imdb) else ''), (tmdb if tmdb.isdigit() else '')
+
+
+def tmdb_age(data, series):
+    """Freigabe DE aus einem TMDB-Datensatz (strengste Angabe); None ohne deutsche Angabe."""
+    import categories
+    ages = []
+    if series:
+        for r in ((data.get('content_ratings') or {}).get('results') or []):
+            if r.get('iso_3166_1') == 'DE':
+                ages.append(categories.age_of(r.get('rating')))
+    else:
+        for r in ((data.get('release_dates') or {}).get('results') or []):
+            if r.get('iso_3166_1') == 'DE':
+                ages += [categories.age_of(x.get('certification')) for x in r.get('release_dates') or [] if str(x.get('certification') or '').strip()]
+    ages = [a for a in ages if a is not None]
+    return max(ages) if ages else None
+
+
+def artwork(root, item_id, settings, *, fetch=None, now=None, report=None):
+    """Cover und Freigabe eines lokalen Films/einer Serie nachladen (höchstens alle 30 Tage). Rückgabe: Zusammenfassung."""
+    now = time.time() if now is None else float(now)
+    db = lokal._connect(root)
+    try:
+        row = engine.subject(SPEC, db, item_id)
+    finally:
+        db.close()
+    if row.get('kind') not in ('movie', 'series'):
+        return {'status': 'skip'}
+    need_poster, need_age = _needs(row)
+    if not need_poster and not need_age:
+        return {'status': 'complete'}
+    if report is None or report.get('status') is None:
+        report = cached(root, row['id'])
+    key = str((settings or {}).get('tmdb') or '')
+    found = {'checked': now}
+    status = 'no_key'
+    if key:
+        if fetch is None:
+            import core
+            fetch = core.tmdb
+        series = row['kind'] == 'series'
+        imdb, tmdb = known_ids(row, report)
+        status = 'no_id'
+        try:
+            if not tmdb and imdb:
+                hit = fetch('find/' + imdb, key, {'external_source': 'imdb_id'}) or {}
+                results = hit.get('tv_results' if series else 'movie_results') or []
+                if len(results) == 1 and str(results[0].get('id') or '').isdigit():
+                    tmdb = str(results[0]['id'])
+            if tmdb:
+                endpoint = 'tv' if series else 'movie'
+                data = fetch('%s/%s' % (endpoint, tmdb), key, {'append_to_response': 'content_ratings' if series else 'release_dates'}) or {}
+                path = str(data.get('poster_path') or '')
+                if path.startswith('/') and not any(ch in path for ch in '<>"\' '):
+                    found['poster'] = TMDB_IMAGE + path
+                found['age'] = tmdb_age(data, series)
+                status = 'ok'
+        except Exception:
+            found['checked'] = now - ARTWORK_TTL + ARTWORK_RETRY     # Dienst gestört: morgen erneut
+            status = 'error'
+    db = lokal._connect(root)
+    try:
+        with db:
+            db.execute("""UPDATE lokal_items SET online_checked=?,
+                online_poster=CASE WHEN ?!='' THEN ? ELSE online_poster END,
+                online_age=COALESCE(?,online_age),
+                online_age_source=CASE WHEN ? IS NOT NULL THEN 'TMDB (FSK)' ELSE online_age_source END WHERE id=?""",
+                       (found['checked'], found.get('poster', ''), found.get('poster', ''), found.get('age'), found.get('age'), row['id']))
+    finally:
+        db.close()
+    return {'status': status, 'poster': bool(found.get('poster')), 'age': found.get('age')}
+
+
+def artwork_pending(root, limit=10, now=None):
+    """Filme/Serien ohne Cover oder ohne deutsche Freigabe, seit 30 Tagen nicht nachgefragt."""
+    now = time.time() if now is None else float(now)
+    db = lokal._connect(root)
+    try:
+        rows = db.execute("""SELECT id FROM lokal_items WHERE kind IN ('movie','series') AND state='ok' AND online_checked<?
+            AND ((poster NOT LIKE 'https://%' AND online_poster='') OR (online_age IS NULL AND NOT (age IS NOT NULL AND age_source LIKE '%FSK%')))
+            ORDER BY online_checked, title LIMIT ?""", (now - ARTWORK_TTL, max(1, int(limit)))).fetchall()
+    finally:
+        db.close()
+    return [r[0] for r in rows]
 
 
 def pending(root, limit=10, now=None):
-    return engine.pending(SPEC, root, limit, now)
+    out = engine.pending(SPEC, root, limit, now)
+    if len(out) < limit:
+        out += [i for i in artwork_pending(root, limit - len(out), now) if i not in out]
+    return out
 
 
 def metrics(root):
     return engine.metrics(SPEC, root)
+
+
+def _wiki_rows(root):
+    reports = all_cached(root)
+    db = lokal._connect(root)
+    try:
+        rows = [dict(r) for r in db.execute("SELECT * FROM lokal_items WHERE kind IN ('movie','series') AND state IN ('ok','offline')")]
+    finally:
+        db.close()
+    return [(r, known_ids(r, reports.get(r['id']))[0]) for r in rows]
+
+
+def wiki_refs(root, all_refs=False):
+    """IMDb-Nummern lokaler Titel ohne deutsche Freigabe – für die Wikidata-FSK-Runde (kids_rules.fetch_round).
+    ``all_refs``: alle Nummern (Abgleich der gespeicherten Freigaben)."""
+    out = []
+    for row, imdb in _wiki_rows(root):
+        if imdb and (all_refs or _needs(row)[1]) and imdb not in out:
+            out.append(imdb)
+    return out
+
+
+def store_wiki_ages(root, ages):
+    """Wikidata-FSK (ref → Alter oder None) an die lokalen Titel schreiben. Rückgabe: Anzahl geänderter Titel."""
+    changed = []
+    for row, imdb in _wiki_rows(root):
+        if imdb and imdb in ages and row.get('wiki_age') != ages[imdb]:
+            changed.append((ages[imdb], row['id']))
+    if changed:
+        db = lokal._connect(root)
+        try:
+            with db:
+                db.executemany('UPDATE lokal_items SET wiki_age=? WHERE id=?', changed)
+        finally:
+            db.close()
+    return len(changed)

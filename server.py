@@ -1440,7 +1440,9 @@ def post_kids_rules(self,path,d):
     # neuen Liste gilt die bisherige ohne ihn (vorher ~20 s Zwischenstand „14 Serien“)
     narrow=([{'kind':kind,'id':value}] if 'max_age' not in result and 'live' not in result and (result.get('choice')=='block' or
             (not result.get('choice') and locals().get('before')=='allow')) else None)
-    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate(widen=widen,narrow=narrow)
+    # 0.6.184 (Mac-Prüfung 0.6.183, a): Zurücknehmen einer Sperre bringt die eben herausgenommene Kachel sofort zurück
+    restore=[{'kind':kind,'id':value}] if widen and not result.get('choice') and locals().get('before')=='block' else None
+    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore)
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
     diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
     return self.send(result)
@@ -3027,6 +3029,12 @@ if __name__=='__main__':
                 if STOP.wait(600 if kids_catalog.LAST_FETCH.get('stopped') else 3600):return
         threading.Thread(target=prewarm_listing,daemon=True,name='catalog_listing_prewarm').start()
         # 0.6.99: Altersfreigaben (FSK) erkannter Werke aus Wikidata für die Kinderecke
+        # 0.6.184: auch die IMDb-Nummern lokaler Filme/Serien (Björn: „Die Unglaublichen … keine FSK“)
+        def lokal_ages(ages):
+            n=lokal_enrichment.store_wiki_ages(ROOT,ages)
+            if n:kids_catalog.invalidate(widen=True)
+            return n
+        kids_rules.EXTRA_SOURCES[:]=[(lambda all_refs=False:lokal_enrichment.wiki_refs(ROOT,all_refs=all_refs),lokal_ages)]
         threading.Thread(target=kids_rules.loop,args=(db,STOP,VERSION,diagnostics.event,diagnostics.error),
                          kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='kids_ages').start()
         threading.Thread(target=IMDB.loop,daemon=True,name='imdb_archive').start()

@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.184 – Lokale Medien Cover/FSK, Reihenfilme, Mehrteiler, Magazin-Genres (29. November 2026)
+- Automatisch: tests/test_v06184.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.184.
+
 ## 0.6.183 – Befunde 0.6.181, Diagnose 0.6.180 (29. November 2026)
 - Automatisch: tests/test_v06183.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.183.
 
