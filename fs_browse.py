@@ -233,7 +233,7 @@ def native_result(job):
     with _NATIVE_LOCK:
         if _NATIVE['id'] != job or _NATIVE['state'] is None:
             return {'pending': False, 'path': '', 'cancelled': True, 'gone': True}
-        state = dict(_NATIVE['state'])
+        state = dict(_NATIVE['state'], id=job)
         if not state.get('pending'):
             _NATIVE['state'] = None
         return state

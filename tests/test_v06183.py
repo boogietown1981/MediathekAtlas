@@ -148,7 +148,7 @@ class LocalFollowUpTests(unittest.TestCase):
                 mock.patch.object(kc, 'invalidate') as inv, mock.patch('task_control.note') as note:
             lokal._ACTIVE = True
             lokal._run(tmp)
-        inv.assert_called_once_with(widen=True)
+        inv.assert_called_once_with(widen=True, reason='lokal_neu')   # 0.6.188: mit Anlass
         self.assertEqual(note.call_args_list[-1][0], ('catalog:lokal', ''))
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(lokal, 'scan', return_value=[{'new': 0, 'files': 3}]), \
                 mock.patch.object(kc, 'invalidate') as inv:
@@ -172,7 +172,9 @@ class BlockKeepsListTests(unittest.TestCase):
         self.addCleanup(kc.invalidate); self.addCleanup(kc._LAST.clear); self.addCleanup(kc._BUILDING.clear)
 
     def shelf(self, value):
-        with mock.patch.object(kc, 'build', return_value=value), mock.patch.object(kc, '_follow_up'), mock.patch('diagnostics.event'):
+        # 0.6.188: nach einer Sperre antwortet die bisherige Liste sofort; der Hintergrund-Aufbau bleibt hier aus
+        with mock.patch.object(kc, 'build', return_value=value), mock.patch.object(kc, '_follow_up'), mock.patch('diagnostics.event'), \
+                mock.patch.object(kc, '_refresh'):
             return kc.shelf('/r', None, page=lambda *a, **k: {})
 
     def test_block_shows_old_list_without_the_title(self):

@@ -43,7 +43,8 @@ function build(){
   const b=q('picker-native');b.disabled=true;q('picker-status').textContent='Finder-Fenster ist geöffnet – dort auswählen oder abbrechen …';
   // 0.6.187: der Dialog läuft im Hintergrund; die Seite fragt jede Sekunde kurz nach (keine Anfrage wartet 60 s)
   try{const s=state;let r=await api('fs-native',{mode:s.opts.mode,start:s.path||'',prompt:s.opts.title||''});
-   while(r.pending&&state===s){await new Promise(ok=>setTimeout(ok,1000));r=await api('fs-native?id='+encodeURIComponent(r.id));}
+   const job=r.id;   // 0.6.188 (Mac-Prüfung 0.6.187: zweite Abfrage mit id=undefined → sofort „abgebrochen“)
+   while(r.pending&&state===s){await new Promise(ok=>setTimeout(ok,1000));r=await api('fs-native?id='+encodeURIComponent(job));}
    if(state!==s)return;
    if(r.path){await choose(r.path);return;}
    q('picker-status').textContent=r.timeout?'Finder-Fenster nach 10 Minuten ohne Auswahl geschlossen.':'Im Finder abgebrochen.';}

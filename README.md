@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.187
+# MediathekAtlas · 0.6.188
+
+## Neu in 0.6.188: Kinderecke antwortet immer sofort, Freigaben sofort sichtbar
+- Nach Freigeben, Sperren oder neu eingelesenen Titeln zeigt die Kinderecke sofort die bisherige Liste (ohne Gesperrtes) und baut die neue im Hintergrund; kein Abruf wartet mehr. Ein lokaler Titel aus der Warteliste steht nach „Freigeben“ sofort in der Kinderecke.
+- Nachgeladene Altersfreigaben lokaler Filme kommen gesammelt (höchstens alle 5 Minuten) in die Kinderecke.
+- Lokale Kindertitel, die der Katalog unter einem gleichnamigen Werk führt („Die Schule der magischen Tiere“), stehen trotzdem in der Kinderecke. Eine Fassungs-Kachel übernimmt FSK und Cover aus den anderen Fassungen.
+- Finder-Fenster: Die Seite meldet nicht mehr nach 3 Sekunden „abgebrochen“.
 
 ## Neu in 0.6.187: Kinderecke ruhig auch bei laufender Erkennung, Finder-Fenster ohne Fehlermeldung
 - Die Kinderecke baut ihre Liste nur noch neu, wenn sich an ihr selbst etwas ändert. Die Arbeit der Erkennung am übrigen Katalog und das Nachladen von Cover und FSK für Filme außerhalb der Kinderecke zählen nicht mehr. Änderungen, die nur im Hintergrund auffallen, werden gesammelt und höchstens alle 5 Minuten übernommen. Freigeben, Sperren und die Altersgrenze wirken weiter sofort.

@@ -565,5 +565,107 @@ class Befund06186(unittest.TestCase):
         self.assertIn("['Cover', m.cover_note]", (Path(kc.__file__).parent / 'web/portal_title.js').read_text(encoding='utf-8'))
 
 
+class Befund06187(unittest.TestCase):
+    """Mac-Prüfung 0.6.187: Abruf wartete 32 s, Freigabe 39,7 s, Gründe „wartend/unbekannt/erster“, Finder id=undefined,
+    Fassungs-Kachel ohne FSK, „Die Schule der magischen Tiere“ fehlte."""
+
+    def setUp(self):
+        kc.invalidate()
+        self.addCleanup(kc.invalidate)
+        self.addCleanup(kc._LAST.clear)
+        self.addCleanup(kc._BUILDING.clear)
+        self.full = {'movies': [{'id': 'lokal:' + 'f' + '1' * 20, 'title': 'Bolt', 'source': 'lokal'}], 'series': [], 'pending': False}
+
+    def first(self):
+        with mock.patch.object(kc, 'build', return_value=self.full), mock.patch('diagnostics.event'):
+            kc.shelf('/r', None, page=lambda *a, **k: {})
+
+    def test_release_answers_at_once_and_builds_in_background(self):
+        self.first()
+        kc.invalidate(widen=True)
+        with mock.patch.object(kc, 'build') as build, mock.patch.object(kc, '_refresh') as refresh:
+            out = kc.shelf('/r', None, page=lambda *a, **k: {})
+        self.assertEqual(build.call_count, 0)                              # kein wartender Aufbau
+        self.assertEqual(refresh.call_count, 1)
+        self.assertEqual(out['movies'][0]['title'], 'Bolt')
+        self.assertEqual(kc._REASON[0], 'freigabe')
+        self.assertTrue(out['renewing'])                                    # kids.js fragt nach 3 s wieder
+        self.assertIn("else if (cat.renewing) setTimeout(load, 3000);", (Path(kc.__file__).parent / 'web/kids.js').read_text(encoding='utf-8'))
+
+    def test_reason_is_named(self):
+        self.first()
+        kc.invalidate(widen=True, reason='lokal_neu')
+        seen = []
+        real = kc._build_store
+        with mock.patch.object(kc, 'build', return_value=self.full), mock.patch('diagnostics.event'), \
+                mock.patch.object(kc, '_build_store', side_effect=lambda *a, **k: seen.append(list(kc._CHANGED.get('/r') or [])) or real(*a, **k)), \
+                mock.patch.object(kc, '_inputs', return_value=(('index_movies', 'x'),)):
+            kc._refresh('/r', None, None, True, None)
+        self.assertEqual(seen, [['lokal_neu']])
+
+    def test_hard_invalidate_still_waits(self):
+        self.first()
+        kc.invalidate()                                                    # Altersgrenze: nie die alte Liste
+        self.assertNotIn('/r', kc._CACHE)
+
+    def test_local_release_is_added_at_once(self):
+        self.first()
+        item = {'id': 'f' + '2' * 20, 'kind': 'movie', 'title': 'Die Schule der magischen Tiere', 'categories': ['Familie'],
+                'genre': 'Familie', 'fsk': None, 'playable': 1, 'poster': ''}
+        mod = mock.Mock()
+        mod.listing.side_effect = lambda root, view, limit=None: {'items': [item] if view == 'movies' else []}
+        kc.invalidate(widen=True)
+        with mock.patch.object(kc, '_local_choices', return_value={'lokal:' + item['id']: 'allow'}), \
+                mock.patch.object(kc, '_current_limit', return_value=12):
+            self.assertTrue(kc.add_local('/r', None, {'lokal': mod}, item['id']))
+        titles = [t['title'] for t in kc._CACHE['/r'][1]['movies']]
+        self.assertIn('Die Schule der magischen Tiere', titles)
+        self.assertEqual(kc._CACHE['/r'][0], float('-inf'))               # Neuaufbau folgt trotzdem
+
+    def test_kids_category_title_missing_from_index_is_added(self):
+        item = {'id': 'f' + '3' * 20, 'kind': 'movie', 'title': 'Die Schule der magischen Tiere 2', 'categories': ['Kinder', 'Familie'],
+                'genre': 'Familie', 'fsk': 0, 'playable': 1, 'poster': ''}
+        mod = mock.Mock()
+        mod.listing.side_effect = lambda root, view, limit=None: {'items': [item] if view == 'movies' else []}
+        with mock.patch.object(kc, '_local_choices', return_value={}):
+            got = kc._allowed_local('/r', None, 'movies', set(), {'lokal': mod}, 12)
+            self.assertEqual([t['title'] for t in got], ['Die Schule der magischen Tiere 2'])
+            present = {'title:' + kc._title_key('Die Schule der magischen Tiere 2')}       # schon über den Index da
+            self.assertEqual(kc._allowed_local('/r', None, 'movies', present, {'lokal': mod}, 12), [])
+            item['fsk'] = 16
+            self.assertEqual(kc._allowed_local('/r', None, 'movies', set(), {'lokal': mod}, 12), [])
+
+    def test_version_tile_takes_the_age_of_another_version(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_v06182 import row
+        a = dict(row(1, 'Narnia - (2005) - 2160p.mkv', ref_title='Narnia', ref_year=2005, gb=20), fsk=None, poster='', local_poster='')
+        b = dict(row(2, 'Narnia - (2005) - 720p.mp4', ref_title='Narnia', ref_year=2005, gb=2), fsk=12, age_source='NFO (FSK)',
+                 poster='', local_poster='/api/kids-image?lokal=f%020d' % 2)
+        out = lokal.group_versions([a, b])
+        self.assertEqual(len(out), 1)
+        self.assertEqual((out[0]['fsk'], out[0]['age_source']), (12, 'NFO (FSK)'))
+        self.assertEqual(out[0]['local_poster'], '/api/kids-image?lokal=f%020d' % 2)
+        tile = kc._from_offer({'source': 'lokal', 'item': out[0]}, 'movies')
+        self.assertEqual(tile['lokal_picture'], 'f%020d' % 2)
+
+    def test_finder_poll_keeps_the_id(self):
+        import fs_browse
+        import threading
+        gate = threading.Event()
+        job = fs_browse.native_start('dir', runner=lambda args, **kw: gate.wait(5) and mock.Mock(returncode=0, stdout='/x\n', stderr=''))
+        self.assertEqual(fs_browse.native_result(job['id'])['id'], job['id'])
+        gate.set()
+        picker = (Path(kc.__file__).parent / 'web/folder_picker.js').read_text(encoding='utf-8')
+        self.assertIn("api('fs-native?id='+encodeURIComponent(job))", picker)
+
+    def test_background_sources_do_not_invalidate(self):
+        server = (Path(kc.__file__).parent / 'server.py').read_text(encoding='utf-8')
+        body = server[server.index('def lokal_ages(ages):'):server.index('kids_rules.EXTRA_SOURCES[:]')]
+        self.assertNotIn('kids_catalog.invalidate', body)
+        self.assertIn("if not lokal_tile:catalog.invalidate_listings(drop=True);unified_index.invalidate()", server)
+        src = Path(lokal.__file__).read_text(encoding='utf-8')
+        self.assertIn("if summary and any(e.get('new') or e.get('gone') or e.get('offline') for e in summary):", src)
+
+
 if __name__ == '__main__':
     unittest.main()

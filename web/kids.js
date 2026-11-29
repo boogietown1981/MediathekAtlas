@@ -266,6 +266,7 @@
       state.groups = Array.isArray(cat.groups) ? cat.groups : [];
       state.pending = !!cat.pending;     // 0.6.103: unvollständige Liste nach dem Start sichtbar als „wird geladen“
       if (cat.pending) setTimeout(load, 8000);   // der Katalog wird nach dem Start noch zusammengestellt
+      else if (cat.renewing) setTimeout(load, 3000);   // 0.6.188: neue Liste nach Freigabe/Sperre wird im Hintergrund gebaut
     }
     catch (e) { if (!state.videos.length && !state.movies.length) { $('kids-main').replaceChildren(make('p', 'kids-empty', 'Gerade nicht erreichbar. Gleich nochmal versuchen.')); } return; }
     if (!$('kids-stage').hidden) return;      // nicht während des Abspielens umbauen

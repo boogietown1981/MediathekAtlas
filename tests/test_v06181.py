@@ -26,9 +26,16 @@ class WidenTests(unittest.TestCase):
     def test_release_keeps_the_finished_list_until_the_new_one(self):
         self.assertEqual(len(self.shelf(FULL)[0]['series']), 555)
         kc.invalidate(widen=True)
-        out, follow = self.shelf(PENDING)
+        with mock.patch.object(kc, '_refresh') as refresh:   # 0.6.188: bisherige Liste sofort, Aufbau im Hintergrund
+            out, _ = self.shelf(PENDING)
+        self.assertEqual(len(out['series']), 555)
+        self.assertEqual(refresh.call_count, 1)
+        with mock.patch.object(kc, 'build', return_value=PENDING), mock.patch.object(kc, '_follow_up') as follow, \
+                mock.patch('diagnostics.event'):
+            kc._build_store('/r', None, None, True, None)
+        out = kc._CACHE['/r'][1]
         self.assertEqual(len(out['series']), 555)            # bisherige fertige Liste statt 14 Serien
-        self.assertFalse(out['pending']); self.assertEqual(follow, 1)    # Nachläufe bauen weiter
+        self.assertFalse(out['pending']); self.assertEqual(follow.call_count, 1)    # Nachläufe bauen weiter
         kc._CACHE.clear()
         self.assertEqual(len(self.shelf(NEW)[0]['series']), 556)
         kc._CACHE.clear()

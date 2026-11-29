@@ -875,6 +875,22 @@ def group_versions(rows):
             main['versions'] = [{'id': r['id'], 'label': version_label(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
                                  'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
                                  'resolution': r['_facts'].get('res') or ''} for r in cluster]
+            # 0.6.188 (Mac-Prüfung 0.6.187: Narnia ohne FSK, weil nur eine Nebenfassung eine NFO-Freigabe hatte): dieselbe
+            # Kachel übernimmt Freigabe (die strengste deutsche) und Cover aus den anderen Fassungen
+            if main.get('fsk') is None:
+                aged = [r for r in cluster[1:] if isinstance(r.get('fsk'), int)]
+                if aged:
+                    best = max(aged, key=lambda r: r['fsk'])
+                    main['fsk'], main['age_source'] = best['fsk'], best.get('age_source') or ''
+                    main.pop('us_age', None)
+                elif main.get('us_age') is None:
+                    us = [r for r in cluster[1:] if isinstance(r.get('us_age'), int)]
+                    if us:
+                        main['us_age'] = max(r['us_age'] for r in us)
+            if not main.get('poster') and not main.get('local_poster'):
+                donor = next((r for r in cluster[1:] if r.get('poster') or r.get('local_poster')), None)
+                if donor:
+                    main['poster'], main['local_poster'] = donor.get('poster') or '', donor.get('local_poster') or ''
             drop |= {r['id'] for r in cluster[1:]}
     return [r for r in rows if r['id'] not in drop]
 
@@ -1098,9 +1114,10 @@ def _run(root):
             task_control.note('catalog:lokal', '')
             # 0.6.183 (Mac-Prüfung 0.6.182, d): neu eingelesene lokale Kindertitel ohne Warten auf den nächsten Neuaufbau;
             # bis die neue Liste fertig ist, gilt die bisherige
-            if summary and any(e.get('new') or e.get('changed') or e.get('gone') or e.get('offline') for e in summary):
+            # 0.6.188: nur neue/verschwundene Dateien (ein Neu-Lesen aller NFO zählt „changed“ und übernimmt der Stempel)
+            if summary and any(e.get('new') or e.get('gone') or e.get('offline') for e in summary):
                 import kids_catalog
-                kids_catalog.invalidate(widen=True)
+                kids_catalog.invalidate(widen=True, reason='lokal_neu')
         except Exception:
             pass
 

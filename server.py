@@ -1442,7 +1442,11 @@ def post_kids_rules(self,path,d):
             (not result.get('choice') and locals().get('before')=='allow')) else None)
     # 0.6.184 (Mac-Prüfung 0.6.183, a): Zurücknehmen einer Sperre bringt die eben herausgenommene Kachel sofort zurück
     restore=[{'kind':kind,'id':value}] if widen and not result.get('choice') and locals().get('before')=='block' else None
-    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore)
+    # 0.6.188: eine lokale Kachel (tile:lokal:…) ändert weder Katalog noch gemeinsamen Index – nur die Kinderliste
+    lokal_tile=kind=='tile' and value.startswith('lokal:') and 'max_age' not in result and 'live' not in result
+    if not lokal_tile:catalog.invalidate_listings(drop=True);unified_index.invalidate()
+    kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore)
+    if lokal_tile and result.get('choice')=='allow':kids_catalog.add_local(ROOT,db,_UNIFIED_SOURCES,value[6:])
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
     diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
     return self.send(result)
@@ -3046,9 +3050,9 @@ if __name__=='__main__':
         # 0.6.99: Altersfreigaben (FSK) erkannter Werke aus Wikidata für die Kinderecke
         # 0.6.184: auch die IMDb-Nummern lokaler Filme/Serien (Björn: „Die Unglaublichen … keine FSK“)
         def lokal_ages(ages):
-            n=lokal_enrichment.store_wiki_ages(ROOT,ages)
-            if n:kids_catalog.invalidate(widen=True)
-            return n
+            # 0.6.188 (Mac-Prüfung 0.6.187: Abruf wartete 32 s nach der Wikidata-Runde): kein invalidate – der Stempel der
+            # Kinderecke sieht neu aufgenommene lokale Titel und übernimmt sie gebündelt
+            return lokal_enrichment.store_wiki_ages(ROOT,ages)
         kids_rules.EXTRA_SOURCES[:]=[(lambda all_refs=False:lokal_enrichment.wiki_refs(ROOT,all_refs=all_refs),lokal_ages)]
         threading.Thread(target=kids_rules.loop,args=(db,STOP,VERSION,diagnostics.event,diagnostics.error),
                          kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='kids_ages').start()

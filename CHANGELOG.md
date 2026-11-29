@@ -1,3 +1,12 @@
+## 0.6.188 – Mac-Prüfung 0.6.187 (BEFUND-06187); auf 0.6.187
+- `kids_catalog.invalidate(widen|narrow|restore, reason)`: bisherige fertige Liste bleibt als veraltet (-inf) im Speicher, Abruf antwortet sofort, Neuaufbau im Hintergrund; nur das harte invalidate (Altersgrenze, Heilung) leert. `_REASON` → `changed` (freigabe, sperre, zurück, lokal_neu, zurückgesetzt) statt erster/unbekannt.
+- Server: Wikidata-Runde (`lokal_ages`) ohne invalidate (Stempel + Bündeln); Wahl einer lokalen Kachel ohne Katalog-/Index-Leerung, Freigabe über `kids_catalog.add_local` sofort in der Liste. `lokal._run` invalidiert nur bei neuen/verschwundenen/offline Dateien.
+- `_local_kids_missed`: lokale Titel der Kategorie „Kinder“, die der Index nicht unter Kinder führt (gleichnamiges Katalogwerk), über `_allowed_local` mit Grenzen/Sperrwörtern.
+- `lokal.group_versions`: Hauptfassung übernimmt FSK (strengste), US-Freigabe und Cover der anderen Fassungen; `_local_picture` nimmt die Kennung aus `local_poster`.
+- Finder: `native_result` liefert `id`, folder_picker.js fragt mit fester Kennung.
+- `shelf` meldet `renewing` bei veralteter Liste nach invalidate, kids.js fragt dann nach 3 s erneut (Klicktest kids_corner: freigegebener Film erscheint).
+- tests/test_v06185.py (Befund06187), test_v06181/test_v06183 angepasst.
+
 ## 0.6.187 – Mac-Prüfung 0.6.185/0.6.186 (BEFUND-06184, BEFUND-06185); auf 0.6.186
 - K3 Teil 2 (Neuaufbau weiter alle 2:10 min, changed works/genres/lokal): `kids_catalog._inputs` ohne Werke/Angebote/Genres des ganzen Katalogs; `_local_stamp` = aufgenommene lokale Kacheln (Kennung, Bild, FSK) statt `lokal.kids_stamp` (entfernt; TMDB-Nachladen schrieb jedes Mal); `REBUILD_MIN` 300 s bündelt Hintergrund-Änderungen (`DEFERRED`, Ereignis `deferred_before`); invalidate() wirkt weiter sofort. postponed_before 0 ohne Downloads ist erwartet (nur nach weichem invalidate).
 - Finder-Fenster: `fs_browse.native_start`/`native_result`, POST /api/fs-native startet im Hintergrund, GET /api/fs-native?id= fragt nach; folder_picker.js fragt jede Sekunde (kein 60-s-Abbruch, kein BrokenPipe nach 600 s).

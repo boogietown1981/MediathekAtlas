@@ -180,8 +180,9 @@ def _from_offer(offer, view, limit=None):
 
 def _local_picture(tile, item):
     """0.6.185: Cover-Datei eines lokalen Titels (kids.js lädt sie über /api/kids-image?lokal=…, auch ohne Netz)."""
-    if tile['source'] == 'lokal' and not tile.get('poster') and str(item.get('local_poster') or '').startswith('/api/kids-image?lokal='):
-        tile['lokal_picture'] = str(item.get('id'))
+    local = str(item.get('local_poster') or '')
+    if tile['source'] == 'lokal' and not tile.get('poster') and re.fullmatch(r'/api/kids-image\?lokal=[fse][0-9a-f]{20}', local):
+        tile['lokal_picture'] = local.rsplit('=', 1)[1]      # 0.6.188: auch das Cover einer anderen Fassung
     return tile
 
 
@@ -197,7 +198,8 @@ def build(root, db, modules=None, merge=True, page=None):
         started = time.monotonic()
         tiles, pend = _collect(root, db, page, view, merge, modules, limit)
         try:
-            tiles += _allowed_local(root, db, view, {t['id'] for t in tiles}, modules, limit)
+            present = {t['id'] for t in tiles} | {'title:' + _title_key(t.get('title')) for t in tiles}
+            tiles += _allowed_local(root, db, view, present, modules, limit)
         except Exception as exc:          # das lokale Archiv kostet nie die Liste
             _skipped({'source': 'lokal'}, exc)
         timings['collect_' + view] = round(time.monotonic() - started, 2)
@@ -248,7 +250,7 @@ def _allowed_local(root, db, view, present, modules, limit=None):
     for item in mod.listing(root, view, limit='all').get('items') or []:
         tile = _from_offer({'source': 'lokal', 'item': item}, view)
         if tile and tile['id'] not in present and tile['id'] not in blocked and (
-                tile['id'] in allowed or local_auto(item, limit)):
+                tile['id'] in allowed or local_auto(item, limit) or _local_kids_missed(item, tile, present, view, limit)):
             try:
                 tile['group'] = group_of({'offers': [{'source': 'lokal', 'item': item}]})
             except Exception:
@@ -259,6 +261,47 @@ def _allowed_local(root, db, view, present, modules, limit=None):
                 tile['fsk'] = item.get('fsk')
             out.append(tile)
     return out
+
+
+def _local_kids_missed(item, tile, present, view, limit):
+    """0.6.188 (Mac-Prüfung 0.6.187: „Die Schule der magischen Tiere“ 1+2 mit Kategorie „Kinder“ fehlten, kids_local_missing):
+    ein lokaler Titel der Kategorie „Kinder“, den der gemeinsame Index nicht unter „Kinder“ führt (z. B. mit einem
+    gleichnamigen Katalogwerk anderer Genres zusammengeführt), kommt hier hinein – mit denselben Grenzen wie dort."""
+    import categories
+    cats = [str(x) for x in item.get('categories') or ()]
+    if 'Kinder' not in cats or limit is None or ('title:' + _title_key(tile.get('title'))) in present:
+        return False
+    if any(bad in cats for bad in categories.NOT_FOR_KIDS) or word_blocked(item.get('title')):
+        return False
+    age = item.get('fsk')
+    if isinstance(age, int) and not isinstance(age, bool) and age > limit:
+        return False
+    return _platform_ok('lokal', item, view, limit)
+
+
+def add_local(root, db, modules, item_id):
+    """0.6.188 (Mac-Prüfung 0.6.187: Freigabe aus der Warteliste erst nach 39,7 s sichtbar): eine freigegebene lokale
+    Kachel kommt sofort in die bisherige Liste; der Neuaufbau im Hintergrund ordnet sie danach ein."""
+    key = str(root)
+    target = 'lokal:%s' % item_id
+    try:
+        limit = _current_limit(db)
+        found = {view: [t for t in _allowed_local(root, db, view, set(), modules, limit) if t['id'] == target]
+                 for view in ('movies', 'series')}
+    except Exception:
+        return False
+    with _LOCK:
+        last = _LAST.get(key)
+        if not last or not any(found.values()):
+            return False
+        value = dict(last)
+        for view, tiles in found.items():
+            have = {t.get('id') for t in value.get(view) or ()}
+            value[view] = list(value.get(view) or ()) + [t for t in tiles if t['id'] not in have]
+        _LAST[key] = value
+        hit = _CACHE.get(key)
+        _CACHE[key] = (hit[0] if hit else float('-inf'), value)
+    return True
 
 
 def _shown(root):
@@ -1002,6 +1045,8 @@ def shelf(root, db, modules=None, merge=True, page=None, fresh=False):
                 _BUILDING.add(key)
                 threading.Thread(target=_refresh, args=(root, db, modules, merge, page), daemon=True,
                                  name='kids_shelf_refresh').start()
+            if hit[0] == float('-inf') and not hit[1].get('pending'):
+                return dict(hit[1], renewing=True)   # 0.6.188: nach Freigabe/Sperre – die Seite fragt gleich wieder
             return hit[1]
     value = _build_store(root, db, modules, merge, page, via='wartend')
     with _LOCK:
@@ -1221,7 +1266,10 @@ def _refresh(root, db, modules, merge, page):
             if stamp == RENEWING:
                 stamp = None
             with _LOCK:
-                _CHANGED[key] = _changed_parts(known[0] if known else None, stamp)
+                # 0.6.188: nach invalidate() ist der Anlass bekannt (Freigabe, Sperre, neu eingelesen …)
+                _CHANGED[key] = ([_REASON[0]] if not known and _REASON[0] else
+                                 _changed_parts(known[0] if known else None, stamp))
+                _REASON[0] = ''
             value = _build_store(root, db, modules, merge, page, follow=False)
             pending = bool(value.get('pending'))
             with _LOCK:
@@ -1297,7 +1345,10 @@ def _restored(value, removed):
 _REMOVED = {}   # 0.6.184: {Datenordner: {Sperrziel: herausgenommene Kacheln}} bis zur nächsten fertigen Liste
 
 
-def invalidate(widen=False, narrow=None, restore=None):
+_REASON = ['']   # 0.6.188: Anlass des letzten invalidate() für changed in kids_shelf_refreshed
+
+
+def invalidate(widen=False, narrow=None, restore=None, reason=''):
     """Liste verwerfen (der nächste Aufruf baut neu). ``widen``: die Änderung fügt nur Titel hinzu – bis die neue Liste
     fertig ist, gilt die bisherige fertige weiter (kein Zwischenstand). ``narrow`` (0.6.183, Mac-Prüfung 0.6.181: nach
     einer Sperre ~20 s „14 Serien“): Sperrziele {'kind','id'} – bis zur neuen Liste gilt die bisherige ohne sie.
@@ -1327,7 +1378,19 @@ def invalidate(widen=False, narrow=None, restore=None):
             _NARROW.clear()
         _KEEP_OLD[0] = time.monotonic() + KEEP_OLD_SECONDS if (widen or narrow) else 0.0
         _GEN[0] += 1
-        _CACHE.clear()
+        _REASON[0] = reason or ('zurück' if restore else 'sperre' if narrow else 'freigabe' if widen else 'zurückgesetzt')
+        if widen or narrow or restore:
+            # 0.6.188 (Mac-Prüfung 0.6.187: ein Abruf wartete 32 s, Freigabe erst nach 39,7 s sichtbar): die bisherige
+            # fertige Liste (ohne Gesperrtes, mit Zurückgenommenem) antwortet sofort und gilt als veraltet – der nächste
+            # Abruf baut im Hintergrund neu, keiner wartet
+            for root in list(_CACHE):
+                last = _LAST.get(root)
+                if last:
+                    _CACHE[root] = (float('-inf'), last)
+                else:
+                    _CACHE.pop(root, None)
+        else:
+            _CACHE.clear()
         _FOLLOW.clear()
         _INPUTS.clear()
         _SHOW_MEMO.clear()
@@ -2268,7 +2331,7 @@ def _episode(source, ref, title, season, episode, poster, duration):
 
 def with_progress(data, marks):
     """Kopie der Liste mit Abspielstand (Weiterschauen) je Film."""
-    out = {'pending': data.get('pending', False), 'groups': data.get('groups') or [],
+    out = {'pending': data.get('pending', False), 'groups': data.get('groups') or [], 'renewing': bool(data.get('renewing')),
            'stamp': data.get('stamp'), 'built': data.get('built')}          # 0.6.115: Stempel für die Prüfung
     for view in ('movies', 'series'):
         rows = []
