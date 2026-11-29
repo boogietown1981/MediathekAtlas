@@ -588,6 +588,15 @@ def recognition():
             _RECOGNITION['busy']=True;threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
         return {'channels':_RECOGNITION['rows'],'kinds':catalog.recognition_totals(_RECOGNITION['rows']),'loading':_RECOGNITION['busy'],
                 'error':_RECOGNITION['error'],'computed_at':_RECOGNITION['computed'] or None,'unknown':_unknown_summary()}
+def recount_recognition():
+    """0.6.181 (Diagnose Pro 29.11.2026 mittags, S1: Senderzahlen nach dem Import 2,7 h alt): nach einem Filmlisten-Import
+    die Senderstatistik im Hintergrund neu zählen, nicht erst beim nächsten Aufruf der Ansicht oder des Exports."""
+    with _TREE_LOCK:
+        if _RECOGNITION['busy']:return False
+        _RECOGNITION['busy']=True
+    threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
+    return True
+catalog_service.AFTER_IMPORT.append(lambda:recount_recognition())
 def refresh_recognition():
     try:
         with db() as c:rows=catalog.recognition(c)
@@ -1399,11 +1408,15 @@ def post_kids_rules(self,path,d):
             elif 'max_age' in d:result={'max_age':kids_rules.set_max_age(c,d.get('max_age'))}
             else:
                 kind,value,title=str(d.get('kind') or ''),str(d.get('id') or ''),str(d.get('title') or '')
+                try:before=(c.execute('SELECT choice FROM kids_choices WHERE key=?',(kids_rules._key(kind,value),)).fetchone() or [''])[0]
+                except Exception:before=''
                 twins=kids_catalog.apply_to_twins(c,ROOT,kind,value,d.get('choice'),title) if d.get('choice') in ('allow','block','',None,'none') else 0   # 0.6.164: gleichnamige Teile mit
                 result=kids_rules.choose(c,kind,value,d.get('choice'),title)
                 if twins:result['twins']=twins
     except ValueError as e:return self.send({'error':str(e)},400)
-    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate()
+    # 0.6.181: Freigabe bzw. zurückgenommene Sperre fügt nur Titel hinzu – bis zur neuen Liste bleibt die bisherige stehen
+    widen=('max_age' not in result and 'live' not in result and (result.get('choice')=='allow' or (not result.get('choice') and locals().get('before')=='block')))
+    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate(widen=widen)
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
     diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
     return self.send(result)

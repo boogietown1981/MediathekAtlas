@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.180
+# MediathekAtlas · 0.6.181
+
+## Neu in 0.6.181: mehr Filme erkannt, Kinderecke ohne Zwischenstand
+- Teile eines Zwei- oder Dreiteilers („Spuren der Rache (1/2)“, „Die Frau vom Checkpoint Charlie (2/2)“) werden erkannt, wenn die Filmdatenbank nur den ganzen Film kennt und die Teile zusammen so lang sind wie er. Jeder Teil bleibt ein eigenes Werk und steht im Mehrteiler.
+- Filme, bei denen der Sender Titel und Jahr selbst nennt („Der weite Himmel - Spielfilm, USA 1952“), werden auch dann erkannt, wenn die Fernsehfassung kürzer ist (bei Dokumentarfilmen bis zur halben Länge). Offene Filme dieser Art werden einmal neu gesucht.
+- Kinderecke: Nach einer Freigabe bleibt die bisherige Liste stehen, bis die neue fertig ist, statt kurz nur 14 Serien zu zeigen.
+- Die Erkennungszahlen je Sender werden nach jedem Filmlisten-Import neu gezählt.
 
 ## Neu in 0.6.180: Korrekturen nach der Prüfung von 0.6.176 bis 0.6.178
 - Fernsehfilmreihen: Filme, die seit 0.6.177 als Folge ihrer Reihe erkannt werden („Bretonisches Gold – Kommissar Dupin“, „Hotel Heidelberg – Kommen und Gehen“), stehen wieder einzeln unter Filme und zugleich in ihrer Reihe.

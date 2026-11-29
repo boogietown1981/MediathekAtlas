@@ -1256,6 +1256,8 @@ def canonical(m):
     if m['kind']=='series':
         if m.get('season') is None or m.get('episode') is None:return None
         base+='|s%s-e%s'%(m['season'],m['episode'])
+    elif isinstance(m.get('film_part'),int) and not isinstance(m.get('film_part'),bool):
+        base+='|t%d'%m['film_part']   # 0.6.181: Teil eines Mehrteilers, dem IMDb nur einen Film zuordnet
     return digest(base)
 
 def _letters(text):return [ch for ch in str(text or '') if ch.isalpha()]
@@ -1464,6 +1466,52 @@ def match_meta(meta,source=None):
     import metadata
     year=metadata.film_suffix_year(meta.get('title')) or metadata.film_suffix_year((source or {}).get('title'))
     return dict(meta,year=year) if year else meta
+
+# 0.6.181 (Probelauf probe_0679 Teil B, Diagnose Pro 29.11.2026 V6/V9): zwei harmlose Laufzeit-Widersprüche bei Filmen.
+# Mehrteiler: „Spuren der Rache (1/2)“ 87 min, IMDb-Film „Spuren der Rache“ 176 min – jeder Teil ist ein Teil des Films
+# (IMDb führt die Gesamtlänge). TV-Fassung: „Der weite Himmel - Spielfilm, USA 1952“ 115 min, IMDb 140 min – Titel und
+# Jahr nennt der Sender selbst; Fernsehfassungen sind gekürzt, Dokumentarfilme oft auf 52 min (Die Giacomettis 52/104).
+RUNTIME_PART=re.compile(r'\(\s*0?(\d)\s*/\s*0?(\d)\s*\)')
+RUNTIME_PART_TOLERANCE=.15
+RUNTIME_CUT=(.7,1.3)
+RUNTIME_CUT_DOC=(.45,1.3)
+RUNTIME_EXPLAIN_MIN=40*60
+def runtime_explained(meta,source,rows):
+    """``rows`` with the running-time contradiction of at most one IMDb film cleared when a Mehrteiler part or the
+    broadcaster's own title and year explain it (marked ``runtime_explained``); otherwise ``rows`` unchanged."""
+    import metadata
+    source=source or {};meta=meta or {}
+    if meta.get('kind') not in ('movie','unknown'):return rows
+    title=str(source.get('title') or meta.get('title') or '')
+    try:duration=int(float(source.get('duration') or 0))
+    except (TypeError,ValueError):return rows
+    if duration<RUNTIME_EXPLAIN_MIN:return rows
+    part=RUNTIME_PART.search(title)
+    parts=int(part.group(2)) if part and 1<=int(part.group(1))<=int(part.group(2))<=4 and int(part.group(2))>=2 else 0
+    year=metadata.film_suffix_year(title) or metadata.film_suffix_year(meta.get('title'))
+    doc=bool(re.search(r'(?i)\bDokumentarfilm\b',title))
+    found=[]
+    for i,c in enumerate(rows):
+        if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or not c.get('runtime_mismatch'):continue
+        try:ref=float(c.get('imdb_runtime_seconds') or 0);similarity=float(c.get('similarity') or 0)
+        except (TypeError,ValueError):continue
+        if not ref or similarity<.999:continue
+        if meta.get('year') and c.get('year') and str(meta['year'])!=str(c['year']):continue
+        if parts and abs(parts*duration-ref)<=RUNTIME_PART_TOLERANCE*ref:found.append((i,'mehrteiler'))
+        elif not parts and year and str(c.get('year'))==str(year):
+            lo,hi=RUNTIME_CUT_DOC if doc else RUNTIME_CUT
+            if lo<=duration/ref<=hi:found.append((i,'fassung'))
+    if len(found)!=1:return rows
+    # a second film of the same title and year without contradiction would make the choice ambiguous: leave it to matching
+    i,why=found[0]
+    out=list(rows)
+    fixed=dict(out[i],runtime_mismatch=False,runtime_agrees=True,runtime_explained=why)
+    if why=='mehrteiler':
+        # each part stays a work of its own (canonical id with the part), named with its part for the Mehrteiler tile
+        fixed.pop('video_role_needs_review',None)
+        fixed.update(film_part=int(part.group(1)),film_parts=parts,title='%s (%d/%d)'%(fixed.get('title') or '',int(part.group(1)),parts))
+    out[i]=fixed
+    return out
 
 def auto_choice(meta,rows):
     import matching
@@ -2910,6 +2958,13 @@ def reihe_episode(m,source):
     year=m.get('year') or _md.film_suffix_year(m.get('title'))
     return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
                      series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
+
+def runtime_works(c):
+    """0.6.181: ids of open films „(k/n)“ or with the broadcaster's „- Spielfilm, Land Jahr“ (searched again once)."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if RUNTIME_PART.search(r[1] or '') or metadata.film_suffix_year(r[1])]
 
 def reihe_works(c):
     """0.6.177: ids of open films whose search title has the form „A – B“ (searched again once, catalog_service)."""

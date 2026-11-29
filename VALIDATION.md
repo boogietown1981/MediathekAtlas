@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.181 – Erkennung Mehrteiler/TV-Fassung, Kinderecke nach Freigabe (29. November 2026)
+- Automatisch: tests/test_v06181.py, tests/test_v06181_runtime.py, Gegenrechnung gegen probe_0679-pro.json (36/600 neu, alle plausibel), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.181.
+
 ## 0.6.180 – Korrekturen nach Mac-Prüfung 0.6.176–0.6.178 (29. November 2026)
 - Automatisch: tests/test_v06179.py und tests/test_v06180.py (gegen den Vorstand jeweils rot), catalog_cards.cjs mit Breitenprüfung, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.180.
 

@@ -859,7 +859,10 @@ def shelf(root, db, modules=None, merge=True, page=None, fresh=False):
                 threading.Thread(target=_refresh, args=(root, db, modules, merge, page), daemon=True,
                                  name='kids_shelf_refresh').start()
             return hit[1]
-    return _build_store(root, db, modules, merge, page, via='wartend')
+    value = _build_store(root, db, modules, merge, page, via='wartend')
+    with _LOCK:
+        hit = _CACHE.get(key)
+    return hit[1] if hit and value.get('pending') else value     # 0.6.181: ggf. die bisherige fertige Liste
 
 
 _GEN = [0]   # 0.6.112: eine vor invalidate() begonnene Liste wird nicht gespeichert (alte Altersgrenze/Freigabe)
@@ -891,8 +894,12 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
         old = (_LAST.get(str(root)) if not value.get('pending') else None)
         if not value.get('pending'):
             _LAST[str(root)] = value
+            _KEEP_OLD[0] = 0.0
+        shown = value
+        if value.get('pending') and _LAST.get(str(root)) and time.monotonic() < _KEEP_OLD[0]:
+            shown = _LAST[str(root)]       # 0.6.181: bisherige fertige Liste statt Zwischenstand (Nachläufe bauen weiter)
         if gen == _GEN[0]:
-            _CACHE[str(root)] = (time.monotonic(), value)
+            _CACHE[str(root)] = (time.monotonic(), shown)
     if old is not None and old.get('stamp') != value.get('stamp'):
         _log_change(old, value)
     return value
@@ -1011,9 +1018,19 @@ def _refresh(root, db, modules, merge, page):
         _follow_up(root, db, modules, merge, page)
 
 
-def invalidate():
-    """Liste verwerfen (der nächste Aufruf baut neu und wartet darauf)."""
+# 0.6.181 (Mac-Prüfung 0.6.180: nach der Freigabe von Heidi ca. 70 s Zwischenstand mit 14 Serien, bis der Katalog neu
+# gebaut war): nach einer Änderung, die nur Titel hinzufügt (Freigabe, Sperre zurückgenommen), zeigt die Kinderecke bis
+# zur fertigen neuen Liste die bisherige fertige Liste statt des Zwischenstands. Einschränkungen (Sperre, niedrigere
+# Altersgrenze) zeigen nie die alte Liste.
+KEEP_OLD_SECONDS = 300.0
+_KEEP_OLD = [0.0]
+
+
+def invalidate(widen=False):
+    """Liste verwerfen (der nächste Aufruf baut neu). ``widen``: die Änderung fügt nur Titel hinzu – bis die neue Liste
+    fertig ist, gilt die bisherige fertige weiter (kein Zwischenstand)."""
     with _LOCK:
+        _KEEP_OLD[0] = time.monotonic() + KEEP_OLD_SECONDS if widen else 0.0
         _GEN[0] += 1
         _CACHE.clear()
         _FOLLOW.clear()

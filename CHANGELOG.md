@@ -1,3 +1,9 @@
+## 0.6.181 – Erkennung aus probe_0679 (V6/V9), Kinderecke nach Freigabe, Senderzahlen nach Import; auf 0.6.180
+- `catalog.runtime_explained` (vor `auto_choice`): genau ein IMDb-Film mit Titel exakt; Mehrteiler „(k/n)“, n ≤ 4: n × Dauer innerhalb 15 % der IMDb-Laufzeit → Teil k (Titel „Film (k/n)“, `film_part`, eigene kanonische Kennung `|t<k>`); sonst mit Jahr aus dem Sendertitel („- Spielfilm, Land Jahr“): Verhältnis 0,7–1,3 (Dokumentarfilm 0,45–1,3), ab 40 min. Gegen probe_0679: 36 von 600 Beispielen neu gewählt, alle richtig; V8 (mehrere verifizierte) bewusst nicht (Reihenfilme wie „Mordkommission Istanbul – Der verlorene Sohn“ träfen fremde Filme). Einmalige Neusuche `requeue_runtime` (Merker runtime_explained_v06181).
+- `kids_catalog.invalidate(widen=True)` bei Freigabe/zurückgenommener Sperre: bis zur fertigen Liste gilt die bisherige (KEEP_OLD_SECONDS 300); Sperre/niedrigere Grenze unverändert hart.
+- `catalog_service.AFTER_IMPORT` → `server.recount_recognition` (Senderstatistik nach Import, Diagnose 29.11. mittags S1).
+- berichte/vorschlag-folgen-ohne-db-folge-2026-11-29.md (Regelgruppen G1–G4 mit Zahlen).
+
 ## 0.6.180 – Korrekturen Mac-Prüfung 0.6.177/0.6.178 (BEFUND-06177-06178) mit 0.6.179; auf 0.6.179
 - `catalog.reihe_episode`: Kandidat trägt `series_film=1`, `series_film_title` („Reihe – Film“), `series_film_year`; `mark_series_films` liest auch `reihe_episode`-Werke (SERIES_FILM_CANDIDATES) und behält bzw. ergänzt deren Filmeintrag ohne Sender-„Spielfilm“-Text. Vorher: 413 Filme verschwanden aus Filme (Hotel Heidelberg 11 → 1).
 - `ui_prefs.save`: Sperre um Lesen–Ergänzen–Schreiben, eindeutige Temp-Datei (vorher 4× „No such file: display.tmp -> display.json“).
