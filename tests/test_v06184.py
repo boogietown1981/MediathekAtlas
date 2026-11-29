@@ -12,6 +12,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -363,7 +364,13 @@ class UndoBlockRestores(unittest.TestCase):
     def shelf(self, value):
         with mock.patch.object(kids_catalog, 'build', return_value=value), mock.patch.object(kids_catalog, '_follow_up'), \
                 mock.patch('diagnostics.event'):
-            return kids_catalog.shelf('/r', None, page=lambda *a, **k: {})
+            out = kids_catalog.shelf('/r', None, page=lambda *a, **k: {})
+            # 0.6.188: eine veraltete Liste stößt den Neuaufbau im Hintergrund an – er muss noch mit dem Ersatz-build
+            # laufen (CI Python 3.9: der Faden lief nach dem Ende des Patches mit dem echten build und ersetzte _LAST)
+            for t in threading.enumerate():
+                if t.name == 'kids_shelf_refresh':
+                    t.join(5)
+            return out
 
     def test_undo_brings_the_tile_back_at_once(self):
         import test_v06183
