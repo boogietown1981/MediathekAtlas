@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.187 – Kinderecke K3 Teil 2, Finder-Fenster, Befunde 0.6.184 (29. November 2026)
+- Automatisch: tests/test_v06185.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.187.
+
 ## 0.6.186 – Lokale Cover-Dateien, US-Freigabe (29. November 2026)
 - Automatisch: tests/test_v06185.py (Cover-Datei, US-Freigabe), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.186.
 

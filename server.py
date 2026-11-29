@@ -1469,9 +1469,18 @@ def get_fs_list(self,path):
 @ROUTES.post('/api/fs-native')
 def post_fs_native(self,path,d):
     if not fs_browse.native_available(NETWORK):return self.send({'error':'Der Finder-Dialog geht nur auf dem Mac, auf dem MediathekAtlas läuft'},400)
-    chosen=fs_browse.native_choose('file' if d.get('mode')=='file' else 'dir',str(d.get('start') or ''),str(d.get('prompt') or '')[:120])
-    diagnostics.event('fs_native_choose',chosen=bool(chosen))
-    return self.send({'path':chosen,'cancelled':not chosen})
+    # 0.6.187: Dialog im Hintergrund, die Seite fragt mit GET /api/fs-native?id=… nach (keine wartende Anfrage)
+    done=lambda r:diagnostics.event('fs_native_choose',chosen=bool(r.get('path')),timeout=bool(r.get('timeout')),failed=bool(r.get('error')))
+    return self.send(fs_browse.native_start('file' if d.get('mode')=='file' else 'dir',str(d.get('start') or ''),str(d.get('prompt') or '')[:120],on_done=done))
+
+@ROUTES.get('/api/fs-native')
+def get_fs_native(self,path):
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    try:job=int(q.get('id',['0'])[0])
+    except ValueError:job=0
+    result=fs_browse.native_result(job)
+    if result.get('error'):return self.send({'error':result['error']},400)
+    return self.send(result)
 
 # 0.6.151 (Björn 26.11.2026): lokale Filmarchive auf Ordnern/Freigaben – Ordner, Stand, Einlesen (lokal.py)
 @ROUTES.get('/api/lokal')
@@ -1555,6 +1564,8 @@ def get_kids_image(self,path):
             found=youtube_abos.poster_file(job)   # 0.6.8: Vorschaubild neben jeder fertigen Datei (auch Ansehen-Modus)
     elif q.get('lokal'):
         import lokal
+        # 0.6.187 (Mac-Prüfung 0.6.186): gesperrte Kinderecke (Eltern-PIN) – nur Cover von Titeln, die sie gerade zeigt
+        if self.kids_locked() and not kids_catalog.local_visible(ROOT,q['lokal'][0][:40]):return self.send({'error':'Kein Bild'},404)
         found=lokal.poster_file(ROOT,q['lokal'][0][:40])   # 0.6.185: Cover-Datei aus dem Archivordner (nur lesen)
     if not found:return self.send({'error':'Kein Bild'},404)
     data=found.read_bytes()

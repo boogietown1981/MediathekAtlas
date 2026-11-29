@@ -3,7 +3,9 @@
 * Solange der gemeinsame Index nach einem fertigen Download (weiches invalidate) erneuert, gilt die bisherige fertige
   Liste; nach RENEW_RETRY wird erneut geprüft (Aufschub statt Neuaufbau).
 * Genres nach Inhalt statt MAX(rowid): die Erkennung schreibt Genres neu, ohne dass sich etwas ändert.
-* Lokaler Bestand nach Inhalt (lokal.kids_stamp) statt Zeitpunkt des letzten Einlesens.
+* Lokaler Bestand nach dem, was die Kinderecke daraus zeigt (_local_stamp, 0.6.187), statt Zeitpunkt des Einlesens.
+* 0.6.187 (Mac 0.6.186): Werke/Angebote/Genres des ganzen Katalogs zählen nicht; Hintergrund-Änderungen gebündelt
+  (REBUILD_MIN); Finder-Dialog im Hintergrund (fs_browse.native_start/native_result).
 * Download-Markierung (local_titles) prüft eine Datei höchstens alle RESTAT Sekunden, nicht nach jedem Download alle.
 * kids_shelf_refreshed nennt die geänderten Teile (changed) und die Aufschübe (postponed_before)."""
 import sqlite3
@@ -23,17 +25,26 @@ import unified_index  # noqa: E402
 
 
 class FakeLokal:
-    """Lokales Archiv, dessen Einlesen nur den Zeitpunkt ändert (wie Björns Rhythmus ohne neue Dateien)."""
+    """Lokales Archiv wie am Mac (0.6.186): Einlesen ändert nur den Zeitpunkt, das TMDB-Nachladen schreibt Cover und
+    FSK auch zu Titeln, die nie in die Kinderecke kommen."""
 
     def __init__(self):
         self.attempt = 1000.0
-        self.content = 'bestand-a'
+        self.items = {'movies': [
+            {'id': 'f' + '1' * 20, 'kind': 'movie', 'title': 'Bolt', 'genre': 'Animation', 'categories': ['Animation'],
+             'fsk': 6, 'playable': 1, 'poster': '', 'local_poster': ''},
+            {'id': 'f' + '2' * 20, 'kind': 'movie', 'title': 'Lockout', 'genre': 'Action', 'categories': ['Action'],
+             'fsk': None, 'playable': 1, 'poster': '', 'local_poster': ''}], 'series': []}
 
     def state(self, root):
         return {'last_attempt': self.attempt}
 
-    def kids_stamp(self, root):
-        return self.content
+    def listing(self, root, view='movies', limit=60, **kw):
+        return {'items': [dict(i) for i in self.items['series' if view == 'series' else 'movies']]}
+
+    def enrich_unrelated(self, n):
+        """lokal_auto_enrich_batch: Cover/FSK für einen Titel ohne Kinderbezug."""
+        self.items['movies'][1].update(fsk=16, poster='https://image.tmdb.org/t/p/w500/%d.jpg' % n)
 
 
 class ManyRuns(unittest.TestCase):
@@ -42,6 +53,7 @@ class ManyRuns(unittest.TestCase):
         self.addCleanup(kc.invalidate)
         self.addCleanup(kc._BUILDING.clear)
         self.addCleanup(kc.POSTPONED.clear)
+        self.addCleanup(kc.DEFERRED.clear)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / 'catalog.sqlite3'
@@ -72,7 +84,8 @@ class ManyRuns(unittest.TestCase):
         real_store = kc._build_store
 
         def store(*a, **k):        # was kids_shelf_refreshed meldet (dort erst ab 2 s Aufbauzeit)
-            events.append({'changed': kc._CHANGED.get('/r'), 'postponed_before': kc.POSTPONED.get('/r', 0)})
+            events.append({'changed': kc._CHANGED.get('/r'), 'postponed_before': kc.POSTPONED.get('/r', 0),
+                           'deferred_before': kc.DEFERRED.get('/r', 0)})
             return real_store(*a, **k)
         with mock.patch.object(kc, 'build', return_value=value) as build, mock.patch.object(kc, '_build_store', side_effect=store), \
                 mock.patch('diagnostics.event'), \
@@ -85,52 +98,85 @@ class ManyRuns(unittest.TestCase):
             kc._CACHE['/r'] = (time.monotonic() - 500, kc._CACHE['/r'][1])      # TTL abgelaufen wie nach 2 min
         return build.call_count, postpone.call_count, events
 
-    def rewrite_genres(self):
-        """Wie ein Erkennungsergebnis: DELETE + INSERT derselben Genres (neue rowid)."""
+    def later(self, seconds):
+        """Zeit seit dem letzten Aufbau vorstellen."""
+        stamp, at = kc._INPUTS['/r']
+        kc._INPUTS['/r'] = (stamp, at - seconds)
+
+    def recognition_round(self, n):
+        """Laufende Erkennung: Genres neu geschrieben, neue Werke (andere Kennung), Krimi-Etiketten hinzu."""
         with self.db() as c:
             for i in range(20):
                 c.execute('DELETE FROM work_genres WHERE work_id=?', ('w%d' % i,))
                 c.execute('INSERT INTO work_genres VALUES(?,?)', ('w%d' % i, 'Kinder' if i < 10 else 'Krimi'))
+            c.execute('INSERT INTO works VALUES(?,?)', ('n%d' % n, 'Neu'))
+            c.execute('INSERT INTO work_genres VALUES(?,?)', ('n%d' % n, 'Krimi'))
+
+    def test_mac_scenario_16_minutes(self):
+        """Mac-Prüfung 0.6.186: 16 min offen, Erkennung läuft, TMDB-Nachladen alle 2,5 min, keine Downloads, kein neuer
+        Kindertitel → kein weiterer Aufbau (vorher alle 2:10 min mit changed works/genres/lokal)."""
+        builds = self.run_refresh()[0]
+        for run in range(8):                     # 8 × 2 min
+            self.lokal.attempt += 120
+            self.lokal.enrich_unrelated(run)
+            self.recognition_round(run)
+            self.renew[0] = run in (2, 5)        # zwei weiche invalidate (z. B. Lokal-Lauf) dazwischen
+            builds += self.run_refresh()[0]
+            self.later(120)
+        self.assertEqual(builds, 1, 'ohne Änderung an der Kinderliste kein weiterer Aufbau')
+        self.assertGreaterEqual(kc.KEPT.get('/r', 0), 6)
 
     def test_many_runs_with_local_inventory_build_once(self):
         builds = 0
         b, _, _ = self.run_refresh()
         builds += b
         self.assertEqual(builds, 1)
-        for run in range(12):                    # 12 × 2 min ≈ 24 min Laufzeit, aber unter KEEP_MAX je Aufbau geprüft
+        for run in range(12):
             self.lokal.attempt += 180            # lokales Einlesen ohne Änderung
-            self.rewrite_genres()                # Erkennung schreibt dieselben Genres neu
+            self.recognition_round(run)
             self.renew[0] = run % 3 == 0         # nach fertigen Downloads erneuert der Index gerade
             b, p, _ = self.run_refresh()
             builds += b
             if self.renew[0]:
                 self.assertEqual(p, 1, 'während der Erneuerung aufgeschoben')
-            if run == 5:                          # KEEP_MAX nicht auslösen: Stempelalter zurücksetzen wie ein Aufbau
-                stamp, _ = kc._INPUTS['/r']
-                kc._INPUTS['/r'] = (stamp, time.monotonic())
         self.assertEqual(builds, 1, 'ohne echte Änderung kein weiterer Aufbau')
         self.assertGreaterEqual(kc.KEPT.get('/r', 0), 8)
         self.assertGreaterEqual(kc.POSTPONED.get('/r', 0), 4)
 
-    def test_real_local_change_rebuilds_and_names_the_part(self):
+    def test_background_changes_are_bundled(self):
+        """Index-Inhalt ändert sich (Erkennung stuft einen Kinderfilm um): innerhalb REBUILD_MIN gebündelt, danach ein
+        Aufbau, der alle Teile nennt."""
         self.run_refresh()
-        self.lokal.content = 'bestand-b'          # neuer Film im Archiv
+        self.content[0] = 'index-2'
+        self.assertEqual(self.run_refresh()[0], 0)
+        self.lokal.items['movies'][0]['poster'] = 'https://image.tmdb.org/t/p/w500/bolt.jpg'   # Cover eines Kindertitels
+        self.assertEqual(self.run_refresh()[0], 0)
+        self.assertEqual(kc.DEFERRED['/r'], 2)
+        self.later(kc.REBUILD_MIN)
+        b, _, events = self.run_refresh()
+        self.assertEqual(b, 1)
+        self.assertEqual(sorted(events[0]['changed']), ['index_movies', 'index_series', 'lokal'])
+        self.assertEqual(events[0]['deferred_before'], 2)
+
+    def test_user_actions_rebuild_at_once(self):
+        self.run_refresh()
+        self.content[0] = 'index-2'
+        kc.invalidate(widen=True)                 # Freigabe/Sperre/neu eingelesen gehen über invalidate()
+        self.assertEqual(self.run_refresh()[0], 1)
+
+    def test_kids_local_title_change_counts(self):
+        self.run_refresh()
+        self.lokal.items['movies'].append({'id': 'f' + '3' * 20, 'kind': 'movie', 'title': 'Ostwind', 'genre': 'Familie',
+                                           'categories': ['Familie'], 'fsk': 0, 'playable': 1, 'poster': ''})
+        self.later(kc.REBUILD_MIN)
         b, _, events = self.run_refresh()
         self.assertEqual(b, 1)
         self.assertEqual(events[0]['changed'], ['lokal'])
 
-    def test_real_genre_change_rebuilds(self):
+    def test_unrelated_local_enrichment_keeps(self):
         self.run_refresh()
-        with self.db() as c:
-            c.execute("INSERT INTO work_genres VALUES('w15','Kinder')")
-        b, _, events = self.run_refresh()
-        self.assertEqual(b, 1)
-        self.assertEqual(events[0]['changed'], ['genres'])
-
-    def test_unrelated_genre_change_keeps(self):
-        self.run_refresh()
-        with self.db() as c:
-            c.execute("INSERT INTO work_genres VALUES('w3','Dokumentation')")
+        self.lokal.enrich_unrelated(1)
+        self.later(kc.REBUILD_MIN)
         self.assertEqual(self.run_refresh()[0], 0)
 
     def test_index_content_change_after_renewal_rebuilds(self):
@@ -143,6 +189,7 @@ class ManyRuns(unittest.TestCase):
         self.assertEqual(sorted(asked), ['movies', 'series'])       # Abfrage stößt die Erneuerung des Index an
         self.renew[0] = False
         self.content[0] = 'index-2'               # nach der Erneuerung wirklich neuer Inhalt (geladener Film vorn)
+        self.later(kc.REBUILD_MIN)
         b, _, events = self.run_refresh()
         self.assertEqual(b, 1)
         self.assertEqual(sorted(events[0]['changed']), ['index_movies', 'index_series'])
@@ -210,45 +257,6 @@ class RealSoftInvalidate(unittest.TestCase):
         self.assertEqual(kc.KEPT.get('/r'), 1)
 
 
-class LokalKidsStamp(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-        db = lokal._connect(self.root)
-        with db:
-            db.execute("INSERT INTO lokal_items(id,kind,title,year,genre,state,path) VALUES('m1','movie','Die Schlümpfe',2011,'Animation','ok','/x/a.mkv')")
-            db.execute("INSERT INTO lokal_items(id,kind,title,state) VALUES('s1','series','Bluey','ok')")
-            db.execute("INSERT INTO lokal_items(id,kind,title,series_id,state) VALUES('e1','episode','Folge 1','s1','ok')")
-        db.close()
-
-    def stamp(self):
-        return lokal.kids_stamp(self.root)
-
-    def test_scan_time_alone_is_no_change(self):
-        first = self.stamp()
-        db = lokal._connect(self.root)
-        with db:
-            lokal._set(db, 'last_attempt', time.time())
-            db.execute("UPDATE lokal_items SET seen=?, mtime=?", (time.time(), 5.0))
-        db.close()
-        self.assertEqual(self.stamp(), first)
-
-    def test_content_changes_count(self):
-        first = self.stamp()
-        for sql in ("UPDATE lokal_items SET online_age=6 WHERE id='m1'",
-                    "INSERT INTO lokal_items(id,kind,title,series_id,state) VALUES('e2','episode','Folge 2','s1','ok')",
-                    "UPDATE lokal_items SET state='offline' WHERE id='m1'",
-                    "INSERT INTO lokal_items(id,kind,title,state) VALUES('m2','movie','Ostwind','ok')"):
-            db = lokal._connect(self.root)
-            with db:
-                db.execute(sql)
-            db.close()
-            now = self.stamp()
-            self.assertNotEqual(now, first, sql)
-            first = now
-
-
 class LocalTitlesCheap(unittest.TestCase):
     def setUp(self):
         local_titles.forget_files()
@@ -313,8 +321,9 @@ class Wiring(unittest.TestCase):
     def test_inputs_use_content_stamps(self):
         src = Path(kc.__file__).read_text(encoding='utf-8')
         body = src[src.index('def _inputs('):src.index('def _changed_parts(')]
-        self.assertNotIn('MAX(rowid) FROM work_genres', body)
-        self.assertIn('kids_stamp', body)
+        self.assertNotIn('work_genres', body)
+        self.assertNotIn('FROM works', body)
+        self.assertIn('_local_stamp', body)
         self.assertNotIn('age_stamp', body)
         self.assertIn('RENEWING', body)
 
@@ -405,17 +414,42 @@ class LocalPosterAndUsAge(unittest.TestCase):
         self.assertEqual(m['local_poster'], item['local_poster'])
         self.assertIn(['Cover', 'Datei im Archivordner'], m['provider_facts'])
 
-    def test_kids_stamp_sees_a_new_poster_file(self):
-        self.put('Bolt (2008).mkv', b'video')
+    def test_bare_fsk_number(self):
+        self.put('Narnia (2005).mkv', b'video')
+        self.put('Narnia (2005).nfo', '<movie><title>Narnia</title><fsk>12</fsk><rating>7.1</rating></movie>')
         lokal.scan(str(self.root), now=100.0)
-        before = lokal.kids_stamp(str(self.root))
+        self.assertEqual((self.items()['Narnia']['fsk'], self.items()['Narnia']['age_source']), (12, 'NFO (FSK)'))
+
+    def test_unreachable_share_does_not_reread_every_time(self):
+        """Mac-Prüfung 0.6.184: eine nicht eingehängte Freigabe ließ jeden Lauf alle NFO neu lesen."""
+        self.put('Bolt (2008).mkv', b'video')
+        lokal.set_dirs(str(self.root), [str(self.share), str(self.root / 'nicht-da')])
+        self.assertEqual(lokal.scan(str(self.root), now=100.0)[0]['new'], 1)
+        self.assertEqual(lokal.scan(str(self.root), now=200.0)[0]['changed'], 0)
+        self.assertEqual(lokal.scan(str(self.root), now=300.0)[0]['changed'], 0)
+
+    def test_enrichment_skips_titles_with_a_poster_file_but_takes_offline(self):
+        import lokal_enrichment
+        self.put('Bolt (2008).mkv', b'video')
         self.put('Bolt (2008)-poster.jpg', self.JPEG)
+        self.put('Ostwind (2013).mkv', b'video')
+        lokal.scan(str(self.root), now=100.0)
+        got = self.items()
         db = lokal._connect(str(self.root))
         with db:
-            lokal._set(db, 'describe_version', '')         # Bild allein ändert die Videodatei nicht
+            db.execute("UPDATE lokal_items SET age=6, age_source='NFO (FSK)'")          # FSK bekannt: nur das Cover zählt
+            db.execute("UPDATE lokal_items SET state='offline' WHERE id=?", (got['Ostwind']['id'],))
         db.close()
-        lokal.scan(str(self.root), now=200.0)
-        self.assertNotEqual(lokal.kids_stamp(str(self.root)), before)
+        pending = lokal_enrichment.artwork_pending(str(self.root), limit=10, now=1.8e9)
+        self.assertEqual(pending, [got['Ostwind']['id']])
+
+    def test_title_page_names_the_source(self):
+        import portal_title
+        self.put('Narnia (2005).mkv', b'video')
+        self.put('Narnia (2005).nfo', '<movie><title>Narnia</title><mpaa>FSK-12</mpaa></movie>')
+        lokal.scan(str(self.root), now=100.0)
+        m = portal_title.model(str(self.root), 'lokal', self.items()['Narnia']['id'])
+        self.assertEqual(m['age_rating'], 'FSK 12 · laut NFO (FSK)')
 
 
 class PosterWiring(unittest.TestCase):
@@ -431,6 +465,104 @@ class PosterWiring(unittest.TestCase):
         self.assertIn("local('lokal', id)", watch)
         self.assertIn('image: art(item)', watch)
         self.assertIn("local('lokal', e.ref.lokal)", watch)
+
+
+class FinderDialogInBackground(unittest.TestCase):
+    """Mac-Prüfung 0.6.186 (0.6.174 Punkt 4): Dialog offen → nach 60 s „Dienst antwortet nicht“, nach 600 s BrokenPipe."""
+
+    def test_start_returns_at_once_and_result_is_polled(self):
+        import threading
+        import fs_browse
+        gate = threading.Event()
+
+        def runner(args, **kw):
+            gate.wait(5)
+            return mock.Mock(returncode=0, stdout='/Volumes/Filme/\n', stderr='')
+        started = time.monotonic()
+        first = fs_browse.native_start('dir', '', 'Ordner', runner=runner)
+        self.assertLess(time.monotonic() - started, 0.5)                  # keine wartende Anfrage
+        self.assertTrue(first['pending'])
+        self.assertTrue(fs_browse.native_result(first['id'])['pending'])
+        again = fs_browse.native_start('dir', runner=runner)              # zweiter Klick: derselbe Dialog
+        self.assertEqual((again['id'], again.get('running')), (first['id'], True))
+        gate.set()
+        for _ in range(100):
+            result = fs_browse.native_result(first['id'])
+            if not result.get('pending'):
+                break
+            time.sleep(0.02)
+        self.assertEqual((result['path'], result['cancelled']), ('/Volumes/Filme', False))
+        self.assertTrue(fs_browse.native_result(first['id']).get('gone'))  # einmal abholbar
+
+    def test_timeout_is_reported(self):
+        import subprocess
+        import fs_browse
+
+        def runner(args, **kw):
+            raise subprocess.TimeoutExpired(args, 600)
+        with mock.patch.object(fs_browse, 'NATIVE_TIMEOUT', 0):
+            job = fs_browse.native_start('file', runner=runner)['id']
+            for _ in range(100):
+                result = fs_browse.native_result(job)
+                if not result.get('pending'):
+                    break
+                time.sleep(0.02)
+        self.assertTrue(result['cancelled'] and result['timeout'])
+
+    def test_wiring(self):
+        repo = Path(kc.__file__).parent
+        server = (repo / 'server.py').read_text(encoding='utf-8')
+        self.assertIn("@ROUTES.get('/api/fs-native')", server)
+        self.assertIn('fs_browse.native_start(', server)
+        picker = (repo / 'web/folder_picker.js').read_text(encoding='utf-8')
+        self.assertIn("api('fs-native?id='", picker)
+        import kids_lock
+        self.assertFalse(kids_lock.allowed('GET', '/api/fs-native'))
+
+
+class Befund06186(unittest.TestCase):
+    """Mac-Prüfung 0.6.186: Cover bei gesperrter Kinderecke, Kindertitel ohne Platz, Cover-Herkunft auf der Titelseite."""
+
+    def setUp(self):
+        kc.invalidate()
+        self.addCleanup(kc.invalidate)
+        self.addCleanup(kc._LAST.clear)
+        self.kid = 'f' + 'a' * 20
+        kc._LAST['/r'] = {'movies': [{'id': 'lokal:' + self.kid, 'title': 'Bolt', 'source': 'lokal'}], 'series': []}
+
+    def test_locked_corner_only_shows_visible_covers(self):
+        self.assertTrue(kc.local_visible('/r', self.kid))
+        self.assertFalse(kc.local_visible('/r', 'f' + 'b' * 20))          # Men in Black (FSK 12), nicht in der Kinderecke
+        self.assertFalse(kc.local_visible('/andere', self.kid))
+        server = (Path(kc.__file__).parent / 'server.py').read_text(encoding='utf-8')
+        self.assertIn("if self.kids_locked() and not kids_catalog.local_visible(ROOT,q['lokal'][0][:40])", server)
+
+    def waiting(self, items):
+        mod = mock.Mock()
+        mod.listing.side_effect = lambda root, view, limit=None: {'items': items if view == 'movies' else []}
+        c = sqlite3.connect(':memory:')
+        with mock.patch('diagnostics.event') as event:
+            out = kc.local_waiting('/r', c, {'lokal': mod})
+        return out, event
+
+    def test_kids_category_title_missing_from_the_list_waits(self):
+        missing = {'id': 'f' + 'c' * 20, 'kind': 'movie', 'title': 'Nur PG Familienfilm', 'categories': ['Animation', 'Kinder', 'Familie'],
+                   'genre': 'Familie, Animation', 'fsk': None, 'us_age': 6, 'playable': 1}
+        shown = {'id': self.kid, 'kind': 'movie', 'title': 'Bolt', 'categories': ['Kinder', 'Animation'], 'fsk': None, 'playable': 1}
+        out, event = self.waiting([missing, shown])
+        self.assertEqual([e['title'] for e in out], ['Nur PG Familienfilm'])
+        self.assertIn('nicht in der Kinderecke', out[0]['reason'])
+        self.assertEqual(event.call_args[1]['titles'], ['Nur PG Familienfilm'])
+        kc._LAST.clear()                                                    # noch keine fertige Liste: nichts melden
+        self.assertEqual(self.waiting([missing])[0], [])
+
+    def test_title_page_cover_note(self):
+        import portal_title
+        item = {'id': self.kid, 'kind': 'movie', 'title': 'Bolt', 'poster': '', 'local_poster': '/api/kids-image?lokal=' + self.kid}
+        with mock.patch.object(lokal, 'item', return_value={'item': item}):
+            m = portal_title.model('/r', 'lokal', self.kid)
+        self.assertEqual(m['cover_note'], 'Datei im Archivordner')
+        self.assertIn("['Cover', m.cover_note]", (Path(kc.__file__).parent / 'web/portal_title.js').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

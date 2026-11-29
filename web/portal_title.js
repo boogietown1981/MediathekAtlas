@@ -274,7 +274,7 @@
     const langRows = window.AtlasLanguages ? window.AtlasLanguages.rows(m.languages) : [];
     if (window.AtlasLanguages?.chip(m.languages)) facts.push(window.AtlasLanguages.chip(m.languages));
     const info = [['Kategorien', (m.categories || []).join(', ')], ['Regie', (m.directors || []).join(', ')], ['Drehbuch', (m.writers || []).join(', ')],
-      ['Land', m.country], ...langRows, ...(langRows.some(r => r[0] === 'Originalsprache') ? [] : [['Originalsprache', m.language]]), ['Altersfreigabe', m.age_rating], ['Anbieter', m.provider]];
+      ['Land', m.country], ...langRows, ...(langRows.some(r => r[0] === 'Originalsprache') ? [] : [['Originalsprache', m.language]]), ['Altersfreigabe', m.age_rating], ['Cover', m.cover_note], ['Anbieter', m.provider]];
     host.replaceChildren(...hero({meta: {title: label, poster: m.poster || localArt(m.local_poster), fanart: m.fanart}, type: m.kind_label + ' · ' + m.provider, facts,
       overview: m.description, overviewHint: 'Keine Inhaltsangabe veröffentlicht.', actions, info,
       cast: (m.cast || []).map(name => ({name})), crew: m.directors || [], image,

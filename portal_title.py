@@ -136,17 +136,21 @@ def _portal(root, source, item_id):
         # 0.6.184 (Björn 29.11.2026: „keine FSK bzw. Daten, ab wann der Film geschaut werden sollte“)
         if isinstance(it.get('fsk'), int) and not isinstance(it.get('fsk'), bool):
             m['age_rating'] = 'FSK %d' % it['fsk']
-            if it.get('age_source'):
+            if it.get('age_source'):       # 0.6.187 (Mac-Prüfung 0.6.184): Quelle auch in der Zeile „Altersfreigabe“
+                m['age_rating'] += ' · laut ' + _text(it['age_source'], 60)
                 m['provider_facts'].append(['Altersfreigabe laut', _text(it['age_source'], 60)])
         elif isinstance(it.get('us_age'), int) and not isinstance(it.get('us_age'), bool):
             # 0.6.185: US-Freigabe (z. B. „PG“) ist keine FSK – als Hinweis, Kinderecke nur nach Freigabe der Eltern
             m['age_rating'] = 'US-Freigabe ab %d (keine FSK)' % it['us_age']
         if it.get('poster_source') and m.get('poster'):
             m['provider_facts'].append(['Cover', 'aus dem Abgleich nachgeladen'])
+            m['cover_note'] = 'aus dem Abgleich nachgeladen'
         local = str(it.get('local_poster') or '')
         if not m.get('poster') and re.fullmatch(r'/api/kids-image\?lokal=[fse][0-9a-f]{20}', local):
             m['local_poster'] = local          # 0.6.185: Cover-Datei aus dem Archivordner
             m['provider_facts'].append(['Cover', 'Datei im Archivordner'])
+            # 0.6.187 (Mac-Prüfung 0.6.186): Anbieterangaben stehen eingeklappt – die Herkunft des Covers in der Infozeile
+            m['cover_note'] = 'Datei im Archivordner'
         # 0.6.182: gleiche Filme in mehreren Dateien (Auflösung, Codec, Ton) – eine Kachel, Fassung wählbar
         m['versions'] = [{'id': _text(v.get('id'), 40), 'label': _text(v.get('label'), 120), 'file': _text(v.get('file'), 200),
                           'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0}

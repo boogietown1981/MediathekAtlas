@@ -18,6 +18,7 @@ Inhalte von Dateien werden nie gelesen. Ein durch die Kinderecke gesperrter Brow
 import os
 import re
 import subprocess
+import threading
 import sys
 import time
 from pathlib import Path
@@ -187,3 +188,53 @@ def native_choose(mode='dir', start='', prompt='', runner=subprocess.run):
     if len(out) > 1 and out.endswith('/'):
         out = out[:-1]
     return out
+
+
+# 0.6.187 (Mac-Prüfung 0.6.186, Finder-Fenster mit Björns Ja: nach 60 s „Der lokale Dienst antwortet seit 60 Sekunden
+# nicht“, nach 600 s ohne Klick BrokenPipeError): der Dialog läuft im Hintergrund, die Seite fragt kurz nach dem Stand.
+# Keine Anfrage wartet mehr auf den Dialog; höchstens ein Dialog gleichzeitig.
+_NATIVE = {'seq': 0, 'id': 0, 'state': None}
+_NATIVE_LOCK = threading.Lock()
+
+
+def native_start(mode='dir', start='', prompt='', runner=None, on_done=None):
+    """Startet den Finder-Dialog im Hintergrund; Rückgabe {'id', 'pending'} (ein laufender Dialog wird weiterverwendet)."""
+    with _NATIVE_LOCK:
+        state = _NATIVE['state']
+        if state is not None and state.get('pending'):
+            return {'id': _NATIVE['id'], 'pending': True, 'running': True}
+        _NATIVE['seq'] += 1
+        job = _NATIVE['seq']
+        _NATIVE['id'], _NATIVE['state'] = job, {'pending': True}
+
+    def work():
+        result = {'pending': False, 'path': '', 'cancelled': True}
+        try:
+            began = time.monotonic()
+            chosen = native_choose(mode, start, prompt, **({'runner': runner} if runner else {}))
+            result.update(path=chosen, cancelled=not chosen,
+                          timeout=not chosen and time.monotonic() - began >= NATIVE_TIMEOUT - 1)
+        except ValueError as exc:
+            result.update(error=str(exc))
+        with _NATIVE_LOCK:
+            if _NATIVE['id'] == job:
+                _NATIVE['state'] = result
+        if on_done:
+            try:
+                on_done(result)
+            except Exception:
+                pass
+    threading.Thread(target=work, daemon=True, name='fs_native_choose').start()
+    return {'id': job, 'pending': True}
+
+
+def native_result(job):
+    """Stand des Dialogs ``job``: {'pending': True} solange offen, danach {'path', 'cancelled', …} (einmal abholbar)."""
+    with _NATIVE_LOCK:
+        if _NATIVE['id'] != job or _NATIVE['state'] is None:
+            return {'pending': False, 'path': '', 'cancelled': True, 'gone': True}
+        state = dict(_NATIVE['state'])
+        if not state.get('pending'):
+            _NATIVE['state'] = None
+        return state
+

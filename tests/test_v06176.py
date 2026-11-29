@@ -49,6 +49,8 @@ class KeepTests(unittest.TestCase):
         self.assertLess(time.monotonic() - kc._CACHE['/r'][0], 5)            # gilt wieder als frisch
         self.assertEqual(kc.KEPT['/r'], 1)
         self.stamp[0] = 's2'                                                 # Index hat neuen Inhalt
+        stamp, at = kc._INPUTS['/r']                                         # 0.6.187: Hintergrund-Änderungen gebündelt
+        kc._INPUTS['/r'] = (stamp, at - kc.REBUILD_MIN)
         self.assertEqual(self.run_refresh(dict(first)), 1)
         self.assertNotIn('/r', kc.KEPT)                                      # im Ereignis des Aufbaus gemeldet
 

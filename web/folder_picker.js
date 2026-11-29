@@ -41,8 +41,12 @@ function build(){
  q('picker-ok').onclick=()=>{const p=state.opts.mode==='file'?state.file:state.path;if(p)choose(p);};
  q('picker-native').onclick=async()=>{
   const b=q('picker-native');b.disabled=true;q('picker-status').textContent='Finder-Fenster ist geöffnet – dort auswählen oder abbrechen …';
-  try{const r=await api('fs-native',{mode:state.opts.mode,start:state.path||'',prompt:state.opts.title||''});
-   if(r.path){await choose(r.path);return;}q('picker-status').textContent='Im Finder abgebrochen.';}
+  // 0.6.187: der Dialog läuft im Hintergrund; die Seite fragt jede Sekunde kurz nach (keine Anfrage wartet 60 s)
+  try{const s=state;let r=await api('fs-native',{mode:s.opts.mode,start:s.path||'',prompt:s.opts.title||''});
+   while(r.pending&&state===s){await new Promise(ok=>setTimeout(ok,1000));r=await api('fs-native?id='+encodeURIComponent(r.id));}
+   if(state!==s)return;
+   if(r.path){await choose(r.path);return;}
+   q('picker-status').textContent=r.timeout?'Finder-Fenster nach 10 Minuten ohne Auswahl geschlossen.':'Im Finder abgebrochen.';}
   catch(e){q('picker-status').textContent=e.message;}finally{b.disabled=false;}};
  dialog.q=q;}
 // 0.6.175 (Mac-Prüfung 0.6.174: „/“ gewählt → richtige Meldung, aber Fenster zu): opts.accept(value) prüft bzw.

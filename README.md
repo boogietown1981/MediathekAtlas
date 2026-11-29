@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.186
+# MediathekAtlas · 0.6.187
+
+## Neu in 0.6.187: Kinderecke ruhig auch bei laufender Erkennung, Finder-Fenster ohne Fehlermeldung
+- Die Kinderecke baut ihre Liste nur noch neu, wenn sich an ihr selbst etwas ändert. Die Arbeit der Erkennung am übrigen Katalog und das Nachladen von Cover und FSK für Filme außerhalb der Kinderecke zählen nicht mehr. Änderungen, die nur im Hintergrund auffallen, werden gesammelt und höchstens alle 5 Minuten übernommen. Freigeben, Sperren und die Altersgrenze wirken weiter sofort.
+- Das Finder-Fenster „Ordner/Datei wählen“ darf beliebig lange offen bleiben, die Seite meldet keinen Fehler mehr.
+- Lokale Medien: Die Freigabe aus <fsk>12</fsk> wird erkannt, die Titelseite nennt die Quelle der Freigabe, der Ansehen-Modus zeigt die Cover aus dem Archivordner. Ist eine Freigabe gerade nicht eingehängt, liest das Einlesen nicht mehr jedes Mal alle NFO neu. Auch ihre Titel bekommen Cover und FSK nachgeladen.
 
 ## Neu in 0.6.186: Cover lokaler Filme aus dem Archivordner
 - Liegt neben einem Film eine Cover-Datei mit gleichem Namen („Film (2008)-poster.jpg“, wie Kodi/Jellyfin sie anlegen), zeigen Karten, Titelseite und Kinderecke dieses Bild – auch ohne Internet. „poster.jpg“/„folder.jpg“ zählen nur, wenn der Film allein im Ordner liegt. Es wird nur gelesen, nichts geschrieben.

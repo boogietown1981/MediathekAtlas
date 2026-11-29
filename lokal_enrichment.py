@@ -204,8 +204,10 @@ def artwork_pending(root, limit=10, now=None):
     now = time.time() if now is None else float(now)
     db = lokal._connect(root)
     try:
-        rows = db.execute("""SELECT id FROM lokal_items WHERE kind IN ('movie','series') AND state='ok' AND online_checked<?
-            AND ((poster NOT LIKE 'https://%' AND online_poster='') OR (online_age IS NULL AND NOT (age IS NOT NULL AND age_source LIKE '%FSK%')))
+        # 0.6.187 (Mac-Prüfung 0.6.184): auch Titel einer gerade nicht eingehängten Freigabe (das Nachladen braucht nur
+        # die Kennung); ein Cover aus dem Archivordner muss nicht nachgeladen werden
+        rows = db.execute("""SELECT id FROM lokal_items WHERE kind IN ('movie','series') AND state IN ('ok','offline') AND online_checked<?
+            AND ((poster NOT LIKE 'https://%' AND online_poster='' AND local_poster='') OR (online_age IS NULL AND NOT (age IS NOT NULL AND age_source LIKE '%FSK%')))
             ORDER BY online_checked, title LIMIT ?""", (now - ARTWORK_TTL, max(1, int(limit)))).fetchall()
     finally:
         db.close()

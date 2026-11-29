@@ -357,7 +357,9 @@ def read_nfo(path):
         if url:
             out['poster'] = url[:600]
             break
-    age = nfo_age([el.text for t in AGE_TAGS for el in node.iter(t)])
+    # 0.6.187 (Mac-Prüfung 0.6.184: <fsk>12</fsk> als nackte Zahl nicht erkannt): im Feld <fsk> ist eine Zahl die FSK
+    age = nfo_age([('FSK ' + el.text.strip()) if t == 'fsk' and (el.text or '').strip().isdigit() else el.text
+                   for t in AGE_TAGS for el in node.iter(t)])
     if age:
         out['age'], out['age_source'] = age
     seconds = node.find('fileinfo/streamdetails/video/durationinseconds')
@@ -520,6 +522,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
     db = _connect(root)
     try:
         described = _get(db, 'describe_version')
+        per_folder = {r[0][len('describe_version:'):]: r[1] for r in
+                      db.execute("SELECT name, value FROM lokal_state WHERE name LIKE 'describe_version:%'")}
     finally:
         db.close()
     for folder in dirs(root):
@@ -554,7 +558,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
         finally:
             db.close()
         rows, touched, retired = [], [], []
-        fresh_describe = described != DESCRIBE_VERSION
+        # 0.6.187 (Mac-Prüfung 0.6.184: mit einer nicht eingehängten Freigabe las jeder Lauf alle NFO neu): Stand je Ordner
+        fresh_describe = described != DESCRIBE_VERSION and per_folder.get(folder) != DESCRIBE_VERSION
         for path, size, mtime, siblings in files:
             entry['files'] += 1
             old = known.pop(path, None)
@@ -585,6 +590,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                         db.execute("UPDATE lokal_items SET state='gone' WHERE id=?", (old['id'],))
                         entry['gone'] += 1
                 _series(db, folder, now)
+                _set(db, 'describe_version:' + folder, DESCRIBE_VERSION)
         finally:
             db.close()
         summary.append(entry)
@@ -1007,24 +1013,6 @@ def age_stamp(root):
                                 "FROM lokal_items WHERE kind IN ('movie','series')").fetchone())
     finally:
         db.close()
-
-
-def kids_stamp(root):
-    """0.6.185 (Mac 0.6.182, K3: Kinderecke alle 3 min neu): Inhalt des lokalen Bestands, soweit er die Kinderecke
-    betrifft (Titel, Zustand, Genre, Freigaben, Folgenzahl) – gleich, wenn ein Einlesen nichts geändert hat. Vorher
-    zählte schon der Zeitpunkt des letzten Einlesens als Änderung. Eine Abfrage über lokal.sqlite3, ohne Dateizugriff."""
-    import hashlib
-    h = hashlib.sha1()
-    db = _connect(root)
-    try:
-        for row in db.execute("SELECT id, kind, state, genre, title, year, age, online_age, wiki_age, "
-                              "(poster != '' OR online_poster != '' OR local_poster != '') FROM lokal_items WHERE kind IN ('movie','series') ORDER BY id"):
-            h.update(repr(tuple(row)).encode('utf-8', 'replace'))
-        h.update(repr(tuple(db.execute("SELECT COUNT(*), TOTAL(state='ok'), TOTAL(length(id)) FROM lokal_items "
-                                       "WHERE kind='episode'").fetchone())).encode())
-    finally:
-        db.close()
-    return h.hexdigest()[:16]
 
 
 def ids(root):

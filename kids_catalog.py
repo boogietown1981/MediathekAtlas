@@ -261,6 +261,29 @@ def _allowed_local(root, db, view, present, modules, limit=None):
     return out
 
 
+def _shown(root):
+    """Kennungen und Titel der fertigen Kinderliste (zuletzt gebaut) oder None, solange keine fertig ist."""
+    with _LOCK:
+        value = _LAST.get(str(root))
+    if not value:
+        return None
+    ids, titles = set(), set()
+    for view in ('movies', 'series'):
+        for t in value.get(view) or ():
+            ids.add(str(t.get('id') or ''))
+            if t.get('lokal_picture'):
+                ids.add('lokal:%s' % t['lokal_picture'])
+            titles.add(str(t.get('title') or '').casefold())
+    return ids, titles
+
+
+def local_visible(root, item_id):
+    """0.6.187 (Mac-Prüfung 0.6.186): bei gesperrter Kinderecke (Eltern-PIN) liefert /api/kids-image nur Cover von
+    lokalen Titeln, die die Kinderecke gerade zeigt."""
+    shown = _shown(root)
+    return bool(shown) and ('lokal:%s' % item_id) in shown[0]
+
+
 def local_waiting(root, c, modules=None):
     """Lokale Familien-/Animationstitel ohne Kategorie „Kinder“, über die noch niemand entschieden hat (Elternansicht)."""
     import categories
@@ -271,6 +294,7 @@ def local_waiting(root, c, modules=None):
     kids_rules.ensure(c)
     chosen = {r[0][5:] for r in c.execute("SELECT key FROM kids_choices WHERE key LIKE 'tile:lokal:%'")}
     limit = kids_rules.max_age(c)
+    shown = _shown(root)
     out = []
     for view, label in (('movies', 'Film'), ('series', 'Serie')):
         for item in mod.listing(root, view, limit='all').get('items') or []:
@@ -279,16 +303,33 @@ def local_waiting(root, c, modules=None):
             tid = 'lokal:%s' % item.get('id')
             if item.get('offline_share') or local_auto(item, limit):
                 continue          # 0.6.183 (Mac-Prüfung 0.6.182, e): Freigabe nicht erreichbar – Freigeben hätte keine Wirkung
-            if 'Kinder' in cats or tid in chosen or not LOCAL_HINT.search(labels):
+            # 0.6.187 (Mac-Prüfung 0.6.186: „Nur PG Familienfilm“ mit Kategorie „Kinder“ stand weder in der Kinderecke
+            # noch hier): ein Titel der Kategorie „Kinder“, den die fertige Kinderliste nicht zeigt, steht hier
+            missing = ('Kinder' in cats and shown is not None and tid not in shown[0]
+                       and str(item.get('title') or '').casefold() not in shown[1])
+            if tid in chosen or ('Kinder' in cats and not missing) or not (missing or LOCAL_HINT.search(labels)):
                 continue
             if any(bad in cats for bad in categories.NOT_FOR_KIDS) or word_blocked(item.get('title')):
                 continue
             genres = ', '.join(x for x in cats if x not in ('Film', 'Serie'))[:80]
+            if missing:
+                out.append({'kind': 'tile', 'id': tid, 'title': item.get('title') or 'Ohne Titel', 'year': item.get('year'),
+                            'type': label, 'source': 'lokal', 'works': item.get('episode_count') or len(item.get('versions') or ()) or 1,
+                            'reason': 'Lokale Medien · Kategorie „Kinder“, aber nicht in der Kinderecke – bitte selbst entscheiden',
+                            'age': item.get('fsk')})
+                continue
             out.append({'kind': 'tile', 'id': tid, 'title': item.get('title') or 'Ohne Titel', 'year': item.get('year'),
                         'type': label, 'source': 'lokal', 'works': item.get('episode_count') or len(item.get('versions') or ()) or 1,
                         'reason': 'Lokale Medien · %s – ohne Kategorie „Kinder“, bitte selbst entscheiden' % (genres or 'Familie/Animation'),
                         'age': item.get('fsk')})
     out.sort(key=lambda e: str(e['title']).casefold())
+    lost = [e['title'] for e in out if 'Kategorie „Kinder“, aber' in e['reason']]
+    if lost:
+        try:                      # 0.6.187: Ursache am Mac eingrenzen (welche Kindertitel die Liste nicht aufnahm)
+            import diagnostics
+            diagnostics.event('kids_local_missing', count=len(lost), titles=lost[:10])
+        except Exception:
+            pass
     return out
 
 
@@ -979,6 +1020,7 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
     with _LOCK:
         kept = KEPT.pop(str(root), 0)
         postponed = POSTPONED.pop(str(root), 0)
+        deferred = DEFERRED.pop(str(root), 0)
         changed = _CHANGED.pop(str(root), None) or [via]
     if seconds >= 2:            # 0.6.82 (Mac-Prüfung 0.6.81): langsame Erneuerung in der Diagnose sichtbar
         try:                    # 0.6.168: auch wartende Aufbauten (vorher nur der Hintergrund)
@@ -986,7 +1028,7 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
             diagnostics.event('kids_shelf_refreshed', seconds=round(seconds, 2), movies=len(value.get('movies') or []),
                               series=len(value.get('series') or []), pending=bool(value.get('pending')), via=via,
                               steps=value.get('timings') or {}, kept_before=kept,
-                              postponed_before=postponed, changed=changed)
+                              postponed_before=postponed, deferred_before=deferred, changed=changed)
         except Exception:
             pass
     _report_undone(value)
@@ -1075,18 +1117,23 @@ KEPT = {}       # Datenordner -> Zahl der seit dem letzten Aufbau beibehaltenen 
 
 RENEWING = 'renewing'      # 0.6.185: _inputs während der Index-Erneuerung (Aufschub statt Neuaufbau)
 RENEW_RETRY = 15.0         # Sekunden bis zur nächsten Prüfung, solange der gemeinsame Index erneuert
+# 0.6.187 (Mac-Prüfung 0.6.186): Änderungen, die nur der Hintergrund bemerkt (Erkennung stuft Werke um, Nachladen von
+# Cover/FSK), werden gebündelt – höchstens ein solcher Neuaufbau je REBUILD_MIN. Freigeben, Sperren, Altersgrenze und neu
+# eingelesene lokale Titel gehen über invalidate() und wirken sofort.
+REBUILD_MIN = 5 * 60.0
+DEFERRED = {}              # Datenordner -> Zahl der gebündelten (verschobenen) Änderungen seit dem letzten Aufbau
 _CHANGED = {}              # Datenordner -> geänderte Stempel-Teile des letzten Aufbaus (Diagnose kids_shelf_refreshed)
 
 
-def _genre_stamp(c):
-    """0.6.185 (Mac 0.6.182, K3: Neuaufbau alle 3 min): Genres nach Inhalt statt MAX(rowid) – die Erkennung schreibt
-    die Genres eines Werks bei jedem Ergebnis neu (DELETE + INSERT), ohne dass sich etwas ändert. Nur Etiketten, die
-    die Kinderecke betreffen (Kinder/Familie/Animation und die ausschließenden)."""
-    import categories
-    wanted = {CATEGORY, 'Familie', 'Animation', *categories.NOT_FOR_KIDS}
-    return tuple((genre, n, size) for genre, n, size in
-                 c.execute('SELECT genre, COUNT(*), TOTAL(length(work_id)) FROM work_genres GROUP BY genre')
-                 if wanted.intersection(categories.of_label(genre)))
+def _local_stamp(root, db, modules, limit):
+    """0.6.187 (Mac-Prüfung 0.6.186: „lokal“ bei jedem Durchlauf geändert, weil das TMDB-Nachladen online_poster/
+    online_age aller Titel schreibt): nur, was die Kinderecke aus dem lokalen Archiv wirklich zeigt – die von selbst oder
+    nach Freigabe aufgenommenen Kacheln mit Bild und FSK. Titel der Kategorie „Kinder“ stehen im Index-Inhalt."""
+    out = []
+    for view in ('movies', 'series'):
+        tiles = _allowed_local(root, db, view, set(), modules, limit)
+        out.append(tuple(sorted((t['id'], t.get('poster') or '', t.get('lokal_picture') or '', t.get('fsk')) for t in tiles)))
+    return tuple(out)
 
 
 def _inputs(root, db, modules, merge, page):
@@ -1107,19 +1154,14 @@ def _inputs(root, db, modules, merge, page):
             if data.get('pending') or not data.get('content'):
                 return None
             stamp.append(('index_' + view, data['content']))
-        if db is not None:
-            with db() as c:
-                stamp.append(('works', tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM works').fetchone())))
-                stamp.append(('offers', c.execute('SELECT COUNT(*) FROM offers WHERE active=1').fetchone()[0]))
-                stamp.append(('genres', _genre_stamp(c)))
-        stamp.append(('limit', _current_limit(db)))
+        # 0.6.187 (Mac-Prüfung 0.6.186: Neuaufbau alle 2:10 min mit changed works/genres während der Erkennung): Werke,
+        # Angebote und Genres des ganzen Katalogs zählen nicht mehr – was davon die Kinderecke betrifft, steht im Inhalt
+        # der beiden Kinder-Listen des Index; Randfälle (Folgen einer Reihe) frischt KEEP_MAX auf.
+        limit = _current_limit(db)
+        stamp.append(('limit', limit))
         mod = _local_module(modules)
         if mod is not None:          # 0.6.182: neu eingelesene lokale Titel und Freigaben ändern die Liste
-            # 0.6.185 (K3): Inhalt des lokalen Bestands statt Zeitpunkt des letzten Einlesens
-            if hasattr(mod, 'kids_stamp'):
-                stamp.append(('lokal', mod.kids_stamp(root)))
-            else:
-                stamp.append(('lokal', float(mod.state(root).get('last_attempt') or 0)))
+            stamp.append(('lokal', _local_stamp(root, db, modules, limit)))
             stamp.append(('lokal_choices', tuple(sorted(_local_choices(db).items()))))
     except Exception:
         return None
@@ -1170,6 +1212,10 @@ def _refresh(root, db, modules, merge, page):
             elif usable and known[0] == stamp:
                 _CACHE[key] = (time.monotonic(), hit[1])
                 KEPT[key] = KEPT.get(key, 0) + 1
+                keep = True
+            elif usable and isinstance(stamp, tuple) and time.monotonic() - known[1] < REBUILD_MIN:
+                _CACHE[key] = (time.monotonic(), hit[1])     # bündeln: bisherige Liste bis REBUILD_MIN nach dem Aufbau
+                DEFERRED[key] = DEFERRED.get(key, 0) + 1
                 keep = True
         if not keep:               # sonst gilt die bisherige Liste weiter (ggf. Aufschub nach dem finally)
             if stamp == RENEWING:

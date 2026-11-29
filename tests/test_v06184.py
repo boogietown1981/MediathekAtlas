@@ -87,6 +87,7 @@ class Scan(unittest.TestCase):
         with db:
             db.execute("UPDATE lokal_items SET age=NULL, age_source=''")
             lokal._set(db, 'describe_version', '')
+            db.execute("DELETE FROM lokal_state WHERE name LIKE 'describe_version:%'")   # 0.6.187: Stand je Ordner
         db.close()
         self.assertIsNone(lokal.listing(str(self.root), 'movies')['items'][0]['fsk'])
         summary = lokal.scan(str(self.root), now=200.0)
@@ -119,7 +120,7 @@ class Scan(unittest.TestCase):
         self.assertEqual((page['fsk'], page['poster']), (6, 'https://image.tmdb.org/t/p/w500/i.jpg'))
         import portal_title
         model = portal_title.model(str(self.root), 'lokal', item['id'])
-        self.assertEqual(model['age_rating'], 'FSK 6')
+        self.assertEqual(model['age_rating'], 'FSK 6 · laut TMDB (FSK)')   # 0.6.187: mit Quelle
         self.assertIn(['Altersfreigabe laut', 'TMDB (FSK)'], model['provider_facts'])
 
     def test_poster_from_the_reference_report(self):
@@ -414,7 +415,7 @@ class Wiring(unittest.TestCase):
         js = (ROOT / 'web' / 'unified_catalog.js').read_text(encoding='utf-8')
         self.assertIn("'FSK '+aged.fsk", js)
         kids = (ROOT / 'kids_catalog.py').read_text(encoding='utf-8')
-        self.assertIn('mod.kids_stamp(root)', kids)   # 0.6.185: Inhaltsstempel enthält die Freigaben
+        self.assertIn('_local_stamp(root, db, modules, limit)', kids)   # 0.6.187: Kacheln mit FSK und Bild
 
 
 if __name__ == '__main__':
