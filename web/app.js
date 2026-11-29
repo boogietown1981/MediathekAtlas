@@ -689,7 +689,9 @@ function jobDetails(j,server){
   box.append(el('p','Datei am gespeicherten Pfad nicht gefunden. Gesucht wird automatisch am Download-Ordner, Zwischenspeicher, Bibliotheksordnern und früheren Speicherorten. Liegt sie woanders, hier den vollständigen Pfad eintragen:'));
   const input=el('input');input.type='text';input.placeholder='Neuer vollständiger Dateipfad';input.autocomplete='off';input.value=missingGuess[j.id]||'';input.setAttribute('aria-label','Neuer Dateipfad für '+(m.title||j.id));
   const bind=jobButton('Pfad verknüpfen','',async()=>{await api('library-relink',{id:j.id,path:input.value.trim()});notice('Neue Datei verknüpft. Metadaten und Downloadhistorie bleiben erhalten.');document.activeElement?.blur();await refresh();});
-  const row=el('div',undefined,'job-file-actions');row.append(input,bind);box.append(row);td.append(box);}
+  const row=el('div',undefined,'job-file-actions');row.append(input,bind);box.append(row);td.append(box);
+  // 0.6.174: Datei per Auswahlfenster suchen statt den Pfad einzutippen (web/folder_picker.js)
+  window.AtlasFolderPicker?.attach(input,{mode:'file',title:'Verschobene Datei suchen',remember:'relink',exts:['mp4','m4v','mkv','mov','avi','ts','webm','mpg','mpeg','wmv','flv'],label:'Datei suchen …',start:String(j.path||j.target||'').replace(/[\\/][^\\/]*$/,''),onPick:()=>input.focus()});}
  tr.append(td);return tr;}
 function jobRow(j,server,shared){
  const m=j.metadata||{},tr=el('tr',undefined,'q-row q-state-'+j.state+(j.state==='done'&&j.file_state==='missing'?' q-missing':''));tr.dataset.job=j.id;
@@ -1174,6 +1176,7 @@ function portalView(name){
   if(name==='filmfriend')window.MediathekAtlasFilmfriend?.refresh?.();
   if(name==='dailyme')window.MediathekAtlasDailyme?.refresh?.();
   if(name==='rtlplus')window.MediathekAtlasRtlPlus?.refresh?.();
+  if(name==='lokal')window.AtlasLokal?.reload?.();
 }
 for(const b of document.querySelectorAll('.platform-tab'))
   b.onclick=()=>portalView(b.dataset.platform);

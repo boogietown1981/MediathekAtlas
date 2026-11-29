@@ -217,6 +217,10 @@ async function kidsCorner(browser, url, clip, problems) {
   check('nächste Folge wird angeboten', (await page.locator('#kids-next-title').textContent()) === 'Die Maus am Meer');
   // 0.6.147: „Mehr davon“ zeigt nie die laufende Folge oder die nächste doppelt
   const more = await page.locator('#kids-suggest-list .kids-title').allTextContents();
+  // 0.6.174 (Mac-Prüfung 0.6.173): „Mehr davon“ scrollt wie die Reihen (schmaler dunkler Balken, kein Zurückblättern)
+  const sug = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('kids-suggest-list'));
+    return { snap: s.scrollSnapType, over: s.overscrollBehaviorX, color: s.scrollbarColor, width: s.scrollbarWidth }; });
+  check('„Mehr davon“ mit Reihen-Balken: ' + JSON.stringify(sug), sug.over === 'contain' && sug.width === 'thin' && sug.color && sug.color !== 'auto' && (sug.snap === 'x' || sug.snap.includes('proximity')));
   check('Vorschläge ohne laufende/nächste Folge: ' + more.join(' | '), !more.some(t => t.includes('Die Maus im Zoo') || t.includes('Die Maus am Meer')));
   // 0.6.152 (Mac-Prüfung 0.6.147): die eigene Serie nie in „Mehr davon“; Maus über den Vorschlägen hält den Countdown an
   check('Vorschläge ohne die eigene Serie: ' + more.join(' | '), !more.some(t => t === 'Die Maus'));

@@ -3,7 +3,7 @@
 (function(){
 const box=$('storage-locations-panel');if(!box)return;
 const list=$('storage-locations-list'),moveBox=$('storage-locations-move'),problemsBox=$('storage-locations-problems'),volumesBox=$('storage-locations-volumes');
-let timer=null,lastInput=null,inputs={},checks={},data=null,restarting=false;
+let timer=null,lastInput=null,inputs={},checkButtons={},checks={},data=null,restarting=false;
 const PHASE={preparing:'Wird vorbereitet',waiting:'Wartet auf laufenden Download',copying:'Kopiert',verifying:'Prüft die Kopie',switching:'Stellt um',ready:'Kopie fertig',done:'Fertig',failed:'Fehlgeschlagen',cancelled:'Abgebrochen'};
 function gb(n){n=Number(n||0);return n>=1e9?(n/1e9).toLocaleString('de-DE',{maximumFractionDigits:1})+' GB':(n/1e6).toLocaleString('de-DE',{maximumFractionDigits:0})+' MB';}
 function joinPath(base,leaf){const sep=base.includes('\\')&&!base.includes('/')?'\\':'/';return base.replace(/[\\/]+$/,'')+sep+leaf;}
@@ -89,6 +89,13 @@ function render(){
   check.onclick=()=>busy(check,async()=>{const typed=input.value.trim();try{const r=await api('storage-locations',{action:'inspect',kind:row.kind,target:typed});checks[row.kind]={...r,typed};}catch(e){checks[row.kind]={error:e.message,typed};}renderCheck(row.kind,result);});
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();check.click();}};
   form.append(input,check);card.append(form,result);
+  // 0.6.174: Ordner per Auswahlfenster; ein ganzes Laufwerk bekommt den gewohnten Unterordner MediathekAtlas/…
+  window.AtlasFolderPicker?.attach(input,{mode:'dir',writable:true,remember:'storage',title:'Neuer Ort: '+row.label,start:input.value.trim()||row.path||'',
+   onPick:chosen=>{const leaf={downloads:'Downloads',cache:'Zwischenspeicher',system:'System',imdb:'IMDb'}[row.kind];
+    // die Liste wird alle 15 s neu aufgebaut: in das aktuelle Feld schreiben, nicht in das beim Öffnen
+    const now=inputs[row.kind]||input;now.value=(data.volumes||[]).some(v=>v.path===chosen)?joinPath(joinPath(chosen,'MediathekAtlas'),leaf):chosen;
+    lastInput={kind:row.kind,input:now};(checkButtons[row.kind]||check).click();}});
+  checkButtons[row.kind]=check;
   inputs[row.kind]=input;renderCheck(row.kind,result);
   if(row.kind==='cache'&&!row.shared_with_downloads){
    const back=el('button','Zurück in den Downloadordner');back.type='button';back.disabled=busyMove;

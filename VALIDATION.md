@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.174 – Ordner-Auswahlfenster, „Lokale Medien“ unter Plattformen, „Mehr davon“ (29. November 2026)
+- Automatisch: tests/test_v06174.py (Ordnerliste, versteckte Einträge, Dateimodus, Abschneiden, Fehlertexte, Orte, Finder-Dialog mit Ersatz-Aufrufer, Adressen und Kinderecken-Sperre, Verdrahtung), Klicktest tests/browser/lokal_archive.cjs (Verweis aus den Einstellungen, Reiter „Lokale Medien“, Ordner per Auswahlfenster hinzufügen und einlesen, Dateimodus mit .nfo-Filter, Knöpfe an Bibliotheks-/Verbund-/Speicherort-Feldern), Klicktest tests/browser/kids_corner.cjs (Scroll-Einstellungen an „Mehr davon“; am 0.6.173-CSS rot, jetzt grün), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.174.
+
 ## 0.6.173 – Kinderecke Titel, Scrollen, Weiterschauen (29. November 2026)
 - Automatisch: Klicktest tests/browser/kids_corner.cjs (kidsLayout: Titelfelder genau zwei Zeilen ohne Innenabstand unten, sehr langer Titel gekürzt, Weiterschauen ohne Hochformat und gleich hoch, Reihen proximity/contain/eigene Balkenfarbe; Bildschirmfoto), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.173 (Sichtprüfung in Chrome mit „Bildlaufleisten immer anzeigen“, Trackpad).
 

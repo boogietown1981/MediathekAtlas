@@ -63,17 +63,46 @@ async function waitFor(url, seconds) {
     page.on('pageerror', e => problems.push('Seitenfehler: ' + e.message));
     await page.goto(url);
     await page.waitForFunction(() => typeof window.atlasShowView === 'function' && !!window.AtlasLokal, null, { timeout: 20000 });
+    // 0.6.174: Einstellungen verweisen auf Plattformen → „Lokale Medien“
     await page.evaluate(() => window.atlasShowView('settings'));
-    await page.locator('#lokal-archive-panel > summary').click();
+    if (!await page.locator('#library_dirs ~ .picker-open').count()) problems.push('Bibliotheksordner ohne „Ordner auswählen …“');
+    if (!await page.locator('#mesh_dir ~ .picker-open').count()) problems.push('Verbundordner ohne „Ordner auswählen …“');
+    await page.locator('#storage-locations-panel > summary').click();
+    await page.waitForFunction(() => document.querySelectorAll('#storage-locations-list .picker-open').length >= 3, null, { timeout: 10000 })
+      .catch(() => problems.push('Speicherorte ohne „Ordner auswählen …“'));
+    await page.locator('#lokal-archive-settings > summary').click();
+    await page.click('#lokal-archive-goto');
+    await page.waitForFunction(() => document.getElementById('portals').dataset.platform === 'lokal' &&
+      document.getElementById('lokal').offsetParent !== null, null, { timeout: 10000 })
+      .catch(() => problems.push('Verweis führt nicht zu Plattformen → Lokale Medien'));
     await page.waitForFunction(() => /Noch kein Archivordner/.test(document.getElementById('lokal-archive-status').textContent), null, { timeout: 10000 })
       .catch(() => problems.push('Startzustand ohne Ordner fehlt'));
-    // relativer Pfad wird abgelehnt
+    // Rückfall Tippen: relativer Pfad wird abgelehnt
+    await page.locator('#lokal-archive-manual > summary').click();
     await page.fill('#lokal-archive-dirs', 'Filme');
     await page.click('#lokal-archive-save');
     await page.waitForFunction(() => /absolute Pfade/.test(document.body.innerText), null, { timeout: 10000 })
       .catch(() => problems.push('Kein Hinweis bei relativem Pfad'));
-    await page.fill('#lokal-archive-dirs', share);
-    await page.click('#lokal-archive-save');
+    await page.fill('#lokal-archive-dirs', '');
+    await page.evaluate(() => { delete document.getElementById('lokal-archive-dirs').dataset.dirty; });
+    // Auswahlfenster: zum Testordner, „Freigabe“ anklicken, wählen
+    await page.click('#lokal-archive-pick');
+    await page.waitForSelector('#folder-picker[open]', { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelectorAll('#picker-roots .picker-root').length > 0, null, { timeout: 10000 })
+      .catch(() => problems.push('Auswahlfenster ohne Orte'));
+    await page.locator('#folder-picker .picker-type > summary').click();
+    await page.fill('#picker-path', home);
+    await page.click('#picker-go');
+    await page.waitForFunction(() => [...document.querySelectorAll('#picker-list .picker-dir')].map(b => b.textContent).join('|').includes('Freigabe'),
+      null, { timeout: 10000 }).catch(async () => problems.push('Auswahlfenster zeigt den Testordner nicht: ' + await page.textContent('#picker-status')));
+    const crumbs = await page.$$eval('#picker-crumbs .picker-crumb', n => n.map(b => b.textContent));
+    if (crumbs[0] !== '/' || crumbs[crumbs.length - 1] !== path.basename(home)) problems.push('Pfadleiste: ' + crumbs.join(' › '));
+    await page.locator('#picker-list .picker-dir', { hasText: 'Freigabe' }).click();
+    await page.waitForFunction(dir => document.getElementById('picker-chosen').textContent === 'Ordner: ' + dir, share, { timeout: 10000 })
+      .catch(async () => problems.push('Gewählter Ordner: ' + await page.textContent('#picker-chosen')));
+    if (SHOTS) await page.locator('#folder-picker').screenshot({ path: path.join(SHOTS, 'ordner-auswahl.png') });
+    await page.click('#picker-ok');
+    if (await page.locator('#folder-picker[open]').count()) problems.push('Auswahlfenster bleibt nach „Diesen Ordner wählen“ offen');
     await page.waitForFunction(() => /[23] Filme/.test(document.getElementById('lokal-archive-status').textContent), null, { timeout: 30000 })
       .catch(async () => problems.push('Stand nach dem Einlesen: ' + await page.textContent('#lokal-archive-status')));
     const status = await page.textContent('#lokal-archive-status');
@@ -82,7 +111,22 @@ async function waitFor(url, seconds) {
     if (!new RegExp(films + ' Filme').test(status)) problems.push('sample.mkv als Film gezählt? ' + status);
     const folder = await page.textContent('#lokal-archive-folders');
     if (!folder.includes(share) || !/[45] Videos/.test(folder)) problems.push('Ordnerzeile: ' + folder);
-    if (SHOTS) await page.locator('#lokal-archive-panel').screenshot({ path: path.join(SHOTS, 'lokal-einstellungen.png') });
+    if (await page.inputValue('#lokal-archive-dirs') !== share) problems.push('Eingetragene Ordner: ' + await page.inputValue('#lokal-archive-dirs'));
+    if (!await page.locator('#lokal-archive-folders .lokal-folder-remove').count()) problems.push('Ordnerzeile ohne „Entfernen“');
+    // Dateimodus mit Endungsfilter (z. B. „Datei suchen …“ beim Neu-Verknüpfen)
+    const picked = await page.evaluate(dir => {
+      const done = window.AtlasFolderPicker.open({ mode: 'file', exts: ['nfo'], start: dir });
+      return new Promise(resolve => {
+        const tick = () => {
+          const files = [...document.querySelectorAll('#picker-list .picker-file')];
+          if (!files.length) return setTimeout(tick, 100);
+          resolve({ files: files.map(b => b.textContent), dirs: document.querySelectorAll('#picker-list .picker-dir').length, done });
+        };
+        tick();
+      }).then(async r => { document.querySelector('#picker-list .picker-file').click(); document.getElementById('picker-ok').click(); return { ...r, chosen: await done }; });
+    }, path.join(share, 'Filme', 'Das Boot (1981)'));
+    if (picked.files.length !== 1 || !/\.nfo$/.test(picked.files[0]) || !picked.chosen.endsWith('.nfo')) problems.push('Dateimodus: ' + JSON.stringify(picked));
+    if (SHOTS) await page.locator('#lokal').screenshot({ path: path.join(SHOTS, 'lokale-medien.png') });
     // Katalog → Lokales Archiv
     await page.evaluate(() => window.atlasShowView('discover'));
     await page.locator('[data-catalog-source="lokal"]').click();
@@ -138,5 +182,5 @@ async function waitFor(url, seconds) {
     fs.rmSync(home, { recursive: true, force: true });
   }
   if (problems.length) { console.error('FEHLER\n' + problems.join('\n')); process.exit(1); }
-  console.log('OK lokale Filmarchive: Einstellungen, Einlesen, Katalog, Titelseite, Abspielquelle');
+  console.log('OK lokale Medien: Plattform-Reiter, Auswahlfenster (Ordner/Datei), Einlesen, Katalog, Titelseite, Abspielquelle');
 })();

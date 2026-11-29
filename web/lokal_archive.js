@@ -2,13 +2,17 @@
 // Björn (26.11.2026): Filmarchive auf Shares einbinden; vorhandene NFO-Dateien gleich nutzen, sonst Dateinamen
 // einlesen und über die Erkennung zuordnen. Einstellungen → „Lokale Filmarchive“: Ordner (einer je Zeile),
 // Speichern & einlesen, Jetzt einlesen, Stand je Ordner. Die Titel erscheinen im Katalog unter „Lokales Archiv“.
+// 0.6.174 (Björn 29.11.2026): dauerhaft unter Plattformen → „Lokale Medien“; Ordner per Auswahlfenster
+// (web/folder_picker.js) hinzufügen und je Ordner entfernen, Tippen nur noch als Rückfall („Pfade von Hand bearbeiten“).
 (function(){
 const card=$('lokal-archive-panel');
 if(!card)return;
-let timer=0;
+let timer=0,current=[];
+const visible=()=>$('portals')?.dataset.platform==='lokal'&&!$('portals').hidden;
 const num=n=>Number(n||0).toLocaleString('de-DE');
 const when=ts=>ts?new Date(ts*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nie';
 function render(d){
+ current=d.dirs||[];
  const box=$('lokal-archive-dirs');
  if(box&&document.activeElement!==box&&!box.dataset.dirty)box.value=(d.dirs||[]).join('\n');
  const status=$('lokal-archive-status');
@@ -21,18 +25,28 @@ function render(d){
  for(const f of d.folders||[]){
   const li=el('li',undefined,'lokal-folder'+(f.reachable?'':' lokal-folder-offline'));
   li.append(el('strong',f.folder));
+  const rm=el('button','Entfernen','lokal-folder-remove');rm.type='button';rm.title='Ordner nicht mehr einlesen (Dateien bleiben unberührt)';
+  rm.onclick=()=>{if(!confirm('„'+f.folder+'“ nicht mehr einlesen? Seine Titel verschwinden aus dem Katalog, die Dateien bleiben unberührt.'))return;
+   busy(rm,()=>save(current.filter(x=>x!==f.folder),'Ordner entfernt.'));};
   li.append(el('span',' · '+(f.reachable?[num(f.files)+' Videos',f.new?num(f.new)+' neu':'',f.changed?num(f.changed)+' geändert':'',
    f.gone?num(f.gone)+' entfernt':'',f.small?num(f.small)+' kleine Videos unter 20 MB übergangen (Vorschauen/Beispiele)':'',f.incomplete?'nicht fertig (Zeitbudget), wird fortgesetzt':''].filter(Boolean).join(' · '):
    'nicht erreichbar – Titel bleiben erhalten und sind als offline markiert'),'muted'));
-  list.append(li);}
- clearTimeout(timer);if(d.running&&card.open)timer=setTimeout(load,3000);}
+  li.append(rm);list.append(li);}
+ clearTimeout(timer);if(d.running&&visible())timer=setTimeout(load,3000);}
 async function load(){try{render(await api('lokal'));}catch(e){$('lokal-archive-status').textContent=e.message;}}
 $('lokal-archive-dirs')?.addEventListener('input',e=>{e.target.dataset.dirty='1';});
-$('lokal-archive-save')?.addEventListener('click',e=>busy(e.currentTarget,async()=>{
- const box=$('lokal-archive-dirs');const d=await api('lokal-dirs',{dirs:box.value});delete box.dataset.dirty;render(d);
- notice(d.dirs.length?'Archivordner gespeichert, Einlesen läuft im Hintergrund.':'Keine Archivordner mehr eingetragen.');
- window.AtlasUnified?.refresh?.();}));
+async function save(dirs,text){
+ const box=$('lokal-archive-dirs');const d=await api('lokal-dirs',{dirs:Array.isArray(dirs)?dirs.join('\n'):dirs});delete box.dataset.dirty;render(d);
+ notice(text||(d.dirs.length?'Archivordner gespeichert, Einlesen läuft im Hintergrund.':'Keine Archivordner mehr eingetragen.'));
+ window.AtlasUnified?.refresh?.();}
+$('lokal-archive-save')?.addEventListener('click',e=>busy(e.currentTarget,()=>save($('lokal-archive-dirs').value)));
+$('lokal-archive-pick')?.addEventListener('click',e=>{
+ const b=e.currentTarget;
+ window.AtlasFolderPicker.open({mode:'dir',title:'Ordner für „Lokale Medien“ auswählen',remember:'lokal',start:current[current.length-1]||''}).then(chosen=>{
+  if(!chosen)return;
+  if(current.includes(chosen)){notice('Dieser Ordner ist schon eingetragen.');return;}
+  busy(b,()=>save([...current,chosen],'„'+chosen+'“ hinzugefügt, Einlesen läuft im Hintergrund.'));});});
+$('lokal-archive-goto')?.addEventListener('click',()=>{window.atlasShowView?.('portals');document.querySelector('.platform-tab[data-platform="lokal"]')?.click();});
 $('lokal-archive-scan')?.addEventListener('click',e=>busy(e.currentTarget,async()=>{render(await api('lokal-scan',{}));notice('Einlesen gestartet.');}));
-card.addEventListener('toggle',()=>{if(card.open)load();});
 window.AtlasLokal={reload:load};
 })();

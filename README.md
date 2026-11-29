@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.173
+# MediathekAtlas · 0.6.174
+
+## Neu in 0.6.174: Ordner aussuchen statt Pfade tippen, „Lokale Medien“ unter Plattformen
+- Ordner und Dateien wählst du jetzt in einem Fenster aus: links die Orte (Benutzerordner, Laufwerke, Netzwerkfreigaben), rechts die Ordner zum Durchklicken. Am Mac gibt es zusätzlich den gewohnten Finder-Dialog. Tippen geht weiterhin.
+- Eigene Film- und Serienordner stehen dauerhaft unter **Plattformen → Lokale Medien**: „＋ Ordner hinzufügen …“, „Entfernen“ je Ordner, Stand des Einlesens.
+- Das Auswahlfenster gibt es auch bei den Bibliotheksordnern, dem Verbundordner, den Speicherorten und beim Neu-Verknüpfen einer verschobenen Datei.
+- Auch die Vorschläge nach einem Video („Mehr davon“) haben jetzt den schmalen dunklen Scrollbalken und blättern am Ende nicht die Seite zurück.
 
 ## Neu in 0.6.173: Kinderecke – saubere Titel, ruhigeres Scrollen, einheitliches „Weiterschauen“
 - Lange Titel enden nach zwei Zeilen sauber mit „…“; vorher schaute die dritte Zeile halb heraus.

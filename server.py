@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import download_retry,metadata,provider_stats,imdb_archive,artwork,negative_cache,http_timing,portal_title,job_queue,netcheck,task_control,ui_prefs,unified_index,portal_snapshot,download_quality,categories
 import core, downloads, runtime_tools, catalog, catalog_service, diagnostics, series_download, access, meshjournal, meshpeer, streaming, local_library, subscriptions, netzkino, video_backfill, portal_sources, portal_control, archive_companion, portal_metadata_policy, netzkino_details, yt_dlp_probe, netzkino_enrichment, netzkino_downloads, ytdl_bridge, pluto, pluto_downloads, pluto_enrichment, justwatch, justwatch_downloads, justwatch_enrichment, rakuten, rakuten_downloads, rakuten_enrichment, youtube, youtube_downloads, youtube_enrichment, live_tv, db_backup, archive_downloads, joyn, joyn_enrichment, toggo, toggo_enrichment,crunchyroll,crunchyroll_enrichment,samsung_tvplus, plex, plex_downloads, plex_enrichment, servustv, servustv_enrichment, servustv_downloads, redbulltv, redbulltv_enrichment, redbulltv_downloads, dmax, dmax_enrichment, filmfriend, filmfriend_enrichment, dailyme, dailyme_enrichment, sender_live, rtlplus, rtlplus_enrichment, youtube_abos, youtube_discover, epg
-import kids_lock,series_autoload,local_titles,lokal,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
+import kids_lock,fs_browse,series_autoload,local_titles,lokal,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
 from version import VERSION
 from contextlib import contextmanager
 import storage_locations
@@ -1414,6 +1414,25 @@ def get_kids_live(self,path):
     with db() as c:
         if not kids_rules.live_enabled(c):return self.send({'enabled':False,'stations':[]})
         return self.send({'enabled':True,'stations':kids_catalog.live(c,ROOT)})
+
+# 0.6.174 (Björn 29.11.2026): Ordner/Dateien per Auswahlfenster statt getipptem Pfad (fs_browse.py, web/folder_picker.js)
+@ROUTES.get('/api/fs-roots')
+def get_fs_roots(self,path):
+    return self.send({'roots':fs_browse.roots(),'native':fs_browse.native_available(NETWORK),'sep':os.sep})
+
+@ROUTES.get('/api/fs-list')
+def get_fs_list(self,path):
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    try:return self.send(fs_browse.listing(q.get('path',[''])[0],q.get('mode',['dir'])[0],
+                                           [e for e in q.get('ext',[''])[0].split(',') if e]))
+    except ValueError as e:return self.send({'error':str(e)},400)
+
+@ROUTES.post('/api/fs-native')
+def post_fs_native(self,path,d):
+    if not fs_browse.native_available(NETWORK):return self.send({'error':'Der Finder-Dialog geht nur auf dem Mac, auf dem MediathekAtlas läuft'},400)
+    chosen=fs_browse.native_choose('file' if d.get('mode')=='file' else 'dir',str(d.get('start') or ''),str(d.get('prompt') or '')[:120])
+    diagnostics.event('fs_native_choose',chosen=bool(chosen))
+    return self.send({'path':chosen,'cancelled':not chosen})
 
 # 0.6.151 (Björn 26.11.2026): lokale Filmarchive auf Ordnern/Freigaben – Ordner, Stand, Einlesen (lokal.py)
 @ROUTES.get('/api/lokal')
@@ -2882,7 +2901,7 @@ def post_job_remove(self,path,d):
 
 # 0.5.73: the page's own scripts, also reachable as /code/<name> (see web/app.js)
 STREAM_RANGE_SPAN=1<<40   # Länge des umgewandelten Stroms ist vorab unbekannt (206 nach einer Byte-Anfrage, s. stream)
-SCRIPTS=('/app.js','/direct_start.js','/player.js','/pluto.js','/portal_categories.js','/portal_panel.js','/admin.js','/display.js','/justwatch.js','/rakuten.js','/joyn.js','/toggo.js','/plex.js','/servustv.js','/redbulltv.js','/dmax.js','/filmfriend.js','/dailyme.js','/rtlplus.js','/youtube.js','/youtube_abos.js','/youtube_discover.js','/kids_parents.js','/abo_shelf.js','/netzkino.js','/video_audit.js','/netzkino_detail.js','/netzkino_downloads.js','/unified_catalog.js','/portal_title.js','/offline_button.js','/live_tv.js','/backups.js','/series_autoload.js','/lokal_archive.js','/titleview.js','/watchlist.js','/storage.js','/storage_locations.js','/system.js','/crunchyroll.js','/watch_mode.js')
+SCRIPTS=('/app.js','/direct_start.js','/player.js','/pluto.js','/portal_categories.js','/portal_panel.js','/admin.js','/display.js','/justwatch.js','/rakuten.js','/joyn.js','/toggo.js','/plex.js','/servustv.js','/redbulltv.js','/dmax.js','/filmfriend.js','/dailyme.js','/rtlplus.js','/youtube.js','/youtube_abos.js','/youtube_discover.js','/kids_parents.js','/abo_shelf.js','/netzkino.js','/video_audit.js','/netzkino_detail.js','/netzkino_downloads.js','/unified_catalog.js','/portal_title.js','/offline_button.js','/live_tv.js','/backups.js','/series_autoload.js','/lokal_archive.js','/titleview.js','/watchlist.js','/storage.js','/storage_locations.js','/folder_picker.js','/system.js','/crunchyroll.js','/watch_mode.js')
 
 class Server(ThreadingHTTPServer):
     # 0.5.73: the page opens some twenty connections at once (one per script, HTTP/1.0). With the default

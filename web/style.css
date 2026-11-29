@@ -525,7 +525,7 @@ dialog.player::backdrop{background:#000c;-webkit-backdrop-filter:none;backdrop-f
 #atlas-nk-evidence,#atlas-nk-validation {font-size:12px;color:#a3bbc6;line-height:1.5;margin:12px 0}
 #atlas-nk-validation .nk-warning {color:#ffb78e}
 @media(max-width:680px){.nk-detail-layout{grid-template-columns:1fr}.nk-detail-layout>img{max-height:220px}.nk-detail-field{grid-template-columns:1fr}}
-#portals #pluto, #portals #justwatch, #portals #rakuten, #portals #youtube, #portals #joyn, #portals #toggo, #portals #crunchyroll, #portals #plex, #portals #servustv, #portals #redbulltv, #portals #dmax, #portals #filmfriend, #portals #dailyme, #portals #rtlplus {display:none}
+#portals #pluto, #portals #justwatch, #portals #rakuten, #portals #youtube, #portals #joyn, #portals #toggo, #portals #crunchyroll, #portals #plex, #portals #servustv, #portals #redbulltv, #portals #dmax, #portals #filmfriend, #portals #dailyme, #portals #rtlplus, #portals #lokal {display:none}
 #portals[data-platform="justwatch"] > :not(.platform-tabs):not(#justwatch) {display:none!important}
 #portals[data-platform="justwatch"] > #justwatch {display:block!important}
 #portals[data-platform="rakuten"] > :not(.platform-tabs):not(#rakuten) {display:none!important}
@@ -554,6 +554,35 @@ dialog.player::backdrop{background:#000c;-webkit-backdrop-filter:none;backdrop-f
 #portals[data-platform="mediatheken"] > #legacy {display:block!important}
 #portals[data-platform="rtlplus"] > :not(.platform-tabs):not(#rtlplus) {display:none!important}
 #portals[data-platform="rtlplus"] > #rtlplus {display:block!important}
+/* 0.6.174: Lokale Medien als Punkt unter Plattformen */
+#portals[data-platform="lokal"] > :not(.platform-tabs):not(#lokal) {display:none!important}
+#portals[data-platform="lokal"] > #lokal {display:block!important}
+.lokal-archive{max-width:980px}
+.lokal-folders .lokal-folder{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.lokal-folder-remove{margin-left:auto;font-size:.85em;padding:2px 10px}
+.lokal-manual{margin:10px 0}
+.lokal-manual textarea{width:100%}
+/* 0.6.174: Auswahlfenster für Ordner und Dateien (web/folder_picker.js) */
+dialog.picker{width:min(860px,94vw);max-height:86vh;padding:0;display:none;flex-direction:column}
+dialog.picker[open]{display:flex}
+dialog.picker .modalhead{padding:14px 18px 8px}
+.picker-body{display:grid;grid-template-columns:minmax(160px,220px) 1fr;gap:12px;padding:0 18px;min-height:0;flex:1;overflow:hidden}
+.picker-roots{display:flex;flex-direction:column;gap:4px;overflow:auto;padding-bottom:8px}
+.picker-root{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.picker-root.active{outline:2px solid var(--accent,#4ea1ff)}
+.picker-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.picker-top{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.picker-crumbs{display:flex;flex-wrap:wrap;gap:2px;min-width:0}
+.picker-crumb{padding:2px 6px;font-size:.9em}
+.picker-crumb+.picker-crumb::before{content:"›";opacity:.5;margin-right:4px}
+.picker-list{display:flex;flex-direction:column;overflow:auto;min-height:200px;max-height:48vh;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:4px}
+.picker-item{text-align:left;border:0;background:none;padding:6px 8px;border-radius:6px;overflow-wrap:anywhere}
+.picker-item:hover,.picker-item:focus-visible,.picker-item.active{background:rgba(78,161,255,.18)}
+.picker-typed{display:flex;gap:6px;margin-top:6px}.picker-typed input{flex:1}
+.picker-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding:10px 18px 14px;border-top:1px solid rgba(127,127,127,.25)}
+.picker-chosen{flex:1;min-width:200px;font-size:.9em;overflow-wrap:anywhere;opacity:.85}
+.picker-open{margin-top:6px}
+@media (max-width:640px){.picker-body{grid-template-columns:1fr}.picker-roots{flex-direction:row;flex-wrap:wrap;max-height:120px}}
 #portals[data-platform="pluto"] > :not(.platform-tabs):not(#pluto) {display:none!important}
 #portals[data-platform="pluto"] > #pluto {display:block!important}
 
