@@ -1,3 +1,11 @@
+## 0.6.185 – Korrektur K3: Kinderecke-Neuaufbau alle 3 min (Mac 0.6.182; betrifft 0.6.182–0.6.184); auf 0.6.184
+- `kids_catalog._inputs`: während `unified_index.renewing` (weiches invalidate nach fertigem Auftrag, Lokal-Lauf, Markierlauf) Ergebnis `RENEWING` statt None → `_refresh` behält die fertige Liste und prüft nach `RENEW_RETRY` (15 s) erneut (`_postpone`, `POSTPONED`), höchstens bis `KEEP_MAX`; Stempel aus benannten Teilen.
+- Genres nach Inhalt (`_genre_stamp`: Anzahl/Länge je Kinder-, Familien-, Animations- und ausschließendem Etikett) statt `MAX(rowid)` – die Erkennung schreibt Genres bei jedem Ergebnis neu.
+- `lokal.kids_stamp`: Inhalt des lokalen Bestands (Titel, Zustand, Genre, Freigaben, Cover vorhanden, Folgenzahl) statt `last_attempt` und `age_stamp`.
+- `local_titles`: Dateiprüfung je Pfad gemerkt (`RESTAT` 600 s, neue Pfade sofort), Reihen zu geladenen Werken nur bei geänderten geladenen Werken neu gesucht.
+- `kids_shelf_refreshed` mit `changed` (geänderte Stempel-Teile) und `postponed_before`.
+- tests/test_v06185.py (Mehrlauftest mit lokalem Bestand, Genre-Neuschreiben, Index-Erneuerung).
+
 ## 0.6.184 – Lokale Medien Cover/FSK (Björn 29.11.2026), Diagnose Pro 0.6.181 (R2, M1, G2); auf 0.6.183
 - `lokal`: neue Spalten `age`/`age_source` (NFO), `online_age`/`online_age_source`/`online_poster`/`online_checked` (TMDB), `wiki_age` (Wikidata) per ALTER TABLE; `nfo_age` (mpaa/certification/fsk/contentrating, deutsche vor US-Angabe), `https_image` (http → https für bekannte Bilddienste, `<art><poster>`); `DESCRIBE_VERSION` liest alle NFO einmal neu; `effective_age`, `_public` liefert `fsk`/`age_source`, `_summary` reicht das Alter an `categories.refine` und nimmt das Plakat des Abgleichs; `age_stamp`.
 - `lokal_enrichment.artwork` (im Planer nach dem Abgleich, `artwork_pending` 30 Tage Ruhe, Fehler 1 Tag): TMDB `find/<tt>` → `movie|tv/<id>` mit `release_dates`/`content_ratings` (DE, strengste) und `poster_path`; `wiki_refs`/`store_wiki_ages` für `kids_rules.EXTRA_SOURCES` (Wikidata-FSK-Runde nimmt lokale IMDb-Nummern zuerst, `sync_extra`).

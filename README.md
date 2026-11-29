@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.184
+# MediathekAtlas · 0.6.185
+
+## Neu in 0.6.185: Kinderecke baut nicht mehr alle paar Minuten neu
+- Nach jedem fertigen Download (auch YouTube-Abos) und nach jedem Einlesen der lokalen Archive baute die Kinderecke ihre Liste neu, obwohl sich an ihr nichts geändert hatte. Jetzt gilt die bisherige Liste weiter, bis sich wirklich etwas ändert: neue oder geänderte Kindertitel, Angebote, Freigaben oder der lokale Bestand selbst. Spätestens nach 15 Minuten wird sie wie bisher aufgefrischt.
+- Die Markierung „geladen“ prüft nach einem Download nur noch die neue Datei statt aller geladenen Dateien.
 
 ## Neu in 0.6.184: Cover und FSK für lokale Medien, mehr Reihenfilme und Mehrteiler erkannt
 - Lokale Filme und Serien zeigen ihre Altersfreigabe (FSK) auf Karte und Titelseite. Gelesen wird sie aus der NFO-Datei (mpaa, certification, fsk, z. B. „FSK 6“, „Germany:12“, „Rated PG“), sonst nachgeladen: deutsche Freigabe bei TMDB über die TMDB- oder IMDb-Nummer, FSK aus Wikidata. Deutsche Angaben gehen vor amerikanischen.

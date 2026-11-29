@@ -941,6 +941,24 @@ def age_stamp(root):
         db.close()
 
 
+def kids_stamp(root):
+    """0.6.185 (Mac 0.6.182, K3: Kinderecke alle 3 min neu): Inhalt des lokalen Bestands, soweit er die Kinderecke
+    betrifft (Titel, Zustand, Genre, Freigaben, Folgenzahl) – gleich, wenn ein Einlesen nichts geändert hat. Vorher
+    zählte schon der Zeitpunkt des letzten Einlesens als Änderung. Eine Abfrage über lokal.sqlite3, ohne Dateizugriff."""
+    import hashlib
+    h = hashlib.sha1()
+    db = _connect(root)
+    try:
+        for row in db.execute("SELECT id, kind, state, genre, title, year, age, online_age, wiki_age, "
+                              "(poster != '' OR online_poster != '') FROM lokal_items WHERE kind IN ('movie','series') ORDER BY id"):
+            h.update(repr(tuple(row)).encode('utf-8', 'replace'))
+        h.update(repr(tuple(db.execute("SELECT COUNT(*), TOTAL(state='ok'), TOTAL(length(id)) FROM lokal_items "
+                                       "WHERE kind='episode'").fetchone())).encode())
+    finally:
+        db.close()
+    return h.hexdigest()[:16]
+
+
 def ids(root):
     """Kennungen aller abspielbaren Titel (Filme, Folgen, Serien mit Folgen) – für „geladen zuerst“."""
     db = _connect(root)

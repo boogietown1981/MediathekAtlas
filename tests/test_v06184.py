@@ -413,7 +413,7 @@ class Wiring(unittest.TestCase):
         js = (ROOT / 'web' / 'unified_catalog.js').read_text(encoding='utf-8')
         self.assertIn("'FSK '+aged.fsk", js)
         kids = (ROOT / 'kids_catalog.py').read_text(encoding='utf-8')
-        self.assertIn('mod.age_stamp(root)', kids)
+        self.assertIn('mod.kids_stamp(root)', kids)   # 0.6.185: Inhaltsstempel enthält die Freigaben
 
 
 if __name__ == '__main__':

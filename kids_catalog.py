@@ -971,12 +971,15 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
     seconds = time.monotonic() - started
     with _LOCK:
         kept = KEPT.pop(str(root), 0)
+        postponed = POSTPONED.pop(str(root), 0)
+        changed = _CHANGED.pop(str(root), None) or [via]
     if seconds >= 2:            # 0.6.82 (Mac-Prüfung 0.6.81): langsame Erneuerung in der Diagnose sichtbar
         try:                    # 0.6.168: auch wartende Aufbauten (vorher nur der Hintergrund)
             import diagnostics
             diagnostics.event('kids_shelf_refreshed', seconds=round(seconds, 2), movies=len(value.get('movies') or []),
                               series=len(value.get('series') or []), pending=bool(value.get('pending')), via=via,
-                              steps=value.get('timings') or {}, kept_before=kept)
+                              steps=value.get('timings') or {}, kept_before=kept,
+                              postponed_before=postponed, changed=changed)
         except Exception:
             pass
     _report_undone(value)
@@ -1063,65 +1066,128 @@ _INPUTS = {}    # Datenordner -> (Eingaben-Stempel, monotonic des Aufbaus)
 KEPT = {}       # Datenordner -> Zahl der seit dem letzten Aufbau beibehaltenen Listen (Diagnose)
 
 
+RENEWING = 'renewing'      # 0.6.185: _inputs während der Index-Erneuerung (Aufschub statt Neuaufbau)
+RENEW_RETRY = 15.0         # Sekunden bis zur nächsten Prüfung, solange der gemeinsame Index erneuert
+_CHANGED = {}              # Datenordner -> geänderte Stempel-Teile des letzten Aufbaus (Diagnose kids_shelf_refreshed)
+
+
+def _genre_stamp(c):
+    """0.6.185 (Mac 0.6.182, K3: Neuaufbau alle 3 min): Genres nach Inhalt statt MAX(rowid) – die Erkennung schreibt
+    die Genres eines Werks bei jedem Ergebnis neu (DELETE + INSERT), ohne dass sich etwas ändert. Nur Etiketten, die
+    die Kinderecke betreffen (Kinder/Familie/Animation und die ausschließenden)."""
+    import categories
+    wanted = {CATEGORY, 'Familie', 'Animation', *categories.NOT_FOR_KIDS}
+    return tuple((genre, n, size) for genre, n, size in
+                 c.execute('SELECT genre, COUNT(*), TOTAL(length(work_id)) FROM work_genres GROUP BY genre')
+                 if wanted.intersection(categories.of_label(genre)))
+
+
 def _inputs(root, db, modules, merge, page):
-    """Stempel der Eingaben einer Liste oder None (unbekannt: dann wird gebaut)."""
+    """Stempel der Eingaben einer Liste: Tupel benannter Teile, RENEWING (Index erneuert gerade) oder None (unbekannt:
+    dann wird gebaut)."""
     if page is None:
         import unified_index
         page = unified_index.page
     stamp = []
     try:
-        for view in ('movies', 'series'):
-            data = page(root, db, kind=view, genre=CATEGORY, sort='title', offset=0, merge_duplicates=merge, modules=modules)
+        import unified_index
+        # die Abfrage stößt die Erneuerung eines veralteten Index an (ohne sie bliebe er veraltet)
+        pages = [page(root, db, kind=view, genre=CATEGORY, sort='title', offset=0, merge_duplicates=merge, modules=modules)
+                 for view in ('movies', 'series')]
+        if any(unified_index.renewing(root, view, CATEGORY) for view in ('movies', 'series')):
+            return RENEWING      # der Index baut gerade neu: sein Inhalt kann sich noch ändern
+        for view, data in zip(('movies', 'series'), pages):
             if data.get('pending') or not data.get('content'):
                 return None
-            stamp.append(data['content'])
-        import unified_index
-        if any(unified_index.renewing(root, view, CATEGORY) for view in ('movies', 'series')):
-            return None          # der Index baut gerade neu: sein Inhalt kann sich noch ändern
+            stamp.append(('index_' + view, data['content']))
         if db is not None:
             with db() as c:
-                stamp.append(tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM works').fetchone()))
-                stamp.append(c.execute('SELECT COUNT(*) FROM offers WHERE active=1').fetchone()[0])
-                stamp.append(tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM work_genres').fetchone()))
-        stamp.append(_current_limit(db))
+                stamp.append(('works', tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM works').fetchone())))
+                stamp.append(('offers', c.execute('SELECT COUNT(*) FROM offers WHERE active=1').fetchone()[0]))
+                stamp.append(('genres', _genre_stamp(c)))
+        stamp.append(('limit', _current_limit(db)))
         mod = _local_module(modules)
         if mod is not None:          # 0.6.182: neu eingelesene lokale Titel und Freigaben ändern die Liste
-            stamp.append(float(mod.state(root).get('last_attempt') or 0))
-            stamp.append(tuple(sorted(_local_choices(db).items())))
-            if hasattr(mod, 'age_stamp'):
-                stamp.append(mod.age_stamp(root))      # 0.6.184: nachgeladene FSK ändert, was von selbst hineinkommt
+            # 0.6.185 (K3): Inhalt des lokalen Bestands statt Zeitpunkt des letzten Einlesens
+            if hasattr(mod, 'kids_stamp'):
+                stamp.append(('lokal', mod.kids_stamp(root)))
+            else:
+                stamp.append(('lokal', float(mod.state(root).get('last_attempt') or 0)))
+            stamp.append(('lokal_choices', tuple(sorted(_local_choices(db).items()))))
     except Exception:
         return None
     return tuple(stamp)
 
 
+def _changed_parts(old, new):
+    if not old or not isinstance(new, tuple):
+        return ['erster'] if new is not None and not old else ['unbekannt']
+    before = dict(old)
+    return [name for name, value in new if before.get(name) != value] or ['alter']
+
+
+def _postpone(root, db, modules, merge, page):
+    """0.6.185: solange der gemeinsame Index erneuert, gilt die bisherige fertige Liste; nach RENEW_RETRY wird geprüft."""
+    key = str(root)
+    with _LOCK:
+        _BUILDING.add(key)
+    timer = threading.Timer(RENEW_RETRY, _postponed_run, args=(_GEN[0], root, db, modules, merge, page))
+    timer.daemon = True
+    timer.name = 'kids_shelf_postpone'
+    timer.start()
+
+
+def _postponed_run(gen, root, db, modules, merge, page):
+    if gen != _GEN[0]:
+        with _LOCK:
+            _BUILDING.discard(str(root))
+        return
+    _refresh(root, db, modules, merge, page)
+
+
 def _refresh(root, db, modules, merge, page):
     pending = False
+    postpone = False
     key = str(root)
     try:
         gen = _GEN[0]
         stamp = _inputs(root, db, modules, merge, page)
+        keep = False
         with _LOCK:
             hit, known = _CACHE.get(key), _INPUTS.get(key)
-            if (stamp is not None and hit and not hit[1].get('pending') and known and known[0] == stamp
-                    and time.monotonic() - known[1] < KEEP_MAX and gen == _GEN[0]):
+            usable = bool(hit and not hit[1].get('pending') and known and time.monotonic() - known[1] < KEEP_MAX
+                          and gen == _GEN[0])
+            if usable and stamp == RENEWING:
+                POSTPONED[key] = POSTPONED.get(key, 0) + 1
+                postpone = keep = True
+            elif usable and known[0] == stamp:
                 _CACHE[key] = (time.monotonic(), hit[1])
                 KEPT[key] = KEPT.get(key, 0) + 1
-                return
-        value = _build_store(root, db, modules, merge, page, follow=False)
-        pending = bool(value.get('pending'))
-        with _LOCK:
-            if pending or stamp is None:
-                _INPUTS.pop(key, None)
-            else:
-                _INPUTS[key] = (stamp, time.monotonic())
+                keep = True
+        if not keep:               # sonst gilt die bisherige Liste weiter (ggf. Aufschub nach dem finally)
+            if stamp == RENEWING:
+                stamp = None
+            with _LOCK:
+                _CHANGED[key] = _changed_parts(known[0] if known else None, stamp)
+            value = _build_store(root, db, modules, merge, page, follow=False)
+            pending = bool(value.get('pending'))
+            with _LOCK:
+                if pending or stamp is None:
+                    _INPUTS.pop(key, None)
+                else:
+                    _INPUTS[key] = (stamp, time.monotonic())
     except Exception:
         pass                       # die bisherige Liste bleibt; der nächste Aufruf versucht es erneut
     finally:
         with _LOCK:
             _BUILDING.discard(str(root))
+    if postpone:
+        _postpone(root, db, modules, merge, page)
     if pending:
         _follow_up(root, db, modules, merge, page)
+
+
+POSTPONED = {}  # Datenordner -> Zahl der Aufschübe während Index-Erneuerung seit dem letzten Aufbau (Diagnose)
 
 
 # 0.6.181 (Mac-Prüfung 0.6.180: nach der Freigabe von Heidi ca. 70 s Zwischenstand mit 14 Serien, bis der Katalog neu
