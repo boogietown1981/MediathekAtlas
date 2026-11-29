@@ -249,6 +249,8 @@ def local_waiting(root, c, modules=None):
             cats = [str(x) for x in item.get('categories') or ()]
             labels = ' '.join(cats + [str(item.get('genre') or '')] + [str(x) for x in item.get('source_genres') or ()])
             tid = 'lokal:%s' % item.get('id')
+            if item.get('offline_share'):
+                continue          # 0.6.183 (Mac-Prüfung 0.6.182, e): Freigabe nicht erreichbar – Freigeben hätte keine Wirkung
             if 'Kinder' in cats or tid in chosen or not LOCAL_HINT.search(labels):
                 continue
             if any(bad in cats for bad in categories.NOT_FOR_KIDS) or word_blocked(item.get('title')):
@@ -968,9 +970,11 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
         if not value.get('pending'):
             _LAST[str(root)] = value
             _KEEP_OLD[0] = 0.0
+            _NARROW.clear()
         shown = value
         if value.get('pending') and _LAST.get(str(root)) and time.monotonic() < _KEEP_OLD[0]:
-            shown = _LAST[str(root)]       # 0.6.181: bisherige fertige Liste statt Zwischenstand (Nachläufe bauen weiter)
+            # 0.6.181: bisherige fertige Liste statt Zwischenstand (Nachläufe bauen weiter); 0.6.183: ohne Gesperrtes
+            shown = _narrowed(_LAST[str(root)], _NARROW)
         if gen == _GEN[0]:
             _CACHE[str(root)] = (time.monotonic(), shown)
     if old is not None and old.get('stamp') != value.get('stamp'):
@@ -979,6 +983,7 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
 
 
 _LAST = {}   # 0.6.115: zuletzt fertige Liste je Datenordner (für kids_list_changed)
+_NARROW = []   # 0.6.183: Sperrziele seit der letzten fertigen Liste (wirken auf die gezeigte bisherige Liste)
 
 
 def _log_change(old, new):
@@ -1103,11 +1108,33 @@ KEEP_OLD_SECONDS = 300.0
 _KEEP_OLD = [0.0]
 
 
-def invalidate(widen=False):
+def _narrowed(value, targets):
+    """0.6.183: die bisherige fertige Liste ohne die eben gesperrten Kacheln (Sperrziel ``block`` wie in der Elternansicht)."""
+    if not targets:
+        return value
+    drop = {(t.get('kind'), str(t.get('id'))) for t in targets}
+
+    def keep(t):
+        b = t.get('block') or {}
+        return (b.get('kind'), str(b.get('id'))) not in drop and ('tile', str(t.get('id'))) not in drop
+    out = dict(value)
+    for view in ('movies', 'series'):
+        out[view] = [t for t in value.get(view) or [] if keep(t)]
+    return out
+
+
+def invalidate(widen=False, narrow=None):
     """Liste verwerfen (der nächste Aufruf baut neu). ``widen``: die Änderung fügt nur Titel hinzu – bis die neue Liste
-    fertig ist, gilt die bisherige fertige weiter (kein Zwischenstand)."""
+    fertig ist, gilt die bisherige fertige weiter (kein Zwischenstand). ``narrow`` (0.6.183, Mac-Prüfung 0.6.181: nach
+    einer Sperre ~20 s „14 Serien“): Sperrziele {'kind','id'} – bis zur neuen Liste gilt die bisherige ohne sie."""
     with _LOCK:
-        _KEEP_OLD[0] = time.monotonic() + KEEP_OLD_SECONDS if widen else 0.0
+        if narrow:
+            for root, last in list(_LAST.items()):
+                _LAST[root] = _narrowed(last, narrow)
+            _NARROW.extend(narrow)
+        else:
+            _NARROW.clear()
+        _KEEP_OLD[0] = time.monotonic() + KEEP_OLD_SECONDS if (widen or narrow) else 0.0
         _GEN[0] += 1
         _CACHE.clear()
         _FOLLOW.clear()

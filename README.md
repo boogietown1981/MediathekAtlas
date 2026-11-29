@@ -1,4 +1,12 @@
-# MediathekAtlas · 0.6.182
+# MediathekAtlas · 0.6.183
+
+## Neu in 0.6.183: Korrekturen nach der Prüfung von 0.6.181 und der Diagnose von 0.6.180
+- Regionalmagazine wie „Hallo Niedersachsen“, „Hamburg Journal“, „Schleswig-Holstein Magazin“ oder „Aktuelle Stunde“ gelten als Nachrichten. Das fälschlich aus der Reihe nachgetragene „Kultur“ wird einmal korrigiert.
+- Die ARD-Kurzform „Spuren der Rache (1)“ wird wie „(1/2)“ als Teil des Mehrteilers erkannt; beide Fassungen sind ein Werk.
+- Dokumentarfilme mit langem Senderzusatz („Die Giacomettis – Eine außergewöhnliche Künstlerfamilie – Dokumentarfilm von …, Schweiz 2023“) werden über den Filmtitel und das Jahr des Senders erkannt.
+- Eine Folge, für die nur die Senderkennung spricht, landet in der schon erkannten Reihe gleichen Namens statt in einer zweiten Serienkachel (Der Usedom-Krimi „Engelmacher“).
+- Kinderecke: Nach dem Sperren eines Titels bleibt die Liste vollständig (nur ohne diesen Titel) statt kurz nur 14 Serien zu zeigen.
+- Lokale Medien: Eine Datei mit eigenem Zusatztitel („Barbie Dreamtopia – Chelsea im Traumland“) bleibt eine eigene Kachel. Neu eingelesene Kindertitel erscheinen gleich nach dem Einlesen in der Kinderecke. Titel einer nicht erreichbaren Freigabe stehen nicht mehr in „Wartet auf Freigabe“. Die Aufgabe zeigt als Stand den letzten Lauf, und der Hinweis „Liest die Archivordner ein“ verschwindet danach.
 
 ## Neu in 0.6.182: Lokale Medien – Fassungen, Kinderecke, Ansehen-Modus, Einlesen als Aufgabe
 - Derselbe Film in mehreren Dateien (Auflösung, Codec, Ton) steht unter einer Kachel; die beste Fassung spielt, die anderen sind auf der Titelseite unter „Fassungen“ wählbar. Getrennt bleiben andere Fassungen (Kinofassung, Director's Cut), Teile (CD1/CD2, Teil 1/2), Dateien mit deutlich anderer Laufzeit und Dateien, deren Name ein anderes Jahr oder einen anderen Titel trägt. Der Schalter „Gleiche Titel zusammenfassen“ gilt auch hier.

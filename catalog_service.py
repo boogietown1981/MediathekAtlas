@@ -252,10 +252,40 @@ class Service:
             self.busy('runtime_explained');return 0
         if ids:diagnostics.event('catalog_runtime_requeued',works=len(ids))
         return len(ids)
+    def requeue_runtime_short(self):
+        """0.6.183, once with the IMDb archive ready: films with the short part form „Titel (1)“ in prüfen/erneut are
+        searched again (catalog.runtime_explained derives the number of parts from the IMDb running time)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'runtime_short_v06183',False):return 0
+                ids=catalog.runtime_short_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'runtime_short_v06183',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('runtime_short');return 0
+        if ids:diagnostics.event('catalog_runtime_short_requeued',works=len(ids))
+        return len(ids)
+    def requeue_sender_series(self):
+        """0.6.183, once: series works under a sender-only identity next to a database series of the same name and topic
+        (Usedom-Krimi „Engelmacher (3)“) are searched again and join it (catalog.prefer_database_series)."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'sender_series_v06183',False):return 0
+                ids=catalog.sender_series_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=0 WHERE id=?",[(w,) for w in ids])
+                catalog.set_state(c,'sender_series_v06183',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('sender_series');return 0
+        if ids:diagnostics.event('catalog_sender_series_requeued',works=len(ids))
+        return len(ids)
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -332,7 +362,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.requeue_runtime()  # 0.6.181
+        self.requeue_runtime();self.requeue_runtime_short()  # 0.6.181, 0.6.183
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -1603,6 +1633,11 @@ class Service:
                     with self.db() as c:
                         now=c.execute('SELECT meta,state FROM works WHERE id=?',(wid,)).fetchone()
                         if not now or now['meta']!=original or now['state']=='manual':return True
+                        joined=catalog.prefer_database_series(c,recognized,entry['source'])   # 0.6.183: keine zweite Reihe
+                        if joined:
+                            recognized,chosen=joined,None
+                            diagnostics.event('catalog_sender_series_joined',title=str(joined.get('title') or '')[:90],
+                                              reference_id=joined.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)
@@ -1773,16 +1808,23 @@ class Service:
         """0.6.135, once (Merker derived_genres_v06135): catalog.heal_derived_genres in short batches; afterwards the
         series genres taken from the Reihe are judged again (undo_genre_backfill with its own Merker)."""
         with self.db() as c:
-            if catalog.get_state(c,'derived_genres_v06138',False):return 0
+            # 0.6.183: once more with the wider regional news names (Hallo Niedersachsen, Hamburg Journal …)
+            if catalog.get_state(c,'derived_genres_v06183',False):return 0
         done=self.batched(catalog.heal_derived_genres,'derived_genres')
         if done is None:return None
+        news=self.batched(catalog.news_backfill_heal,'news_backfill')   # 0.6.183: „Kultur“ aus der Reihe → Nachrichten
+        if news is None:return None
         if done[0]:
             diagnostics.event('catalog_derived_genres_healed',works=done[0],samples=done[1][:15])
+        if news[0]:
+            diagnostics.event('catalog_news_backfill_healed',works=news[0],samples=news[1][:15])
+        if done[0] or news[0]:
             catalog.invalidate_listings();catalog.kids_signal_invalidate()
         with self.db() as c:
-            state={'works':done[0],'at':time.time()}
-            catalog.set_state(c,'derived_genres_v06135',state);catalog.set_state(c,'derived_genres_v06136',state);catalog.set_state(c,'derived_genres_v06138',state)
-        return done[0]
+            state={'works':done[0],'news':news[0],'at':time.time()}
+            for key in ('derived_genres_v06135','derived_genres_v06136','derived_genres_v06138','derived_genres_v06183'):
+                catalog.set_state(c,key,state)
+        return done[0]+news[0]
     def undo_genre_backfill(self):
         """0.6.132, once (Merker genre_backfill_v06132): series genres taken from the Reihe up to 0.6.131 are removed in
         short batches and judged again by the stricter catalog.backfill_genres. Returns the count or None if postponed.

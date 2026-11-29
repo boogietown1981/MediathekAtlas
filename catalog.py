@@ -1472,6 +1472,9 @@ def match_meta(meta,source=None):
 # (IMDb führt die Gesamtlänge). TV-Fassung: „Der weite Himmel - Spielfilm, USA 1952“ 115 min, IMDb 140 min – Titel und
 # Jahr nennt der Sender selbst; Fernsehfassungen sind gekürzt, Dokumentarfilme oft auf 52 min (Die Giacomettis 52/104).
 RUNTIME_PART=re.compile(r'\(\s*0?(\d)\s*/\s*0?(\d)\s*\)')
+# 0.6.183 (Mac-Prüfung 0.6.181, b): die ARD nennt dieselben Teile auch kurz „Spuren der Rache (1)“, „Das Konto (2)“ – die
+# Zahl der Teile ergibt dann allein die IMDb-Gesamtlänge (genau ein n von 2 bis 4 passt, ±15 %).
+RUNTIME_PART_SHORT=re.compile(r'\(\s*0?([1-4])\s*\)')
 RUNTIME_PART_TOLERANCE=.15
 RUNTIME_CUT=(.7,1.3)
 RUNTIME_CUT_DOC=(.45,1.3)
@@ -1488,6 +1491,8 @@ def runtime_explained(meta,source,rows):
     if duration<RUNTIME_EXPLAIN_MIN:return rows
     part=RUNTIME_PART.search(title)
     parts=int(part.group(2)) if part and 1<=int(part.group(1))<=int(part.group(2))<=4 and int(part.group(2))>=2 else 0
+    short=None if part else RUNTIME_PART_SHORT.search(title)
+    number=int(part.group(1)) if parts else (int(short.group(1)) if short else 0)
     year=metadata.film_suffix_year(title) or metadata.film_suffix_year(meta.get('title'))
     doc=bool(re.search(r'(?i)\bDokumentarfilm\b',title))
     found=[]
@@ -1495,21 +1500,33 @@ def runtime_explained(meta,source,rows):
         if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or not c.get('runtime_mismatch'):continue
         try:ref=float(c.get('imdb_runtime_seconds') or 0);similarity=float(c.get('similarity') or 0)
         except (TypeError,ValueError):continue
-        if not ref or similarity<.999:continue
+        # 0.6.183 (Mac-Prüfung 0.6.181, a: „Die Giacomettis – Eine außergewöhnliche Künstlerfamilie – Dokumentarfilm von
+        # Susanna Fanzun, Schweiz 2023“): der Treffer über einen Titelteil (metadata.film_part_candidates) wurde nur wegen
+        # der Laufzeit auf 0,9 gesetzt; mit Senderjahr = IMDb-Jahr zählt er für die Fassungsregel wie ein exakter Titel
+        part_hit=bool(c.get('title_part')) and not parts and not short and year and str(c.get('year'))==str(year)
+        if not ref or (similarity<.999 and not part_hit):continue
+        if short:
+            # Teilezahl aus der Gesamtlänge; Jahr ±1 (ARD „Das Konto“ 2003, IMDb 2004) – die Länge belegt den Film
+            if meta.get('year') and c.get('year') and abs(int(meta['year'])-int(c['year']))>1:continue
+            fits=[n for n in range(max(2,number),5) if abs(n*duration-ref)<=RUNTIME_PART_TOLERANCE*ref]
+            if len(fits)==1:found.append((i,'mehrteiler',fits[0]))
+            continue
         if meta.get('year') and c.get('year') and str(meta['year'])!=str(c['year']):continue
-        if parts and abs(parts*duration-ref)<=RUNTIME_PART_TOLERANCE*ref:found.append((i,'mehrteiler'))
+        if parts and abs(parts*duration-ref)<=RUNTIME_PART_TOLERANCE*ref:found.append((i,'mehrteiler',parts))
         elif not parts and year and str(c.get('year'))==str(year):
             lo,hi=RUNTIME_CUT_DOC if doc else RUNTIME_CUT
-            if lo<=duration/ref<=hi:found.append((i,'fassung'))
+            if lo<=duration/ref<=hi:found.append((i,'fassung',0))
     if len(found)!=1:return rows
     # a second film of the same title and year without contradiction would make the choice ambiguous: leave it to matching
-    i,why=found[0]
+    i,why,parts=found[0]
     out=list(rows)
     fixed=dict(out[i],runtime_mismatch=False,runtime_agrees=True,runtime_explained=why)
+    if out[i].get('title_part') and float(out[i].get('similarity') or 0)<.999:
+        fixed.update(similarity=1.0,confidence='high')
     if why=='mehrteiler':
         # each part stays a work of its own (canonical id with the part), named with its part for the Mehrteiler tile
         fixed.pop('video_role_needs_review',None)
-        fixed.update(film_part=int(part.group(1)),film_parts=parts,title='%s (%d/%d)'%(fixed.get('title') or '',int(part.group(1)),parts))
+        fixed.update(film_part=number,film_parts=parts,title='%s (%d/%d)'%(fixed.get('title') or '',number,parts))
     out[i]=fixed
     return out
 
@@ -2959,12 +2976,58 @@ def reihe_episode(m,source):
     return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
                      series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
 
+# 0.6.183 (Mac-Abfrage 29.11.2026: „Der Usedom-Krimi“ zweimal unter Serien – „Engelmacher (3)“ hing an der ARD-Kennung der
+# Reihe mit eigenem Jahr, 27 Reihenfilme an tt7845932): trägt eine Reihe desselben Namens und Themas schon eine
+# Datenbank-Kennung (IMDb, TVDB, TMDB), wird ein Werk, für das nur die Sender-Kennung spricht, ihr Teil (erkannt, die
+# Folge bleibt ungeprüft) statt einer zweiten Reihe.
+DATABASE_SERIES_PROVIDERS=('IMDb Offline','TVDB','TMDB','OMDb')
+def topic_database_series(c,title,topic):
+    """meta of the matched series of this name and topic with a database identity (most works), else None."""
+    if not title or not topic:return None
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    row=c.execute("""SELECT meta,COUNT(*) n FROM works WHERE kind='series' AND topic=? AND state IN ('matched','manual')
+        AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) GROUP BY json_extract(meta,'$.reference_id')
+        ORDER BY n DESC LIMIT 2"""%marks,(topic,*DATABASE_SERIES_PROVIDERS)).fetchall()
+    if len(row)!=1:return None
+    m=json.loads(row[0][0])
+    return m if key(m.get('title'))==key(title) else None
+
+def prefer_database_series(c,recognized,source):
+    """A sender-only series identity (ARD/ZDF Mediathek) joins the database series of the same name and topic.
+    Returns the adjusted candidate (episode unverified) or None when nothing changes."""
+    import broadcaster
+    if not recognized or recognized.get('kind')!='series' or recognized.get('provider') not in broadcaster.PROVIDERS:return None
+    found=topic_database_series(c,recognized.get('title'),(source or {}).get('topic'))
+    if not found:return None
+    out=dict(recognized)
+    for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
+        if k in found:out[k]=found[k]
+    out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,
+               reason='Reihe mit Datenbank-Kennung (%s); Folge ungeprüft'%found.get('reference_id'))
+    return out
+
+def sender_series_works(c):
+    """0.6.183: ids of series works matched only by a sender identity whose topic has a database series of that name."""
+    import broadcaster
+    out=[]
+    for wid,title,topic in c.execute("""SELECT id,json_extract(meta,'$.title'),topic FROM works WHERE kind='series'
+            AND state IN ('matched','identified') AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)"""%
+            ','.join('?'*len(broadcaster.PROVIDERS)),broadcaster.PROVIDERS).fetchall():
+        if topic_database_series(c,title,topic):out.append(wid)
+    return out
+
 def runtime_works(c):
     """0.6.181: ids of open films „(k/n)“ or with the broadcaster's „- Spielfilm, Land Jahr“ (searched again once)."""
     import metadata
     rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
         AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
     return [r[0] for r in rows if RUNTIME_PART.search(r[1] or '') or metadata.film_suffix_year(r[1])]
+
+def runtime_short_works(c):
+    """0.6.183: ids of open films with the short part form „Titel (1)“ (searched again once, catalog_service)."""
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if RUNTIME_PART_SHORT.search(r[1] or '') and not RUNTIME_PART.search(r[1] or '')]
 
 def reihe_works(c):
     """0.6.177: ids of open films whose search title has the form „A – B“ (searched again once, catalog_service)."""
@@ -3599,6 +3662,28 @@ def heal_derived_genres(c,after='',limit=500):
 
 BACKFILL_SOURCE='Reihe (nachgetragen)'
 BACKFILL_MIN_SIBLINGS=3
+
+def news_backfill_heal(c,after='',limit=500):
+    """0.6.183 (Diagnose Pro 0.6.180, G1): aus der Reihe nachgetragene Genres einer regionalen Nachrichtensendung
+    (broadcaster.NEWS_NAMES, z. B. „Hallo Niedersachsen“ → „Kultur“) werden „Nachrichten“ wie beim Nachtrag selbst.
+    Returns (changed, samples, last id)."""
+    import broadcaster
+    rows=c.execute("""SELECT id,title,meta FROM works WHERE id>? AND json_valid(meta)
+        AND json_extract(meta,'$.genre_source')=? ORDER BY id LIMIT ?""",(after,BACKFILL_SOURCE,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        m=json.loads(row['meta'])
+        names=' '.join(str(x or '') for x in (row['title'],m.get('title'),m.get('sendung_name')))
+        if not broadcaster.NEWS_NAMES.search(names) or broadcaster.SPORT_HINT.search(names):continue
+        old=list(m.get('genres') or [])
+        if old==['Nachrichten']:continue
+        m['genres']=['Nachrichten'];m['genre_source']='Sender (abgeleitet)'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(row['id'],))
+        c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row['id'],'Nachrichten'))
+        changed+=1
+        if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'before':old,'after':['Nachrichten']})
+    return changed,samples,(rows[-1]['id'] if rows else None)
 
 def undo_series_genre_backfill(c,limit=500):
     """0.6.132: nimmt alle bis 0.6.131 aus der Reihe nachgetragenen Genres zurück (Werke werden danach von backfill_genres

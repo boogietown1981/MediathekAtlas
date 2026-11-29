@@ -300,8 +300,13 @@ NAME_ONLY=('Kinder',)
 # 0.6.138 (Mac-Prüfung 0.6.136: „DER TAG in Berlin & Brandenburg“ Kultur, hessenschau ohne Genre): regionale
 # Nachrichtensendungen, deren Name kein Nachrichtenwort trägt; nur aus dem Namen. Sie sind Nachrichten, ein „Kultur“
 # aus der Beschreibung („Politik, Wirtschaft, Kultur“) entfällt. BR24 nicht (#BR24 Zeitreise ist Geschichte).
+# 0.6.183 (Diagnose Pro 0.6.180, G1: „Hallo Niedersachsen“ 5.288 Werke mit „Kultur“ aus der Reihe nachgetragen): weitere
+# Regional- und Ländermagazine der Dritten mit täglichen Nachrichten.
 NEWS_NAMES=re.compile(r'(?i)\b(?:hessenschau|abendschau|rbb24|lokalzeit|sachsenspiegel|nordmagazin|buten un binnen|'
-                      r'der tag in berlin|brandenburg aktuell|regionalzeit|landesschau aktuell)\b')
+                      r'der tag in berlin|brandenburg aktuell|regionalzeit|landesschau aktuell|hallo niedersachsen|'
+                      r'schleswig-holstein magazin|sh magazin|hamburg journal|th(?:ü|ue)ringen journal|sachsen-anhalt heute|'
+                      r'mdr sachsen-anhalt heute|aktuelle stunde|swr aktuell|rheinland-pfalz aktuell|baden-w(?:ü|ue)rttemberg aktuell|'
+                      r'aktueller bericht|niedersachsen 18(?:\.|:)00|ndr info|mv heute|br24 rundschau|frankenschau aktuell)\b')
 
 def genres(*texts,names=None):
     """Genre hints from programme texts. 0.6.98 (Mac-Prüfung 0.6.91: NACHTCAFÉ, Politik, heute, Abendschau in der

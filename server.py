@@ -278,7 +278,7 @@ def task_details():
     try:   # 0.6.182: Lokale Medien als Aufgabe (Einlesen mit Rhythmus, Werkzuordnung)
         st=lokal.state(ROOT);titles=int(st.get('movies') or 0)+int(st.get('series') or 0)
         out['catalog:lokal']={'running':bool(st.get('running')),'auto':bool(st.get('auto')),'titles':titles,
-            'last_success':st.get('last_success') or 0,'next_attempt':st.get('next_attempt') or 0,'last_attempt':st.get('last_attempt') or 0,
+            'last_success':st.get('last_attempt') or 0,'next_attempt':st.get('next_attempt') or 0,'last_attempt':st.get('last_attempt') or 0,   # 0.6.183: Stand = letzter Lauf (auch mit nicht erreichbarem Ordner)
             'last_result':st.get('last_result') or '','last_error':st.get('last_error') or '','folders':len(st.get('dirs') or []),
             'rhythm':st.get('rhythm'),'rhythms':st.get('rhythms') or []}
         ref=lokal_enrichment.metrics(ROOT) or {};checked=int(ref.get('checked') or 0)
@@ -1436,7 +1436,11 @@ def post_kids_rules(self,path,d):
     except ValueError as e:return self.send({'error':str(e)},400)
     # 0.6.181: Freigabe bzw. zurückgenommene Sperre fügt nur Titel hinzu – bis zur neuen Liste bleibt die bisherige stehen
     widen=('max_age' not in result and 'live' not in result and (result.get('choice')=='allow' or (not result.get('choice') and locals().get('before')=='block')))
-    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate(widen=widen)
+    # 0.6.183 (Mac-Prüfung 0.6.181, c): eine Sperre (oder zurückgenommene Freigabe) nimmt nur diesen Titel heraus – bis zur
+    # neuen Liste gilt die bisherige ohne ihn (vorher ~20 s Zwischenstand „14 Serien“)
+    narrow=([{'kind':kind,'id':value}] if 'max_age' not in result and 'live' not in result and (result.get('choice')=='block' or
+            (not result.get('choice') and locals().get('before')=='allow')) else None)
+    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate(widen=widen,narrow=narrow)
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
     diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
     return self.send(result)

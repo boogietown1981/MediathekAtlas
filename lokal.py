@@ -649,6 +649,12 @@ def _same_version_group(a, b):
         return False
     if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
         return False
+    # 0.6.183 (Mac-Prüfung 0.6.182: „Barbie Dreamtopia - Chelsea im Traumland“ unter „Barbie: Dreamtopia“): trägt nur eine
+    # Datei einen Zusatz von mindestens zwei Wörtern, der im Titel der Kennung nicht vorkommt, ist es ein anderer Film
+    na, nb = _title_words(' '.join(fa.get('name_words') or ())), _title_words(' '.join(fb.get('name_words') or ()))
+    known = _title_words((a.get('reference') or {}).get('title')) | _title_words(a.get('title')) | _title_words(b.get('title'))
+    if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2:
+        return False
     da, db_ = a.get('duration') or 0, b.get('duration') or 0
     if da and db_ and max(da, db_) / min(da, db_) - 1 > VERSION_SPREAD:
         return False
@@ -866,8 +872,9 @@ def _run(root):
         task_control.note('catalog:lokal', 'Liest die Archivordner ein')
     except Exception:
         pass
+    summary = None
     try:
-        scan(root)
+        summary = scan(root)
     except Exception as exc:
         try:
             import diagnostics
@@ -887,6 +894,16 @@ def _run(root):
             import unified_index
             import local_titles
             local_titles.invalidate();unified_index.invalidate(soft=True)
+        except Exception:
+            pass
+        try:
+            import task_control
+            task_control.note('catalog:lokal', '')
+            # 0.6.183 (Mac-Prüfung 0.6.182, d): neu eingelesene lokale Kindertitel ohne Warten auf den nächsten Neuaufbau;
+            # bis die neue Liste fertig ist, gilt die bisherige
+            if summary and any(e.get('new') or e.get('changed') or e.get('gone') or e.get('offline') for e in summary):
+                import kids_catalog
+                kids_catalog.invalidate(widen=True)
         except Exception:
             pass
 
