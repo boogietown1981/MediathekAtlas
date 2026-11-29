@@ -1383,3 +1383,40 @@ html[data-mode=watch] dialog.player video,html[data-mode=watch] dialog.player if
 .lokal-folders{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .lokal-folder strong{word-break:break-all}
 .lokal-folder-offline strong{color:var(--warn,#b26a00)}
+/* 0.6.178 Katalogkarten Variante A (Björn 29.11.2026): feste Zeilen, jede Karte gleich hoch */
+:is(#atlas-source-content,#portals,#display) .atlas-uc-card-a .atlas-uc-body{gap:6px;padding:10px 12px 12px;min-height:0}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-card-a .atlas-uc-source{display:flex;align-items:center;gap:6px;min-height:22px;position:relative;white-space:nowrap}
+.atlas-uc-card-a .atlas-uc-src-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.atlas-uc-card-a .atlas-uc-plus{flex:none;margin:0;min-height:0;height:20px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#16303a;border:1px solid #2c5a5f;color:#9fe7d6;cursor:pointer}
+.atlas-uc-card-a .atlas-uc-pop{position:absolute;z-index:30;top:24px;left:0;right:0;min-width:210px;max-height:260px;overflow:auto;padding:8px;border-radius:10px;background:#101b27;border:1px solid #3a5060;box-shadow:0 10px 28px rgba(0,0,0,.5);white-space:normal}
+.atlas-uc-card-a .atlas-uc-pop .atlas-uc-alt{margin:0 0 8px}
+.atlas-uc-card-a .atlas-uc-pop .atlas-uc-alt:last-child{margin:0}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-card-a .atlas-uc-body h3{-webkit-line-clamp:2;line-height:1.3;min-height:2.6em}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-card-a .atlas-uc-meta{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.4em}
+.atlas-uc-card-a .atlas-uc-badges{display:flex;align-items:center;gap:6px;min-height:20px;height:20px;overflow:hidden;white-space:nowrap}
+.atlas-uc-card-a .atlas-uc-badges>*{flex:none;margin:0}
+.atlas-uc-card-a .atlas-uc-badges .atlas-uc-lang,.atlas-uc-card-a .atlas-uc-badges .pick-badge{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atlas-uc-card-a .atlas-uc-pop .atlas-uc-alt{display:flex;flex-direction:column;gap:5px}
+.atlas-uc-card-a .atlas-uc-pop .atlas-uc-state{font-size:10.5px}
+.atlas-uc-card-a .atlas-uc-rating-src{margin-left:3px;font-size:9px;opacity:.75;font-weight:600}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-card-a .atlas-uc-desc{-webkit-line-clamp:3;min-height:calc(3 * 1.55em)}
+.atlas-uc-card-a .atlas-uc-state{position:relative;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-height:24px;line-height:22px;padding:0 8px;border-radius:7px;font-size:11px;font-weight:650;color:#b5c9d3;background:#172331;border:1px solid #2b3a48;isolation:isolate}
+.atlas-uc-card-a .atlas-uc-state::before{content:'';position:absolute;inset:0;width:var(--fill,0);background:rgba(44,90,95,.55);z-index:-1;transition:width .4s}
+.atlas-uc-card-a .atlas-uc-state-ok{background:#163d2a;border-color:#2fa866;color:#9ff0c2}
+.atlas-uc-card-a .atlas-uc-state-warn,.atlas-uc-card-a .atlas-uc-state-soon{background:#3a2a1c;border-color:#8a5a36;color:#ffb78e}
+.atlas-uc-card-a .atlas-uc-state-busy{background:#112a2c;border-color:#2c5a5f;color:#9fe7d6}
+.atlas-uc-card-a .atlas-uc-state-night{background:#1b1c35;border-color:#45477a;color:#c9c9ff}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-actions.atlas-uc-actions-a{flex-direction:row;align-items:center;gap:6px;padding-top:4px}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-actions-a>.atlas-uc-main{flex:1 1 auto;width:auto;min-width:0;margin:0;min-height:34px;height:34px;padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-actions-a>a.atlas-uc-main{display:block;line-height:32px;text-align:center;box-sizing:border-box;min-height:34px;height:34px;padding:0 8px}
+.atlas-uc-actions-a .atlas-uc-icons{display:flex;gap:4px;flex:none}
+:is(#atlas-source-content,#portals,#display) .atlas-uc-actions-a .atlas-uc-ico{position:relative;flex:none;width:34px!important;height:34px;min-height:34px;padding:0;margin:0;display:inline-flex;align-items:center;justify-content:center;font-size:15px;border-radius:8px}
+.atlas-uc-actions-a .atlas-uc-save-off{opacity:.45}
+.atlas-uc-actions-a .atlas-watch-mark.atlas-uc-ico{font-size:0!important}
+.atlas-uc-actions-a .atlas-watch-mark.atlas-uc-ico::before{content:'☆';font-size:16px}
+.atlas-uc-actions-a .atlas-watch-mark.atlas-uc-ico.on::before{content:'★'}
+.atlas-uc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body.atlas-hide-card-offline .atlas-uc-card-a .atlas-uc-save,
+body.atlas-hide-card-play .atlas-uc-card-a .atlas-uc-main.atlas-uc-play,
+body.atlas-hide-card-external .atlas-uc-card-a .atlas-uc-main.atlas-uc-external{display:none!important}
+body.atlas-hide-card-rating.atlas-hide-card-pick.atlas-hide-card-facts .atlas-uc-card-a .atlas-uc-badges{display:none}

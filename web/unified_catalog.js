@@ -346,7 +346,7 @@
     const night=item.source==='justwatch'&&!item.playable&&!!item.night;
     return item.kind!=='series' && item.source!=='lokal' && !!(item.source==='netzkino'?/^[a-f0-9]{32}$/.test(item.id||''):PORTALS[item.source]&&(item.source==='youtube'?item.offline:(item.playable||night)));
   }
-  function actionNodes(item, withDetails=true, siblings=null) {
+  function actionNodes(item, withDetails=true, siblings=null, save=true) {
     const nodes=[];
     if (withDetails) {
       const details=el('button',item.kind==='series'?'Folgen & Details':'Details','atlas-uc-details');
@@ -386,12 +386,12 @@
     const night=item.source==='justwatch'&&!item.playable&&!!item.night;
     // 0.5.70 (Björn, 12.11.2026): a download button wherever a download is possible, otherwise nothing
     // (the copy-protection note stays on the title page).
-    if (item.source==='mediatheken' && !item.series_parent && item.raw && typeof edit==='function') {
+    if (save && item.source==='mediatheken' && !item.series_parent && item.raw && typeof edit==='function') {
       const files=(item.raw.links||[]).some(l=>l.supported&&/^https?:\/\//i.test(l.url));
       if (item.raw.downloaded) { const done=el('button','✓ Heruntergeladen','atlas-uc-download atlas-offline-done');done.type='button';done.disabled=true;nodes.push(done); }
       else if (files) { const load=el('button','⬇ Herunterladen','atlas-uc-download');load.type='button';load.title='Fassung wählen, Angaben prüfen und herunterladen';load.onclick=()=>edit(item.raw);nodes.push(load); }
     }
-    if (canOffline(item)) {
+    if (save && canOffline(item)) {
       // 0.5.63: the other providers of the same title can be chosen in the dialogue before the download
       const alternatives=(siblings||[]).filter(o=>o!==item&&canOffline(o)).map(o=>({source:o.source,id:o.id}));
       const off=window.AtlasOffline?.control(item.source,item.id,item.title,{night,alternatives});
@@ -399,13 +399,84 @@
     }
     return nodes;
   }
+  // 0.6.178 (Björn 29.11.2026: „variante a“, entwuerfe/katalogkarten/UMSETZUNG-VARIANTE-A.md): feste Zeilen, jede Karte
+  // gleich hoch – Bild, Anbieterzeile (+N), Titel (2 Zeilen), Fakten (1), Kennzeichen (1), Beschreibung (3), EINE
+  // Zustandszeile (einzige Stelle für den Ladezustand), Knopfzeile: Hauptknopf + Speichern · Merken · Details.
+  function saveState(main,offers,item,parts) {
+    // fester Zustand ohne Download-Auftrag (ARD/ZDF dauerhaft, lokal, nur Link, Kopierschutz, Serie)
+    const series=main.kind==='series'||main.series_parent||!!parts;
+    if (series) {
+      const films=!!(parts||main.reihe);
+      return item.local?{text:films?'✓ Filme teils geladen':'✓ Folgen teils geladen',tone:'ok',title:'Mindestens ein Teil liegt als lokale Kopie vor'}:
+        {text:films?'☰ Filme einzeln speicherbar':'☰ Folgen einzeln speicherbar',tone:'',title:'Gespeichert wird je '+(films?'Film':'Folge')+' auf der Titelseite'};
+    }
+    if (item.local||offers.some(o=>o.source==='lokal'))return {text:'✓ Geladen · dauerhaft',tone:'ok',title:'Lokale Kopie vorhanden – spielt auch ohne Internet'};
+    const med=offers.find(o=>o.source==='mediatheken'&&o.raw);
+    if (med?.raw?.downloaded)return {text:'✓ Geladen · dauerhaft',tone:'ok',title:'Heruntergeladen (ARD, ZDF & Co.) – bleibt dauerhaft'};
+    if (med&&typeof edit==='function'&&(med.raw.links||[]).some(l=>l.supported&&/^https?:\/\//i.test(l.url)))
+      return {text:'☁ Speicherbar · dauerhaft',tone:'',title:'ARD, ZDF & Co.: Fassung wählen, Angaben prüfen und dauerhaft herunterladen',icon:'⬇',onclick:()=>edit(med.raw),label:'Herunterladen (Fassung wählen)'};
+    if (offers.some(o=>o.source==='justwatch'&&!o.playable&&!o.night))return {text:'🔒 Kopiergeschützt · nur online',tone:'',title:'Kopiergeschützt (DRM): nur im JustWatch-Player, keine Offline-Kopie möglich.'};
+    if (offers.some(o=>PORTALS[o.source]&&(PLAY[o.source]?.()===null||!o.playable)))return {text:'↗ Nur beim Anbieter abspielbar',tone:'',title:'Dieser Anbieter erlaubt keine Kopie; abspielbar in seinem eigenen Player'};
+    return {text:'▶ Nur online abspielbar',tone:'',title:'Für diesen Titel ist keine Offline-Kopie möglich'};
+  }
+  function saveSlot(main,offers,item,parts) {
+    // Zustandszeile + Speicherfeld: fester Zustand (saveState) oder Download-Aufträge (AtlasOffline.card)
+    const fixed=saveState(main,offers,item,parts);
+    const series=main.kind==='series'||main.series_parent||!!parts;
+    const loadable=series||fixed.tone==='ok'?[]:offers.filter(o=>canOffline(o)&&window.AtlasOffline?.supports?.(o.source)).map(o=>({source:o.source,id:o.id,night:o.source==='justwatch'&&!o.playable&&!!o.night}));
+    const slot=window.AtlasOffline?.card?window.AtlasOffline.card(loadable,main.title,fixed.onclick||!loadable.length?fixed:null):null;
+    const status=slot?.status||el('div',fixed.text,'atlas-uc-state atlas-offline'+(fixed.tone?' atlas-uc-state-'+fixed.tone:''));
+    const field=slot?.field||(()=>{const b=el('button',fixed.icon||'⬇','atlas-uc-ico atlas-uc-save atlas-uc-save-off');b.type='button';b.disabled=!fixed.onclick;if(fixed.onclick)b.onclick=ev=>{ev.stopPropagation();fixed.onclick();};return b;})();
+    if (!slot) status.title=fixed.title||fixed.text;
+    return {status,field};
+  }
+  function mainButton(main,offers,parts,open) {
+    if (parts) {const b=el('button',parts.reihe?'☰ Alle Filme':'☰ Alle Teile','atlas-uc-main');b.type='button';b.onclick=open;return b;}
+    if (main.kind==='series'||main.series_parent) {const b=el('button','☰ Folgen','atlas-uc-main');b.type='button';b.onclick=open;return b;}
+    for (const o of offers) {
+      if (PORTALS[o.source]&&PLAY[o.source]?.()===null&&hrefOkay(o.web_url)) continue;   // nur im Player des Anbieters
+      const nodes=actionNodes(o,false,offers,false);
+      const hit=nodes.find(n=>n.classList.contains('atlas-uc-play'))||null;
+      if (hit) {hit.classList.add('atlas-uc-main');if(o!==main)hit.title='Bei '+labelSource(o)+' ansehen';return hit;}
+    }
+    for (const o of offers) {
+      const link=actionNodes({...o,playable:PLAY[o.source]?.()===null?false:o.playable},false,offers,false).find(n=>n.classList.contains('atlas-uc-external'));
+      if (link) {link.classList.add('atlas-uc-main');link.textContent='↗ '+({justwatch:'JustWatch',rakuten:'Rakuten',dmax:'DMAX',dailyme:'dailyme'}[o.source]||labelSource(o));link.title=EXTERNAL[o.source]||'Beim Anbieter ansehen';return link;}
+    }
+    const b=el('button','Details','atlas-uc-main');b.type='button';b.onclick=open;return b;
+  }
+  function providerRow(offers) {
+    const row=el('div',undefined,'atlas-uc-source');
+    row.append(el('span',labelSource(offers[0]),'atlas-uc-src-name'));
+    if (offers.length<2) return row;
+    const plus=el('button','+'+(offers.length-1),'atlas-uc-plus');plus.type='button';
+    plus.title='Auch bei '+offers.slice(1).map(labelSource).join(', ');plus.setAttribute('aria-expanded','false');
+    const pop=el('div',undefined,'atlas-uc-pop');pop.hidden=true;pop.setAttribute('role','dialog');pop.setAttribute('aria-label','Weitere Anbieter');
+    for (const other of offers.slice(1)) {
+      const line=el('div',undefined,'atlas-uc-alt');
+      const name=el('button',labelSource(other),'atlas-uc-alt-name');name.type='button';name.title='Titelseite bei '+labelSource(other)+' öffnen';
+      name.onclick=ev=>{ev.stopPropagation();openItem(other);};
+      // je Anbieter: Name, eigener Zustand, Hauptknopf und Speicherfeld (wie die Karte, nur für dieses Angebot)
+      const {status,field}=saveSlot(other,[other],{local:false},null);
+      const alt=el('div',undefined,'atlas-uc-actions atlas-uc-actions-a atlas-uc-alt-actions');
+      const icons=el('div',undefined,'atlas-uc-icons');icons.append(field);
+      alt.append(mainButton(other,[other],null,()=>openItem(other)),icons);
+      line.append(name,status,alt);pop.append(line);
+    }
+    const close=ev=>{if(ev&&pop.contains(ev.target))return;pop.hidden=true;plus.setAttribute('aria-expanded','false');document.removeEventListener('click',close,true);};
+    plus.onclick=ev=>{ev.stopPropagation();const show=pop.hidden;pop.hidden=!show;plus.setAttribute('aria-expanded',String(show));
+      if(show)setTimeout(()=>document.addEventListener('click',close,true));else document.removeEventListener('click',close,true);};
+    pop.addEventListener('keydown',ev=>{if(ev.key==='Escape'){close();plus.focus();}});
+    row.append(plus,pop);
+    return row;
+  }
   function makeCard(item) {
     // item.offers: the same title at several providers (dashboard "Alle"), best offer first.
     const offers=item.offers&&item.offers.length?item.offers:[item];
     const main=offers[0];
     const pickFrom=(field,test)=>(offers.find(o=>test(o[field]))||{})[field];
     const poster=(offers.find(o=>o.source!=='youtube'&&hrefOkay(o.poster))||offers.find(o=>hrefOkay(o.poster))||{}).poster;
-    const card=el('article',undefined,'atlas-uc-card'+(offers.length>1?' atlas-uc-multi':''));
+    const card=el('article',undefined,'atlas-uc-card atlas-uc-card-a'+(offers.length>1?' atlas-uc-multi':''));
     const art=el('div',undefined,'atlas-uc-poster');
     if (hrefOkay(poster)) {
       const img=el('img');img.src=poster;img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
@@ -423,8 +494,8 @@
       const node=W?.progressNode?.(seen||main);if(node)art.append(node);
     }
     const text=el('div',undefined,'atlas-uc-body');
-    text.append(el('small',offers.map(labelSource).join(' · '),'atlas-uc-source'));
-    const title=el('h3',parts?parts.query:main.title);title.classList.add('clickable');title.onclick=open;
+    text.append(providerRow(offers));
+    const title=el('h3',parts?parts.query:main.title);title.classList.add('clickable');title.onclick=open;title.title=title.textContent;
     text.append(title);
     const genres=genreList(pickFrom('genres',g=>genreList(g).length));
     // 0.6.156 (Mac-Prüfung 0.6.155: Tatort-Kachel zeigte 1970): eine Filmreihe zeigt das Jahr ihres neuesten Films
@@ -433,39 +504,42 @@
       year,parts&&!parts.reihe?parts.parts+' Teile':main.reihe||parts?.reihe?(parts?.parts||main.film_count||main.episode_count)+' Filme':(main.kind==='series'||main.series_parent)&&main.episode_count?main.episode_count+' Folgen':null,
       main.kind==='episode'&&main.episode?'S'+(main.season??'?')+' E'+main.episode:null,
       ...genres.slice(0,2),offers.length===1?main.badge:null].filter(Boolean).join(' · ');
-    text.append(el('small',facts,'atlas-uc-meta'));
-    // 0.6.148 (Björn: geladene Filme und Serien bevorzugen): geladene Titel stehen vorn und sind markiert
-    if (item.local) {const tag=el('span','⬇ Geladen','atlas-uc-local');tag.title='Lokale Kopie vorhanden – spielt auch ohne Internet';text.append(tag);card.classList.add('atlas-uc-is-local');}
-    // 0.6.5: languages (OmU, DE · EN, UT DE …) when they say more than "German"; the tooltip names the evidence
-    const langOffer=offers.find(o=>o.lang);
-    if (langOffer) {const chip=el('span','🗣 '+langOffer.lang,'atlas-uc-lang');chip.title=(langOffer.langText||'')+(offers.length>1?' ('+labelSource(langOffer)+')':'');text.append(chip);}
+    const meta=el('small',facts,'atlas-uc-meta');meta.title=facts;text.append(meta);
+    // Kennzeichen: Bewertung mit Quelle, Sprache (0.6.5), „Großes Kino“
+    const badges=el('div',undefined,'atlas-uc-badges');
     const scored=offers.find(o=>o.score)||main;
     const stars=window.AtlasPortalCategories?.rating(scored.score);
-    if (stars) text.append(stars);
-    const pick=pickLabel(scored);
-    if (pick) text.append(el('div',pick,'pick-badge'));
-    const description=pickFrom('description',d=>!!d);
-    if (description) text.append(el('p',description.slice(0,220),'atlas-uc-desc'));
-    const actions=el('div',undefined,'atlas-uc-actions');
-    actions.append(...actionNodes(main,true,offers));
-    // 0.6.156 (Mac-Prüfung 0.6.155: „Folgen & Details“ einer Reihenkachel meldete „Serie nicht gefunden“): die Reihe öffnet
-    // auch über den Knopf ihre Filme (Suche nach dem Reihennamen) statt der Serienseite eines einzelnen Reihenfilms
-    if (parts?.reihe) {const d=actions.querySelector('.atlas-uc-details');if(d){d.textContent='Alle Filme';d.onclick=open;}}
-    // 0.5.81: Merkliste in every tile (web/watchlist.js); a series is marked as a whole.
-    const mark=window.AtlasWatch?.button(main);if(mark)actions.append(mark);
-    text.append(actions);
-    if (offers.length>1) {
-      const more=el('details',undefined,'atlas-uc-more');
-      more.append(el('summary','Auch bei '+offers.slice(1).map(labelSource).join(', ')));
-      for (const other of offers.slice(1)) {
-        const row=el('div',undefined,'atlas-uc-alt');
-        const name=el('button',labelSource(other),'atlas-uc-alt-name');name.type='button';name.title='Titelseite bei '+labelSource(other)+' öffnen';
-        name.onclick=()=>openItem(other);
-        const alt=el('div',undefined,'atlas-uc-actions');alt.append(...actionNodes(other,false,offers));
-        row.append(name,alt);more.append(row);
-      }
-      text.append(more);
+    if (stars) {
+      const src=scored.score?.source;
+      if (src) {stars.textContent=stars.textContent.replace(new RegExp('\\s'+src.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$'),'');stars.append(el('small',src,'atlas-uc-rating-src'));}
+      badges.append(stars);
     }
+    const langOffer=offers.find(o=>o.lang);
+    if (langOffer) {const chip=el('span',langOffer.lang,'atlas-uc-lang');chip.title='Sprache: '+(langOffer.langText||langOffer.lang)+(offers.length>1?' ('+labelSource(langOffer)+')':'');badges.append(chip);}
+    const pick=pickLabel(scored);
+    if (pick) badges.append(el('span',pick,'pick-badge'));
+    text.append(badges);
+    const description=pickFrom('description',d=>!!d);
+    const desc=el('p',description?description.slice(0,260):'','atlas-uc-desc');if(description)desc.title=description.slice(0,600);
+    text.append(desc);
+    // 0.6.148: geladene Titel stehen vorn; seit 0.6.178 zeigt das die Zustandszeile („✓ Geladen“)
+    if (item.local) card.classList.add('atlas-uc-is-local');
+    const {status,field}=saveSlot(main,offers,item,parts);
+    text.append(status);
+    const actions=el('div',undefined,'atlas-uc-actions atlas-uc-actions-a');
+    actions.append(mainButton(main,offers,parts,open));
+    const icons=el('div',undefined,'atlas-uc-icons');
+    icons.append(field);
+    // 0.5.81: Merkliste in every tile (web/watchlist.js); a series is marked as a whole.
+    const mark=window.AtlasWatch?.button(main);if(mark){mark.classList.add('atlas-uc-ico');icons.append(mark);}
+    const details=el('button',undefined,'atlas-uc-ico atlas-uc-details');details.type='button';
+    details.append(el('span','ⓘ','atlas-uc-ico-sign'),el('span',main.kind==='series'||main.series_parent?'Folgen & Details':'Details','atlas-uc-sr'));
+    details.title=parts?.reihe?'Alle Filme':main.kind==='series'||main.series_parent?'Folgen & Details':'Details';details.setAttribute('aria-label',details.title);
+    // 0.6.156: die Reihe öffnet auch über den Knopf ihre Filme (Suche nach dem Reihennamen)
+    details.onclick=parts?.reihe?open:()=>openItem(main);
+    icons.append(details);
+    actions.append(icons);
+    text.append(actions);
     card.append(art,text);
     return card;
   }

@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.178 – Katalogkarten Variante A (29. November 2026)
+- Automatisch: tests/browser/catalog_cards.cjs (16 Fälle bei 235 px Kartenbreite, alle Karten 450 px hoch), Klicktests (Filmreihen, Lokale Medien, Red Bull TV, Klick-alles …), Node-Smoke, gesamte Suite. Am Mac: PRUEFLISTE in releases/0.6.178 (echte Kataloge, Chrome, Kartengrößen klein/groß).
+
 ## 0.6.177 – ARD-Fernsehfilmreihen (29. November 2026)
 - Automatisch: tests/test_v06177.py (Folge der Reihe, Reihe vorn mit Audiodeskription, nur Serie/zwei gleichnamige Serien/kein Trenner/drei Teile/keine Archivdaten unverändert, Auswahl der Neusuche), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.177.
 

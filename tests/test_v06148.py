@@ -149,7 +149,8 @@ class LocalFirst(base.UnifiedPageTests):
         js = (ROOT / 'web' / 'kids.js').read_text(encoding='utf-8')
         self.assertIn("(!a.local - !b.local)", js);self.assertIn("kids-local", js)
         self.assertIn("if (x.local && x.type !== 'abo') score += 1", js)
-        self.assertIn("atlas-uc-local", (ROOT / 'web' / 'unified_catalog.js').read_text(encoding='utf-8'))
+        uc = (ROOT / 'web' / 'unified_catalog.js').read_text(encoding='utf-8')   # 0.6.178: Zustandszeile statt Etikett
+        self.assertIn("atlas-uc-is-local", uc);self.assertIn("'✓ Geladen · dauerhaft'", uc)
 
     def test_numbered_series_is_local_when_a_film_is(self):
         movies = [film(nid(n), '%d. %s' % (n, TITLES[n])) for n in NUMBERS]

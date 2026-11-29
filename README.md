@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.177
+# MediathekAtlas · 0.6.178
+
+## Neu in 0.6.178: aufgeräumte Katalogkarten (Variante A)
+- Jede Karte hat feste Zeilen und ist gleich hoch: Bild, Anbieter, Titel (2 Zeilen), Fakten, Bewertung/Sprache/„Großes Kino“, Beschreibung (3 Zeilen).
+- Der Ladezustand steht an genau einer Stelle, der Zustandszeile: speicherbar, in der Warteschlange, lädt (mit Füllbalken), geladen, offline bis …, läuft bald ab, fehlgeschlagen, nur beim Anbieter, kopiergeschützt. Bei mehreren Anbietern zählt der beste Zustand.
+- Unten ein Hauptknopf (▶ Ansehen, ↗ Anbieter, ☰ Folgen, ☰ Alle Filme) und drei kleine Felder: Speichern (⬇ / ✕ Abbrechen / ↻ Erneut), Merken (☆/★) und Details (ⓘ).
+- Weitere Anbieter öffnet „+N“ neben dem Anbieternamen, je Anbieter mit Zustand, Abspielknopf und Speicherfeld. „Auch bei …“, „⬇ Geladen“, „✓ Heruntergeladen“ und „✓ Offline verfügbar“ in der Karte entfallen.
 
 ## Neu in 0.6.177: Fernsehfilmreihen der ARD erkannt
 - Filme wie „Bretonisches Gold – Kommissar Dupin“, „Der Geheimcode – Harter Brocken“ oder „Hotel Heidelberg – Kommen und Gehen“ stehen bei IMDb als Folge einer Serie. Findet MediathekAtlas keinen passenden Film, aber genau eine passende Folge dieser Reihe, wird der Film als diese Folge erkannt. Er bleibt unter Filme und steht zugleich in seiner Reihe.
