@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.177 – ARD-Fernsehfilmreihen (29. November 2026)
+- Automatisch: tests/test_v06177.py (Folge der Reihe, Reihe vorn mit Audiodeskription, nur Serie/zwei gleichnamige Serien/kein Trenner/drei Teile/keine Archivdaten unverändert, Auswahl der Neusuche), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.177.
+
 ## 0.6.176 – Kinderecke-Laufzeit (29. November 2026)
 - Automatisch: tests/test_v06176.py (Inhaltsstempel, Liste bleibt bei gleichen Eingaben, Obergrenze 15 min, unfertig/unbekannt baut, invalidate, Gedächtnis je Reihe mit Änderung einer Reihe, Ablauf, gleicher Stempel mit und ohne Gedächtnis, Mac-Befunde 0.6.175: Dauer-Abweichung hält offen, Zählfeld namesake, Knopfname im Grund, Vorschau-Hinweis), gesamte Suite, Node-Tests, Klicktests. Synthetische Messung `_kids_shows` 3,79 → 0,21 s. Am Mac: PRUEFLISTE in releases/0.6.176 (Diagnose über 30 min mit Downloads).
 

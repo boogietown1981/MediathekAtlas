@@ -2870,6 +2870,39 @@ def query_noise_works(c):
         AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
     return [r[0] for r in rows if metadata.query_noise_v06175(r[1])]
 
+# 0.6.177 (Diagnose Pro 29.11.2026, Probelauf probe_0675 Teil C: 370 ARD-Filme „prüfen“ sind Folgen einer IMDb-Serie –
+# „Bretonisches Gold – Kommissar Dupin“, „Der Geheimcode – Harter Brocken“, „Hotel Heidelberg – Kommen und Gehen“,
+# „Die Zweitgeborenen (9) - Daheim in den Bergen“): eine Fernsehfilmreihe steht bei IMDb als Serie mit dem Film als
+# Folge. Findet sich ohne bestätigten Film genau EINE belegte Folge (Reihe und Folgentitel exakt, beide Reihenfolgen),
+# wird das Werk diese Folge; als Reihenfilm (mark_series_films) bleibt es unter Filme und steht zugleich in der Reihe.
+REIHE_SPLIT=re.compile(r'\s+[–|-]\s+')
+def reihe_episode(m,source):
+    """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None."""
+    import imdb_archive,matching,metadata
+    if (m or {}).get('kind')!='movie' or not getattr(imdb_archive.ACTIVE,'updated',0):return None
+    parts=[x.strip() for x in REIHE_SPLIT.split(metadata.query_title(m.get('title') or '')) if x.strip()]
+    if len(parts)!=2:return None
+    source=source or {}
+    row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
+         'timestamp':source.get('timestamp')}
+    found={}
+    for series,ep in ((parts[1],parts[0]),(parts[0],parts[1])):
+        if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
+        meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
+        for cand in imdb_archive.ACTIVE.candidates(row,meta):
+            if cand.get('episode_verified') and matching.verified(meta,cand):
+                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(meta,cand))
+    if len(found)!=1:return None
+    meta,cand=next(iter(found.values()))
+    return meta,dict(cand,reihe_episode=True)
+
+def reihe_works(c):
+    """0.6.177: ids of open films whose search title has the form „A – B“ (searched again once, catalog_service)."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if len([x for x in REIHE_SPLIT.split(metadata.query_title(r[1] or '')) if x.strip()])==2]
+
 def film_suffix_works(c):
     """0.6.97: ids of open films/unknown works whose title carries 3sat's „- Spielfilm, Land Jahr“ (searched again)."""
     import metadata

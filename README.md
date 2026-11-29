@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.176
+# MediathekAtlas · 0.6.177
+
+## Neu in 0.6.177: Fernsehfilmreihen der ARD erkannt
+- Filme wie „Bretonisches Gold – Kommissar Dupin“, „Der Geheimcode – Harter Brocken“ oder „Hotel Heidelberg – Kommen und Gehen“ stehen bei IMDb als Folge einer Serie. Findet MediathekAtlas keinen passenden Film, aber genau eine passende Folge dieser Reihe, wird der Film als diese Folge erkannt. Er bleibt unter Filme und steht zugleich in seiner Reihe.
+- Bisher offene Filme dieser Form werden einmal neu gesucht.
 
 ## Neu in 0.6.176: Kinderecke rechnet nicht mehr ständig neu
 - Die Kinderecke baut ihre Liste nur noch neu, wenn sich wirklich etwas geändert hat (neue Titel, geladene Videos, Katalog, Altersgrenze). Vorher lief der Neuaufbau alle zwei bis drei Minuten und brauchte am Mac 10 bis 19 Sekunden, auch während der YouTube-Downloads.

@@ -217,10 +217,26 @@ class Service:
             self.busy('query_noise');return 0
         if ids:diagnostics.event('catalog_query_noise_requeued',works=len(ids))
         return len(ids)
+    def requeue_reihen(self):
+        """0.6.177, once with the IMDb archive ready: films „Folge – Reihe“ in prüfen/erneut are searched again, now
+        also as an episode of the Reihe (catalog.reihe_episode)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'reihe_episode_v06177',False):return 0
+                ids=catalog.reihe_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'reihe_episode_v06177',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('reihe_episode');return 0
+        if ids:diagnostics.event('catalog_reihe_requeued',works=len(ids))
+        return len(ids)
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -296,6 +312,7 @@ class Service:
         0.6.108 (Mac-Prüfung 0.6.97 B3/B4: 730 films requeued, none recognised): 0.6.97 only moved next_try, but the
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
+        self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -1549,6 +1566,12 @@ class Service:
             usable=[x for x in result['candidates'] if not catalog.portal_identity(x,entry['source'].get('topic'))]
             judged=catalog.match_meta(m,entry['source'])
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
+            if not chosen and m.get('kind')=='movie':
+                hit=catalog.reihe_episode(m,entry['source'])   # 0.6.177: Film einer Fernsehfilmreihe = IMDb-Folge
+                if hit:
+                    judged,chosen=hit;recognized=chosen
+                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=chosen.get('title'),
+                                      season=chosen.get('season'),episode=chosen.get('episode'),reference_id=chosen.get('reference_id'))
             outcome='retry' if result['warnings'] or result.get('deferred_providers') else 'review'
             if not chosen and usable:self.log_film_review(m,entry['source'],judged,usable)
             for write_attempt in range(4):
