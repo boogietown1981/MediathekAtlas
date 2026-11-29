@@ -1422,6 +1422,8 @@ def get_kids_rules(self,path):
 
 @ROUTES.post('/api/kids-rules')
 def post_kids_rules(self,path,d):
+    # 0.6.189 (Mac-Prüfung 0.6.188: max_age/live → 400 UnboundLocalError 'kind', Kinderliste nicht neu): für alle Zweige gesetzt
+    kind=value=title=before=''
     try:
         with db() as c:
             if 'live' in d:result={'live':kids_rules.set_live(c,d.get('live') is True)}
@@ -1435,13 +1437,13 @@ def post_kids_rules(self,path,d):
                 if twins:result['twins']=twins
     except ValueError as e:return self.send({'error':str(e)},400)
     # 0.6.181: Freigabe bzw. zurückgenommene Sperre fügt nur Titel hinzu – bis zur neuen Liste bleibt die bisherige stehen
-    widen=('max_age' not in result and 'live' not in result and (result.get('choice')=='allow' or (not result.get('choice') and locals().get('before')=='block')))
+    widen=('max_age' not in result and 'live' not in result and (result.get('choice')=='allow' or (not result.get('choice') and before=='block')))
     # 0.6.183 (Mac-Prüfung 0.6.181, c): eine Sperre (oder zurückgenommene Freigabe) nimmt nur diesen Titel heraus – bis zur
     # neuen Liste gilt die bisherige ohne ihn (vorher ~20 s Zwischenstand „14 Serien“)
     narrow=([{'kind':kind,'id':value}] if 'max_age' not in result and 'live' not in result and (result.get('choice')=='block' or
-            (not result.get('choice') and locals().get('before')=='allow')) else None)
+            (not result.get('choice') and before=='allow')) else None)
     # 0.6.184 (Mac-Prüfung 0.6.183, a): Zurücknehmen einer Sperre bringt die eben herausgenommene Kachel sofort zurück
-    restore=[{'kind':kind,'id':value}] if widen and not result.get('choice') and locals().get('before')=='block' else None
+    restore=[{'kind':kind,'id':value}] if widen and not result.get('choice') and before=='block' else None
     # 0.6.188: eine lokale Kachel (tile:lokal:…) ändert weder Katalog noch gemeinsamen Index – nur die Kinderliste
     lokal_tile=kind=='tile' and value.startswith('lokal:') and 'max_age' not in result and 'live' not in result
     if not lokal_tile:catalog.invalidate_listings(drop=True);unified_index.invalidate()

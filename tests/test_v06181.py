@@ -49,7 +49,7 @@ class WidenTests(unittest.TestCase):
 
     def test_server_widens_only_for_release(self):
         src = (Path(__file__).resolve().parents[1] / 'server.py').read_text(encoding='utf-8')
-        self.assertIn("result.get('choice')=='allow' or (not result.get('choice') and locals().get('before')=='block')", src)
+        self.assertIn("result.get('choice')=='allow' or (not result.get('choice') and before=='block')", src)
         self.assertIn('kids_catalog.invalidate(widen=widen', src)          # 0.6.183: dazu narrow
 
 

@@ -1,3 +1,7 @@
+## 0.6.189 – Mac-Prüfung 0.6.188 (Vorab-Befund); auf 0.6.188
+- server.py `post_kids_rules`: `kind`/`value`/`title`/`before` für alle Zweige vorbelegt (max_age/live → 400 UnboundLocalError, Kinderliste nicht neu); `locals()`-Abfragen entfernt.
+- tests/test_v06189.py: echter HTTP-Weg (eigener Server-Prozess) für max_age, live, Sperre/Zurück/Freigabe von Reihe, Werk und lokaler Kachel; test_v06184 wartet den Hintergrund-Aufbau ab.
+
 ## 0.6.188 – Mac-Prüfung 0.6.187 (BEFUND-06187); auf 0.6.187
 - `kids_catalog.invalidate(widen|narrow|restore, reason)`: bisherige fertige Liste bleibt als veraltet (-inf) im Speicher, Abruf antwortet sofort, Neuaufbau im Hintergrund; nur das harte invalidate (Altersgrenze, Heilung) leert. `_REASON` → `changed` (freigabe, sperre, zurück, lokal_neu, zurückgesetzt) statt erster/unbekannt.
 - Server: Wikidata-Runde (`lokal_ages`) ohne invalidate (Stempel + Bündeln); Wahl einer lokalen Kachel ohne Katalog-/Index-Leerung, Freigabe über `kids_catalog.add_local` sofort in der Liste. `lokal._run` invalidiert nur bei neuen/verschwundenen/offline Dateien.

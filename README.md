@@ -1,4 +1,7 @@
-# MediathekAtlas · 0.6.188
+# MediathekAtlas · 0.6.189
+
+## Neu in 0.6.189: Altersgrenze und Live-Sender wieder ohne Fehler
+- Ändern der Altersgrenze oder Ein-/Ausschalten der Kinder-Live-Sender in der Elternansicht meldete in 0.6.188 einen Fehler, und die Kinderecke baute nicht neu auf (z. B. Narnia fehlte nach 6 → 12). Behoben.
 
 ## Neu in 0.6.188: Kinderecke antwortet immer sofort, Freigaben sofort sichtbar
 - Nach Freigeben, Sperren oder neu eingelesenen Titeln zeigt die Kinderecke sofort die bisherige Liste (ohne Gesperrtes) und baut die neue im Hintergrund; kein Abruf wartet mehr. Ein lokaler Titel aus der Warteliste steht nach „Freigeben“ sofort in der Kinderecke.

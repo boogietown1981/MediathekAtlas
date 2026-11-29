@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.189 – Korrektur kids-rules (29. November 2026)
+- Automatisch: tests/test_v06189.py (HTTP, gegen 0.6.188 rot), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.189.
+
 ## 0.6.188 – Befunde 0.6.187 (29. November 2026)
 - Automatisch: tests/test_v06185.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.188.
 
