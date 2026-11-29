@@ -18,6 +18,15 @@
   const call = path => window.api(path);
   const posterOkay = v => typeof v === 'string' && /^https:\/\/[a-z0-9.-]+\//i.test(v) && !/[\s<>'"]/.test(v);
   const local = (kind, id) => '/api/kids-image?' + new URLSearchParams({[kind]: id, token: pageToken()});
+  // 0.6.187: Cover-Datei eines lokalen Titels aus dem Archivordner (lokal.local_poster, /api/kids-image?lokal=…)
+  const LOKAL_ID = /^[fse][0-9a-f]{20}$/;
+  const lokalArt = item => {
+    const raw = ((item?.offers || [item]).find(o => o && o.source === 'lokal' && /^\/api\/kids-image\?lokal=/.test(o.raw?.local_poster || '')) || {}).raw;
+    const id = raw ? String(raw.local_poster).split('=').pop() : '';
+    return LOKAL_ID.test(id) ? local('lokal', id) : '';
+  };
+  const art = item => posterOkay(item?.poster) ? item.poster : lokalArt(item);
+  const refArt = e => posterOkay(e?.poster) ? e.poster : e?.ref?.job ? local('job', e.ref.job) : LOKAL_ID.test(String(e?.ref?.lokal || '')) ? local('lokal', e.ref.lokal) : '';
   const clock = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' Std. ' + m + ' Min.' : m ? m + ' Min.' : ''; };
   const NAMES = {mediatheken: 'ARD, ZDF & Co.', lokal: 'Lokales Archiv', netzkino: 'Netzkino', pluto: 'Pluto TV', justwatch: 'JustWatch TV', rakuten: 'Rakuten TV',
     youtube: 'YouTube', joyn: 'Joyn', toggo: 'TOGGO', crunchyroll: 'Crunchyroll', plex: 'Plex', servustv: 'ServusTV', redbulltv: 'Red Bull TV', dmax: 'DMAX & TLC', filmfriend: 'filmfriend', dailyme: 'dailyme TV', rtlplus: 'RTL+', download: 'Offline'};
@@ -99,15 +108,15 @@
     return b;
   }
   const fromCatalog = item => tile({
-    title: item.title, image: posterOkay(item.poster) ? item.poster : '', shape: 'poster', hover: 'ℹ', badge: item.local ? '⬇ GELADEN' : '',
+    title: item.title, image: art(item), shape: 'poster', hover: 'ℹ', badge: item.local ? '⬇ GELADEN' : '',
     sub: [NAMES[item.source] || item.source, item.year, item.kind === 'series' || item.series_parent ? 'Serie' : null].filter(Boolean).join(' · '),
     action: () => openCatalog(item)});
   const fromContinue = e => tile({
-    title: e.title, shape: 'wide', image: posterOkay(e.poster) ? e.poster : e.ref?.job ? local('job', e.ref.job) : '',
+    title: e.title, shape: 'wide', image: refArt(e),
     sub: [NAMES[e.source] || '', e.duration ? 'noch ' + clock(e.duration - e.pos) : ''].filter(Boolean).join(' · '),
     progress: e.duration ? e.pos / e.duration : 0, action: () => resume(e)});
   const fromMarked = e => tile({
-    title: e.title, shape: 'poster', image: posterOkay(e.poster) ? e.poster : '', hover: 'ℹ',
+    title: e.title, shape: 'poster', image: refArt(e), hover: 'ℹ',
     sub: [NAMES[e.source] || '', e.year].filter(Boolean).join(' · '), action: () => openEntry(e)});
   const fromOffline = v => tile({
     title: v.title, shape: 'wide', image: v.local_poster ? local('job', v.job) : v.poster, badge: v.new ? 'NEU' : '',
@@ -231,15 +240,15 @@
   }
   function heroPick(start) {
     const cont = (S.watch?.continue || [])[0];
-    if (cont) return {eyebrow: 'Weiterschauen', title: cont.title, image: posterOkay(cont.poster) ? cont.poster : cont.ref?.job ? local('job', cont.ref.job) : '',
+    if (cont) return {eyebrow: 'Weiterschauen', title: cont.title, image: refArt(cont),
       facts: [NAMES[cont.source], cont.duration ? 'noch ' + clock(cont.duration - cont.pos) : ''].filter(Boolean).join(' · '),
       progress: cont.duration ? cont.pos / cont.duration : 0, playLabel: '▶ Fortsetzen', play: () => resume(cont), info: cont.source && cont.source !== 'download' ? () => openEntry(cont) : null};
     const abos = S.home?.abos || {videos: [], channels: []};
     const fresh = abos.videos.find(v => v.new);
     if (fresh) return {eyebrow: 'Neu aus deinen Abos · ' + ((abos.channels.find(c => c.id === fresh.abo) || {}).name || 'YouTube'), title: fresh.title,
       image: fresh.poster ? local('job', fresh.job) : '', facts: [clock(fresh.duration), 'offline gespeichert'].filter(Boolean).join(' · '), play: () => playJobId(fresh.job, fresh.title)};
-    const film = (start?.movies || []).find(r => posterOkay(r.poster)) || (start?.movies || [])[0];
-    if (film) return {eyebrow: 'Neu im Katalog · ' + (NAMES[film.source] || film.source), title: film.title, image: posterOkay(film.poster) ? film.poster : '',
+    const film = (start?.movies || []).find(r => art(r)) || (start?.movies || [])[0];
+    if (film) return {eyebrow: 'Neu im Katalog · ' + (NAMES[film.source] || film.source), title: film.title, image: art(film),
       facts: [film.year, (film.genres || []).slice(0, 2).join(', '), film.offers && film.offers.length > 1 ? 'bei ' + film.offers.length + ' Anbietern' : NAMES[film.source]].filter(Boolean).join(' · '),
       text: film.description, playLabel: '▶ Ansehen', play: () => openCatalog(film), info: () => openCatalog(film)};
     return null;

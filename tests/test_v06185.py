@@ -427,6 +427,10 @@ class PosterWiring(unittest.TestCase):
         self.assertIn("image('lokal', t.lokal_picture)", (repo / 'web/kids.js').read_text(encoding='utf-8'))
         self.assertIn('localArt(', (repo / 'web/unified_catalog.js').read_text(encoding='utf-8'))
         self.assertIn('localArt(m.local_poster)', (repo / 'web/portal_title.js').read_text(encoding='utf-8'))
+        watch = (repo / 'web/watch_mode.js').read_text(encoding='utf-8')     # 0.6.187: Ansehen-Modus
+        self.assertIn("local('lokal', id)", watch)
+        self.assertIn('image: art(item)', watch)
+        self.assertIn("local('lokal', e.ref.lokal)", watch)
 
 
 if __name__ == '__main__':
