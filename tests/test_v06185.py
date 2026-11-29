@@ -319,5 +319,115 @@ class Wiring(unittest.TestCase):
         self.assertIn('RENEWING', body)
 
 
+class LocalPosterAndUsAge(unittest.TestCase):
+    """NFO-Probe Pro 29.11.2026: Archiv flach in einem Ordner, je Film „<Dateiname>-poster.jpg“; 9 Filme nur „PG“."""
+    JPEG = b'\xff\xd8\xff\xe0' + b'0' * 40
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / 'data'
+        self.root.mkdir()
+        self.share = Path(tmp.name) / 'share'
+        self.share.mkdir()
+        patch = mock.patch.object(lokal, 'MIN_SIZE', 4)
+        patch.start()
+        self.addCleanup(patch.stop)
+        lokal.set_dirs(str(self.root), str(self.share))
+
+    def put(self, rel, data):
+        p = self.share / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(data, encoding='utf-8') if isinstance(data, str) else p.write_bytes(data)
+        return p
+
+    def items(self):
+        return {i['title']: i for i in lokal.listing(str(self.root), 'movies', limit='all')['items']}
+
+    def test_flat_folder_takes_the_poster_by_file_stem(self):
+        self.put('Bolt - Ein Hund für alle Fälle (2008).mkv', b'video')
+        self.put('Bolt - Ein Hund für alle Fälle (2008)-poster.jpg', self.JPEG)
+        self.put('Bolt - Ein Hund für alle Fälle (2008)-backdrop.jpg', self.JPEG)
+        self.put('Men in Black - International - (2019) - 360p.mp4', b'video')
+        self.put('Men in Black - International - (2019) - 360p.nfo',
+                 '<movie><title>Men in Black: International</title><mpaa>FSK-12</mpaa><rating>6.6</rating></movie>')
+        self.put('Ohne Bild (2001).mkv', b'video')
+        self.put('poster.jpg', self.JPEG)                      # gehört bei mehreren Filmen im Ordner zu keinem
+        lokal.scan(str(self.root), now=100.0)
+        got = self.items()
+        bolt, mib, plain = got['Bolt - Ein Hund für alle Fälle'], got['Men in Black: International'], got['Ohne Bild']
+        self.assertEqual(bolt['local_poster'], '/api/kids-image?lokal=' + bolt['id'])
+        self.assertEqual(bolt['poster'], '')                   # Karten nehmen die Datei (kein https-Bild)
+        self.assertEqual(plain['local_poster'], '')
+        self.assertEqual((mib['fsk'], mib['age_source']), (12, 'NFO (FSK)'))   # „FSK-12“; <rating> ist die Bewertung
+        found = lokal.poster_file(str(self.root), bolt['id'])
+        self.assertEqual(found.name, 'Bolt - Ein Hund für alle Fälle (2008)-poster.jpg')
+        self.assertIsNone(lokal.poster_file(str(self.root), plain['id']))
+        self.assertIsNone(lokal.poster_file(str(self.root), '../etc'))
+        self.assertNotIn('path', bolt)
+
+    def test_single_movie_folder_takes_poster_jpg(self):
+        self.put('Ostwind/Ostwind (2013).mkv', b'video')
+        self.put('Ostwind/poster.jpg', self.JPEG)
+        lokal.scan(str(self.root), now=100.0)
+        self.assertTrue(self.items()['Ostwind']['local_poster'])
+
+    def test_poster_outside_the_archive_is_refused(self):
+        self.put('Heidi (2015).mkv', b'video')
+        self.put('Heidi (2015)-poster.jpg', self.JPEG)
+        lokal.scan(str(self.root), now=100.0)
+        item = self.items()['Heidi']
+        db = lokal._connect(str(self.root))
+        with db:
+            db.execute('UPDATE lokal_items SET local_poster=? WHERE id=?', (str(self.root / 'x.jpg'), item['id']))
+        db.close()
+        (self.root / 'x.jpg').write_bytes(self.JPEG)
+        self.assertIsNone(lokal.poster_file(str(self.root), item['id']))
+
+    def test_us_rating_is_no_fsk(self):
+        self.put('Die Schlümpfe (2011).mkv', b'video')
+        self.put('Die Schlümpfe (2011).nfo', '<movie><title>Die Schlümpfe</title><genre>Animation</genre><mpaa>PG</mpaa></movie>')
+        lokal.scan(str(self.root), now=100.0)
+        item = self.items()['Die Schlümpfe']
+        self.assertEqual((item['fsk'], item['us_age']), (None, 6))
+        self.assertFalse(kc.local_auto(item, 12))             # Warteliste statt von selbst in die Kinderecke
+
+    def test_kids_tile_and_title_page_use_the_file(self):
+        self.put('Bolt (2008).mkv', b'video')
+        self.put('Bolt (2008)-poster.jpg', self.JPEG)
+        lokal.scan(str(self.root), now=100.0)
+        item = self.items()['Bolt']
+        tile = kc._from_offer({'source': 'lokal', 'item': item}, 'movies')
+        self.assertEqual(tile['lokal_picture'], item['id'])
+        import portal_title
+        with mock.patch.object(lokal, 'item', return_value={'item': dict(item, kind='movie')}):
+            m = portal_title.model(str(self.root), 'lokal', item['id'])
+        self.assertEqual(m['local_poster'], item['local_poster'])
+        self.assertIn(['Cover', 'Datei im Archivordner'], m['provider_facts'])
+
+    def test_kids_stamp_sees_a_new_poster_file(self):
+        self.put('Bolt (2008).mkv', b'video')
+        lokal.scan(str(self.root), now=100.0)
+        before = lokal.kids_stamp(str(self.root))
+        self.put('Bolt (2008)-poster.jpg', self.JPEG)
+        db = lokal._connect(str(self.root))
+        with db:
+            lokal._set(db, 'describe_version', '')         # Bild allein ändert die Videodatei nicht
+        db.close()
+        lokal.scan(str(self.root), now=200.0)
+        self.assertNotEqual(lokal.kids_stamp(str(self.root)), before)
+
+
+class PosterWiring(unittest.TestCase):
+    def test_route_and_frontends(self):
+        repo = Path(kc.__file__).parent
+        server = (repo / 'server.py').read_text(encoding='utf-8')
+        self.assertIn("lokal.poster_file(ROOT,q['lokal'][0][:40])", server)
+        self.assertIn("b'\\xff\\xd8\\xff'", server)
+        self.assertIn("image('lokal', t.lokal_picture)", (repo / 'web/kids.js').read_text(encoding='utf-8'))
+        self.assertIn('localArt(', (repo / 'web/unified_catalog.js').read_text(encoding='utf-8'))
+        self.assertIn('localArt(m.local_poster)', (repo / 'web/portal_title.js').read_text(encoding='utf-8'))
+
+
 if __name__ == '__main__':
     unittest.main()

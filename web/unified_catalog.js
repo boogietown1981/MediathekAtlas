@@ -27,6 +27,8 @@
   let pendingTries=0;
   const heading=() => ({all:'Alle Plattformen',mediatheken:'ARD, ZDF & Co.',netzkino:'Netzkino',...PORTALS}[source]);
   const hrefOkay=value=>typeof value==='string' && /^https:\/\/[a-z0-9.-]+\//i.test(value) && !/[\s<>'"]/.test(value);
+  // 0.6.185: Cover-Datei eines lokalen Titels aus dem Archivordner (eigener Server, Seiten-Token wie /api/kids-image)
+  const localArt=value=>typeof value==='string' && /^\/api\/kids-image\?lokal=[fse][0-9a-f]{20}$/.test(value)?value+'&token='+encodeURIComponent(castToken()):'';
   function arrangeAdvanced() {
     const discover=$('discover');
     const switcher=discover?.querySelector('.atlas-source-switch');
@@ -479,10 +481,11 @@
     const offers=item.offers&&item.offers.length?item.offers:[item];
     const main=offers[0];
     const pickFrom=(field,test)=>(offers.find(o=>test(o[field]))||{})[field];
-    const poster=(offers.find(o=>o.source!=='youtube'&&hrefOkay(o.poster))||offers.find(o=>hrefOkay(o.poster))||{}).poster;
+    const poster=(offers.find(o=>o.source!=='youtube'&&hrefOkay(o.poster))||offers.find(o=>hrefOkay(o.poster))||{}).poster||
+      localArt((offers.find(o=>o.source==='lokal'&&localArt(o.raw?.local_poster))||{raw:{}}).raw.local_poster);
     const card=el('article',undefined,'atlas-uc-card atlas-uc-card-a'+(offers.length>1?' atlas-uc-multi':''));
     const art=el('div',undefined,'atlas-uc-poster');
-    if (hrefOkay(poster)) {
+    if (hrefOkay(poster)||/^\/api\/kids-image\?lokal=/.test(poster||'')) {
       const img=el('img');img.src=poster;img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
       art.append(img);
     } else art.append(el('span','Kein Cover','atlas-uc-empty-art'));

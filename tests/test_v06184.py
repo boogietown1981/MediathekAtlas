@@ -80,7 +80,8 @@ class Scan(unittest.TestCase):
         self.put('Die Schlümpfe (2011).nfo', '<movie><title>Die Schlümpfe</title><year>2011</year><mpaa>Rated PG</mpaa></movie>')
         lokal.scan(str(self.root), now=100.0)
         item = lokal.listing(str(self.root), 'movies')['items'][0]
-        self.assertEqual((item['fsk'], item['age_source']), (6, 'NFO (US-Freigabe)'))
+        # 0.6.185: US-Freigabe ist keine FSK (us_age, Warteliste)
+        self.assertEqual((item['fsk'], item['us_age'], item['age_source']), (None, 6, 'NFO (US-Freigabe)'))
         # Bestand aus 0.6.183: Altersfeld nie gelesen – das nächste Einlesen liest die (unveränderte) NFO einmal neu
         db = lokal._connect(str(self.root))
         with db:
@@ -90,7 +91,7 @@ class Scan(unittest.TestCase):
         self.assertIsNone(lokal.listing(str(self.root), 'movies')['items'][0]['fsk'])
         summary = lokal.scan(str(self.root), now=200.0)
         self.assertEqual(summary[0]['changed'], 1)
-        self.assertEqual(lokal.listing(str(self.root), 'movies')['items'][0]['fsk'], 6)
+        self.assertEqual(lokal.listing(str(self.root), 'movies')['items'][0]['us_age'], 6)
         self.assertEqual(lokal.scan(str(self.root), now=300.0)[0]['changed'], 0)        # danach wieder inkrementell
 
     def online(self, item_id, **values):
@@ -106,7 +107,7 @@ class Scan(unittest.TestCase):
                  '<uniqueid type="imdb">tt0317705</uniqueid><genre>Animation</genre><genre>Familie</genre></movie>')
         lokal.scan(str(self.root), now=100.0)
         item = lokal.listing(str(self.root), 'movies')['items'][0]
-        self.assertEqual((item['fsk'], item['poster']), (6, ''))
+        self.assertEqual((item['fsk'], item['us_age'], item['poster']), (None, 6, ''))   # 0.6.185: US ≠ FSK
         self.online(item['id'], wiki_age=12)
         self.assertEqual(lokal.listing(str(self.root), 'movies')['items'][0]['age_source'], 'Wikidata (FSK)')
         self.online(item['id'], online_age=6, online_age_source='TMDB (FSK)', online_poster='https://image.tmdb.org/t/p/w500/i.jpg')

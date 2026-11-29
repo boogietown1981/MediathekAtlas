@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.186 – Lokale Cover-Dateien, US-Freigabe (29. November 2026)
+- Automatisch: tests/test_v06185.py (Cover-Datei, US-Freigabe), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.186.
+
 ## 0.6.185 – Korrektur Kinderecke-Neuaufbau (29. November 2026)
 - Automatisch: tests/test_v06185.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.185 (Kinderecke 15 min offen, höchstens ein Neuaufbau ohne echte Änderung).
 

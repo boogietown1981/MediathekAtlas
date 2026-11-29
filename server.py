@@ -1553,8 +1553,12 @@ def get_kids_image(self,path):
         if r:
             job=json.loads(r[0])
             found=youtube_abos.poster_file(job)   # 0.6.8: Vorschaubild neben jeder fertigen Datei (auch Ansehen-Modus)
+    elif q.get('lokal'):
+        import lokal
+        found=lokal.poster_file(ROOT,q['lokal'][0][:40])   # 0.6.185: Cover-Datei aus dem Archivordner (nur lesen)
     if not found:return self.send({'error':'Kein Bild'},404)
     data=found.read_bytes()
+    if q.get('lokal') and not (data[:3]==b'\xff\xd8\xff' or data.startswith(b'\x89PNG') or data[8:12]==b'WEBP'):return self.send({'error':'Kein Bild'},404)
     ctype='image/png' if data.startswith(b'\x89PNG') else 'image/webp' if data[8:12]==b'WEBP' else 'image/jpeg'
     return self.send(data,ctype=ctype)
 

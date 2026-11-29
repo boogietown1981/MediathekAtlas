@@ -171,11 +171,18 @@ def _from_offer(offer, view, limit=None):
         # 0.6.182: eine lokale Serie trägt selbst nie „abspielbar“ (nur ihre Folgen); offline = Freigabe nicht erreichbar
         if (item.get('offline_share') if source == 'lokal' else item.get('playable') in (0, False)) or item.get('drm') in (1, True):
             return None
-        return _tile(source, 'series', item.get('title'), item.get('year'), item.get('poster'), series={'id': item_id})
+        return _local_picture(_tile(source, 'series', item.get('title'), item.get('year'), item.get('poster'), series={'id': item_id}), item)
     if item.get('playable') in (0, False, None) or item.get('kind') == 'channel':
         return None
-    return _tile(source, 'movie', item.get('title'), item.get('year'), item.get('poster'), ref={source: item_id},
-                 duration=item.get('duration'))
+    return _local_picture(_tile(source, 'movie', item.get('title'), item.get('year'), item.get('poster'), ref={source: item_id},
+                                duration=item.get('duration')), item)
+
+
+def _local_picture(tile, item):
+    """0.6.185: Cover-Datei eines lokalen Titels (kids.js lädt sie über /api/kids-image?lokal=…, auch ohne Netz)."""
+    if tile['source'] == 'lokal' and not tile.get('poster') and str(item.get('local_poster') or '').startswith('/api/kids-image?lokal='):
+        tile['lokal_picture'] = str(item.get('id'))
+    return tile
 
 
 def build(root, db, modules=None, merge=True, page=None):

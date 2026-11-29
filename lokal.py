@@ -96,9 +96,10 @@ _SYNC_LOCK = threading.Lock()
 # lokal.sqlite3, nichts in den Archivordnern.
 EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"), ('online_age', 'INTEGER'),
                  ('online_age_source', "TEXT NOT NULL DEFAULT ''"), ('online_poster', "TEXT NOT NULL DEFAULT ''"),
-                 ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'))
+                 ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'),
+                 ('local_poster', "TEXT NOT NULL DEFAULT ''"))
 _MIGRATED = set()
-DESCRIBE_VERSION = '6184'          # einmal alle NFO neu lesen (Altersfeld, http-Bilder)
+DESCRIBE_VERSION = '6185'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei)
 
 
 def _connect(root):
@@ -373,6 +374,63 @@ def _nfo_for(path, names):
     return None
 
 
+# 0.6.185 (NFO-Probe Pro 29.11.2026: Archiv flach in einem Ordner, je Film „<Dateiname>-poster.jpg“, bei 57 Filmen ohne
+# https-Bild in der NFO das einzige Cover): Cover-Datei neben dem Video, immer über den Dateistamm; poster.jpg/folder.jpg
+# nur, wenn das Video allein im Ordner liegt (sonst gehörte das Bild nicht sicher zu diesem Film). Nur lesen.
+POSTER_SUFFIXES = ('.jpg', '.jpeg', '.png', '.webp')
+POSTER_MAX = 12 * 1024 * 1024
+
+
+def local_poster(path, single_in_folder=False):
+    """Pfad der Cover-Datei zu einer Videodatei oder ''."""
+    p = Path(path)
+    names = [p.stem + '-poster' + ext for ext in POSTER_SUFFIXES[:2]] + [p.stem + '.jpg']
+    if single_in_folder:
+        names += ['poster.jpg', 'folder.jpg', 'cover.jpg']
+    for name in names:
+        candidate = p.parent / name
+        try:
+            if candidate.is_file():
+                return str(candidate)
+        except OSError:
+            continue
+    return ''
+
+
+def _show_poster(path):
+    """Cover einer Serie: poster.jpg/folder.jpg im Serien- oder Staffelordner."""
+    p = Path(path).parent
+    for folder in (p.parent, p):
+        for name in ('poster.jpg', 'folder.jpg'):
+            try:
+                if (folder / name).is_file():
+                    return str(folder / name)
+            except OSError:
+                continue
+    return ''
+
+
+def poster_file(root, item_id):
+    """Cover-Datei eines lokalen Titels zum Ausliefern (nur in eingetragenen Archivordnern, nur Bilder) oder None."""
+    item_id = str(item_id or '')
+    if not re.fullmatch(r'[fse][0-9a-f]{20}', item_id):
+        return None
+    db = _connect(root)
+    try:
+        row = db.execute('SELECT local_poster FROM lokal_items WHERE id=?', (item_id,)).fetchone()
+    finally:
+        db.close()
+    path = row[0] if row else ''
+    if not path or Path(path).suffix.lower() not in POSTER_SUFFIXES or not allowed(path, dirs(root)):
+        return None
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > POSTER_MAX:
+            return None
+    except OSError:
+        return None
+    return Path(path)
+
+
 def _show_nfo(path):
     p = Path(path).parent
     for folder in (p, p.parent):
@@ -395,6 +453,7 @@ def describe(path, single_in_folder=True):
         out = {'kind': 'episode', 'show': show.get('title') or nfo.get('showtitle') or guess.get('show') or _words(Path(path).parent.name),
                'show_year': show.get('year') or guess.get('year'), 'show_imdb': show.get('imdb_id', ''),
                'show_genres': show.get('genres') or [], 'show_plot': show.get('plot', ''), 'show_poster': show.get('poster', ''),
+               'show_local_poster': _show_poster(path),
                'show_age': (show['age'], show.get('age_source', '')) if show.get('age') is not None else None,
                'season': nfo.get('season', guess.get('season')), 'episode': nfo.get('episode', guess.get('episode')),
                'title': nfo.get('title') or guess.get('title') or '', 'summary': nfo.get('plot', ''),
@@ -403,7 +462,8 @@ def describe(path, single_in_folder=True):
     return {'kind': 'movie', 'title': nfo.get('title') or guess['title'] or Path(path).stem,
             'year': nfo.get('year') or guess.get('year'), 'imdb_id': nfo.get('imdb_id', ''), 'tmdb_id': nfo.get('tmdb_id', ''),
             'genres': nfo.get('genres') or [], 'summary': nfo.get('plot') or nfo.get('outline', ''),
-            'poster': nfo.get('poster', ''), 'duration': nfo.get('seconds') or (nfo.get('runtime', 0) * 60) or None,
+            'poster': nfo.get('poster', ''), 'local_poster': local_poster(path, single_in_folder),
+            'duration': nfo.get('seconds') or (nfo.get('runtime', 0) * 60) or None,
             'age': (nfo['age'], nfo.get('age_source', '')) if nfo.get('age') is not None else None, 'nfo': bool(nfo)}
 
 
@@ -574,8 +634,9 @@ def _store(db, folder, path, size, mtime, info, now):
                     size, mtime, now))
         # Angaben der Serie (tvshow.nfo) merken; _series legt die Serienzeile an
         age = info.get('show_age') or (None, '')
-        db.execute('''INSERT INTO lokal_items(id,kind,title,year,genre,summary,poster,imdb_id,nfo,folder,state,seen,age,age_source)
-            VALUES(?,'series',?,?,?,?,?,?,?,?,'ok',?,?,?) ON CONFLICT(id) DO UPDATE SET
+        db.execute('''INSERT INTO lokal_items(id,kind,title,year,genre,summary,poster,imdb_id,nfo,folder,state,seen,age,age_source,
+            local_poster) VALUES(?,'series',?,?,?,?,?,?,?,?,'ok',?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+            local_poster=CASE WHEN excluded.local_poster!='' THEN excluded.local_poster ELSE lokal_items.local_poster END,
             age=COALESCE(excluded.age,lokal_items.age),
             age_source=CASE WHEN excluded.age IS NOT NULL THEN excluded.age_source ELSE lokal_items.age_source END,
             year=COALESCE(excluded.year,lokal_items.year),
@@ -586,18 +647,19 @@ def _store(db, folder, path, size, mtime, info, now):
             nfo=MAX(excluded.nfo,lokal_items.nfo),seen=excluded.seen''',
                    (series_id, show[:240], info.get('show_year'), ', '.join(info.get('show_genres') or []),
                     info.get('show_plot', '')[:4000], info.get('show_poster', ''), info.get('show_imdb', ''),
-                    int(bool(info.get('show_imdb') or info.get('show_genres'))), folder, now, age[0], age[1]))
+                    int(bool(info.get('show_imdb') or info.get('show_genres'))), folder, now, age[0], age[1],
+                    info.get('show_local_poster', '')))
         return
     age = info.get('age') or (None, '')
     db.execute('''INSERT INTO lokal_items(id,kind,title,year,duration,genre,summary,poster,imdb_id,tmdb_id,nfo,path,folder,size,
-        mtime,state,seen,age,age_source) VALUES(?,'movie',?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',?,?,?) ON CONFLICT(id) DO UPDATE SET
-        title=excluded.title,age=excluded.age,age_source=excluded.age_source,
+        mtime,state,seen,age,age_source,local_poster) VALUES(?,'movie',?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+        title=excluded.title,age=excluded.age,age_source=excluded.age_source,local_poster=excluded.local_poster,
         year=excluded.year,duration=excluded.duration,genre=excluded.genre,summary=excluded.summary,poster=excluded.poster,
         imdb_id=excluded.imdb_id,tmdb_id=excluded.tmdb_id,nfo=excluded.nfo,size=excluded.size,mtime=excluded.mtime,
         state='ok',seen=excluded.seen''',
                (_hash('f', path), info['title'][:240], info.get('year'), info.get('duration'), ', '.join(info.get('genres') or []),
                 info.get('summary', '')[:4000], info.get('poster', ''), info.get('imdb_id', ''), info.get('tmdb_id', ''),
-                int(info.get('nfo', False)), path, folder, size, mtime, now, age[0], age[1]))
+                int(info.get('nfo', False)), path, folder, size, mtime, now, age[0], age[1], info.get('local_poster', '')))
 
 
 def _series(db, folder, now):
@@ -622,7 +684,7 @@ def _summary(root, row, reports=None):
     report = (reports if reports is not None else lokal_enrichment.all_cached(root)).get(row['id'])
     # NFO mit IMDb-Nummer (Kodi/Jellyfin-Scraper): ihre Genres gelten wie bei JustWatch als eingeordnet
     out = portal_reference.summary(row.get('genre'), report, identified=bool(row.get('imdb_id')), age=row.get('fsk'))
-    if not https_image(row.get('poster')):
+    if not https_image(row.get('poster')) and not row.get('local_poster'):   # 0.6.185: Cover-Datei geht vor
         # 0.6.184: Cover aus dem Abgleich (TMDB/TVDB/Wikidata-Treffer), wenn weder NFO noch Nachladen eines hatten
         found = https_image(((report or {}).get('metadata') or {}).get('poster'))
         if found:
@@ -649,7 +711,13 @@ def effective_age(row):
 def _public(row):
     row = dict(row)
     row['fsk'], row['age_source'] = effective_age(row)
-    row['poster'] = https_image(row.get('poster')) or https_image(row.get('online_poster'))
+    row['poster'] = https_image(row.get('poster')) or ('' if row.get('local_poster') else https_image(row.get('online_poster')))
+    # 0.6.185: Cover-Datei aus dem Archivordner (über /api/kids-image?lokal=…; auch ohne Netz, z. B. M1 Air im Auto)
+    row['local_poster'] = ('/api/kids-image?lokal=%s' % row['id']) if row.get('local_poster') else ''
+    # 0.6.185 (NFO-Probe Pro: 9 Filme nur „PG“): eine US-Freigabe ist keine FSK – sie steht als Hinweis da, die Karte
+    # zeigt kein „FSK n“ und die Kinderecke nimmt den Titel nicht von selbst auf (Warteliste der Elternansicht)
+    if row['fsk'] is not None and 'US' in str(row.get('age_source') or ''):
+        row['us_age'], row['fsk'] = row['fsk'], None
     for key in ('age', 'online_age', 'online_age_source', 'online_poster', 'online_checked', 'wiki_age'):
         row.pop(key, None)
     row['playable'] = 1 if row['kind'] in ('movie', 'episode') and row['state'] == 'ok' else 0
@@ -950,7 +1018,7 @@ def kids_stamp(root):
     db = _connect(root)
     try:
         for row in db.execute("SELECT id, kind, state, genre, title, year, age, online_age, wiki_age, "
-                              "(poster != '' OR online_poster != '') FROM lokal_items WHERE kind IN ('movie','series') ORDER BY id"):
+                              "(poster != '' OR online_poster != '' OR local_poster != '') FROM lokal_items WHERE kind IN ('movie','series') ORDER BY id"):
             h.update(repr(tuple(row)).encode('utf-8', 'replace'))
         h.update(repr(tuple(db.execute("SELECT COUNT(*), TOTAL(state='ok'), TOTAL(length(id)) FROM lokal_items "
                                        "WHERE kind='episode'").fetchone())).encode())

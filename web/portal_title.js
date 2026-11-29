@@ -55,8 +55,12 @@
   // 0.5.91: direkter Player-Link + Autostart-Kennung für Anbieter mit Kopierschutz (web/direct_start.js)
   const direct = (source, url) => window.AtlasDirect ? window.AtlasDirect.href(source, url) : url;
   // Portal artwork comes from the provider's own image hosts (validated https, no referrer).
+  // 0.6.185: Cover-Datei eines lokalen Titels (eigener Server, Seiten-Token wie /api/kids-image)
+  const localArt = url => typeof url === 'string' && /^\/api\/kids-image\?lokal=[fse][0-9a-f]{20}$/.test(url) ?
+    url + '&token=' + encodeURIComponent(document.querySelector('meta[name=atlas-token]')?.content || (typeof token === 'string' ? token : '')) : '';
   const image = (url, alt) => {
-    if (!https(url)) return null;
+    if (/^\/api\/kids-image\?lokal=[fse][0-9a-f]{20}&token=/.test(url || '')) url = String(url);
+    else if (!https(url)) return null;
     const img = make('img'); img.src = url; img.alt = alt || ''; img.loading = 'lazy'; img.decoding = 'async';
     img.referrerPolicy = 'no-referrer'; img.onerror = () => img.remove(); return img;
   };
@@ -271,7 +275,7 @@
     if (window.AtlasLanguages?.chip(m.languages)) facts.push(window.AtlasLanguages.chip(m.languages));
     const info = [['Kategorien', (m.categories || []).join(', ')], ['Regie', (m.directors || []).join(', ')], ['Drehbuch', (m.writers || []).join(', ')],
       ['Land', m.country], ...langRows, ...(langRows.some(r => r[0] === 'Originalsprache') ? [] : [['Originalsprache', m.language]]), ['Altersfreigabe', m.age_rating], ['Anbieter', m.provider]];
-    host.replaceChildren(...hero({meta: {title: label, poster: m.poster, fanart: m.fanart}, type: m.kind_label + ' · ' + m.provider, facts,
+    host.replaceChildren(...hero({meta: {title: label, poster: m.poster || localArt(m.local_poster), fanart: m.fanart}, type: m.kind_label + ' · ' + m.provider, facts,
       overview: m.description, overviewHint: 'Keine Inhaltsangabe veröffentlicht.', actions, info,
       cast: (m.cast || []).map(name => ({name})), crew: m.directors || [], image,
       castRef: m.cast_ref && m.kind !== 'channel' ? {...m.cast_ref, kind: m.kind === 'episode' ? 'series' : m.kind, title: m.kind === 'episode' && m.series ? m.series.title : m.title, year: m.year} : null}));

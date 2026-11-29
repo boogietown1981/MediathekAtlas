@@ -41,7 +41,7 @@
   // verglichen (startsWith 'g:' warf bei einer Zahl einen Fehler, die Ansicht blieb leer). Kennungen immer als Text.
   const fromAbo = v => Object.assign(v, {abo: String(v.abo), type: 'abo', ref: {job: v.job}, key: 'job:' + v.job, picture: v.poster ? image('job', v.job) : '', group: String(v.abo)});
   // 0.6.93: die Gruppe des Servers (Märchen …) heißt hier theme; group bleibt die Abspielreihe (nextOf)
-  const fromCatalog = (t, type) => Object.assign(t, {type, picture: t.poster || '', theme: t.group || 'mehr', group: type});
+  const fromCatalog = (t, type) => Object.assign(t, {type, picture: t.poster || (t.lokal_picture ? image('lokal', t.lokal_picture) : ''), theme: t.group || 'mehr', group: type});   // 0.6.185: Cover-Datei lokaler Titel
 
   // ------------------------------------------------------------ Auswahl oben
   function chip(id, name, opts) {

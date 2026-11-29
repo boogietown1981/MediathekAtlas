@@ -1,3 +1,9 @@
+## 0.6.186 – Lokale Cover-Dateien, US-Freigabe (NFO-Probe Pro 29.11.2026); auf 0.6.185
+- `lokal.local_poster` (Spalte `local_poster`): `<Dateistamm>-poster.jpg|.jpeg`, `<Dateistamm>.jpg`, bei einem Video im Ordner auch `poster.jpg`/`folder.jpg`/`cover.jpg`; Serien `poster.jpg`/`folder.jpg` im Serien-/Staffelordner. `DESCRIBE_VERSION` 6185 (einmal neu lesen). `poster_file` liefert nur Bilder ≤ 12 MB in eingetragenen Archivordnern; `/api/kids-image?lokal=<id>` (Seiten-Token, Bildkennung geprüft).
+- `_public`: `local_poster` = Bildadresse; Datei geht vor Online-Cover und Abgleich; NFO-https-Bild bleibt zuerst. Karten (`unified_catalog.js` `localArt`), Titelseite (`portal_title` `local_poster`, Fakt „Cover: Datei im Archivordner“), Kinderecke (`lokal_picture`).
+- US-Freigabe (`age_source` „NFO (US-Freigabe)“): `fsk` leer, `us_age`; Titelseite „US-Freigabe ab n (keine FSK)“; `local_auto` nimmt sie nicht auf.
+- tests/test_v06185.py um Cover-Datei/US-Freigabe erweitert; tests/test_v06184.py an US-Regel angepasst.
+
 ## 0.6.185 – Korrektur K3: Kinderecke-Neuaufbau alle 3 min (Mac 0.6.182; betrifft 0.6.182–0.6.184); auf 0.6.184
 - `kids_catalog._inputs`: während `unified_index.renewing` (weiches invalidate nach fertigem Auftrag, Lokal-Lauf, Markierlauf) Ergebnis `RENEWING` statt None → `_refresh` behält die fertige Liste und prüft nach `RENEW_RETRY` (15 s) erneut (`_postpone`, `POSTPONED`), höchstens bis `KEEP_MAX`; Stempel aus benannten Teilen.
 - Genres nach Inhalt (`_genre_stamp`: Anzahl/Länge je Kinder-, Familien-, Animations- und ausschließendem Etikett) statt `MAX(rowid)` – die Erkennung schreibt Genres bei jedem Ergebnis neu.

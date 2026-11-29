@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.185
+# MediathekAtlas · 0.6.186
+
+## Neu in 0.6.186: Cover lokaler Filme aus dem Archivordner
+- Liegt neben einem Film eine Cover-Datei mit gleichem Namen („Film (2008)-poster.jpg“, wie Kodi/Jellyfin sie anlegen), zeigen Karten, Titelseite und Kinderecke dieses Bild – auch ohne Internet. „poster.jpg“/„folder.jpg“ zählen nur, wenn der Film allein im Ordner liegt. Es wird nur gelesen, nichts geschrieben.
+- Eine amerikanische Freigabe aus der NFO (z. B. „PG“) gilt nicht mehr als FSK: Die Titelseite nennt sie als Hinweis, die Kinderecke nimmt solche Titel erst nach Freigabe in der Elternansicht auf.
 
 ## Neu in 0.6.185: Kinderecke baut nicht mehr alle paar Minuten neu
 - Nach jedem fertigen Download (auch YouTube-Abos) und nach jedem Einlesen der lokalen Archive baute die Kinderecke ihre Liste neu, obwohl sich an ihr nichts geändert hatte. Jetzt gilt die bisherige Liste weiter, bis sich wirklich etwas ändert: neue oder geänderte Kindertitel, Angebote, Freigaben oder der lokale Bestand selbst. Spätestens nach 15 Minuten wird sie wie bisher aufgefrischt.
