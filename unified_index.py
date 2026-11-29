@@ -510,6 +510,7 @@ def _build_into(key, builder):
     if isinstance(value, dict):
         _SERIAL[0] += 1
         value['serial'] = _SERIAL[0]      # 0.6.116: Index-Stand für blätternde Leser (kids_catalog._collect)
+        value['content'] = content_stamp(value.get('entries'))
     with _LOCK:
         if gen != _GEN[0]:
             return value
@@ -522,6 +523,28 @@ def _build_into(key, builder):
         except Exception:
             pass
     return value
+
+
+def content_stamp(entries):
+    """0.6.176 (Diagnose Pro 29.11.2026, K1): Inhalt eines Index als kurzer Stempel – gleich, wenn ein Neuaufbau nur
+    dieselben Titel und Angebote ergab (die Kinderecke baut dann nicht neu)."""
+    import hashlib
+    h = hashlib.sha1()
+    try:
+        for e in entries or ():
+            offers = ','.join('%s:%s:%s' % (o.get('source'), o.get('id') or (o.get('item') or {}).get('id') or '', o.get('episodes') or '')
+                              for o in e.get('offers') or ())
+            h.update(('%s|%s|%s|%s|%s\n' % (e.get('title'), e.get('year'), bool(e.get('local')), e.get('mehrteiler') or '', offers)).encode('utf-8', 'replace'))
+    except Exception:
+        return None
+    return h.hexdigest()[:16]
+
+
+def renewing(root, kind, genre):
+    """True while an outdated index of this list is being rebuilt (its content may still change)."""
+    with _LOCK:
+        return any(isinstance(k, tuple) and k[:2] == (str(root), kind) and k[3] == str(genre).casefold() and
+                   (k in _BUSY or (k in _CACHE and _CACHE[k][0] == float('-inf'))) for k in list(_BUSY) + list(_CACHE))
 
 
 def _renew(key, builder):
@@ -645,4 +668,5 @@ def page(root, db, kind='movies', query='', genre='', sort='title', collection='
             'counts': index['counts'], 'errors': index['errors'], 'genre_counts': index['genre_counts'],
             'merged': index['merged'], 'names': NAMES, 'pending': index.get('pending') or [],
             'language': language, 'only': only,
+            'content': index.get('content'),   # 0.6.176: Inhaltsstempel (kids_catalog: Neuaufbau nur bei Änderung)
             'index': index.get('serial')}   # 0.6.116: Kennung des Index-Stands – wer blättert, erkennt einen Neuaufbau zwischen den Seiten

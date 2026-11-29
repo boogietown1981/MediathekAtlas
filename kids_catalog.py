@@ -870,12 +870,14 @@ def _build_store(root, db, modules, merge, page, via='hintergrund', follow=True)
     started = time.monotonic()
     value = build(root, db, modules, merge, page)
     seconds = time.monotonic() - started
+    with _LOCK:
+        kept = KEPT.pop(str(root), 0)
     if seconds >= 2:            # 0.6.82 (Mac-Prüfung 0.6.81): langsame Erneuerung in der Diagnose sichtbar
         try:                    # 0.6.168: auch wartende Aufbauten (vorher nur der Hintergrund)
             import diagnostics
             diagnostics.event('kids_shelf_refreshed', seconds=round(seconds, 2), movies=len(value.get('movies') or []),
                               series=len(value.get('series') or []), pending=bool(value.get('pending')), via=via,
-                              steps=value.get('timings') or {})
+                              steps=value.get('timings') or {}, kept_before=kept)
         except Exception:
             pass
     _report_undone(value)
@@ -945,10 +947,61 @@ def _follow_run(gen, root, db, modules, merge, page):
     _refresh(root, db, modules, merge, page)
 
 
+# 0.6.176 (Diagnose Pro 29.11.2026, K1: Neuaufbau alle 3 min in 10–19 s während der YouTube-Downloads): eine abgelaufene
+# Liste wird nur neu gebaut, wenn sich ihre Eingaben geändert haben – Inhalt der beiden Kinder-Listen des gemeinsamen
+# Index (Titel, Angebote, geladen), Werke/Angebote/Genres des Katalogs und die Altersgrenze. Sonst gilt die bisherige
+# Liste weiter, höchstens KEEP_MAX Sekunden seit dem letzten echten Aufbau (Bilder, Titeländerungen, Ablauf).
+KEEP_MAX = 15 * 60.0
+_INPUTS = {}    # Datenordner -> (Eingaben-Stempel, monotonic des Aufbaus)
+KEPT = {}       # Datenordner -> Zahl der seit dem letzten Aufbau beibehaltenen Listen (Diagnose)
+
+
+def _inputs(root, db, modules, merge, page):
+    """Stempel der Eingaben einer Liste oder None (unbekannt: dann wird gebaut)."""
+    if page is None:
+        import unified_index
+        page = unified_index.page
+    stamp = []
+    try:
+        for view in ('movies', 'series'):
+            data = page(root, db, kind=view, genre=CATEGORY, sort='title', offset=0, merge_duplicates=merge, modules=modules)
+            if data.get('pending') or not data.get('content'):
+                return None
+            stamp.append(data['content'])
+        import unified_index
+        if any(unified_index.renewing(root, view, CATEGORY) for view in ('movies', 'series')):
+            return None          # der Index baut gerade neu: sein Inhalt kann sich noch ändern
+        if db is not None:
+            with db() as c:
+                stamp.append(tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM works').fetchone()))
+                stamp.append(c.execute('SELECT COUNT(*) FROM offers WHERE active=1').fetchone()[0])
+                stamp.append(tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM work_genres').fetchone()))
+        stamp.append(_current_limit(db))
+    except Exception:
+        return None
+    return tuple(stamp)
+
+
 def _refresh(root, db, modules, merge, page):
     pending = False
+    key = str(root)
     try:
-        pending = bool(_build_store(root, db, modules, merge, page, follow=False).get('pending'))
+        gen = _GEN[0]
+        stamp = _inputs(root, db, modules, merge, page)
+        with _LOCK:
+            hit, known = _CACHE.get(key), _INPUTS.get(key)
+            if (stamp is not None and hit and not hit[1].get('pending') and known and known[0] == stamp
+                    and time.monotonic() - known[1] < KEEP_MAX and gen == _GEN[0]):
+                _CACHE[key] = (time.monotonic(), hit[1])
+                KEPT[key] = KEPT.get(key, 0) + 1
+                return
+        value = _build_store(root, db, modules, merge, page, follow=False)
+        pending = bool(value.get('pending'))
+        with _LOCK:
+            if pending or stamp is None:
+                _INPUTS.pop(key, None)
+            else:
+                _INPUTS[key] = (stamp, time.monotonic())
     except Exception:
         pass                       # die bisherige Liste bleibt; der nächste Aufruf versucht es erneut
     finally:
@@ -964,6 +1017,8 @@ def invalidate():
         _GEN[0] += 1
         _CACHE.clear()
         _FOLLOW.clear()
+        _INPUTS.clear()
+        _SHOW_MEMO.clear()
 
 
 def _listed(data, source, kind, field, value):
@@ -1602,22 +1657,40 @@ def _kids_shows(db, tiles, timings=None):
     # 0.6.168 (Mac-Prüfung 0.6.167: kids_shows 7,08 s, Optimierung wirkte nicht): Teilzeiten messen statt raten –
     # query/facts/channels/basis/episodes und die langsamsten Reihen gehen mit kids_shelf_refreshed in steps
     parts = {'query': 0.0, 'facts': 0.0, 'channels': 0.0, 'basis': 0.0, 'episodes': 0.0}
+    printing = 0.0
     slow = []
+    reused = 0
     _PARTS[0] = parts
     try:
         with db() as c:
             began = time.monotonic()
             query = _work_query(c)
             parts['query'] = time.monotonic() - began
+            memo = _show_memo(db)
+            began = time.monotonic()
+            prints = _show_prints(c, [t['series']['show'] for t in shows])
+            printing = time.monotonic() - began
+            for k, v in memo['curated'].items():     # Kinder-Themen aller Reihen: einmal je Merkzeit statt je Aufbau
+                query[2].setdefault(k, v)
             drop = set()
             for t in shows:
                 started = time.monotonic()
-                basis = show_basis(c, t['series']['show'], t.get('title'), query)
-                middle = time.monotonic()
-                parts['basis'] += middle - started
+                show = t['series']['show']
+                mark = (prints.get(show), t.get('title'))
+                known = memo['shows'].get(show)
+                if known and known[0] == mark:
+                    basis, ok = known[1], known[2]
+                    reused += 1
+                    middle = time.monotonic()
+                else:
+                    basis = show_basis(c, show, t.get('title'), query)
+                    middle = time.monotonic()
+                    parts['basis'] += middle - started
+                    ok = basis is not None and _has_episode(c, show, basis, query)
+                    memo['shows'][show] = (mark, basis, ok)
                 # 0.6.112 (Mac-Prüfung 0.6.109: „#Ukraine · Mein Land im Krieg“ mit 0 Folgen): ohne eine zulässige,
                 # abspielbare Folge keine Kachel
-                if basis is None or not _has_episode(c, t['series']['show'], basis, query):
+                if not ok:
                     drop.add(t['id'])
                     # 0.6.166 (Mac-Prüfung 0.6.165: Heidi nach Zurücknehmen weg): Grund je weggelassener Reihe
                     DROPPED[t['id']] = 'keine_zulassung' if basis is None else 'keine_folge:' + basis
@@ -1629,16 +1702,56 @@ def _kids_shows(db, tiles, timings=None):
                 parts['episodes'] += done - middle
                 works = query[2].get(('read', t['series']['show']), 0)
                 slow.append((done - started, str(t.get('title') or '')[:40], works))
+            for k, v in query[2].items():
+                if isinstance(k, tuple) and k and k[0] == 'curated_shows':
+                    memo['curated'][k] = v
     finally:
         _PARTS[0] = None
     if timings is not None:
         # basis/episodes enthalten facts und channels (dort mitgezählt)
         timings['kids_shows_parts'] = {k: round(v, 2) for k, v in parts.items()}
         timings['kids_shows_count'] = len(shows)
+        timings['kids_shows_reused'] = reused
+        timings['kids_shows_fingerprint'] = round(printing, 3)
         timings['kids_shows_works'] = sum(w for _, _, w in slow)
         timings['kids_shows_slowest'] = ['%s|%d|%.2f' % (title, works, sec) for sec, title, works in
                                          sorted(slow, reverse=True)[:5]]
     return [t for t in tiles if t['id'] not in drop]
+
+
+# 0.6.176 (Diagnose Pro 29.11.2026, K1: kids_shows 4,6–12,1 s je Aufbau, „4 1/2 Freunde“ 1–2 s – die erste Reihe, die die
+# Kinder-Themen aller Reihen liest): Ergebnis je Reihe gemerkt, solange sich ihre Werke, aktiven Angebote und Genres
+# nicht ändern (eine Abfrage für alle Reihen); die Kinder-Themen einmal je Merkzeit. Sperren/Freigaben/Altersgrenze
+# (invalidate) und spätestens SHOW_MEMO_TTL leeren das Gedächtnis.
+SHOW_MEMO_TTL = 15 * 60.0
+_SHOW_MEMO = {}   # db -> {'at', 'gen', 'shows': {show_key: (marke, basis, ok)}, 'curated': {...}}
+
+
+def _show_memo(db):
+    now = time.monotonic()
+    with _LOCK:
+        memo = _SHOW_MEMO.get(db)
+        if not memo or memo['gen'] != _GEN[0] or now - memo['at'] > SHOW_MEMO_TTL:
+            memo = _SHOW_MEMO[db] = {'at': now, 'gen': _GEN[0], 'shows': {}, 'curated': {}}
+            while len(_SHOW_MEMO) > 4:
+                _SHOW_MEMO.pop(next(iter(_SHOW_MEMO)))
+        return memo
+
+
+def _show_prints(c, shows):
+    """{show_key: (Werke, höchste rowid, aktive Angebote, Genres)} – ändert sich, sobald sich eine Reihe ändert."""
+    if not shows:
+        return {}
+    try:
+        return {r[0]: tuple(r[1:]) for r in c.execute(
+            "SELECT w.show_key, COUNT(*), MAX(w.rowid), "
+            "TOTAL((SELECT COUNT(*) FROM offers o WHERE o.work_id=w.id AND o.active=1)), "
+            "TOTAL((SELECT COUNT(*) FROM work_genres g WHERE g.work_id=w.id)), "
+            "TOTAL(length(w.title)), group_concat(DISTINCT w.kind) "
+            "FROM works w WHERE w.show_key IN (SELECT value FROM json_each(?)) GROUP BY w.show_key",
+            (json.dumps(sorted(set(shows))),))}
+    except Exception:
+        return {}
 
 
 _PARTS = [None]   # 0.6.168: Teilzeiten des laufenden _kids_shows (None = nicht messen)

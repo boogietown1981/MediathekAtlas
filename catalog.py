@@ -2719,9 +2719,29 @@ def sendung_suggestion(m,source,sendung):
 # Offen bleibt, was ein Film oder eine andere Serie sein könnte oder eine belegte Folge (Staffel/Folge) hat.
 NAMESAKE_MIN_WORKS=10
 
-def namesake_sendung(m,source,sendung,topic_works):
-    """True if the only suggestions that hold a work open are series of the Sendung's own name (namesakes)."""
+def topic_median(c,topic,memo):
+    """Median duration (s) of the active offers of a topic (up to 400 works), cached per sweep; None if unknown."""
+    if topic in memo:return memo[topic]
+    values=[]
+    for r in c.execute(
+        "SELECT json_extract(o.payload,'$.duration') FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1 "
+        "WHERE w.topic=? AND json_extract(o.payload,'$.duration')>0 LIMIT 400",(topic,)):
+        try:values.append(int(float(r[0])))
+        except (TypeError,ValueError):pass
+    values=sorted(v for v in values if v>0)
+    memo[topic]=values[len(values)//2] if len(values)>=3 else None
+    return memo[topic]
+
+NAMESAKE_SPREAD=3.0
+def namesake_sendung(m,source,sendung,topic_works,median=None):
+    """True if the only suggestions that hold a work open are series of the Sendung's own name (namesakes).
+
+    0.6.176 (Mac-Prüfung 0.6.175: ORF „History“ mit 89-/94-min-Dokus, ZDF „Panorama“ mit 33-s-Clip neben 95-min-Doku):
+    eine Folge dauert ungefähr so lange wie die anderen Werke des Themas (``median`` in s, Faktor NAMESAKE_SPREAD);
+    sonst ist das Thema eher eine Rubrik und das Werk bleibt offen."""
     if not sendung or topic_works<NAMESAKE_MIN_WORKS or sender_topic(source):return False
+    duration=int(source.get('duration') or 0)
+    if median and duration and not median/NAMESAKE_SPREAD<=duration<=median*NAMESAKE_SPREAD:return False
     work_title=cleaned(source.get('title'))
     strong=[x for x in (m.get('suggestions') or []) if isinstance(x,dict) and not suggestion_weak(x,source,sendung,work_title)]
     if not strong:return False
@@ -3217,7 +3237,7 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
     done=summary.setdefault('classified',{});summary.setdefault('remaining',{})
     channels=summary.setdefault('channels',{});samples=summary.setdefault('samples',{})
     aside=summary.setdefault('set_aside',{})
-    changed=0;prefix_works={}
+    changed=0;prefix_works={};medians={}
     for wid in ids:
         row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
         if not row:continue
@@ -3269,7 +3289,8 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
                 if len(bucket)<5:bucket.append({'title':str(source.get('title') or '')[:120],'topic':str(source.get('topic') or '')[:80],
                                                  'channel':ch,'suggestion':suggestion_brief(chosen)})
                 continue
-            if not chosen and namesake_sendung(m,source,name,sendung_works if sendung_works is not None else counts.get(topic,1)):
+            if not chosen and namesake_sendung(m,source,name,sendung_works if sendung_works is not None else counts.get(topic,1),
+                                               topic_median(c,topic,medians)):
                 soft=None;namesake=True
         if soft:
             _count(summary,soft,ch,cleaned(topic))
@@ -3312,10 +3333,10 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
             if namesake:
                 summary['namesake']=summary.get('namesake',0)+1
             elif not singles and before.get('suggestions'):
-                note=' '+str(len(before['suggestions']))+' Vorschläge der Filmdatenbanken passten nicht (andere Laufzeit, ungenauer Titel oder die Sendung selbst); „Erneut prüfen“ zeigt sie wieder.'
+                note=' '+str(len(before['suggestions']))+' Vorschläge der Filmdatenbanken passten nicht (andere Laufzeit, ungenauer Titel oder die Sendung selbst); „Diese Ansicht abgleichen“ oder „Metadaten suchen“ im Dialog „Prüfen & zuordnen“ zeigt sie wieder.'
             file_under_sendung(c,row,m,source,name,grouping,
                                reason=label+' der Sendung „'+name+'“; '+('die Filmdatenbanken kennen mehrere Sendungen dieses Namens und keine eindeutig, '
-                                      'deshalb ohne Datenbankkennung abgelegt; „Erneut prüfen“ zeigt die Vorschläge wieder.' if namesake else
+                                      'deshalb ohne Datenbankkennung abgelegt; „Metadaten suchen“ im Dialog „Prüfen & zuordnen“ zeigt die Vorschläge.' if namesake else
                                       'die Sendung ist in den Filmdatenbanken nicht verzeichnet, deshalb wird sie nicht einzeln abgeglichen.'+note))
         changed+=1;done[grouping]=done.get(grouping,0)+1
         channels.setdefault(ch,{});channels[ch][grouping]=channels[ch].get(grouping,0)+1

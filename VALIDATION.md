@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.176 – Kinderecke-Laufzeit (29. November 2026)
+- Automatisch: tests/test_v06176.py (Inhaltsstempel, Liste bleibt bei gleichen Eingaben, Obergrenze 15 min, unfertig/unbekannt baut, invalidate, Gedächtnis je Reihe mit Änderung einer Reihe, Ablauf, gleicher Stempel mit und ohne Gedächtnis, Mac-Befunde 0.6.175: Dauer-Abweichung hält offen, Zählfeld namesake, Knopfname im Grund, Vorschau-Hinweis), gesamte Suite, Node-Tests, Klicktests. Synthetische Messung `_kids_shows` 3,79 → 0,21 s. Am Mac: PRUEFLISTE in releases/0.6.176 (Diagnose über 30 min mit Downloads).
+
 ## 0.6.175 – Erkennung ARD/ZDF & Co., Befunde Lokale Medien (29. November 2026)
 - Automatisch: tests/test_v06175.py (Suchtitel-Rauschen und Einmal-Neusuche, gleichnamige Serien ab 10 Werken, Film/Folgenbeleg hält offen, Sendung vorn im Titel unter ARTE-Rubrik, Rubrik-Serie „Sport“, ARTE Concert, abgelaufene getrennt, `lokal.state` nach Entfernen), Klicktest lokal_archive.cjs („/“ bleibt im Fenster mit Meldung, Entfernen leert die Liste, Quellen-Knopf), gesamte Suite, Node-Tests, Klicktests. Am Mac: probe_0675.py an DB-Kopie mit IMDb-Klon, PRUEFLISTE in releases/0.6.175.
 

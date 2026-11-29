@@ -2511,6 +2511,11 @@ def post_candidates(self,path,d):
 
 @ROUTES.post('/api/preview')
 def post_preview(self,path,d):
+    # 0.6.176 (Mac-Prüfung 0.6.175): die Vorschau beim Öffnen von „Prüfen & zuordnen“ (auto) meldet fehlende Angaben
+    # (Serie ohne Staffel/Folge) als Hinweis statt als Fehler im Protokoll
+    if d.get('auto') is True:
+        try:return self.send({'path':str(core.target(settings()['download_dir'],d['metadata'],d['id']))})
+        except ValueError as e:return self.send({'path':'','hint':core.safe_error(e)})
     return self.send({'path':str(core.target(settings()['download_dir'],d['metadata'],d['id']))})
 
 @ROUTES.post('/api/settings')

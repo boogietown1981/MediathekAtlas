@@ -1839,7 +1839,7 @@ class Service:
         diagnostics.event('unknown_classified',changed=changed,candidates=len(ids),unknown_left=remaining,
                           classified=summary.get('classified',{}),remaining=summary.get('remaining',{}),
                           set_aside=summary.get('set_aside',{}),rubric_reopened=reopened,set_aside_restored=restored,
-                          set_aside_kept=summary.get('set_aside_kept',0),wikidata_old_set_aside=summary.get('wikidata_old_set_aside',0),set_aside_kept_samples=summary.get('set_aside_kept_samples',[]),
+                          set_aside_kept=summary.get('set_aside_kept',0),namesake=summary.get('namesake',0),wikidata_old_set_aside=summary.get('wikidata_old_set_aside',0),set_aside_kept_samples=summary.get('set_aside_kept_samples',[]),
                           blocking_samples=summary.get('blocking_samples',[]),
                           remaining_channels=summary.get('remaining_channels',{}),
                           remaining_topics=summary.get('remaining_topics',[])[:20],

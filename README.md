@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.175
+# MediathekAtlas · 0.6.176
+
+## Neu in 0.6.176: Kinderecke rechnet nicht mehr ständig neu
+- Die Kinderecke baut ihre Liste nur noch neu, wenn sich wirklich etwas geändert hat (neue Titel, geladene Videos, Katalog, Altersgrenze). Vorher lief der Neuaufbau alle zwei bis drei Minuten und brauchte am Mac 10 bis 19 Sekunden, auch während der YouTube-Downloads.
+- Muss sie neu bauen, bewertet sie nur die Reihen neu, die sich geändert haben. Die Prüfung der Kinder-Themen (bisher bei „4 1/2 Freunde“ sichtbar) läuft nur noch alle 15 Minuten.
+- Erkennung (nach der Prüfung von 0.6.175): Ein Werk, das viel länger oder kürzer ist als die übrigen seines Themas (ZDF „Panorama“: 95-min-Doku neben 33-s-Clips, ORF „History“), wird nicht mehr als Folge einer gleichnamigen Sendung abgelegt. Der Hinweis am Werk nennt den richtigen Knopf („Metadaten suchen“). Beim Öffnen von „Prüfen & zuordnen“ einer Folge ohne Staffel/Folge steht ein Hinweis statt eines Fehlers im Protokoll.
 
 ## Neu in 0.6.175: mehr Sendungen von ARD, ZDF & Co. zugeordnet
 - Sendungen, deren Name die Filmdatenbanken mehrfach kennen (SRF „Arena“, „Einstein“, „Club“, ZDF „frontal“, „Made in Germany“, ARTE „The Paradise“ …), landen als Folgen ihrer Sendung statt unter „Unbekannt“. „Erneut prüfen“ zeigt die Vorschläge wieder.
