@@ -20,7 +20,8 @@ function render(d){
   d.with_nfo?num(d.with_nfo)+' mit NFO-Datei':'',d.offline?num(d.offline)+' gerade nicht erreichbar':''].filter(Boolean);
  status.textContent=d.running?'Wird eingelesen …':!(d.dirs||[]).length?'Noch kein Archivordner eingetragen.':
   (total.length?total.join(' · '):'Noch keine Videodateien gefunden.')+' · zuletzt eingelesen '+when(d.last_attempt)+
-  (d.last_error?' · Fehler: '+d.last_error:'');
+  (d.rhythm_label?' · Rhythmus '+d.rhythm_label+(d.auto&&d.next_attempt?', nächstes Einlesen '+when(d.next_attempt):'')+' (Verwaltung → Aufgaben)':'')+
+  (d.last_error?' · Hinweis: '+d.last_error:'');
  const list=$('lokal-archive-folders');list.replaceChildren();
  for(const f of (d.folders||[]).filter(f=>current.includes(f.folder))){
   const li=el('li',undefined,'lokal-folder'+(f.reachable?'':' lokal-folder-offline'));

@@ -275,6 +275,16 @@ def task_details():
         out['catalog:samsung']={'running':st['running'],'auto':st['auto'],'titles':st['channels'],'last_success':st['last_success'],
             'next_attempt':st['next_attempt'],'last_result':st['last_result'],'last_error':st['last_error']}
     except Exception as e:out['catalog:samsung']={'error':core.safe_error(e)}
+    try:   # 0.6.182: Lokale Medien als Aufgabe (Einlesen mit Rhythmus, Werkzuordnung)
+        st=lokal.state(ROOT);titles=int(st.get('movies') or 0)+int(st.get('series') or 0)
+        out['catalog:lokal']={'running':bool(st.get('running')),'auto':bool(st.get('auto')),'titles':titles,
+            'last_success':st.get('last_success') or 0,'next_attempt':st.get('next_attempt') or 0,'last_attempt':st.get('last_attempt') or 0,
+            'last_result':st.get('last_result') or '','last_error':st.get('last_error') or '','folders':len(st.get('dirs') or []),
+            'rhythm':st.get('rhythm'),'rhythms':st.get('rhythms') or []}
+        ref=lokal_enrichment.metrics(ROOT) or {};checked=int(ref.get('checked') or 0)
+        out['enrich:lokal']={'checked':min(checked,titles) if titles else checked,'total':titles,
+            'last_checked':ref.get('last_checked') or 0,'oldest_checked':ref.get('oldest_checked') or 0}
+    except Exception as e:out['catalog:lokal']={'error':core.safe_error(e)}
     try:
         aw=archive_recognition.summary(ROOT);out['enrich:archive']={'checked':min(aw['checked'],aw['works']),'total':aw['works']}
     except Exception as e:out['enrich:archive']={'error':core.safe_error(e)}
@@ -313,6 +323,9 @@ def task_action(task,action,value=None):
     elif action=='pause':task_control.set_paused(task,True)
     elif action=='resume':task_control.set_paused(task,False)
     elif action=='priority':task_control.set_priority(task,str(value or ''))
+    elif action=='rhythm':
+        if 'rhythm' not in (task_control.TASKS.get(task) or {}).get('can',()):raise ValueError('Für diese Aufgabe gibt es keinen Rhythmus')
+        lokal.set_rhythm(ROOT,value)
     elif action=='start':
         spec=task_control.TASKS.get(task)
         if not spec or 'start' not in spec['can']:raise ValueError('Diese Aufgabe lässt sich nicht von Hand starten')
@@ -326,6 +339,9 @@ def task_action(task,action,value=None):
                 task_control.note('backup','Sicherung läuft bereits');diagnostics.event('db_backup_busy',requested=True)
             else:task_control.request('backup')
         elif spec.get('portal')=='samsung':samsung_tvplus.start_sync(ROOT)
+        elif spec.get('portal')=='lokal':
+            if not lokal.dirs(ROOT):task_control.note('catalog:lokal','Noch kein Archivordner eingetragen (Plattformen → „Lokale Medien“)')
+            elif not lokal.start_sync(ROOT):task_control.note('catalog:lokal','Einlesen läuft bereits')
         else:_PORTAL_MODULES[spec['portal']][0].start_sync(ROOT)
     else:raise ValueError('Unbekannte Aktion')
     if action in ('resume','resume_all','start'):
@@ -1397,7 +1413,11 @@ def get_kids_rules(self,path):
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
     with db() as c:
         out={'summary':kids_rules.summary(c),'choices':kids_rules.choices(c)}
-        if q.get('waiting',['0'])[0]=='1':out['waiting']=kids_rules.waiting(c)
+        if q.get('waiting',['0'])[0]=='1':
+            out['waiting']=kids_rules.waiting(c)
+            # 0.6.182: lokale Familien-/Animationstitel ohne Kategorie „Kinder“ einzeln freigeben (vorsichtige Variante)
+            try:out['waiting']+=kids_catalog.local_waiting(ROOT,c,_UNIFIED_SOURCES)
+            except Exception as e:diagnostics.error('kids_local_waiting_failed',e)
     return self.send(out)
 
 @ROUTES.post('/api/kids-rules')

@@ -30,8 +30,13 @@ import threading
 import time
 
 REF_KEYS = ('offer', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'toggo', 'plex', 'servustv', 'job',
-            'samsung', 'redbulltv')   # 0.6.99: Live-Sender (Samsung TV Plus, Red Bull TV) der Kinderecke
-SOURCES = ('mediatheken', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'toggo', 'plex', 'servustv')
+            'samsung', 'redbulltv', 'lokal')   # 0.6.99: Live-Sender (Samsung TV Plus, Red Bull TV); 0.6.182: Lokale Medien
+SOURCES = ('mediatheken', 'lokal', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'toggo', 'plex', 'servustv')
+# 0.6.182 (Björn 29.11.2026: „Serien und Filme aus lokalen Archiven auch in der Kinderecke“; vorsichtige Variante): ein
+# lokaler Titel kommt von selbst nur mit der Kategorie „Kinder“ hinein (wie jede Plattform, über den gemeinsamen Index).
+# Familien-, Animations- und Zeichentricktitel ohne diese Kategorie stehen in der Elternansicht unter „Wartet auf
+# Freigabe“ und kommen nach „Freigeben“ einzeln hinein (Kachelwahl tile:lokal:<id>); „Sperren“ nimmt sie wieder heraus.
+LOCAL_HINT = re.compile(r'(?i)famil|animat|zeichentrick|trickfilm|kinder|children|kids|märchen|maerchen')
 CATEGORY = 'Kinder'
 # 0.6.91: 240 je Art schnitt die Liste nach dem Titel ab: Mit großen Kinderkatalogen von Pluto TV, Rakuten und
 # JustWatch endete sie bei „D…“, Märchenfilme wie „Die Gänsemagd“ oder „Schneewittchen“ kamen nie an.
@@ -163,7 +168,8 @@ def _from_offer(offer, view, limit=None):
     if item.get('kind') == 'series' or view == 'series':
         # 0.6.112 (Mac-Prüfung 0.6.109: alle 231 TOGGO- und 18 Rakuten-Reihen öffneten ohne Folge, Kopierschutz):
         # eine Reihe, die der Anbieter als nicht abspielbar führt, erscheint nicht (Kopierschutz wird nicht umgangen)
-        if item.get('playable') in (0, False) or item.get('drm') in (1, True):
+        # 0.6.182: eine lokale Serie trägt selbst nie „abspielbar“ (nur ihre Folgen); offline = Freigabe nicht erreichbar
+        if (item.get('offline_share') if source == 'lokal' else item.get('playable') in (0, False)) or item.get('drm') in (1, True):
             return None
         return _tile(source, 'series', item.get('title'), item.get('year'), item.get('poster'), series={'id': item_id})
     if item.get('playable') in (0, False, None) or item.get('kind') == 'channel':
@@ -183,10 +189,77 @@ def build(root, db, modules=None, merge=True, page=None):
     for view in ('movies', 'series'):
         started = time.monotonic()
         tiles, pend = _collect(root, db, page, view, merge, modules, limit)
+        try:
+            tiles += _allowed_local(root, db, view, {t['id'] for t in tiles}, modules)
+        except Exception as exc:          # das lokale Archiv kostet nie die Liste
+            _skipped({'source': 'lokal'}, exc)
         timings['collect_' + view] = round(time.monotonic() - started, 2)
         pending = pending or pend
         out[view] = tiles[:MAX_TITLES]
     return _finish(db, root, out, pending, timings)
+
+
+def _local_module(modules):
+    return (modules or {}).get('lokal') if isinstance(modules, dict) else None
+
+
+def _local_choices(db):
+    if db is None:
+        return {}
+    import kids_rules
+    with db() as c:
+        kids_rules.ensure(c)
+        return {r[0][5:]: r[1] for r in c.execute("SELECT key,choice FROM kids_choices WHERE key LIKE 'tile:lokal:%'")}
+
+
+def _allowed_local(root, db, view, present, modules):
+    """Lokale Titel, die die Eltern einzeln freigegeben haben (ohne eigene Kategorie „Kinder“)."""
+    mod = _local_module(modules)
+    if mod is None:
+        return []
+    allowed = {k for k, v in _local_choices(db).items() if v == 'allow'}
+    if not allowed:
+        return []
+    out = []
+    for item in mod.listing(root, view, limit='all').get('items') or []:
+        tile = _from_offer({'source': 'lokal', 'item': item}, view)
+        if tile and tile['id'] in allowed and tile['id'] not in present:
+            try:
+                tile['group'] = group_of({'offers': [{'source': 'lokal', 'item': item}]})
+            except Exception:
+                tile['group'] = 'mehr'
+            tile['local'] = True
+            tile['freigabe'] = True
+            out.append(tile)
+    return out
+
+
+def local_waiting(root, c, modules=None):
+    """Lokale Familien-/Animationstitel ohne Kategorie „Kinder“, über die noch niemand entschieden hat (Elternansicht)."""
+    import categories
+    import kids_rules
+    mod = _local_module(modules)
+    if mod is None:
+        return []
+    kids_rules.ensure(c)
+    chosen = {r[0][5:] for r in c.execute("SELECT key FROM kids_choices WHERE key LIKE 'tile:lokal:%'")}
+    out = []
+    for view, label in (('movies', 'Film'), ('series', 'Serie')):
+        for item in mod.listing(root, view, limit='all').get('items') or []:
+            cats = [str(x) for x in item.get('categories') or ()]
+            labels = ' '.join(cats + [str(item.get('genre') or '')] + [str(x) for x in item.get('source_genres') or ()])
+            tid = 'lokal:%s' % item.get('id')
+            if 'Kinder' in cats or tid in chosen or not LOCAL_HINT.search(labels):
+                continue
+            if any(bad in cats for bad in categories.NOT_FOR_KIDS) or word_blocked(item.get('title')):
+                continue
+            genres = ', '.join(x for x in cats if x not in ('Film', 'Serie'))[:80]
+            out.append({'kind': 'tile', 'id': tid, 'title': item.get('title') or 'Ohne Titel', 'year': item.get('year'),
+                        'type': label, 'source': 'lokal', 'works': item.get('episode_count') or len(item.get('versions') or ()) or 1,
+                        'reason': 'Lokale Medien · %s – ohne Kategorie „Kinder“, bitte selbst entscheiden' % (genres or 'Familie/Animation'),
+                        'age': None})
+    out.sort(key=lambda e: str(e['title']).casefold())
+    return out
 
 
 def _collect(root, db, page, view, merge, modules, limit, attempts=3):
@@ -223,7 +296,7 @@ def _collect_once(root, db, page, view, merge, modules, limit):
                 tile = None
             if tile and tile['id'] not in seen:
                 seen.add(tile['id'])
-                if _dict(entry).get('local'):
+                if _dict(entry).get('local') or tile['source'] == 'lokal':
                     tile['local'] = True            # 0.6.148: geladen (unified_index/local_titles)
                 if not tile.get('poster'):          # 0.6.121: Bild eines anderen Angebots desselben Titels
                     tile['poster'] = _entry_poster(entry)
@@ -984,6 +1057,10 @@ def _inputs(root, db, modules, merge, page):
                 stamp.append(c.execute('SELECT COUNT(*) FROM offers WHERE active=1').fetchone()[0])
                 stamp.append(tuple(c.execute('SELECT COUNT(*), MAX(rowid) FROM work_genres').fetchone()))
         stamp.append(_current_limit(db))
+        mod = _local_module(modules)
+        if mod is not None:          # 0.6.182: neu eingelesene lokale Titel und Freigaben ändern die Liste
+            stamp.append(float(mod.state(root).get('last_attempt') or 0))
+            stamp.append(tuple(sorted(_local_choices(db).items())))
     except Exception:
         return None
     return tuple(stamp)

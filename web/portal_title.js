@@ -91,6 +91,18 @@
     const node = window.AtlasOffline?.versions(m.source, m.id, m.title); if (!node) return;
     const sec = section('Fassungen zum Herunterladen'); sec.classList.add('portal-title-versions'); sec.append(node); host.append(sec);
   }
+  // 0.6.182 (Björn 29.11.2026): derselbe Film in mehreren Dateien – eine Kachel, hier die Fassung wählen (beste zuerst)
+  function lokalVersions(m, label, host) {
+    const sec = section('Fassungen · ' + m.versions.length + ' Dateien', 'portal-title-lokal-versions'), list = make('div', undefined, 'portal-title-jobs');
+    for (const v of m.versions) {
+      const row = make('div', undefined, 'portal-title-job lokal-version' + (v.id === m.id ? ' current' : ''));
+      const text = make('span', v.label + (v.duration ? ' · ' + mins(v.duration) : '')); text.title = v.file || '';
+      const b = button(v.id === m.id ? '▶ Abspielen' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '', () => play({...m, id: v.id}, label));
+      b.disabled = !v.playable; if (!v.playable) b.title = 'Freigabe gerade nicht erreichbar';
+      row.append(text, b); list.append(row);
+    }
+    sec.append(list); host.append(sec);
+  }
   async function offlineSection(m, host) {
     const src = SOURCES[m.source], sec = section('Offline ansehen · ' + m.offline.days + ' Tage');
     // 0.6.54: ServusTV and Red Bull TV offer no downloads themselves; the copy is a private one.
@@ -264,6 +276,7 @@
       cast: (m.cast || []).map(name => ({name})), crew: m.directors || [], image,
       castRef: m.cast_ref && m.kind !== 'channel' ? {...m.cast_ref, kind: m.kind === 'episode' ? 'series' : m.kind, title: m.kind === 'episode' && m.series ? m.series.title : m.title, year: m.year} : null}));
     if (m.kind === 'series') episodesSection(m, host);
+    if (m.source === 'lokal' && (m.versions || []).length > 1) lokalVersions(m, label, host);
     if (m.offline?.allowed && m.kind !== 'series' && !m.offline.night) versionSection(m, host);
     if (m.offline?.allowed) offlineSection(m, host).catch(() => {});
     const expert = make('details', undefined, 'tv-section portal-title-expert');

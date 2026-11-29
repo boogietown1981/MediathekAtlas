@@ -91,7 +91,8 @@
     } else if (task.id.startsWith('catalog:')) {
       out.push(num(d.titles) + ' Titel');
       if (d.last_success) out.push('Stand ' + when(d.last_success));
-      if (d.auto && d.next_attempt && !d.running) out.push('nächster Abruf ' + when(d.next_attempt));
+      if (d.auto && d.next_attempt && !d.running) out.push((task.id === 'catalog:lokal' ? 'nächstes Einlesen ' : 'nächster Abruf ') + when(d.next_attempt));
+      if (task.id === 'catalog:lokal') { if (!d.folders) out.push('noch kein Ordner eingetragen'); else if (!d.auto) out.push('nur von Hand'); }
       if (d.last_error) out.push('Hinweis: ' + d.last_error);
     } else if (task.id.startsWith('enrich:')) {
       out.push(num(d.checked) + ' von ' + num(d.total) + ' Titeln geprüft');
@@ -151,6 +152,15 @@
           select.value = t.priority;
           select.title = 'Hoch prüft schneller, Niedrig schont Leitung und Anbieter-Kontingent';
           select.onchange = () => { select.blur(); act(t.id, 'priority', select.value); };
+          label.append(select); actions.append(label);
+        }
+        if (t.can.includes('rhythm') && (t.detail?.rhythms || []).length) {
+          // 0.6.182: Rhythmus des Einlesens (Lokale Medien)
+          const label = make('label', 'Rhythmus ', 'task-priority'), select = make('select');
+          for (const r of t.detail.rhythms) { const o = make('option', r.label); o.value = String(r.hours); select.append(o); }
+          select.value = String(t.detail.rhythm);
+          select.title = 'Wie oft die Archivordner auf neue, geänderte und entfernte Dateien geprüft werden';
+          select.onchange = () => { select.blur(); act(t.id, 'rhythm', Number(select.value)); };
           label.append(select); actions.append(label);
         }
         if (t.can.includes('start')) {

@@ -410,7 +410,11 @@
       return item.local?{text:films?'✓ Filme teils geladen':'✓ Folgen teils geladen',tone:'ok',title:'Mindestens ein Teil liegt als lokale Kopie vor'}:
         {text:films?'☰ Filme einzeln speicherbar':'☰ Folgen einzeln speicherbar',tone:'',title:'Gespeichert wird je '+(films?'Film':'Folge')+' auf der Titelseite'};
     }
-    if (item.local||offers.some(o=>o.source==='lokal'))return {text:'✓ Geladen · dauerhaft',tone:'ok',title:'Lokale Kopie vorhanden – spielt auch ohne Internet'};
+    if (item.local||offers.some(o=>o.source==='lokal')){
+      // 0.6.182: derselbe Film in mehreren Dateien – eine Kachel, Fassungen auf der Titelseite
+      const n=(offers.find(o=>o.source==='lokal')?.raw?.versions||[]).length;
+      return {text:'✓ Geladen · dauerhaft'+(n>1?' · '+n+' Fassungen':''),tone:'ok',title:'Lokale Kopie vorhanden – spielt auch ohne Internet'+(n>1?'. Fassung auf der Titelseite wählen.':'')};
+    }
     const med=offers.find(o=>o.source==='mediatheken'&&o.raw);
     if (med?.raw?.downloaded)return {text:'✓ Geladen · dauerhaft',tone:'ok',title:'Heruntergeladen (ARD, ZDF & Co.) – bleibt dauerhaft'};
     if (med&&typeof edit==='function'&&(med.raw.links||[]).some(l=>l.supported&&/^https?:\/\//i.test(l.url)))

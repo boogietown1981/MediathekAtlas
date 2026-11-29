@@ -27,6 +27,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -43,7 +44,35 @@ SKIP_FILE = re.compile(r'(?i)(?:^\._|[-._ ](?:sample|trailer)(?:[-._ ]|$)|^(?:sa
 MIN_SIZE = 20 * 1000 * 1000            # kleinere Dateien sind Vorschauen/Beispiele
 NFO_MAX = 1024 * 1024
 VALID_ID = re.compile(r'^[fes][0-9a-f]{20}$')
-RESCAN = 6 * 3600                       # Freigaben alle 6 Stunden auf Änderungen prüfen
+RESCAN = 6 * 3600                       # Freigaben alle 6 Stunden auf Änderungen prüfen (Standard)
+# 0.6.182 (Björn 29.11.2026: „rotierende Scanaufträge wie bei den Online-Quellen“): Rhythmus in Verwaltung → Aufgaben
+RHYTHMS = (1, 3, 6, 12, 24, 168, 0)      # Stunden; 0 = nur von Hand
+RHYTHM_LABEL = {1: 'stündlich', 3: 'alle 3 Stunden', 6: 'alle 6 Stunden', 12: 'alle 12 Stunden', 24: 'täglich',
+                168: 'wöchentlich', 0: 'nur von Hand'}
+
+
+def rhythm(root):
+    db = _connect(root)
+    try:
+        value = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
+    finally:
+        db.close()
+    return value if value in RHYTHMS else RESCAN // 3600
+
+
+def set_rhythm(root, hours):
+    hours = _int(hours, -1)
+    if hours not in RHYTHMS:
+        raise ValueError('Unbekannter Rhythmus')
+    db = _connect(root)
+    try:
+        with db:
+            _set(db, 'rhythm_hours', hours)
+            last = float(_get(db, 'last_attempt', '0') or 0)
+            _set(db, 'next_attempt', (last + hours * 3600) if hours and last else (0 if hours else 0))
+    finally:
+        db.close()
+    return hours
 MAX_DIRS = 20
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS lokal_items(
@@ -157,6 +186,13 @@ YEAR = re.compile(r'(?:^|[ ._\-\(\[])((?:19[2-9]|20[0-4])\d)(?=$|[ ._\-\)\]])')
 EPISODE = re.compile(r'(?i)(?:^|[ ._\-])s(\d{1,2})[ ._\-]?e(\d{1,3})|(?:^|[ ._\-])(\d{1,2})x(\d{2,3})(?=$|[ ._\-])')
 SEASON_DIR = re.compile(r'(?i)^(?:season|staffel|series|serie)[ ._\-]*(\d{1,2})$|^s(\d{1,2})$')
 IMDB = re.compile(r'\b(tt\d{7,10})\b')
+
+
+def _episode_name(path):
+    """Dateiname „Serie - S01E02 …“: Folgenangabe mit Seriennamen davor (0.6.182)."""
+    stem = Path(path).stem
+    ep = EPISODE.search(stem)
+    return bool(ep and _words(stem[:ep.start()]))
 
 
 def _words(text):
@@ -280,7 +316,9 @@ def describe(path, single_in_folder=True):
     guess = parse_name(path)
     nfo_path = _nfo_for(path, ('movie.nfo',) if single_in_folder else ())
     nfo = read_nfo(nfo_path) if nfo_path else {}
-    if nfo.get('tag') == 'episodedetails' or (guess['kind'] == 'episode' and nfo.get('tag') != 'movie'):
+    # 0.6.182 (Mac-Probe 29.11.: 19 Dateien „Die Schurken von nebenan - S01E01 …“ mit <movie>-NFO und Serien-TMDB-Kennung
+    # lagen als Filme): eine Staffel-/Folgenangabe im Dateinamen mit Seriennamen davor gilt auch bei <movie>-NFO als Folge
+    if nfo.get('tag') == 'episodedetails' or (guess['kind'] == 'episode' and (nfo.get('tag') != 'movie' or guess.get('show'))):
         show_nfo = _show_nfo(path)
         show = read_nfo(show_nfo) if show_nfo else {}
         out = {'kind': 'episode', 'show': show.get('title') or nfo.get('showtitle') or guess.get('show') or _words(Path(path).parent.name),
@@ -366,7 +404,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 summary.append(entry)
                 continue
             known = {r['path']: dict(r) for r in db.execute(
-                "SELECT id,path,size,mtime,state FROM lokal_items WHERE folder=? AND kind IN ('movie','episode')", (folder,))}
+                "SELECT id,kind,path,size,mtime,state FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
+                "AND state!='gone'", (folder,))}
             if not files and any(r['state'] != 'gone' for r in known.values()):
                 # Leerer Einhängepunkt (Freigabe auf Linux/NAS nicht eingehängt): nichts als gelöscht werten, nur offline
                 entry['reachable'] = False
@@ -377,17 +416,20 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 continue
         finally:
             db.close()
-        rows, touched = [], []
+        rows, touched, retired = [], [], []
         for path, size, mtime, siblings in files:
             entry['files'] += 1
             old = known.pop(path, None)
-            if old and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1:
+            if old and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
+                    old['kind'] == 'movie' and _episode_name(path)):
                 touched.append(old['id'])
                 continue
             try:
                 info = describe_fn(path, siblings == 1)
             except Exception:
                 continue
+            if old and old['id'] != _hash('e' if info['kind'] == 'episode' else 'f', path):
+                retired.append(old['id'])          # 0.6.182: Datei wechselt von Film zu Folge (neue Kennung)
             rows.append((path, size, mtime, info))
             entry['changed' if old else 'new'] += 1
         db = _connect(root)
@@ -398,6 +440,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                     db.execute("UPDATE lokal_items SET seen=?, state='ok' WHERE id IN (%s)" % ','.join('?' * len(part)), [now] + part)
                 for path, size, mtime, info in rows:
                     _store(db, folder, path, size, mtime, info, now)
+                for old_id in retired:
+                    db.execute("UPDATE lokal_items SET state='gone' WHERE id=?", (old_id,))
                 for old in known.values():
                     if old['state'] != 'gone':
                         db.execute("UPDATE lokal_items SET state='gone' WHERE id=?", (old['id'],))
@@ -412,8 +456,15 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             if all(e['reachable'] and not e.get('incomplete') for e in summary):
                 _set(db, 'last_success', now)
             _set(db, 'last_attempt', now)
-            _set(db, 'next_attempt', now + RESCAN)
+            hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
+            hours = hours if hours in RHYTHMS else RESCAN // 3600
+            _set(db, 'next_attempt', now + hours * 3600 if hours else 0)
             _set(db, 'last_result', 'ok' if summary and all(e['reachable'] for e in summary) else ('partial' if summary else 'empty'))
+            # 0.6.182: Hinweis wie bei den Plattformen (Aufgaben-Zeile); ein erfolgreicher Lauf löscht den alten
+            away = [e['folder'] for e in summary if not e['reachable']]
+            cut = [e['folder'] for e in summary if e.get('incomplete')]
+            _set(db, 'last_error', ('Nicht erreichbar: %s' % ', '.join(away))[:200] if away else
+                 ('Nicht fertig eingelesen (Zeitgrenze): %s' % ', '.join(cut))[:200] if cut else '')
             _set(db, 'last_summary', json.dumps(summary))
     finally:
         db.close()
@@ -500,7 +551,153 @@ def _public(row):
     return row
 
 
-def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='title', collection=''):
+# ------------------------------------------------------------------ Fassungen (0.6.182)
+# Björn 29.11.2026: „doppelte Filme in unterschiedlichen Codierungen oder Auflösungen sollen unter einer Kachel
+# auftauchen … bei lokalen“. Regeln nach der Probe an seinem Archiv (probe_lokal_doppel, 604 Dateien, 67 Gruppen):
+# gleiche Kennung (Zuordnung oder NFO); gleiche Fassung (Director's Cut, Kinofassung …) und gleiche Teilnummer; Laufzeit
+# höchstens 10 % verschieden; ein Jahr im Dateinamen passt zum Jahr der Kennung (±1: „Marvel's The Avengers (2012)“
+# unter Age of Ultron, „Ostwind (2017)“ unter Ostwind 2013); der Dateititel teilt mindestens ein Wort mit dem Titel
+# (Predator: Badlands ≠ „Rico, Oskar und die Tieferschatten“); verschiedene Endnummern („Spring 1“/„Spring 2“) trennen.
+RES_RANK = (('2160', 6), ('4k', 6), ('uhd', 6), ('1440', 5), ('1080', 4), ('720', 3), ('576', 2), ('540', 2), ('480', 1), ('sd', 1))
+_RES = re.compile(r'(?i)(?:^|[ ._\-\[\(])(2160p|4k|uhd|1440p|1080[pi]|720p|576[pi]|540p|480p)(?=$|[ ._\-\]\)])')
+_CODEC = re.compile(r'(?i)(?:^|[ ._\-\[\(])(x265|h\.?265|hevc|x264|h\.?264|avc|av1|xvid|divx|vc-?1|mpeg-?2)(?=$|[ ._\-\]\)])')
+_AUDIO = re.compile(r'(?i)(?:^|[ ._\-\[\(])(e-?ac-?3|ac-?3|dts(?:-?hd)?|truehd|atmos|aac|flac|mp3)(?=$|[ ._\-\]\)])')
+_EDITION = re.compile(r"(?i)(?:^|[ ._\-\[\(])(director'?s[ ._-]?cut|extended|uncut|unrated|kinofassung|theatrical|final[ ._-]?cut|"
+                      r"special[ ._-]?edition|imax|3d|ultimate[ ._-]?edition|redux|langfassung|ungek(?:ü|ue)rzt)(?=$|[ ._\-\]\)])")
+_PART = re.compile(r'(?i)(?:^|[ ._\-\[\(])(?:cd|disc|disk|part|teil|pt)[ ._-]?(\d{1,2})(?=$|[ ._\-\]\)])|\((\d{1,2})\s*/\s*\d{1,2}\)')
+_STOP = frozenset('der die das the and und ein eine von vom zum zur des dem den mit auf aus for off from les la le el'.split())
+VERSION_SPREAD = 0.10
+
+
+def _norm_words(text):
+    # macOS liefert Dateinamen zerlegt (NFD: „o“ + Trema) – vor dem Vergleich zusammensetzen
+    text = unicodedata.normalize('NFKC', str(text or '')).casefold().replace('ß', 'ss').replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue')
+    return re.sub(r'[^0-9a-z]+', ' ', text).split()
+
+
+def _file_facts(path):
+    """Merkmale einer Datei aus ihrem Namen (nur Name, keine Dateizugriffe)."""
+    name = os.path.basename(str(path or ''))
+    stem, ext = os.path.splitext(name)
+    first = lambda rx: (rx.search(stem).group(1).lower().replace('.', '').replace('-', '') if rx.search(stem) else '')
+    part = _PART.search(stem)
+    guess = parse_name(path) if path else {'title': '', 'year': None}
+    words = _norm_words(guess.get('title'))
+    res = first(_RES)
+    return {'file': name[:200], 'ext': ext.lower().lstrip('.'), 'res': res, 'codec': first(_CODEC), 'audio': first(_AUDIO),
+            'edition': re.sub(r'[ ._-]', '', first(_EDITION)).replace("'", ''),
+            'part': (part.group(1) or part.group(2)).lstrip('0') if part else '',
+            'name_year': guess.get('year'), 'name_words': words, 'episode': guess.get('kind') == 'episode',
+            'tail': words[-1] if words and words[-1].isdigit() and len(words) > 1 else ''}
+
+
+def _res_rank(res):
+    res = str(res or '').lower()
+    return next((rank for key, rank in RES_RANK if res.startswith(key)), 0)
+
+
+def version_label(row):
+    """„2160p · H.265 · MKV · 18,2 GB“ – fehlende Angaben entfallen."""
+    f = row.get('_facts') or {}
+    codec = {'x265': 'H.265', 'h265': 'H.265', 'hevc': 'H.265', 'x264': 'H.264', 'h264': 'H.264', 'avc': 'H.264',
+             'av1': 'AV1', 'xvid': 'XviD', 'divx': 'DivX', 'vc1': 'VC-1', 'mpeg2': 'MPEG-2'}.get(f.get('codec'), '')
+    audio = {'eac3': 'E-AC-3', 'ac3': 'AC-3', 'dts': 'DTS', 'dtshd': 'DTS-HD', 'truehd': 'TrueHD', 'atmos': 'Atmos',
+             'aac': 'AAC', 'flac': 'FLAC', 'mp3': 'MP3'}.get(f.get('audio'), '')
+    size = row.get('size') or 0
+    gb = ('%.1f GB' % (size / 1e9)).replace('.', ',') if size >= 1e9 else ('%d MB' % round(size / 1e6) if size else '')
+    edition = {'directorscut': "Director's Cut", 'extended': 'Extended', 'uncut': 'Uncut', 'theatrical': 'Kinofassung',
+               'kinofassung': 'Kinofassung'}.get(f.get('edition'), '')
+    return ' · '.join(x for x in (f.get('res', '').replace('4k', '2160p').replace('uhd', '2160p'), codec, audio,
+                                  (f.get('ext') or '').upper(), gb, edition) if x) or (f.get('file') or 'Datei')
+
+
+def _ref_key(row):
+    ref = row.get('reference') or {}
+    if ref.get('id'):
+        return '%s:%s' % (ref.get('provider') or '', ref['id'])
+    if row.get('imdb_id'):
+        return 'imdb:' + row['imdb_id']
+    return 'tmdb:' + row['tmdb_id'] if row.get('tmdb_id') else ''
+
+
+def _ref_year(row):
+    year = (row.get('reference') or {}).get('year')
+    return year if isinstance(year, int) else row.get('year')
+
+
+def _fits_reference(row):
+    """Eine Datei darf überhaupt mit anderen zusammengehen: Jahr im Dateinamen passt zur Kennung, Titelwort gemeinsam."""
+    f = row['_facts']
+    year = _ref_year(row)
+    if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
+        return False
+    words = {w for w in f.get('name_words') or () if len(w) > 2 and w not in _STOP}
+    known = _title_words((row.get('reference') or {}).get('title')) | _title_words(row.get('title'))
+    return not words or not known or bool(words & known)
+
+
+def _title_words(text):
+    return {w for w in _norm_words(text) if len(w) > 2 and w not in _STOP}
+
+
+def _same_version_group(a, b):
+    fa, fb = a['_facts'], b['_facts']
+    ta, tb = _title_words(a.get('title')), _title_words(b.get('title'))
+    if ta and tb and not ta & tb:            # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
+        return False
+    if fa['edition'] != fb['edition'] or fa['part'] != fb['part'] or fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
+        return False
+    if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
+        return False
+    da, db_ = a.get('duration') or 0, b.get('duration') or 0
+    if da and db_ and max(da, db_) / min(da, db_) - 1 > VERSION_SPREAD:
+        return False
+    return True
+
+
+def _quality(row):
+    return (row.get('state') == 'ok', _res_rank(row['_facts'].get('res')), row.get('size') or 0, row['id'])
+
+
+def group_versions(rows):
+    """Filme gleicher Kennung als Fassungen einer Kachel: die beste (abspielbar, höchste Auflösung, größte Datei) bleibt
+    mit ``versions`` (alle Fassungen, beste zuerst), die übrigen entfallen aus der Liste. Reihenfolge bleibt erhalten."""
+    buckets = {}
+    for row in rows:
+        key = _ref_key(row)
+        if key and row.get('_facts') and not row['_facts'].get('episode') and _fits_reference(row):
+            buckets.setdefault(key, []).append(row)
+    drop = set()
+    for members in buckets.values():
+        if len(members) < 2:
+            continue
+        clusters = []
+        for row in sorted(members, key=_quality, reverse=True):
+            home = next((c for c in clusters if all(_same_version_group(row, m) for m in c)), None)
+            if home is None:
+                clusters.append([row])
+            else:
+                home.append(row)
+        for cluster in clusters:
+            if len(cluster) < 2:
+                continue
+            main = cluster[0]
+            main['versions'] = [{'id': r['id'], 'label': version_label(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
+                                 'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
+                                 'resolution': r['_facts'].get('res') or ''} for r in cluster]
+            drop |= {r['id'] for r in cluster[1:]}
+    return [r for r in rows if r['id'] not in drop]
+
+
+def _merge_versions(root):
+    try:
+        import ui_prefs
+        return bool(ui_prefs.load(root).get('merge_duplicates', True))
+    except Exception:
+        return True
+
+
+def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='title', collection='', versions=None):
     kind = 'series' if view == 'series' else 'movie'
     offset = max(0, min(_int(offset, 0) or 0, 1000000))
     limit = 1000000 if limit == 'all' else max(1, min(_int(limit, 60) or 60, 200))
@@ -512,7 +709,12 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
             sql += ' AND (title LIKE ? OR genre LIKE ?)'
             like = '%' + str(query)[:100] + '%'
             args += [like, like]
-        rows = [_public(r) for r in db.execute(sql + ' ORDER BY title COLLATE NOCASE', args)]
+        rows = []
+        for r in db.execute(sql + ' ORDER BY title COLLATE NOCASE', args):
+            public = _public(r)
+            if kind == 'movie':
+                public['_facts'] = _file_facts(r['path'])
+            rows.append(public)
         if kind == 'series' and rows:
             counts = dict(db.execute("SELECT series_id, COUNT(*) FROM lokal_items WHERE kind='episode' AND state IN ('ok','offline') "
                                      "GROUP BY series_id"))
@@ -525,6 +727,14 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
     reports = lokal_enrichment.all_cached(root)
     for row in rows:
         row.update(_summary(root, row, reports))
+    if kind == 'movie':
+        if versions is None:
+            versions = _merge_versions(root)
+        if versions:
+            rows = group_versions(rows)
+        for r in rows:
+            r.setdefault('version_label', version_label(r))
+            r.pop('_facts', None)
     counts = portal_reference.facets(rows)
     rows = [r for r in rows if portal_reference.matches(r, genre) and portal_reference.in_collection(r, collection, kind)]
     if sort == 'year':
@@ -550,12 +760,22 @@ def item(root, item_id):
     finally:
         db.close()
     report = lokal_enrichment.cached(root, item_id)
+    versions = []
+    if row['kind'] == 'movie':
+        try:     # 0.6.182: Fassungen derselben Kachel (gleiche Regeln wie die Liste)
+            for other in listing(root, 'movies', limit='all')['items']:
+                if any(v['id'] == item_id for v in other.get('versions') or ()):
+                    versions = other['versions']
+                    break
+        except Exception:
+            versions = []
     base = parent if row['kind'] == 'episode' and parent else row
     summary = _summary(root, base, {base['id']: report})
     public = _public(row)
     if row['state'] == 'offline':
         public['notes'] = ['Freigabe gerade nicht erreichbar: %s' % row['folder']]
-    return {'item': {**public, **summary, 'poster': row.get('poster') or (parent or {}).get('poster') or ''},
+    return {'item': {**public, **summary, 'poster': row.get('poster') or (parent or {}).get('poster') or '', 'versions': versions,
+                     'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
             'series': _public(parent) if parent else None, 'reference': report}
 
 
@@ -618,7 +838,10 @@ def state(root):
         seen = {e.get('folder') for e in summary if isinstance(e, dict)}
         summary = [e for e in summary if isinstance(e, dict) and e.get('folder') in configured]
         summary += [{'folder': f, 'reachable': True, 'pending': True} for f in configured if f not in seen]
-        return {'running': _ACTIVE, 'auto': True, 'dirs': configured,
+        hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
+        hours = hours if hours in RHYTHMS else RESCAN // 3600
+        return {'running': _ACTIVE, 'auto': bool(hours), 'rhythm': hours, 'rhythm_label': RHYTHM_LABEL[hours],
+                'rhythms': [{'hours': h, 'label': RHYTHM_LABEL[h]} for h in RHYTHMS], 'dirs': configured,
                 'last_attempt': float(_get(db, 'last_attempt', '0') or 0), 'last_success': float(_get(db, 'last_success', '0') or 0),
                 'next_attempt': float(_get(db, 'next_attempt', '0') or 0), 'last_result': _get(db, 'last_result', 'never'),
                 'last_error': _get(db, 'last_error'), 'folders': summary,
@@ -633,18 +856,28 @@ def should_sync(root, now=None):
     if _ACTIVE:
         return False
     s = state(root)
-    return bool(s['dirs']) and now >= s['next_attempt']
+    return bool(s['dirs']) and s['auto'] and now >= s['next_attempt']
 
 
 def _run(root):
     global _ACTIVE
     try:
+        import task_control
+        task_control.note('catalog:lokal', 'Liest die Archivordner ein')
+    except Exception:
+        pass
+    try:
         scan(root)
     except Exception as exc:
+        try:
+            import diagnostics
+            diagnostics.error('lokal_scan_failed', exc)
+        except Exception:
+            pass
         db = _connect(root)
         try:
             with db:
-                _set(db, 'last_error', str(exc)[:200]);_set(db, 'next_attempt', time.time() + 600)
+                _set(db, 'last_error', str(exc)[:200]);_set(db, 'last_result', 'error');_set(db, 'next_attempt', time.time() + 600)
         finally:
             db.close()
     finally:

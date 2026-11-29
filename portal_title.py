@@ -133,6 +133,12 @@ def _portal(root, source, item_id):
         m['notes'] += [_text(n, 300) for n in it.get('notes') or []]
         if it.get('nfo'):
             m['provider_facts'].append(['Angaben', 'NFO-Datei im Archiv'])
+        # 0.6.182: gleiche Filme in mehreren Dateien (Auflösung, Codec, Ton) – eine Kachel, Fassung wählbar
+        m['versions'] = [{'id': _text(v.get('id'), 40), 'label': _text(v.get('label'), 120), 'file': _text(v.get('file'), 200),
+                          'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0}
+                         for v in it.get('versions') or [] if isinstance(v, dict) and v.get('id')]
+        if it.get('version_label'):
+            m['provider_facts'].append(['Datei', _text(it['version_label'], 120)])
     facts = m['provider_facts']
     if it.get('genre'):
         facts.append([PROVIDERS[source] + '-Genre', _text(it['genre'], 200)])

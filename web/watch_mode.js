@@ -249,9 +249,14 @@
   async function viewStart(main, seq) {
     if (!S.start) {
       const [movies, series] = await Promise.all([unified('movies').catch(() => null), unified('series').catch(() => null)]);
-      S.start = {movies: movies?.rows || [], series: series?.rows || [], counts: movies?.data?.counts || {}, names: movies?.data?.names || {}, perSource: {}};
+      S.start = {movies: movies?.rows || [], series: series?.rows || [], counts: movies?.data?.counts || {}, names: movies?.data?.names || {}, perSource: {}, local: {movies: [], series: []}};
+      // 0.6.182 (Björn 29.11.2026: lokale Serien und Filme auch im Ansehen-Modus): eigene Reihen „Lokale Medien“
+      if ((S.start.counts.lokal || 0) > 0 || (series?.data?.counts?.lokal || 0) > 0) {
+        const [lm, ls] = await Promise.all([unified('movies', {only: 'lokal'}).catch(() => null), unified('series', {only: 'lokal'}).catch(() => null)]);
+        S.start.local = {movies: (lm?.rows || []).slice(0, 30), series: (ls?.rows || []).slice(0, 30)};
+      }
       // Je Anbieter mit Titeln eine eigene Reihe (höchstens acht, die größten zuerst).
-      const sources = Object.entries(S.start.counts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const sources = Object.entries(S.start.counts).filter(([src, n]) => n > 0 && src !== 'lokal').sort((a, b) => b[1] - a[1]).slice(0, 8);
       await Promise.all(sources.map(async ([src]) => {
         try { S.start.perSource[src] = (await unified('movies', {only: src})).rows.slice(0, 30); } catch (e) { /* Reihe entfällt */ }
       }));
@@ -267,6 +272,8 @@
     parts.push(row('Neu aus deinen Abos', fresh.slice(0, 30).map(v => fromAbo(v, abos.channels)), () => setTab('offline')));
     parts.push(row('Meine Merkliste', (S.watch?.marked || []).map(fromMarked), () => setTab('marked')));
     parts.push(row('Offline gespeichert', (S.home?.offline || []).slice(0, 30).map(fromOffline), () => setTab('offline')));
+    parts.push(row('Lokale Medien · Filme', S.start.local.movies.map(fromCatalog), () => { S.genre = ''; S.only = 'lokal'; setTab('movies'); }));
+    parts.push(row('Lokale Medien · Serien', S.start.local.series.map(fromCatalog), () => { S.genre = ''; S.only = 'lokal'; setTab('series'); }));
     parts.push(row('Live-TV', liveFavourites(stations).slice(0, 30).map(fromStation), () => setTab('live')));
     parts.push(row('Neue Filme', S.start.movies.slice(0, 30).map(fromCatalog), () => setTab('movies')));
     parts.push(row('Neue Serien', S.start.series.slice(0, 30).map(fromCatalog), () => setTab('series')));

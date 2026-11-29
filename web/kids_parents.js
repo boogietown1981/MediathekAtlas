@@ -12,11 +12,11 @@ function renderWaiting(){
  const rows=waiting.filter(w=>!q||String(w.title).toLocaleLowerCase('de').includes(q));
  if(!rows.length){waitBox.append(el('p',waiting.length?'Kein Treffer.':'Nichts wartet auf Freigabe.','muted'));return;}
  for(const w of rows){const row=el('div',undefined,'kids-parents-row');
-  row.append(el('strong',w.title+(w.year?' ('+w.year+')':'')),el('span',w.type+(w.works>1&&w.type==='Serie'?' · '+w.works+' Folgen':''),'muted'),el('span',w.reason,'kids-parents-reason'),
+  row.append(el('strong',w.title+(w.year?' ('+w.year+')':'')),el('span',w.type+(w.works>1&&w.type==='Serie'?' · '+w.works+' Folgen':'')+(w.source==='lokal'?' · Lokale Medien':''),'muted'),el('span',w.reason,'kids-parents-reason'),
    button('Freigeben','primary',e=>choose(w,'allow',e.target)),button('Sperren','',e=>choose(w,'block',e.target)));
   waitBox.append(row);}
 }
-const SOURCE={mediatheken:'Mediathek',netzkino:'Netzkino',pluto:'Pluto TV',plex:'Plex',toggo:'TOGGO',rakuten:'Rakuten TV',joyn:'Joyn',youtube:'YouTube'};
+const SOURCE={mediatheken:'Mediathek',lokal:'Lokale Medien',netzkino:'Netzkino',pluto:'Pluto TV',plex:'Plex',toggo:'TOGGO',rakuten:'Rakuten TV',joyn:'Joyn',youtube:'YouTube'};
 function renderVisible(){
  visBox.replaceChildren();
  if(visible===null){visBox.append(el('p','Wird geladen …','muted'));return;}
@@ -40,7 +40,7 @@ function renderChoices(list){
  choiceBox.replaceChildren();
  if(!list.length){choiceBox.append(el('p','Noch keine Freigaben oder Sperren.','muted'));return;}
  for(const c of list){const row=el('div',undefined,'kids-parents-row');
-  row.append(el('strong',c.title||c.id),el('span',(c.kind==='show'?'Serie':c.kind==='tile'?'Plattform-Titel':'Film')+' · '+(c.choice==='allow'?'freigegeben':'gesperrt'),c.choice==='allow'?'kids-parents-ok':'kids-parents-reason'),el('span',when(c.updated),'muted'),
+  row.append(el('strong',c.title||c.id),el('span',(c.kind==='show'?'Serie':c.kind==='tile'?(String(c.id).startsWith('lokal:')?'Lokale Medien':'Plattform-Titel'):'Film')+' · '+(c.choice==='allow'?'freigegeben':'gesperrt'),c.choice==='allow'?'kids-parents-ok':'kids-parents-reason'),el('span',when(c.updated),'muted'),
    button('Zurücknehmen','',e=>choose(c,'',e.target)));
   choiceBox.append(row);}
 }

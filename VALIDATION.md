@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.182 – Lokale Medien (29. November 2026)
+- Automatisch: tests/test_v06182.py, Gegenrechnung der Fassungsregeln gegen probe_lokal_doppel-pro.json, gesamte Suite (2.489, eine Altprüfung „jede Aufgabe startbar“ nach Korrektur grün), Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.182 (Kachelzahl, Fehlfälle, Kinderecke-Freigabe, Weiterschauen, Aufgabe).
+
 ## 0.6.181 – Erkennung Mehrteiler/TV-Fassung, Kinderecke nach Freigabe (29. November 2026)
 - Automatisch: tests/test_v06181.py, tests/test_v06181_runtime.py, Gegenrechnung gegen probe_0679-pro.json (36/600 neu, alle plausibel), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.181.
 

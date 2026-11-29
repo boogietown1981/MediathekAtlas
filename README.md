@@ -1,4 +1,12 @@
-# MediathekAtlas · 0.6.181
+# MediathekAtlas · 0.6.182
+
+## Neu in 0.6.182: Lokale Medien – Fassungen, Kinderecke, Ansehen-Modus, Einlesen als Aufgabe
+- Derselbe Film in mehreren Dateien (Auflösung, Codec, Ton) steht unter einer Kachel; die beste Fassung spielt, die anderen sind auf der Titelseite unter „Fassungen“ wählbar. Getrennt bleiben andere Fassungen (Kinofassung, Director's Cut), Teile (CD1/CD2, Teil 1/2), Dateien mit deutlich anderer Laufzeit und Dateien, deren Name ein anderes Jahr oder einen anderen Titel trägt. Der Schalter „Gleiche Titel zusammenfassen“ gilt auch hier.
+- Dateien wie „Serie - S01E01 - Titel“ werden auch mit einer Film-NFO als Folge einer Serie eingelesen.
+- Kinderecke: lokale Filme und Serien mit der Kategorie „Kinder“ erscheinen von selbst. Familien- und Animationstitel ohne diese Kategorie stehen in der Elternansicht unter „Wartet auf Freigabe“ und lassen sich einzeln freigeben oder sperren.
+- Ansehen-Modus: eigene Reihen „Lokale Medien“; lokale Titel erscheinen unter „Weiterschauen“ und setzen an der richtigen Stelle fort.
+- Verwaltung → Aufgaben: „Lokale Medien · Einlesen“ mit Stand, nächstem Einlesen, „Jetzt starten“, Pause und Rhythmus (stündlich bis wöchentlich oder nur von Hand) sowie „Lokale Medien · Werkzuordnung“. Nicht erreichbare Freigaben erscheinen als Hinweis, ihre Titel bleiben.
+- Eine NFO-Datei ohne passende Videodatei legt keinen Titel an.
 
 ## Neu in 0.6.181: mehr Filme erkannt, Kinderecke ohne Zwischenstand
 - Teile eines Zwei- oder Dreiteilers („Spuren der Rache (1/2)“, „Die Frau vom Checkpoint Charlie (2/2)“) werden erkannt, wenn die Filmdatenbank nur den ganzen Film kennt und die Teile zusammen so lang sind wie er. Jeder Teil bleibt ein eigenes Werk und steht im Mehrteiler.
