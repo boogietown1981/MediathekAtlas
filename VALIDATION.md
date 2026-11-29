@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.173 – Kinderecke Titel, Scrollen, Weiterschauen (29. November 2026)
+- Automatisch: Klicktest tests/browser/kids_corner.cjs (kidsLayout: Titelfelder genau zwei Zeilen ohne Innenabstand unten, sehr langer Titel gekürzt, Weiterschauen ohne Hochformat und gleich hoch, Reihen proximity/contain/eigene Balkenfarbe; Bildschirmfoto), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.173 (Sichtprüfung in Chrome mit „Bildlaufleisten immer anzeigen“, Trackpad).
+
 ## 0.6.172 – PIN für den Elternbereich (28. November 2026)
 - Automatisch: tests/test_v06172.py (8: Profil-Hinweise – nur Stände des entfernten Profils gelöscht, ungültige Präfixe abgelehnt, Folgenliste nach Wechsel; dazu PIN-Regeln inkl. Zeilenumbruch/Unicode-Ziffern, nur Salz+Hash, Sperre nur mit PIN, entfernte PIN gibt frei, Fehlversuche und wachsende Pause, erlaubte Pfade, Cookie, Verdrahtung, keine PIN in Ereignissen), Klicktest tests/browser/kids_corner.cjs (kidsPin: Sperre per Cookie, 423, Umleitung der Hauptansicht, PIN-Feld falsch/richtig, Entsperren, Entfernen), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.172. Netzwerkmodus (Anmeldung vor dem Zurücksetzen) nur über die bestehende Anmeldeprüfung abgedeckt, nicht eigens am NAS geprüft.
 

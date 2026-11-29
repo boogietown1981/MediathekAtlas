@@ -81,13 +81,19 @@
     if (v.picture) { const img = make('img'); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = v.picture;
       img.onerror = () => { img.remove(); t.classList.add('no-picture'); };
       // 0.6.95: Hochformat-Bilder (Shorts, Handy-Clips) ganz zeigen statt die Mitte herauszuschneiden
-      img.onload = () => { if (!tall && img.naturalHeight > img.naturalWidth) t.classList.add('is-portrait'); }; t.append(img); }
+      img.onload = () => { if (!tall && img.naturalHeight > img.naturalWidth) {
+        t.classList.add('is-portrait');
+        // 0.6.173: Hochformat in einer Querkachel (Weiterschauen, Shorts) vor einer unscharfen Kopie statt auf Schwarz
+        t.style.setProperty('--backdrop', 'url("' + String(img.currentSrc || img.src).replace(/["\\]/g, encodeURIComponent) + '")');
+      } }; t.append(img); }
     else t.classList.add('no-picture');
     if (tall && !v.picture) t.append(make('span', 'kids-letter', (v.title || '?').trim().charAt(0).toUpperCase()));
     return t;
   }
-  function tile(v, list) {
-    const tall = v.type === 'movie' || v.type === 'series';
+  function tile(v, list, wide) {
+    // 0.6.173 (Björn 29.11.2026, Bild „Weiterschauen“: Quer- und Hochformat gemischt, verschieden hoch, viel Leerfläche):
+    // wide = alle Kacheln der Reihe im Querformat, Filmplakate passen sich ein
+    const tall = !wide && (v.type === 'movie' || v.type === 'series');
     const b = make('button', 'kids-tile' + (tall ? ' is-poster' : '') + (v.done ? ' is-done' : '')); b.type = 'button';
     b.style.setProperty('--chip', color(v.type === 'abo' ? v.abo : v.id || v.title));
     const where = v.type === 'abo' ? channelOf(v).name || '' : v.type === 'series' ? 'Serie' : v.type === 'movie' ? 'Film' : '';
@@ -143,12 +149,12 @@
     b.onclick = () => { state.filter = filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
     return b;
   }
-  function row(title, note, list, grid, all, more) {
+  function row(title, note, list, grid, all, more, wide) {
     const sec = make('section', 'kids-row'); const h = make('h2', '', title);
     if (note) h.append(make('small', '', note));
     const box = make('div', grid ? 'kids-grid' : 'kids-strip');
-    if (list.some(v => v.type === 'movie' || v.type === 'series')) box.classList.add('is-posters');
-    for (const v of list) box.append(tile(v, all || list));
+    if (!wide && list.some(v => v.type === 'movie' || v.type === 'series')) box.classList.add('is-posters');
+    for (const v of list) box.append(tile(v, all || list, wide));
     if (more) box.append(moreTile(more.n, more.filter, more.name, box.classList.contains('is-posters')));
     sec.append(h, grid ? box : scroller(box)); return sec;
   }
@@ -208,7 +214,7 @@
     const fresh = state.videos.filter(v => v.new);
     if (fresh.length) main.append(row('Neu für dich', count(fresh.length, 'Video', 'Videos'), fresh.slice(0, 30)));
     const started = [...state.videos, ...state.movies].filter(v => v.progress > 0);
-    if (started.length) main.append(row('Weiterschauen', '', started.slice(0, 20)));
+    if (started.length) main.append(row('Weiterschauen', '', started.slice(0, 20), false, null, null, true));
     const cut = (n, filter, name) => (n > STRIP ? {n, filter, name} : null);
     // 0.6.149 (Björn: neue Kanäle „nur oben, nicht in der Gesamtansicht“): die Kanalreihen standen hinter allen Film- und
     // Seriengruppen (mehrere Hundert Titel) – jetzt direkt nach „Neu“/„Weiterschauen“, vor den Gruppen

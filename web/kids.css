@@ -31,14 +31,19 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kids-row h2{margin:0 0 12px;font-size:24px;font-weight:800;display:flex;align-items:center;gap:10px}
 .kids-row h2 small{font-size:15px;color:var(--soft);font-weight:700}
 .kids-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,320px);gap:18px;overflow-x:auto;padding:4px 4px 14px;
-  scroll-snap-type:x mandatory;scrollbar-width:thin}
+  scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent;overscroll-behavior-x:contain;align-items:start}
+/* 0.6.173 (Björn 29.11.2026: Scrollen verbessern; Bild: breiter heller Balken unter jeder Reihe): schmaler, dunkler Balken,
+   „proximity“ statt Einrasten nach jedem Wisch, kein Zurückblättern der Seite am Reihenende (Trackpad) */
+.kids-strip::-webkit-scrollbar{height:8px}.kids-strip::-webkit-scrollbar-track{background:transparent}
+.kids-strip::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:8px}
 .kids-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px}
 .kids-tile{scroll-snap-align:start;border:0;padding:0;background:var(--card);border-radius:var(--radius);overflow:hidden;text-align:left;
   box-shadow:0 10px 24px rgba(0,0,0,.35);transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column;position:relative}
 .kids-tile:hover,.kids-tile:focus-visible{transform:translateY(-4px) scale(1.02);box-shadow:0 16px 34px rgba(0,0,0,.45);outline:4px solid #fff;outline-offset:-4px}
 .kids-thumb{position:relative;aspect-ratio:16/9;background:linear-gradient(135deg,var(--chip,#6c5ce7),#20194f);display:grid;place-items:center}
 .kids-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.kids-thumb.is-portrait{background:#000}.kids-thumb.is-portrait img{object-fit:contain}
+.kids-thumb.is-portrait{background:#000;overflow:hidden}.kids-thumb.is-portrait img{object-fit:contain}
+.kids-thumb.is-portrait::before{content:'';position:absolute;inset:-20px;background:var(--backdrop,none) center/cover;filter:blur(18px) brightness(.55)}
 .kids-thumb .kids-play{position:relative;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.92);color:#2c1f6b;display:grid;place-items:center;
   font-size:26px;padding-left:5px;opacity:0;transform:scale(.8);transition:.15s;box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .kids-tile:hover .kids-play,.kids-tile:focus-visible .kids-play{opacity:1;transform:scale(1)}
@@ -50,7 +55,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kids-time{position:absolute;right:10px;bottom:12px;background:rgba(0,0,0,.72);font-size:14px;font-weight:800;padding:3px 9px;border-radius:9px}
 .kids-progress{position:absolute;left:0;right:0;bottom:0;height:7px;background:rgba(255,255,255,.25)}
 .kids-progress span{display:block;height:100%;background:var(--accent)}
-.kids-title{padding:12px 14px 14px;font-size:18px;font-weight:800;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:3.4em}
+/* 0.6.173 (Björn 29.11.2026: „Texte sind ab und zu abgeschnitten“): der Abstand unten lag INNERHALB des gekürzten Felds,
+   dort schaute die halbe dritte Zeile heraus. Jetzt Abstand außen, Höhe genau zwei Zeilen, „…“ am Ende. */
+.kids-title{padding:12px 14px 0;margin-bottom:14px;font-size:18px;font-weight:800;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;box-sizing:border-box;height:calc(2.5em + 12px);flex:0 0 auto}
 .kids-tile.is-done .kids-thumb img{filter:saturate(.6) brightness(.8)}
 .kids-empty{max-width:640px;margin:60px auto;text-align:center;font-size:22px;line-height:1.5}
 .kids-empty .big{font-size:70px;display:block;margin-bottom:10px}
@@ -116,7 +124,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kids-suggest h3{margin:6px 0 10px;font-size:22px;font-weight:800;text-align:left}
 .kids-suggest-list{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(170px,190px);gap:14px;overflow-x:auto;padding:4px 4px 10px;text-align:left}
 .kids-suggest-list .kids-tile .kids-thumb,.kids-suggest-list .kids-tile.is-poster .kids-thumb{aspect-ratio:16/9}
-.kids-suggest-list .kids-title{font-size:15px;padding:8px 10px 10px;min-height:2.6em}
+.kids-suggest-list .kids-title{font-size:15px;padding:8px 10px 0;margin-bottom:10px;height:calc(2.5em + 8px)}
 .kids-suggest-list .kids-letter{font-size:44px}
 @media (max-width:600px){.kids-suggest-list{grid-auto-columns:42vw}}
 /* 0.6.170: Kinderprofile – „Wer schaut?“ und Namenschip oben rechts */

@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.172
+# MediathekAtlas · 0.6.173
+
+## Neu in 0.6.173: Kinderecke – saubere Titel, ruhigeres Scrollen, einheitliches „Weiterschauen“
+- Lange Titel enden nach zwei Zeilen sauber mit „…“; vorher schaute die dritte Zeile halb heraus.
+- Die Reihen haben einen schmalen, dunklen Scrollbalken, rasten nicht mehr nach jedem Wisch ein und blättern am Reihenende nicht mehr versehentlich die Seite zurück.
+- „Weiterschauen“ zeigt alle Kacheln gleich groß im Querformat; Filmplakate stehen dort vor einer unscharfen Kopie des Bildes.
 
 ## Neu in 0.6.172: PIN für den Elternbereich
 - Unter Einstellungen → Kinderecke · Eltern lässt sich eine PIN (4–6 Ziffern) setzen. Wird dann die Kinderecke geöffnet, zeigt dieser Browser nur noch die Kinderecke; „Eltern“ fragt die PIN ab.

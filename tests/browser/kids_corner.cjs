@@ -40,6 +40,8 @@ def add(wid, title, genres, kind='movie', show=None, season=None, episode=None, 
               ('o-' + wid, wid, json.dumps({'title': title, 'channel': channel, 'topic': topic, 'duration': 3, 'url_video': 'https://media.example.org/%s.mp4' % wid})))
     for g in genres: c.execute('INSERT INTO work_genres VALUES(?,?)', (wid, g))
 add('rabe', 'Der kleine Rabe Socke', ['Kinder'])
+# 0.6.173: sehr langer Titel (Kürzung auf zwei Zeilen)
+add('lang', 'Ein sehr langer Kinderfilmtitel mit vielen Wörtern, der auf keinen Fall in zwei Zeilen passt, weil er so lang ist', ['Kinder'])
 add('trick', 'Trickfilm für alle', ['Familie', 'Animation'])
 add('kidskrimi', 'Kinderkrimi', ['Kinder', 'Krimi'])
 add('drama', 'Familiendrama', ['Familie', 'Drama'])
@@ -324,7 +326,7 @@ async function scrolling(page, check) {
   check('„Alle …“-Kachel am Ende sichtbar', await more.isVisible());
   const total = await page.evaluate(async () => { const token = document.querySelector('meta[name=atlas-token]').content;
     return (await (await fetch('/api/kids', { headers: { 'X-Atlas-Token': token } })).json()).catalog.movies.length; });
-  check('Liste nicht nach 240 abgeschnitten: ' + total, total === 268);
+  check('Liste nicht nach 240 abgeschnitten: ' + total, total === 269);
   await more.click();
   await page.waitForFunction(() => document.querySelectorAll('.kids-grid .kids-tile').length >= 262, null, { timeout: 10000 })
     .catch(() => check('„Alle …“ zeigt die ganze Gruppe', false));
@@ -500,6 +502,52 @@ async function kidsPin(browser, url, problems) {
   await context.close();
 }
 
+// 0.6.173 (Björn 29.11.2026): Titel sauber auf zwei Zeilen, Weiterschauen einheitlich im Querformat, Reihen-Scrollen
+async function kidsLayout(browser, url, problems) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', e => problems.push('Skriptfehler (Layout): ' + String(e)));
+  const check = (what, ok) => { if (!ok) problems.push('Erwartung nicht erfüllt (Layout): ' + what); };
+  await page.goto(url + 'kinder');
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  const keys = await page.evaluate(async () => {
+    const token = document.querySelector('meta[name=atlas-token]').content;
+    const d = await (await fetch('/api/kids', { headers: { 'X-Atlas-Token': token } })).json();
+    const movie = (d.catalog.movies || []).find(m => m.title === 'Der kleine Rabe Socke');
+    const post = body => fetch('/api/watch-progress', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Atlas-Token': token }, body: JSON.stringify(body) });
+    if (movie) await post({ key: movie.key, pos: 120, duration: 600, info: { title: movie.title, source: movie.source, kind: 'movie', ref: movie.ref } });
+    await post({ key: 'job:abojob1', pos: 120, duration: 600, info: { title: 'Testvideo Eins', source: 'download', kind: 'movie' } });
+    return movie ? movie.key : '';
+  });
+  check('Film für Weiterschauen gefunden', !!keys);
+  await page.reload();
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  const cont = await page.evaluate(() => {
+    const sec = [...document.querySelectorAll('.kids-row')].find(r => (r.querySelector('h2') || {}).textContent === 'Weiterschauen');
+    if (!sec) return null;
+    const tiles = [...sec.querySelectorAll('.kids-tile')];
+    return { n: tiles.length, posters: tiles.filter(t => t.classList.contains('is-poster')).length,
+             heights: tiles.map(t => Math.round(t.getBoundingClientRect().height)), strip: sec.querySelector('.kids-strip').classList.contains('is-posters') };
+  });
+  check('Weiterschauen vorhanden: ' + JSON.stringify(cont), cont && cont.n >= 2);
+  if (cont) {
+    check('Weiterschauen ohne Hochformat-Kacheln', cont.posters === 0 && !cont.strip);
+    check('Weiterschauen-Kacheln gleich hoch: ' + cont.heights.join(','), Math.max(...cont.heights) - Math.min(...cont.heights) <= 1);
+  }
+  const titles = await page.evaluate(() => [...document.querySelectorAll('#kids-main .kids-title')].map(t => {
+    const cs = getComputedStyle(t), line = parseFloat(cs.lineHeight), r = t.getBoundingClientRect();
+    return { text: t.textContent, h: r.height, max: 2 * line + parseFloat(cs.paddingTop) + 0.5, pb: parseFloat(cs.paddingBottom), clipped: t.scrollHeight > t.clientHeight + 1 };
+  }));
+  const bad = titles.filter(t => t.h > t.max || t.pb > 0);
+  check('Titelfelder genau zwei Zeilen ohne Innenabstand unten: ' + bad.slice(0, 3).map(t => t.text + ' ' + t.h + '/' + t.max).join(' | '), titles.length > 0 && !bad.length);
+  check('langer Titel wird gekürzt', titles.some(t => t.text.startsWith('Ein sehr langer') && t.clipped));
+  const strip = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.kids-strip'));
+    return { snap: s.scrollSnapType, over: s.overscrollBehaviorX, color: s.scrollbarColor }; });
+  check('Reihen: Einrasten weich, kein Zurückblättern, dunkler Balken: ' + JSON.stringify(strip),
+    (strip.snap === 'x' || strip.snap.includes('proximity')) && strip.over === 'contain' && strip.color && strip.color !== 'auto');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '0.6.173-kinderecke.png') });
+  await page.close();
+}
+
 (async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-kids-'));
   fs.mkdirSync(path.join(home, 'data')); fs.mkdirSync(path.join(home, 'downloads'));
@@ -518,6 +566,7 @@ async function kidsPin(browser, url, problems) {
     await waitFor(url, 40);
     browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
     await kidsCorner(browser, url, clip, problems);
+    await kidsLayout(browser, url, problems);
     await kidsProfiles(browser, url, problems);
     await kidsPin(browser, url, problems);
     await providerFullscreen(browser, clip, problems);

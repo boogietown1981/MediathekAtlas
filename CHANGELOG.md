@@ -1,3 +1,9 @@
+## 0.6.173 – Kinderecke: Titel, Scrollen, Weiterschauen (Björn 29.11.2026); auf 0.6.172
+- Björn 29.11.2026 mit zwei Bildschirmfotos: „texte sind ab und zu abgeschnitten und das scrollen und die kacheln bei weiterschauen müssten auch noch optimiert werden“.
+- Titel: `-webkit-line-clamp` kürzte auf zwei Zeilen, aber der Innenabstand unten lag im abgeschnittenen Feld – dort war die halbe dritte Zeile zu sehen. Jetzt Abstand als Außenabstand, feste Höhe zwei Zeilen, lange Wörter brechen (`overflow-wrap:anywhere`); ebenso in „Mehr davon“.
+- Scrollen: schmaler, halbtransparenter Balken (`scrollbar-color`, WebKit-Balken 8 px), `scroll-snap-type: x proximity` statt `mandatory`, `overscroll-behavior-x: contain` (kein Zurück-Wischen der Seite am Reihenende), Kacheln oben ausgerichtet.
+- Weiterschauen: alle Kacheln im Querformat (`tile(…, wide)`), keine Hochformat-Reihe mehr; Hochformat-Bilder in Querkacheln vor unscharfer Kopie statt Schwarz.
+
 ## 0.6.172 – PIN für den Elternbereich (Abo-Profile/PIN Punkt 3), Hinweise Kinderprofile; auf 0.6.171
 - Mac-Prüfung 0.6.170 (BEFUND-06170-06171), Hinweis a: Profilwechsel per Chip bei offener Folgenliste zeigte noch die Balken des vorigen Kindes → Folgenliste wird mit dem neuen Profil neu geladen. Hinweis b: kp<id>-Einträge blieben nach Entfernen in watch.sqlite3 → `watch_state.forget_prefix` beim Entfernen (Profil 1 = bisheriger Stand bleibt), Ereignis kids_profiles_changed mit `forgotten`.
 - Neues Modul `kids_lock.py`: PIN 4–6 Ziffern, gespeichert nur als PBKDF2-SHA256 mit Salz (120.000 Runden), Tabellen `kids_pin`, `kids_locks` in der Katalogdatenbank. Die PIN steht nie in Antworten, Ereignissen oder Protokollen (Ereignisse kids_pin_changed, kids_locked, kids_unlocked, kids_unlock_failed nur mit Aktion/Zählern).
