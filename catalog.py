@@ -3101,8 +3101,16 @@ def _reihe_extended(m,row,pairs):
         # Wind“; „Studio 6 – Ein Fall für Annika Bengtzon“ → „Studio 6“; „Sherlock – Das letzte Problem“ → Miniserie „Das
         # letzte Problem“): nennt das Sender-Thema eine Seite des Titels, ist nur diese Seite die Reihe
         named={k for n in reihe_names(topic) for k in (key(n),)}
-        series_only={sid:next(v for v in readings.get(sid,[series_only[sid]]) if key(v[0]['title']) in named) for sid in series_only
-                     if any(key(v[0]['title']) in named for v in readings.get(sid,[series_only[sid]]))}
+        # 0.6.203 (BEFUND-06202: zwei Kacheln „Brokenwood“ 28 / „Brokenwood – Mord in Neuseeland“ 9, gleiche Kennung): der
+        # Kandidat (Name der Reihe) bleibt der der ersten Lesart, nur der Folgentitel kommt aus der Lesart, die das Thema nennt
+        kept={}
+        for sid in series_only:
+            named_reading=next((v for v in readings.get(sid,[series_only[sid]]) if key(v[0]['title']) in named),None)
+            if named_reading is None:continue
+            first=series_only[sid]
+            ep=named_reading[0]['episode_title']
+            kept[sid]=(dict(first[0],episode_title=ep),dict(first[1],episode_title=ep))
+        series_only=kept
         if not series_only and not found:why='thema_andere_reihe'
     if len(series_only)>1 and duration:
         # 0.6.192 (Mac-Prüfung 0.6.191: „Mörder ohne Gesicht – Kommissar Wallander“ → Reihe „Kommissar Wallander“ 90 min und
@@ -3293,7 +3301,16 @@ def _no_episodes_check():
     cache={}
     def check(e):
         k=(e['provider'],e['reference_id'])
-        if k not in cache:cache[k]=_imdb_series_without_episodes({'provider':e['provider'],'reference_id':e['reference_id']})
+        if k not in cache:
+            cache[k]=_imdb_series_without_episodes({'provider':e['provider'],'reference_id':e['reference_id']})
+            if not cache[k] and e['provider']=='IMDb Offline':
+                # 0.6.203 (BEFUND-06202, Backstage): eine lange beendete IMDb-Reihe nur mit „Episode #s.e“-Platzhaltern kann keine
+                # aktuelle Folge bestätigen – sie zählt wie eine Reihe ohne Folgen (führt nicht, tritt bei)
+                import imdb_archive
+                archive=imdb_archive.ACTIVE
+                try:cache[k]=bool(getattr(archive,'updated',0) and hasattr(archive,'stale_placeholder_series')
+                                  and archive.stale_placeholder_series(e['reference_id']))
+                except Exception:cache[k]=False
         return cache[k]
     return check
 
@@ -3336,6 +3353,17 @@ def topic_majority_moves(c,tiles=None):
     by_topic={}
     for topic,meta,n,confirmed in rows:by_topic.setdefault(topic,[]).append((meta,n,confirmed))
     no_eps=_no_episodes_check();moves=[];host_cache={}
+    largest={}
+    if tiles is not None:
+        # 0.6.203 (BEFUND-06202: „Handwerkskunst!“ – unter Thema „Handwerkskunst“ ging ARD zu TMDB (492), unter „Handwerkskunst!“
+        # führte ARD (60) und bekam die bestätigten IMDb/TVDB-Folgen – zwei Kacheln): Kachel-Züge nur in die größte Kennung des
+        # Namens über alle Themen
+        totals={}
+        for e in _identity_stats([(meta,n,confirmed) for _,meta,n,confirmed in rows]):
+            k=key(e['meta'].get('title'))
+            if k:totals[(k,e['provider'],e['reference_id'])]=e['works']
+        for (k,p,r),n in totals.items():
+            if n>largest.get(k,(0,None))[0]:largest[k]=(n,(p,r))
     for topic,group in by_topic.items():
         if len(group)<2:continue
         clusters={}
@@ -3350,7 +3378,8 @@ def topic_majority_moves(c,tiles=None):
                         AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
                         AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,src['provider'],src['reference_id'])).fetchall():
                     moves.append((wid,_joined_meta(json.loads(meta),dst,reason),(topic,src['provider'],src['reference_id'])))
-                if tiles is not None and _tile_host_ok(c,topic,src,dst,host_cache):
+                if (tiles is not None and largest.get(k,(0,None))[1]==(dst['provider'],dst['reference_id'])
+                        and _tile_host_ok(c,topic,src,dst,host_cache)):
                     # 0.6.202 (Probe 06198 nach 0.6.200: Kulturzeit, Eisenbahn-Romantik, In aller Freundschaft, Biene Maja – die
                     # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
                     # Kachel der führenden Kennung (show_key)
@@ -3418,8 +3447,25 @@ def placeholder_v06202_works(c):
         t=ix.execute('SELECT primaryTitle FROM title_basics WHERE tconst=?',(ep,)).fetchone()
         if not t or not imdb_archive.PLACEHOLDER_EPISODE.match(t[0] or ''):continue
         stamp=c.execute("SELECT MAX(CAST(json_extract(payload,'$.timestamp') AS INTEGER)) FROM offers WHERE work_id=?",(wid,)).fetchone()[0]
-        if stamp and archive.stale_placeholder_series(series,{'timestamp':stamp}):out.append(wid)
+        if archive.stale_placeholder_series(series,{'timestamp':stamp}):out.append(wid)
     return out
+
+def reseed_placeholder_works(c,ids):
+    """0.6.203: the works from placeholder_v06202_works start again from the sender data (seed), first in the queue; the series
+    template of their topic that names the placeholder series goes. Returns the ids changed."""
+    done=[]
+    for i,wid in enumerate(ids):
+        row=c.execute("SELECT id,meta,topic FROM works WHERE id=? AND state='matched'",(wid,)).fetchone()
+        source=best_source(c,wid)
+        if not row or not source:continue
+        try:old=json.loads(row[1] or '{}')
+        except (TypeError,ValueError):old={}
+        if old.get('provider')=='IMDb Offline' and old.get('reference_id'):
+            c.execute("DELETE FROM series_templates WHERE provider='IMDb Offline' AND reference=?",(str(old['reference_id']),))
+        fresh=seed(source);fresh['reason']='IMDb-Platzhalterfolge einer lange beendeten Reihe verworfen; neu erkennen (0.6.203)'
+        if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=? AND state='matched'""",
+                     (fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),i-1e6,wid)).rowcount:done.append(wid)
+    return done
 
 def topic_tile_moves(c):
     """0.6.202: [(work id, show_key)] – bestätigte Folgen einer weichenden Kennung in die Kachel der führenden (read only)."""

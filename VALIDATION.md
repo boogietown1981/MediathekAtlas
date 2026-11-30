@@ -1,6 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
-## 0.6.202 – Doppelkacheln, Platzhalterfolgen, Weiterschauen je Film (30. November 2026)
+## 0.6.203 – Korrektur BEFUND-06202 (30. November 2026)
+- Automatisch: tests/test_v06202.py erweitert (Platzhalter auf allen Wegen, Neubeginn von Senderdaten, Handwerkskunst, erster Leerlauf, Brokenwood eine Kachel; jeweils gegen 0.6.202 rot), gesamte Suite, Node- und Browsertests. Am Mac: beide Wege (0.6.183 direkt, 0.6.201 → 0.6.203), PRUEFLISTE in releases/0.6.203.
+
+## 0.6.202 (nicht bestanden) – Doppelkacheln, Platzhalterfolgen, Weiterschauen je Film (30. November 2026)
 - Automatisch: tests/test_v06202.py (Kachel-Züge mit Gegenproben, Gast-Schutz End-to-End, Heureka/Backstage, Platzhalter mit echtem Archiv, Brokenwood), gesamte Suite, Node- und Browsertests. Offline-Vorschau am Mac: werkzeuge/probe_06202_kacheln.py (020c9230b: 176 → 100). Am Mac: PRUEFLISTE in releases/0.6.202.
 
 ## 0.6.201 – NFO-IMDb-Datei führt die lokale Kachel (30. November 2026)

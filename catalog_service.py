@@ -306,13 +306,15 @@ class Service:
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'placeholder_v06202',False):return 0
+                if catalog.get_state(c,'placeholder_v06203',False):return 0
                 ids=catalog.placeholder_v06202_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
-                catalog.set_state(c,'placeholder_v06202',{'requeued':len(ids),'at':time.time()})
+                # 0.6.203 (BEFUND-06202 Weg 0.6.183 → 0.6.202: mit der alten IMDb-Kennung neu gesucht, kam die Platzhalterfolge über
+                # die Folgenliste zurück): die Werke beginnen von den Senderdaten, die Vorlage der Platzhalter-Reihe geht
+                ids=catalog.reseed_placeholder_works(c,ids)
+                catalog.set_state(c,'placeholder_v06203',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
-            self.busy('placeholder_v06202');return 0
+            self.busy('placeholder_v06203');return 0
         if ids:diagnostics.event('catalog_placeholder_v06202_requeued',works=len(ids))
         return len(ids)
     def requeue_miniseries_v06190(self):
@@ -975,8 +977,12 @@ class Service:
         now=time.time() if now is None else now
         try:
             with self.db() as c:
-                if now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
+                # 0.6.203 (BEFUND-06202 Weg 0.6.201 → 0.6.202: die Kachel-Regel kam erst beim nächsten 6-h-Lauf): der erste Leerlauf
+                # nach dem Update läuft sofort, einmal
+                first=not catalog.get_state(c,'topic_tiles_v06203',False)
+                if not first and now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
                 catalog.set_state(c,'topic_majority_idle_at',now)
+                if first:catalog.set_state(c,'topic_tiles_v06203',{'at':now})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             return 0

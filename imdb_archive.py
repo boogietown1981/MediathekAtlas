@@ -149,6 +149,10 @@ AIR_DATE=re.compile(r'(?<![\d.])([0-3]?\d)\.([01]?\d)\.(\d{2}|(?:19|20)\d{2})(?!
 # 0.6.71 (Mac-Prüfung 0.6.70): repeats on ONE are titled „Episode 1140“ (934 open Sturm-der-Liebe episodes).
 ABSOLUTE_NUMBER=re.compile(r'(?i)\b(?:Folge|Episode)\s*\(?\s*(\d{1,5})\s*\)?(?!\s*/)|^[^()]{2,80}\((\d{3,5})\)\s*$')
 
+def _row_value(r,k):
+    try:return r[k]
+    except (KeyError,IndexError,TypeError):return None
+
 PLACEHOLDER_EPISODE=re.compile(r'(?i)^episode\s*#\s*\d')
 STALE_PLACEHOLDER_YEARS=15
 
@@ -567,11 +571,6 @@ class Archive:
             eps=self._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? AND e.seasonNumber=? AND e.episodeNumber=? LIMIT 2',
                              (series,meta['season'],meta['episode']),('episode_numbers',series,meta['season'],meta['episode']))
             number_fallback=len(eps)==1
-            # 0.6.202 (Mac-Probe 06202: ZDF-Making-ofs „Backstage“ S1E26 als IMDb „Backstage“ 1999–2000 „Episode #1.26“
-            # bestätigt): eine Platzhalter-Folge einer seit über 15 Jahren beendeten Reihe ohne echte Folgentitel bestätigt
-            # allein über die Nummer nichts
-            if number_fallback and PLACEHOLDER_EPISODE.match(eps[0]['primaryTitle'] or '') and self.stale_placeholder_series(series,row):
-                eps=[];number_fallback=False
         # 0.6.73 (Mac-Prüfung 0.6.71): core.EPISODE reads a three-digit "Episode 500"/"Folge 610" as episode
         # 500 without a season, which skipped this branch for all Sturm-der-Liebe repeats 215–999. Such a
         # number is the same absolute number, so it is accepted when it agrees with the title's.
@@ -591,6 +590,11 @@ class Archive:
                     named=not own.startswith('Folge ')
                     if not named or self._lookup('SELECT 1 FROM names WHERE name=? AND tconst=? LIMIT 1',(norm(own),found[0]['tconst']),('episode_name',norm(own),found[0]['tconst'])):
                         eps=found;number_fallback=True
+        # 0.6.202/0.6.203 (Mac-Probe 06202, BEFUND-06202 Weg 0.6.183 → 0.6.202: ZDF-Making-ofs „Backstage“ als IMDb „Backstage“
+        # 1999–2000 „Episode #1.n“ bestätigt – auch über die Folgenliste, nicht nur Staffel/Folge): eine Platzhalter-Folge einer seit
+        # über 15 Jahren beendeten Reihe ohne echte Folgentitel bestätigt auf keinem Weg etwas
+        if len(eps)==1 and PLACEHOLDER_EPISODE.match(_row_value(eps[0],'primaryTitle') or '') and self.stale_placeholder_series(series,row):
+            eps=[];number_fallback=False
         out={}
         if len(eps)==1:
             e=eps[0];season=e['seasonNumber'];episode=e['episodeNumber']
@@ -682,11 +686,13 @@ class Archive:
         """0.6.202: True if IMDb names (almost) all episodes of the series only „Episode #s.e“ and the series ended more
         than STALE_PLACEHOLDER_YEARS before the broadcast (offer timestamp or ``year``): its numbers alone prove no episode."""
         if year is None:
+            # 0.6.203: ohne Sendezeit (Angebot ohne timestamp) gilt das laufende Jahr – ein Mediathek-Angebot läuft jetzt
             try:year=time.gmtime(int((row or {}).get('timestamp'))).tm_year
-            except (TypeError,ValueError,OverflowError,OSError):return False
+            except (TypeError,ValueError,OverflowError,OSError):year=time.gmtime().tm_year
         info=self._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(series,),('series_years',series))
         if not info:return False
-        ended=info[0]['endYear'] or info[0]['startYear']
+        # ohne Endjahr läuft die Reihe noch (Sturm der Liebe: nur „Episode #1.n“, seit 2005) – nie veraltet
+        ended=info[0]['endYear']
         if not ended or year-ended<=STALE_PLACEHOLDER_YEARS:return False
         rows=self._lookup("SELECT COUNT(*) n,SUM(b.primaryTitle LIKE 'Episode #%') p FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=?",
                           (series,),('placeholder_share',series))

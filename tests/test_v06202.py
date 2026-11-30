@@ -143,6 +143,18 @@ class TopicTiles(unittest.TestCase):
             self.assertEqual(catalog.topic_tile_moves(c), [])
 
 
+    def test_handwerkskunst_no_tile_into_smaller_name_twin(self):
+        """BEFUND-06202 Weg B: Thema „Handwerkskunst“ – TMDB führt (ARD trat bei); Thema „Handwerkskunst!“ – ARD führt dort mit 60.
+        Bestätigte IMDb/TVDB-Folgen dürfen nicht in die kleinere ARD-Kachel neben der großen TMDB-Kachel."""
+        with self.db() as c:
+            self.add(c, self.ident('TMDB', '223270', 'Handwerkskunst', 2015), 492, 'Handwerkskunst')
+            self.add(c, self.ident('TMDB', '223270', 'Handwerkskunst', 2015), 10, 'Handwerkskunst', state='matched', verified=True)
+            self.add(c, self.ident('ARD Mediathek', 'swr-hwk', 'Handwerkskunst!'), 60, 'Handwerkskunst!')
+            self.add(c, self.ident('TVDB', '321511', 'Handwerkskunst!', 2016), 4, 'Handwerkskunst!', state='matched', verified=True)
+            self.add(c, self.ident('IMDb Offline', 'tt5516814', 'Handwerkskunst!', 2015), 3, 'Handwerkskunst!', state='matched', verified=True)
+            self.assertEqual(catalog.topic_tile_moves(c), [])
+
+
 class TopicTilesAtIdle(unittest.TestCase):
     def test_idle_pass_moves_tiles_and_reports(self):
         import tempfile, threading, types
@@ -166,11 +178,19 @@ class TopicTilesAtIdle(unittest.TestCase):
                 c.execute('INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)',
                           ('a', m['title'], 'series', json.dumps(m), 'matched', catalog.showkey(m), 'Die Pfefferkörner'))
             svc = catalog_service.Service(db, lambda: {}, threading.Event(), Path(tmp))
-            svc.topic_majority_idle(now=1e9)
+            with db() as c:
+                catalog.set_state(c, 'topic_majority_idle_at', 1e9 - 60)   # 0.6.201 lief eben im Leerlauf (Weg A, BEFUND-06202)
+            svc.topic_majority_idle(now=1e9)                                 # 0.6.203: der erste Leerlauf nach dem Update läuft
             with db() as c:
                 self.assertEqual({r[0] for r in c.execute('SELECT show_key FROM works')}, {catalog.showkey(imdb)})
                 self.assertEqual(json.loads(c.execute("SELECT meta FROM works WHERE id='a'").fetchone()[0])['provider'], 'ARD Mediathek')
             self.assertIn('catalog_topic_tiles_joined', [n for n, _ in events])
+            with db() as c:
+                self.assertTrue(catalog.get_state(c, 'topic_tiles_v06203', False))
+                c.execute("UPDATE works SET show_key='x' WHERE id='a'")
+            svc.topic_majority_idle(now=1e9 + 60)                            # danach wieder höchstens alle 6 Stunden
+            with db() as c:
+                self.assertEqual(c.execute("SELECT show_key FROM works WHERE id='a'").fetchone()[0], 'x')
 
 
 class ReiheBothReadings(unittest.TestCase):
@@ -209,6 +229,10 @@ class ReiheBothReadings(unittest.TestCase):
         self.assertEqual(cand['reference_id'], 'tt400')
         self.assertEqual(meta['episode_title'], 'Im Freien Fall')
         self.assertFalse(cand['episode_verified'])
+        # 0.6.203 (BEFUND-06202): eine Kachel mit den übrigen „Brokenwood“-Reihenfilmen – gleicher Reihenname wie über „Brokenwood“
+        (meta2, cand2), _ = self.hit('Brokenwood – Blutiges Pink', 88, 'Krimis')
+        self.assertEqual(cand['title'], cand2['title'])
+        self.assertEqual(catalog.showkey(dict(cand, kind='series')), catalog.showkey(dict(cand2, kind='series')))
 
 
 
@@ -285,3 +309,46 @@ class PlaceholderEpisodes(unittest.TestCase):
                 again = catalog.placeholder_v06202_works(c)
                 self.assertEqual(len(again), 24)                                  # nur die Backstage-Platzhalter, nicht Alte Wache
                 self.assertTrue(all(int(w[1:]) <= 24 for w in again))
+                # 0.6.203: Neubeginn von den Senderdaten, Vorlage der Platzhalter-Reihe weg
+                c.execute("INSERT INTO series_templates VALUES(?,?,?,?)", (catalog.key('Backstage'), 'IMDb Offline', 'tt390', json.dumps(imdb)))
+                c.execute("UPDATE offers SET payload=? WHERE work_id='w001'", (json.dumps({'timestamp': stamp, 'title': 'Backstage: Die Bergretter', 'topic': 'Backstage', 'channel': 'ZDF'}),))
+                done = catalog.reseed_placeholder_works(c, again)
+                self.assertEqual(sorted(done), sorted(again))
+                m = json.loads(c.execute("SELECT meta FROM works WHERE id='w001'").fetchone()[0])
+                self.assertNotEqual(m.get('reference_id'), 'tt390')
+                self.assertEqual(c.execute("SELECT state FROM works WHERE id='w001'").fetchone()[0], 'pending')
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM series_templates').fetchone()[0], 0)
+                # Alte Wache (echte Folgentitel) unberührt
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM works WHERE state='matched' AND json_extract(meta,'$.reference_id')='tt591'").fetchone()[0], 6)
+                # die Platzhalter-Reihe führt keine Sendung mehr (zählt wie ohne Folgen)
+                self.assertTrue(catalog._no_episodes_check()({'provider': 'IMDb Offline', 'reference_id': 'tt390'}))
+                self.assertFalse(catalog._no_episodes_check()({'provider': 'IMDb Offline', 'reference_id': 'tt591'}))
+
+
+class PlaceholderAllPaths(PlaceholderEpisodes):
+    """0.6.203 (BEFUND-06202, Weg 0.6.183 → 0.6.202): die Werke tragen schon die IMDb-Serienkennung; die Folgensuche
+    (episode_evidence) bestätigte „Episode #1.n“ weiter. Jeder Weg, jede Angabe."""
+
+    def evidence(self, meta, row):
+        return self.archive.episode_evidence(row, dict({'kind': 'series', 'title': 'Backstage', 'year': 1999,
+                                                         'provider': 'IMDb Offline', 'reference_id': 'tt390'}, **meta))['candidates']
+
+    def test_episode_queue_variants(self):
+        import calendar
+        now = calendar.timegm((2025, 6, 1, 0, 0, 0))
+        variants = [
+            ({'season': 1, 'episode': 18}, {'title': 'Backstage', 'topic': 'Backstage', 'timestamp': now}),
+            ({'season': 1, 'episode': 18}, {'title': 'Backstage', 'topic': 'Backstage'}),                    # ohne Sendezeit
+            ({'episode_title': 'Episode #1.18'}, {'title': 'Backstage - Episode #1.18', 'topic': 'Backstage', 'timestamp': now}),
+            ({'episode_title': 'Folge 18'}, {'title': 'Backstage: Folge 18', 'topic': 'Backstage', 'timestamp': now}),
+            ({'episode': 18}, {'title': 'Backstage (18)', 'topic': 'Backstage', 'timestamp': now}),
+        ]
+        for meta, row in variants:
+            with self.subTest(meta=meta, row=row):
+                self.assertEqual([c for c in self.evidence(meta, row) if c.get('episode_verified')], [])
+
+    def test_real_titles_still_found_without_timestamp(self):
+        out = self.archive.episode_evidence({'title': 'Alte Wache', 'topic': 'Alte Wache'},
+                                            {'kind': 'series', 'title': 'Alte Wache', 'year': 1980, 'provider': 'IMDb Offline',
+                                             'reference_id': 'tt591', 'season': 1, 'episode': 2})['candidates']
+        self.assertEqual(out[0]['episode_reference_id'], 'tt5912')
