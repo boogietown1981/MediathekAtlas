@@ -3072,26 +3072,39 @@ def miniseries_part(m,source):
                          (imdb_archive.norm(base),'tvMiniSeries'),('miniseries_title',imdb_archive.norm(base)))
     if isinstance(year,int) and not isinstance(year,bool):
         hits=[h for h in hits if h['startYear'] and abs(h['startYear']-year)<=1]
+    # 0.6.190 (Diagnose Air 0.6.189, E1: „Die Dasslers (k/2)“ → „Rivals Forever – The Sneaker Battle“, „Das weiße Haus am
+    # Rhein (k/2)“ → „Hotel Europa“): eine IMDb-Laufzeit der Folge muss zur Dauer des Teils passen (±20 %, mind. 10 min);
+    # angezeigt wird der deutsche Titel (Wiederholungen alter Zweiteiler wie „Kronprinz Rudolf“ 2006 bleiben erkennbar)
+    duration=int((source or {}).get('duration') or 0)
     fits=[]
     for h in hits:
         eps=archive._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? LIMIT 12',
                             (h['tconst'],),('miniseries_eps',h['tconst']))
         if len(eps)!=n:continue
         numbered=[e for e in eps if e['episodeNumber']==k and e['seasonNumber'] in (None,1)]
-        if len(numbered)==1:fits.append((h,numbered[0]))
+        if len(numbered)!=1:continue
+        rt=numbered[0]['runtimeMinutes']
+        if rt and duration and abs(rt*60-duration)>max(600,rt*60*.2):continue
+        fits.append((h,numbered[0]))
     if len(fits)!=1:return None
     h,e=fits[0]
-    meta=dict(m,kind='series',title=h['primaryTitle'],episode_title=e['primaryTitle'] or 'Teil %d'%k,season=1,episode=k,year=None)
+    meta=dict(m,kind='series',title=base,episode_title='Teil %d'%k,season=1,episode=k,year=None)
     cand={**meta,'provider':'IMDb Offline','reference_id':h['tconst'],'year':h['startYear'],
           'genres':(h['genres'] or '').split(',') if h['genres'] else [],'genre_source':'IMDb Offline','similarity':1.0,
           'confidence':'high','year_mismatch':False,'episode_verified':True,'episode_reference_id':e['tconst'],
           'runtime_agrees':False,'runtime_mismatch':False,'poster':'','imdb_series_id':h['tconst'],'episode_source':'IMDb Offline',
-          'reason':'Teil %d/%d = Folge %d der IMDb-Miniserie (%d Folgen)'%(k,n,k,n),
+          'reason':'Teil %d/%d = Folge %d der IMDb-Miniserie „%s“ (%d Folgen)'%(k,n,k,str(h['primaryTitle'] or '')[:80],n),
           'reihe_episode':True,'series_film':1,'series_film_title':('%s (%d/%d)'%(base,k,n))[:200],
           'series_film_year':year if isinstance(year,int) and not isinstance(year,bool) else h['startYear'],
           'film_part':k,'film_parts':n}
     if e['runtimeMinutes']:cand['episode_runtime_seconds']=e['runtimeMinutes']*60
     return meta,cand
+
+MINISERIES_REASON_V06190='Teil %/% = Folge % der IMDb-Miniserie (%'
+def miniseries_v06190_works(c):
+    """0.6.190: ids of films matched by the 0.6.184 miniseries rule (English IMDb title, no runtime/age check) – once again."""
+    return [r[0] for r in c.execute("""SELECT id FROM works WHERE state='matched' AND json_valid(meta)
+        AND json_extract(meta,'$.reason') LIKE ?""",(MINISERIES_REASON_V06190,))]
 
 def reihe_v06184_works(c):
     """0.6.184: ids of open films the new Reihe spellings (reihe_pairs) or the miniseries rule (k/n) can name."""

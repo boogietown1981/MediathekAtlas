@@ -390,7 +390,7 @@ class UndoBlockRestores(unittest.TestCase):
 
     def test_server_restores_on_undo(self):
         src = (ROOT / 'server.py').read_text(encoding='utf-8')
-        self.assertIn('kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore)', src)
+        self.assertIn('kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore,', src)
 
 
 class OrdinalPart(unittest.TestCase):

@@ -424,7 +424,13 @@ def worker():
                 for field in ('poster','fanart','artwork_provider'):
                     if pictures.get(field) and not j['metadata'].get(field):j['metadata'][field]=pictures[field]
                 if errors:diagnostics.event('download_artwork_warning',errors=errors)
+            began=time.monotonic()
             if not cancelled():downloads.run(j['source'],j['metadata'],j['root'],j['quality'],update,cancelled)
+            if j.get('state')=='done':
+                # 0.6.190 (Diagnose Air 0.6.189, D1): erfolgreiche Downloads im Protokoll (Wirkung der yt-dlp-Erneuerung belegbar)
+                diagnostics.event('download_done',job_id=j['id'],origin=j.get('origin') or '',source=download_retry.source_of(j),
+                                  abo=bool((j.get('source') or {}).get('_abo') or j.get('abo')),retries=int(j.get('retries') or 0),
+                                  seconds=round(time.monotonic()-began,1),size_mb=round(int(j.get('total') or j.get('received') or 0)/1048576,1))
         except Exception as e:
             diagnostics.error('download_failed',e,job_id=j['id'])
             if not cancelled():
@@ -1424,10 +1430,14 @@ def get_kids_rules(self,path):
 def post_kids_rules(self,path,d):
     # 0.6.189 (Mac-Prüfung 0.6.188: max_age/live → 400 UnboundLocalError 'kind', Kinderliste nicht neu): für alle Zweige gesetzt
     kind=value=title=before=''
+    raised=False
     try:
         with db() as c:
             if 'live' in d:result={'live':kids_rules.set_live(c,d.get('live') is True)}
-            elif 'max_age' in d:result={'max_age':kids_rules.set_max_age(c,d.get('max_age'))}
+            elif 'max_age' in d:
+                old_age=kids_rules.max_age(c)
+                result={'max_age':kids_rules.set_max_age(c,d.get('max_age'))}
+                raised=result['max_age']>old_age
             else:
                 kind,value,title=str(d.get('kind') or ''),str(d.get('id') or ''),str(d.get('title') or '')
                 try:before=(c.execute('SELECT choice FROM kids_choices WHERE key=?',(kids_rules._key(kind,value),)).fetchone() or [''])[0]
@@ -1447,7 +1457,10 @@ def post_kids_rules(self,path,d):
     # 0.6.188: eine lokale Kachel (tile:lokal:…) ändert weder Katalog noch gemeinsamen Index – nur die Kinderliste
     lokal_tile=kind=='tile' and value.startswith('lokal:') and 'max_age' not in result and 'live' not in result
     if not lokal_tile:catalog.invalidate_listings(drop=True);unified_index.invalidate()
-    kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore)
+    # 0.6.190 (Mac-Prüfung 0.6.189: erster Abruf nach der Altersgrenze wartete 4,8 s): eine höhere Grenze fügt nur Titel hinzu –
+    # die bisherige Liste antwortet sofort, die neue kommt aus dem Hintergrund; eine niedrigere wartet bewusst (nichts Älteres zeigen)
+    if raised:widen=True
+    kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore,reason='alter' if 'max_age' in result else '')
     if lokal_tile and result.get('choice')=='allow':kids_catalog.add_local(ROOT,db,_UNIFIED_SOURCES,value[6:])
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
     diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
