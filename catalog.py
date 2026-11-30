@@ -3029,12 +3029,13 @@ def _reihe_extended(m,row,pairs):
     archive=imdb_archive.ACTIVE;norm=imdb_archive.norm
     part=REIHE_PART.search(str(m.get('title') or ''))
     k=int(part.group(1)) if part else None
-    found={};series_only={}
+    found={};series_only={};seen=[]
     for series,ep in pairs:
         if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
         if REIHE_EDITION.search(series) or REIHE_EDITION.search(ep):continue
         meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
         cands=[c for c in archive.candidates(row,meta) if c.get('kind')=='series']
+        if cands:seen.append('%s:%d:%s'%(series[:40],len(cands),','.join(str((c.get('reference_runtime_seconds') or 0)//60) for c in cands[:3])))
         if len(cands)!=1:continue                     # nur ein eindeutiger Reihenname
         cand=cands[0];sid=cand.get('reference_id')
         eps=archive._lookup('SELECT DISTINCT e.tconst,e.seasonNumber,e.episodeNumber FROM names n JOIN title_episode e ON e.tconst=n.tconst WHERE n.name=? AND e.parentTconst=? LIMIT 3',
@@ -3055,15 +3056,32 @@ def _reihe_extended(m,row,pairs):
             found.setdefault(e['tconst'],(meta,dict(cand,season=e['seasonNumber'],episode=e['episodeNumber'],episode_verified=True,
                                                     episode_reference_id=e['tconst'],episode_title=ep,
                                                     reason='IMDb-Folge eindeutig (%s)'%how)))
-        elif not eps:
+        elif not eps and archive.has_episodes(sid):
+            # 0.6.191 (Mac-Prüfung 0.6.190: „Das Sacher – In bester Gesellschaft (1/2)“ → „Symphonie“ 1986, ohne Folgen):
+            # nur eine Reihe, die IMDb mit Folgen führt
             series_only.setdefault(sid,(meta,cand))
     if len(found)==1:
         meta,cand=next(iter(found.values()))
         return _reihe_result(m,meta,cand)
-    if found or len(series_only)!=1:return None
-    meta,cand=next(iter(series_only.values()))
-    runtime=cand.get('reference_runtime_seconds') or 0
-    if (row.get('duration') or 0)<3600 or runtime<REIHE_SERIES_MIN_SECONDS or len(meta['title'])<6:return None
+    why=''
+    if found:why='mehrere_folgen'
+    elif len(series_only)!=1:why='reihe_%d'%len(series_only)
+    else:
+        meta,cand=next(iter(series_only.values()))
+        runtime=cand.get('reference_runtime_seconds') or 0
+        if (row.get('duration') or 0)<3600:why='film_kurz'
+        elif runtime<REIHE_SERIES_MIN_SECONDS:why='reihe_kurz'
+        elif len(meta['title'])<6:why='name_kurz'
+    if why:
+        if seen:
+            # 0.6.191 (Mac-Prüfung 0.6.190: „Mörder ohne Gesicht – Kommissar Wallander“, „Maria Wern, Kripo Gotland –
+            # Totenwache“ offen, Ursache aus der Cloud nicht erkennbar): Grund im Protokoll
+            try:
+                import diagnostics
+                diagnostics.event('catalog_reihe_open',title=str(m.get('title') or '')[:90],why=why,
+                                  duration_min=int((row.get('duration') or 0)//60),series=seen[:4])
+            except Exception:pass
+        return None
     meta,out=_reihe_result(m,meta,dict(cand,season=None,episode=None,episode_verified=False,episode_reference_id=None,
                                          reason='Reihe „%s“ eindeutig; Folge bei IMDb nicht unter diesem Titel'%meta['title']))
     out['reihe_unverified']=True
@@ -3142,7 +3160,7 @@ def miniseries_part(m,source):
     # Rhein (k/2)“ → „Hotel Europa“): eine IMDb-Laufzeit der Folge muss zur Dauer des Teils passen (±20 %, mind. 10 min);
     # angezeigt wird der deutsche Titel (Wiederholungen alter Zweiteiler wie „Kronprinz Rudolf“ 2006 bleiben erkennbar)
     duration=int((source or {}).get('duration') or 0)
-    fits=[]
+    fits=[];why=[]
     for name in names:
         hits=archive._lookup('SELECT DISTINCT b.* FROM names x JOIN title_basics b ON b.tconst=x.tconst WHERE x.name=? AND b.titleType IN (?,?) LIMIT 8',
                              (imdb_archive.norm(name),'tvMiniSeries','tvSeries'),('miniseries_title2',imdb_archive.norm(name)))
@@ -3152,15 +3170,26 @@ def miniseries_part(m,source):
         for h in hits:
             eps=archive._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? LIMIT 12',
                                 (h['tconst'],),('miniseries_eps',h['tconst']))
-            if len(eps)!=n:continue
+            if len(eps)!=n:
+                why.append('%s:%d_folgen'%(h['tconst'],len(eps)));continue
             numbered=[e for e in eps if e['episodeNumber']==k and e['seasonNumber'] in (None,1)]
-            if len(numbered)!=1:continue
+            if len(numbered)!=1:
+                why.append('%s:folge_%d_fehlt'%(h['tconst'],k));continue
             rt=numbered[0]['runtimeMinutes']
-            if rt and duration and abs(rt*60-duration)>max(600,rt*60*.2):continue
+            if rt and duration and abs(rt*60-duration)>max(600,rt*60*.2):
+                why.append('%s:laufzeit_%d_statt_%d'%(h['tconst'],rt,duration//60));continue
             fits.append((h,numbered[0]))
         if fits:
             base=name;break
-    if len(fits)!=1:return None
+    if len(fits)!=1:
+        if why or len(fits)>1:
+            # 0.6.191 (Mac-Prüfung 0.6.190: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers“ offen): Grund im Protokoll
+            try:
+                import diagnostics
+                diagnostics.event('catalog_mehrteiler_open',title=str(m.get('title') or '')[:90],part='%d/%d'%(k,n),
+                                  fits=len(fits),why=why[:4])
+            except Exception:pass
+        return None
     h,e=fits[0]
     meta=dict(m,kind='series',title=base,episode_title='Teil %d'%k,season=1,episode=k,year=None)
     cand={**meta,'provider':'IMDb Offline','reference_id':h['tconst'],'year':h['startYear'],

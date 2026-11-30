@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.191 – Korrektur BEFUND-06190 (30. November 2026)
+- Automatisch: tests/test_v06191.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.191.
+
 ## 0.6.190 – Erkennung Reihen/Mehrteiler, Wikidata-Alter (30. November 2026)
 - Automatisch: tests/test_v06190.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.190.
 

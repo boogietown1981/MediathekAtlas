@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.190
+# MediathekAtlas · 0.6.191
+
+## Neu in 0.6.191: Korrektur der Reihen-Erkennung aus 0.6.190
+- Ein Mehrteiler wie „Das Sacher – In bester Gesellschaft (1/2)“ landet nicht mehr in einer fremden, gleichnamigen Reihe; eine Reihe zählt nur, wenn IMDb sie mit Folgen führt, und ein bestätigter Mehrteiler geht vor.
+- Serien, die einer Datenbank-Reihe beitreten, behalten ihre bestätigte Folge (IMDb-Folge wird gleich nachgeprüft).
+- Nach dem Anheben der Altersgrenze stehen lokale Filme (z. B. Narnia, FSK 12) sofort in der Kinderecke.
 
 ## Neu in 0.6.190: Reihenfilme und Mehrteiler besser erkannt
 - Reihenfilme wie „Offene Rechnungen – Mankells Wallander“ oder „Maria Wern, Kripo Gotland – Totenwache“ stehen jetzt in ihrer Reihe, auch wenn IMDb die Folge nur unter dem schwedischen Titel kennt (Folge als „ungeprüft“ markiert). „Der Prag-Krimi: Wasserleiche“ und „Blutiger Schnee (1) – Mordach“ finden ihre Folge.

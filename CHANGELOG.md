@@ -1,3 +1,10 @@
+## 0.6.191 – Mac-Prüfung 0.6.190 (BEFUND-06190); auf 0.6.190
+- (a) `_reihe_extended`: Reihe nur mit IMDb-Folgen (`has_episodes`); Dienst nimmt `miniseries_part` vor einer ungeprüften Reihe (Sacher → nicht „Symphonie“ 1986).
+- (b) Ereignisse `catalog_reihe_open` (Grund, Dauer, Reihen-Kandidaten) und `catalog_mehrteiler_open` (Folgenzahl/fehlende Folge/Laufzeit je IMDb-Titel) für offene Fälle (Mörder ohne Gesicht, Totenwache, Weißes Haus (2/2), Dasslers).
+- (c) `Service.join_episode`: nach `prefer_database_series` IMDb-Folge prüfen (vorher matched → identified, −74).
+- (d) `kids_catalog.add_local()` ohne Kennung: alle nun erlaubten lokalen Kacheln sofort nach Anheben der Grenze.
+- tests/test_v06191.py; test_v06177/test_v06184 angepasst.
+
 ## 0.6.190 – Probe 06188 (Pro) und Diagnose Air 0.6.189; auf 0.6.189
 - `catalog.reihe_episode` → `_reihe_extended`: Reihe+Folge als ein IMDb-Folgentitel („Der Prag-Krimi - Wasserleiche“), Folgentitel mit Teilnummer (Präfix über Namensindex), sonst eindeutige Reihe (≥ 50 min, Film ≥ 60 min) als Reihenfilm mit ungeprüfter Folge (`reihe_unverified` → „erkannt“). Fassungsangaben (`REIHE_EDITION`) nie Reihe/Folge.
 - `catalog.miniseries_part`: Name vor der Teilnummer, tvSeries mit genau n Folgen, deutscher Titel/„Teil k“, IMDb-Laufzeit der Folge ±20 % (E1). Einmalige Neusuche `miniseries_v06190` (alte Miniserien-Treffer + offene Reihen-/Mehrteiler-Filme).

@@ -1658,7 +1658,11 @@ class Service:
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
             if not chosen and m.get('kind')=='movie':
-                hit=catalog.reihe_episode(m,entry['source']) or catalog.miniseries_part(m,entry['source'])   # 0.6.177/0.6.184
+                hit=catalog.reihe_episode(m,entry['source'])   # 0.6.177/0.6.184
+                if not hit or hit[1].get('reihe_unverified'):
+                    # 0.6.191 (Mac-Prüfung 0.6.190: „Das Sacher – In bester Gesellschaft (1/2)“ nahm die Reihe „In bester
+                    # Gesellschaft“ statt der Miniserie): ein bestätigter Mehrteiler geht der bloßen Reihe vor
+                    hit=catalog.miniseries_part(m,entry['source']) or hit
                 if hit:
                     judged,chosen=hit;recognized=chosen
                     if chosen.get('reihe_unverified'):chosen=None   # 0.6.190: Reihe sicher, Folge ungeprüft → „erkannt“
@@ -1675,6 +1679,10 @@ class Service:
                         joined=catalog.prefer_database_series(c,recognized,entry['source'])   # 0.6.183: keine zweite Reihe
                         if joined:
                             recognized,chosen=joined,None
+                            # 0.6.191 (Mac-Prüfung 0.6.190: Serien matched 33.892 → 33.818 nach dem Beitritt): die Folge wird
+                            # in der Datenbank-Reihe gleich nachgeprüft (wie im Vorlagenweg), statt nur „erkannt“ zu bleiben
+                            verified=self.join_episode(entry['source'],joined)
+                            if verified:recognized=chosen=verified
                             diagnostics.event('catalog_sender_series_joined',title=str(joined.get('title') or '')[:90],
                                               reference_id=joined.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
@@ -1699,6 +1707,17 @@ class Service:
                 self.sqlite_busy_count+=1
             self.metadata_state(phase='error',title=m['title'],error=core.safe_error(e),providers=providers)
         return True
+    def join_episode(self,source,joined):
+        """0.6.191: verified IMDb episode of a work that joined a database series (prefer_database_series), else None."""
+        import imdb_archive
+        if joined.get('provider')!='IMDb Offline' or not (imdb_archive.ACTIVE and imdb_archive.ACTIVE.updated):return None
+        try:
+            import video_causality
+            local=imdb_archive.ACTIVE.episode_evidence(source,joined)['candidates']
+            for candidate in local:video_causality.annotate(source,candidate)
+            return catalog.auto_choice(joined,local)
+        except Exception as e:
+            diagnostics.error('join_episode_failed',e);return None
     def cache_result(self,ck,result):
         """0.6.61: the provider cache is only a shortcut. When the database stays locked beyond the busy
         timeout (backup, index build, Verbund import), the fetched result is still stored for the work instead

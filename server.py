@@ -1462,6 +1462,7 @@ def post_kids_rules(self,path,d):
     if raised:widen=True
     kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore,reason='alter' if 'max_age' in result else '')
     if lokal_tile and result.get('choice')=='allow':kids_catalog.add_local(ROOT,db,_UNIFIED_SOURCES,value[6:])
+    if raised:kids_catalog.add_local(ROOT,db,_UNIFIED_SOURCES)   # 0.6.191: lokale Titel bis zur neuen Grenze sofort
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
     diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
     return self.send(result)

@@ -279,14 +279,15 @@ def _local_kids_missed(item, tile, present, view, limit):
     return _platform_ok('lokal', item, view, limit)
 
 
-def add_local(root, db, modules, item_id):
+def add_local(root, db, modules, item_id=None):
     """0.6.188 (Mac-Prüfung 0.6.187: Freigabe aus der Warteliste erst nach 39,7 s sichtbar): eine freigegebene lokale
-    Kachel kommt sofort in die bisherige Liste; der Neuaufbau im Hintergrund ordnet sie danach ein."""
+    Kachel kommt sofort in die bisherige Liste; der Neuaufbau im Hintergrund ordnet sie danach ein. 0.6.191 (Mac-Prüfung
+    0.6.190: nach Altersgrenze 6 → 12 Narnia erst nach ~19 s): ohne ``item_id`` alle nun erlaubten lokalen Kacheln."""
     key = str(root)
-    target = 'lokal:%s' % item_id
+    target = 'lokal:%s' % item_id if item_id else None
     try:
         limit = _current_limit(db)
-        found = {view: [t for t in _allowed_local(root, db, view, set(), modules, limit) if t['id'] == target]
+        found = {view: [t for t in _allowed_local(root, db, view, set(), modules, limit) if target is None or t['id'] == target]
                  for view in ('movies', 'series')}
     except Exception:
         return False

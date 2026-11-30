@@ -325,7 +325,7 @@ class Recognition(unittest.TestCase):
             c.execute("INSERT INTO works(id,title,kind,meta,state) VALUES(?,?,?,?,?)", (wid, title, 'movie', json.dumps({'title': title}), 'retry'))
         self.assertEqual(sorted(catalog.reihe_v06184_works(c)), ['w1', 'w2'])
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn('catalog.reihe_episode(m,entry[\'source\']) or catalog.miniseries_part(m,entry[\'source\'])', src)
+        self.assertIn("hit=catalog.miniseries_part(m,entry['source']) or hit", src)   # 0.6.191: Mehrteiler vor bloßer Reihe
         self.assertIn("'reihen_v06184'", src)
 
 
