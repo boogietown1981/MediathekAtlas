@@ -106,6 +106,7 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
 _MIGRATED = set()
 _MIGRATE_LOCK = threading.Lock()
 DESCRIBE_VERSION = '6193'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy)
+MULTI_FILE_COLLECTION = 'mehrfach'    # 0.6.199: Auswahl „Mehrere Dateien“ (nur Lokales Archiv)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
 
 
@@ -887,13 +888,48 @@ def version_label(row):
                                   (f.get('ext') or '').upper(), gb, edition) if x) or (f.get('file') or 'Datei')
 
 
-def _ref_key(row):
+def _ref_keys(row):
+    """Alle Kennungen einer Datei in einer Schreibweise (0.6.199: „IMDb Offline:tt…“ aus dem Abgleich und „imdb:tt…“ aus der
+    NFO waren zwei Schlüssel für denselben Film – „101 Dalmatiner“ ×2 mit gleichem Cover)."""
+    keys = []
     ref = row.get('reference') or {}
-    if ref.get('id'):
-        return '%s:%s' % (ref.get('provider') or '', ref['id'])
+    rid, provider = str(ref.get('id') or ''), str(ref.get('provider') or '')
+    if rid:
+        if rid.startswith('tt') or provider in ('IMDb Offline', 'OMDb', 'IMDb'):
+            keys.append('imdb:' + rid)
+        elif provider == 'TMDB':
+            keys.append('tmdb:' + rid)
+        else:
+            keys.append('%s:%s' % (provider.casefold(), rid))
     if row.get('imdb_id'):
-        return 'imdb:' + row['imdb_id']
-    return 'tmdb:' + row['tmdb_id'] if row.get('tmdb_id') else ''
+        keys.append('imdb:' + str(row['imdb_id']))
+    if row.get('tmdb_id'):
+        keys.append('tmdb:' + str(row['tmdb_id']))
+    return list(dict.fromkeys(keys))
+
+
+def _ref_key(row):
+    keys = _ref_keys(row)
+    return keys[0] if keys else ''
+
+
+def _canonical_keys(rows):
+    """{Titel-id: Schlüssel}: Dateien, die eine Kennung teilen (NFO-IMDb hier, Abgleich-TMDB mit derselben IMDb dort), haben
+    denselben Schlüssel (kleinster Schlüssel der verbundenen Gruppe)."""
+    parent = {}
+
+    def find(k):
+        while parent.setdefault(k, k) != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+    for row in rows:
+        keys = _ref_keys(row)
+        for k in keys[1:]:
+            a, b = find(keys[0]), find(k)
+            if a != b:
+                parent[max(a, b)] = min(a, b)
+    return {row['id']: find(_ref_keys(row)[0]) for row in rows if _ref_keys(row)}
 
 
 def _ref_year(row):
@@ -952,9 +988,11 @@ def _quality(row):
 def group_versions(rows):
     """Filme gleicher Kennung als Fassungen einer Kachel: die beste (abspielbar, höchste Auflösung, größte Datei) bleibt
     mit ``versions`` (alle Fassungen, beste zuerst), die übrigen entfallen aus der Liste. Reihenfolge bleibt erhalten."""
+    canon = _canonical_keys(rows)
+    rk = lambda r: canon.get(r['id'], '')
     buckets = {}
     for row in rows:
-        key = _ref_key(row)
+        key = rk(row)
         if key and row.get('_facts') and not row['_facts'].get('episode') and _fits_reference(row):
             buckets.setdefault(key, []).append(row)
     # 0.6.195 (Björn 30.11.: „101 Dalmatiner“ (1996) ×2, „Ab in den Knast“ (2006) ×3 als eigene Kacheln, während der Abgleich
@@ -969,9 +1007,19 @@ def group_versions(rows):
     for nk, members in by_name.items():
         if len(members) < 2:
             continue
-        keys = {_ref_key(r) for r in members if _ref_key(r) and _fits_reference(r)}
-        loose = [r for r in members if not _ref_key(r)]
-        if len(keys) > 1 or not loose:
+        keys = {rk(r) for r in members if rk(r) and _fits_reference(r)}
+        loose = [r for r in members if not rk(r)]
+        if len(keys) > 1:
+            # 0.6.199: gleicher Titel und gleiches Jahr mit Kennungen verschiedener Datenbanken (eine Datei per NFO bei IMDb, die
+            # andere per Abgleich bei TMDB) ist derselbe Film; zwei Einträge derselben Datenbank bleiben getrennt (Remakes)
+            providers = [k.split(':', 1)[0] for k in keys]
+            if len(set(providers)) < len(providers):
+                continue
+            ordered = sorted(keys)
+            for other in ordered[1:]:
+                buckets.setdefault(ordered[0], []).extend(buckets.pop(other, []))
+            keys = {ordered[0]}
+        if not loose:
             continue
         target = next(iter(keys)) if keys else 'name:%s:%s' % nk
         buckets.setdefault(target, []).extend(loose)
@@ -984,8 +1032,9 @@ def group_versions(rows):
             if words:
                 by_words.setdefault(words, []).append(row)
     for members in by_words.values():
-        yearless = [r for r in members if not _ref_key(r) and not _name_key(r)]
-        keys = {_ref_key(r) for r in members if _ref_key(r) and _fits_reference(r)}
+        yearless = [r for r in members if not rk(r) and not _name_key(r)]
+        keys = {rk(r) for r in members if rk(r) and _fits_reference(r)}
+        keys = {k for k in keys if k in buckets} or keys
         if yearless and len(keys) == 1:
             buckets.setdefault(next(iter(keys)), []).extend(yearless)
     drop = set()
@@ -1006,7 +1055,7 @@ def group_versions(rows):
                 continue
             # 0.6.197 (Mac-Prüfung 0.6.196: „2 Fast 2 Furious.mp4“ ohne Jahr führte die Kachel, die dann kein Jahr zeigte):
             # eine Datei mit Kennung führt, unter ihnen die beste
-            cluster.sort(key=lambda r: (bool(_ref_key(r)), _quality(r)), reverse=True)
+            cluster.sort(key=lambda r: (bool(rk(r)), _quality(r)), reverse=True)
             main = cluster[0]
             minutes = {round((r.get('duration') or 0) / 60) for r in cluster if r.get('duration')}
             spread = len(minutes) > 1 and max(minutes) - min(minutes) > max(2, min(minutes) * .03)
@@ -1081,10 +1130,38 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
             r.setdefault('version_label', version_label(r))
             r.pop('_facts', None)
     counts = portal_reference.facets(rows)
-    rows = [r for r in rows if portal_reference.matches(r, genre) and portal_reference.in_collection(r, collection, kind)]
+    if collection == MULTI_FILE_COLLECTION:
+        # 0.6.199 (Björn 30.11.: „Filme mit mehr als einer Datei kennzeichnen“): nur Kacheln mit mehreren Dateien – zum Aufräumen
+        rows = [r for r in rows if len(r.get('versions') or []) > 1 and portal_reference.matches(r, genre)]
+    else:
+        rows = [r for r in rows if portal_reference.matches(r, genre) and portal_reference.in_collection(r, collection, kind)]
     if sort == 'year':
         rows.sort(key=lambda r: (-(r.get('year') or 0), r['title'].casefold()))
     return {'items': rows[offset:offset + limit], 'total': len(rows), 'offset': offset, 'view': view, 'genre_counts': counts}
+
+
+def duplicate_candidates(root, limit=80):
+    """0.6.199 (Björn 30.11. 20:16: Filme im Dashboard weiter doppelt, Diagnose ohne Hinweis welche): Kacheln, die nach der
+    Fassungs-Gruppierung denselben Titel tragen – je Kachel Titel, Jahr, Kennungen, Laufzeit, Ordnernummer, Abgleich, Fassungen.
+    Ohne Dateipfade; für den Diagnose-Abschnitt „lokal“."""
+    folders = dirs(root)
+    items = listing(root, 'movies', limit='all')['items']
+    groups = {}
+    for r in items:
+        words = ' '.join(_norm_words(r.get('title')))
+        if words:
+            groups.setdefault(words, []).append(r)
+    out = []
+    for words, members in sorted(groups.items(), key=lambda x: -len(x[1])):
+        if len(members) < 2:
+            continue
+        out.append([{'title': str(r.get('title') or '')[:90], 'year': r.get('year'), 'keys': _ref_keys(r),
+                     'reference_year': (r.get('reference') or {}).get('year'), 'min': round((r.get('duration') or 0) / 60),
+                     'folder': (folders.index(r.get('folder')) + 1) if r.get('folder') in folders else None,
+                     'status': r.get('reference_status'), 'versions': len(r.get('versions') or []) or 1} for r in members])
+        if len(out) >= limit:
+            break
+    return {'tiles': len(items), 'same_title_groups': sum(1 for m in groups.values() if len(m) > 1), 'examples': out}
 
 
 def _row(db, item_id):

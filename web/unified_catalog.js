@@ -312,10 +312,14 @@
     $('atlas-cross-title').textContent=kind==='abos'?'YouTube · Abos':kind==='music'?'YouTube · Musikvideos':seriesKey?seriesTitle:heading()+' · '+(kind==='movies'?'Filme':'Serien');
     $('atlas-cross-back-series').hidden=!seriesKey;
     $('atlas-cross-open-portal').hidden=source==='all'||source==='lokal';
+    // 0.6.199 (Björn 30.11.): „Mehrere Dateien“ nur unter „Lokales Archiv“
+    const multi=document.querySelector('#atlas-cross-collection option[value="mehrfach"]');
+    if (multi) multi.hidden=source!=='lokal';
   }
   function activate(name) {
     if (!VALID_SOURCES.includes(name)) return;
     source=name;seriesKey='';seriesTitle='';offset=0;sequence++;
+    if (collection==='mehrfach'&&name!=='lokal') {collection='';if($('atlas-cross-collection'))$('atlas-cross-collection').value='';}
     $('discover').dataset.source=name;
     if (kind==='abos'&&name!=='youtube') kind='movies';
     $('atlas-source-content').hidden=false;
@@ -534,6 +538,14 @@
       const W=window.AtlasWatch;
       const seen=W?.progressOf?offers.find(o=>{const k=W.keyOf(o);return k&&W.progressOf(k);}):null;
       const node=W?.progressNode?.(seen||main);if(node)art.append(node);
+    }
+    // 0.6.199 (Björn 30.11.: „Filme mit mehr als einer Datei kennzeichnen“): Abzeichen am Cover, Fassungen im Tooltip
+    const files=(offers.find(o=>o.source==='lokal')?.raw?.versions)||[];
+    if (files.length>1) {
+      const chip=el('span','⧉ '+files.length+' Dateien','atlas-uc-files');
+      chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')).join('\n')+'\nFassung auf der Titelseite wählen.';
+      chip.setAttribute('aria-label',files.length+' Dateien dieses Films');
+      art.append(chip);
     }
     const text=el('div',undefined,'atlas-uc-body');
     text.append(providerRow(offers));
@@ -852,7 +864,7 @@
   for (const b of document.querySelectorAll('[data-catalog-source]')) b.onclick=()=>activate(b.dataset.catalogSource);
   for (const b of document.querySelectorAll('[data-cross-kind]')) b.onclick=()=>{
     kind=b.dataset.crossKind;seriesKey='';seriesTitle='';offset=0;
-    if (collection && (collection==='cinema')!==(kind==='movies')) {collection='';$('atlas-cross-collection').value='';}
+    if (collection && (collection==='series')===(kind==='movies')) {collection='';$('atlas-cross-collection').value='';}
     refresh();
   };
   $('atlas-cross-search')?.addEventListener('submit',event=>{
@@ -862,7 +874,7 @@
   $('atlas-cross-collection')?.addEventListener('change',event=>{
     collection=event.target.value;
     // Großes Kino = films, Serienfavoriten = series (as in the Mediathek catalogue).
-    if (collection) kind=collection==='cinema'?'movies':'series';
+    if (collection) kind=collection==='series'?'series':'movies';   // 0.6.199: „Mehrere Dateien“ = Filme
     seriesKey='';seriesTitle='';offset=0;refresh();
   });
   $('atlas-cross-sort')?.addEventListener('change',event=>{sort=event.target.value;offset=0;refresh();});

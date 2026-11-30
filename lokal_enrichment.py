@@ -320,6 +320,10 @@ def diagnosis(root):
             WHERE kind='series' AND state IN ('ok','offline') GROUP BY t HAVING COUNT(DISTINCT folder)>1)""").fetchone()[0]
     finally:
         db.close()
+    try:     # 0.6.199: doppelte Kacheln mit Kennungen (Björn 30.11.: „Filme doppelt“)
+        out['duplicates'] = lokal.duplicate_candidates(root)
+    except Exception as e:
+        out['duplicates'] = {'error': str(e)[:200]}
     return out
 
 

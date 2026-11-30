@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.198
+# MediathekAtlas · 0.6.199
+
+## Neu in 0.6.199: lokale Filme nicht mehr doppelt
+- Zwei Dateien desselben Films stehen in einer Kachel, auch wenn eine ihre IMDb-Nummer aus der NFO und die andere aus dem Abgleich hat oder die beiden bei verschiedenen Filmdatenbanken (IMDb/TMDB) gefunden wurden. Zwei verschiedene IMDb-Nummern bleiben getrennt.
+- Filme mit mehreren Dateien tragen am Cover das Abzeichen „⧉ 2 Dateien“ (Tooltip: die Fassungen); unter „Lokales Archiv“ zeigt „Entdecken → Mehrere Dateien (zum Aufräumen)“ nur diese Filme.
+- Die Diagnose zeigt im Abschnitt „lokal“ Kacheln mit gleichem Titel samt Jahr, Kennungen, Laufzeit und Ordnernummer.
 
 ## Neu in 0.6.198: eine Kachel je Sendung, Krimireihen wie Wallander
 - Sendungen, die unter zwei Kennungen gleichen Namens und Themas lagen (z. B. „Forum am Freitag“, „NDR Info“, „Berlin und wir!“), stehen in einer Kachel; vom Sender bestätigte Folgen bleiben unverändert, knappe oder unklare Fälle bleiben getrennt.
