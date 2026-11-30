@@ -1,3 +1,7 @@
+## Unveröffentlicht (für 0.6.202) – Mac-Prüfung 0.6.201 (Hinweis Weiterschauen)
+- `watch_state.collapse_versions` + `lokal.version_groups` (30 s Zwischenspeicher) in `GET /api/watch`: Fassungen eines lokalen Films sind ein Eintrag unter Weiterschauen, die zuletzt gesehene führt; ihr Stand gilt auch für die Kachel. `POST /api/watch-forget` nimmt alle Fassungen heraus.
+- tests/test_v06202.py, tests/browser/lokal_versions.cjs (HTTP-Weg; gegen 0.6.201 rot).
+
 ## 0.6.201 – Mac-Prüfung 0.6.200 (BEFUND-06200, Punkt 3); auf 0.6.200
 - `lokal.group_versions`: Reihenfolge der Fassungen – Kennung, dann IMDb-Nummer aus der eigenen NFO (`imdb_id`), dann IMDb aus dem Abgleich, dann Qualität (0.6.200 ließ die TMDB-Datei führen, sobald der Abgleich ihr dieselbe tt-Nummer gab: Paddington, 101 Dalmatiner). Fehlende `imdb_id`/`tmdb_id` der führenden Datei kommen aus einer anderen Fassung.
 - tests/test_v06200.py erweitert (gegen 0.6.200 rot).

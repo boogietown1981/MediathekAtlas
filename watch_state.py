@@ -229,6 +229,35 @@ def overview(root):
             'marks': {r['key']: {'favorite': bool(r['favorite']), 'pinned': bool(r['pinned'])} for r in flags}}
 
 
+def collapse_versions(view, groups):
+    """0.6.202 (Mac-Prüfung 0.6.201: zwei Einträge „Paddington (2014)“ unter Weiterschauen nach zwei Fassungen): Fassungen eines
+    lokalen Films (``groups``: Datei-id → id der Kachel) sind ein Eintrag – die zuletzt gesehene Fassung führt. Der Stand der
+    zuletzt gesehenen Fassung gilt auch für die Kachel (Fortschrittsbalken der Katalogkarte)."""
+    if not groups:
+        return view
+
+    def tile(key):
+        if not str(key).startswith('lokal:'):
+            return None
+        fid = key.split(':', 1)[1]
+        return 'lokal:' + groups.get(fid, fid)
+    seen, kept = set(), []
+    for entry in view.get('continue') or []:        # neueste zuerst
+        t = tile(entry['key'])
+        if t:
+            if t in seen:
+                continue
+            seen.add(t)
+        kept.append(entry)
+    view['continue'] = kept
+    progress = view.get('progress') or {}
+    for key, value in list(progress.items()):
+        t = tile(key)
+        if t and t != key and value.get('at', 0) >= (progress.get(t) or {}).get('at', 0):
+            progress[t] = dict(value)
+    return view
+
+
 def states(root):
     """key -> {favorite, pinned, done, watched_at} for the storage overview."""
     with _db(root) as c:

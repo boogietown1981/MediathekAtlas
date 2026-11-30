@@ -1899,7 +1899,11 @@ def get_portal_policy(self,path):
 @ROUTES.get('/api/watch')
 def get_watch(self,path):
     # 0.5.81: Merkliste, Weiterschauen and playback positions, kept on the server (watch_state).
-    return self.send(watch_state.overview(ROOT))
+    view=watch_state.overview(ROOT)
+    # 0.6.202: Fassungen eines lokalen Films sind ein Eintrag unter Weiterschauen (zuletzt gesehene führt)
+    if any(str(e.get('key','')).startswith('lokal:') for e in view.get('continue') or []) or any(str(k).startswith('lokal:') for k in view.get('progress') or {}):
+        view=watch_state.collapse_versions(view,lokal.version_groups(ROOT))
+    return self.send(view)
 
 @ROUTES.get('/api/archive-receipts')
 def get_archive_receipts(self,path):
@@ -2914,7 +2918,13 @@ def post_watch_mark(self,path,d):
 
 @ROUTES.post('/api/watch-forget')
 def post_watch_forget(self,path,d):
-    return self.send(watch_state.forget(ROOT,d.get('key')))
+    key=d.get('key');result=watch_state.forget(ROOT,key)
+    # 0.6.202: ein lokaler Film mit mehreren Fassungen ist ein Eintrag – „Entfernen“ nimmt alle Fassungen aus Weiterschauen
+    if isinstance(key,str) and key.startswith('lokal:'):
+        groups=lokal.version_groups(ROOT);tile=groups.get(key[6:],key[6:])
+        for fid in [f for f,t in groups.items() if t==tile]+[tile]:
+            if 'lokal:'+fid!=key:watch_state.forget(ROOT,'lokal:'+fid)
+    return self.send(result)
 
 @ROUTES.post('/api/storage-settings')
 def post_storage_settings(self,path,d):

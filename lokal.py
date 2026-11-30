@@ -1149,6 +1149,27 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
     return {'items': rows[offset:offset + limit], 'total': len(rows), 'offset': offset, 'view': view, 'genre_counts': counts}
 
 
+_GROUPS = {}
+
+
+def version_groups(root, seconds=30.0):
+    """0.6.202: {Datei-id: Kachel-id} der Fassungen zusammengelegter Filme (für Weiterschauen); 30 s zwischengespeichert."""
+    now = time.monotonic()
+    hit = _GROUPS.get(str(root))
+    if hit and now - hit[0] < seconds:
+        return hit[1]
+    out = {}
+    try:
+        for r in listing(root, 'movies', limit='all')['items']:
+            for v in r.get('versions') or []:
+                if v.get('id') and v['id'] != r['id']:
+                    out[v['id']] = r['id']
+    except Exception:
+        out = {}
+    _GROUPS[str(root)] = (now, out)
+    return out
+
+
 def duplicate_candidates(root, limit=80):
     """0.6.199 (Björn 30.11. 20:16: Filme im Dashboard weiter doppelt, Diagnose ohne Hinweis welche): Kacheln, die nach der
     Fassungs-Gruppierung denselben Titel tragen – je Kachel Titel, Jahr, Kennungen, Laufzeit, Ordnernummer, Abgleich, Fassungen.

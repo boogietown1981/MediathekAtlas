@@ -65,6 +65,25 @@ async function waitFor(url, seconds) {
       return t.length === 1 && /Lola/.test(t[0]);
     }, null, { timeout: 20000 }).catch(async () => problems.push('Auswahl „Mehrere Dateien“: ' +
       (await page.$$eval('#atlas-cross-items .atlas-uc-card h3', n => n.map(x => x.textContent))).join(' | ')));
+    // 0.6.202 (Mac-Prüfung 0.6.201): zwei gesehene Fassungen = ein Eintrag unter Weiterschauen, zuletzt gesehene führt
+    const watch = await page.evaluate(async () => {
+      const lola = (await window.api('unified?' + new URLSearchParams({ kind: 'movies', only: 'lokal' }))).items.find(i => /Lola/.test(i.title));
+      const item = lola.offers[0].item, ids = item.versions.map(v => v.id), info = { title: 'Lola rennt', source: 'lokal', kind: 'movie' };
+      const other = ids.find(id => id !== item.id);
+      await window.api('watch-progress', { key: 'lokal:' + item.id, pos: 176, duration: 4800, info });
+      await new Promise(r => setTimeout(r, 1100));
+      await window.api('watch-progress', { key: 'lokal:' + other, pos: 70, duration: 4800, info });
+      const w = await window.api('watch');
+      return { entries: w.continue.filter(e => /Lola/.test(e.title)).map(e => e.key), other, tile: item.id,
+               tilePos: (w.progress['lokal:' + item.id] || {}).pos };
+    });
+    if (watch.entries.length !== 1 || watch.entries[0] !== 'lokal:' + watch.other) problems.push('Weiterschauen: ' + JSON.stringify(watch));
+    if (watch.tilePos !== 70) problems.push('Fortschritt der Kachel nicht von der zuletzt gesehenen Fassung: ' + JSON.stringify(watch));
+    const left = await page.evaluate(async key => {
+      await window.api('watch-forget', { key });
+      return (await window.api('watch')).continue.filter(e => /Lola/.test(e.title)).length;
+    }, 'lokal:' + watch.other);
+    if (left) problems.push('„Entfernen“ lässt eine andere Fassung unter Weiterschauen stehen');
     await page.click('[data-catalog-source="all"]');
     if (!await page.$eval('#atlas-cross-collection option[value="mehrfach"]', o => o.hidden)) problems.push('„Mehrere Dateien“ unter „Alle“ sichtbar');
     if (await page.inputValue('#atlas-cross-collection') === 'mehrfach') problems.push('Auswahl „Mehrere Dateien“ bleibt bei „Alle“ stehen');
@@ -76,5 +95,5 @@ async function waitFor(url, seconds) {
     fs.rmSync(home, { recursive: true, force: true });
   }
   if (problems.length) { console.error('FEHLER\n' + problems.join('\n')); process.exit(1); }
-  console.log('OK lokale Fassungen: Abzeichen „2 Dateien“ mit Tooltip, Auswahl „Mehrere Dateien“ nur unter Lokales Archiv');
+  console.log('OK lokale Fassungen: Abzeichen „2 Dateien“ mit Tooltip, Auswahl „Mehrere Dateien“ nur unter Lokales Archiv, ein Eintrag unter Weiterschauen');
 })();
