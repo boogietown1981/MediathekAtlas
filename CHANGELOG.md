@@ -1,3 +1,8 @@
+## 0.6.192 – Mac-Prüfung 0.6.191 (BEFUND-06191); auf 0.6.191
+- (c) `prefer_database_series`: vom Sender bestätigte Folgen (`episode_verified`) treten keiner Datenbank-Reihe bei; `sender_series_works` nur noch `identified` ohne bestätigte Folge; Neusuche-Schlüssel `sender_series_v06192` (0.6.191 nahm 129 matched-Serienwerken den Stand: verschmolzen, retry, identified). Neu erkannte bestätigte Folgen treten nur bei, wenn `join_episode` die IMDb-Folge bestätigt (`verified_ok=True` im Erkennungsweg), sonst bleiben sie unter der Senderkennung matched.
+- (b) `_reihe_extended`: bei mehreren Reihen gilt die eine mit passender Laufzeit (±25 %, Mörder ohne Gesicht/Kommissar Wallander); Reihen ab 40 statt 50 min (Maria Wern 45 min); ohne IMDb-Laufzeit nur mehrwortige Reihennamen (Die Inselärztin), sonst Grund `reihe_ohne_laufzeit`.
+- tests/test_v06192.py (alter Stand: matched bleibt matched, gegen 0.6.191 rot); test_v06183/test_v06190 angepasst.
+
 ## 0.6.191 – Mac-Prüfung 0.6.190 (BEFUND-06190); auf 0.6.190
 - (a) `_reihe_extended`: Reihe nur mit IMDb-Folgen (`has_episodes`); Dienst nimmt `miniseries_part` vor einer ungeprüften Reihe (Sacher → nicht „Symphonie“ 1986).
 - (b) Ereignisse `catalog_reihe_open` (Grund, Dauer, Reihen-Kandidaten) und `catalog_mehrteiler_open` (Folgenzahl/fehlende Folge/Laufzeit je IMDb-Titel) für offene Fälle (Mörder ohne Gesicht, Totenwache, Weißes Haus (2/2), Dasslers).

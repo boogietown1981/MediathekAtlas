@@ -150,7 +150,7 @@ class Wiring(unittest.TestCase):
     def test_template_joins_database_series(self):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("joined=catalog.prefer_database_series(c,known,entry['source']) if known else None", src)
-        self.assertIn("'sender_series_v06190'", src)
+        self.assertIn("'sender_series_v06192'", src)
 
     def test_download_done_event(self):
         src = (ROOT / 'server.py').read_text(encoding='utf-8')

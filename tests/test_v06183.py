@@ -94,7 +94,9 @@ class SenderSeriesTests(unittest.TestCase):
     def test_sender_identity_joins_the_database_series(self):
         imdb = {'kind': 'series', 'title': 'Der Usedom-Krimi', 'year': 2014, 'provider': 'IMDb Offline', 'reference_id': 'tt7845932'}
         ard = {'kind': 'series', 'title': 'Der Usedom-Krimi', 'year': 2025, 'provider': 'ARD Mediathek', 'reference_id': 'Y3JpZA',
-               'episode_title': 'Engelmacher (3) – Der Usedom-Krimi', 'season': 1, 'episode': 3, 'episode_verified': True}
+               'episode_title': 'Engelmacher (3) – Der Usedom-Krimi', 'season': 1, 'episode': 3, 'episode_verified': False}
+        # 0.6.192: nur ungeprüfte Senderfolgen treten bei; vom Sender bestätigte (episode_verified) behalten ihren Stand (BEFUND-06191)
+        verified = dict(ard, reference_id='Y3JpZB', episode_verified=True)
         with tempfile.TemporaryDirectory() as tmp:
             db = database(tmp)
             with db() as c:
@@ -103,7 +105,10 @@ class SenderSeriesTests(unittest.TestCase):
                     c.execute("INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)",
                               ('i%d' % i, 'Der Usedom-Krimi', 'series', json.dumps(dict(imdb, episode_title='F%d' % i)), 'matched', catalog.showkey(imdb), 'Der Usedom-Krimi'))
                 c.execute("INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)",
-                          ('a1', 'Der Usedom-Krimi', 'series', json.dumps(ard), 'matched', catalog.showkey(ard), 'Der Usedom-Krimi'))
+                          ('a1', 'Der Usedom-Krimi', 'series', json.dumps(ard), 'identified', catalog.showkey(ard), 'Der Usedom-Krimi'))
+                c.execute("INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)",
+                          ('a2', 'Der Usedom-Krimi', 'series', json.dumps(verified), 'matched', catalog.showkey(verified), 'Der Usedom-Krimi'))
+                self.assertIsNone(catalog.prefer_database_series(c, verified, {'topic': 'Der Usedom-Krimi'}))
                 joined = catalog.prefer_database_series(c, ard, {'topic': 'Der Usedom-Krimi'})
                 self.assertEqual((joined['reference_id'], joined['year'], joined['episode_verified'], joined['season']), ('tt7845932', 2014, False, None))
                 self.assertEqual(catalog.showkey(joined), catalog.showkey(imdb))                  # eine Serienkachel
@@ -114,7 +119,7 @@ class SenderSeriesTests(unittest.TestCase):
 
     def test_wired(self):
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn("joined=catalog.prefer_database_series(c,recognized,entry['source'])", src)
+        self.assertIn("joined=catalog.prefer_database_series(c,recognized,entry['source'],verified_ok=True)", src)
         self.assertIn('self.requeue_sender_series();', src)
 
 

@@ -3011,7 +3011,7 @@ def reihe_episode(m,source):
     return _reihe_result(m,meta,cand)
 
 REIHE_PART=re.compile(r'\(\s*0?(\d{1,2})\s*(?:/\s*0?\d{1,2}\s*)?\)')
-REIHE_SERIES_MIN_SECONDS=50*60
+REIHE_SERIES_MIN_SECONDS=40*60   # 0.6.192: 40 statt 50 min (Maria Wern 45 min bei IMDb)
 # Fassungsangaben sind weder Reihe noch Folge („Pakt der Wölfe – Director's Cut“, „Apocalypse Now – Final Cut“)
 REIHE_EDITION=re.compile(r"(?i)\b(?:director'?s cut|final cut|extended|redux|kinofassung|langfassung|fassung|originalversion|"
                          r"audiodeskription|untertitel|omu|ov|remastered|restaurierte?)\b")
@@ -3064,13 +3064,23 @@ def _reihe_extended(m,row,pairs):
         meta,cand=next(iter(found.values()))
         return _reihe_result(m,meta,cand)
     why=''
+    duration=row.get('duration') or 0
+    if len(series_only)>1 and duration:
+        # 0.6.192 (Mac-Prüfung 0.6.191: „Mörder ohne Gesicht – Kommissar Wallander“ → Reihe „Kommissar Wallander“ 90 min und
+        # gleichnamige Miniserie „Mörder ohne Gesicht“ 208 min): es gilt die eine Reihe, deren Laufzeit zum Film passt (±25 %)
+        fitting={sid:v for sid,v in series_only.items()
+                 if v[1].get('reference_runtime_seconds') and abs(v[1]['reference_runtime_seconds']-duration)<=duration*.25}
+        if len(fitting)==1:series_only=fitting
     if found:why='mehrere_folgen'
     elif len(series_only)!=1:why='reihe_%d'%len(series_only)
     else:
         meta,cand=next(iter(series_only.values()))
         runtime=cand.get('reference_runtime_seconds') or 0
-        if (row.get('duration') or 0)<3600:why='film_kurz'
-        elif runtime<REIHE_SERIES_MIN_SECONDS:why='reihe_kurz'
+        # 0.6.192 („Maria Wern, Kripo Gotland“ IMDb 45 min – in Deutschland als 90-min-Filme; „Die Inselärztin“ ohne
+        # Laufzeit): Reihen ab 40 min, ohne IMDb-Laufzeit nur mit mehrwortigem Namen
+        if duration<3600:why='film_kurz'
+        elif runtime and runtime<REIHE_SERIES_MIN_SECONDS:why='reihe_kurz'
+        elif not runtime and len(meta['title'].split())<2:why='reihe_ohne_laufzeit'
         elif len(meta['title'])<6:why='name_kurz'
     if why:
         if seen:
@@ -3103,11 +3113,15 @@ def topic_database_series(c,title,topic):
     m=json.loads(row[0][0])
     return m if key(m.get('title'))==key(title) else None
 
-def prefer_database_series(c,recognized,source):
+def prefer_database_series(c,recognized,source,verified_ok=False):
     """A sender-only series identity (ARD/ZDF Mediathek) joins the database series of the same name and topic.
     Returns the adjusted candidate (episode unverified) or None when nothing changes."""
     import broadcaster
     if not recognized or recognized.get('kind')!='series' or recognized.get('provider') not in broadcaster.PROVIDERS:return None
+    # 0.6.192 (Mac-Prüfung 0.6.191: Serien matched 33.895 → 33.831 – PUR+, Werkel-Ferkel, logo!, Leschs Kosmos …): eine vom
+    # Sender eindeutig bestätigte Folge bleibt, wie sie ist; nur ungeprüfte Sender-Werke treten der Datenbank-Reihe bei
+    # (verified_ok: der Dienst lässt eine neu bestätigte Folge nur beitreten, wenn IMDb die Folge in der Reihe bestätigt)
+    if recognized.get('episode_verified') and not verified_ok:return None
     found=topic_database_series(c,recognized.get('title'),(source or {}).get('topic'))
     if not found:return None
     out=dict(recognized)
@@ -3118,11 +3132,13 @@ def prefer_database_series(c,recognized,source):
     return out
 
 def sender_series_works(c):
-    """0.6.183: ids of series works matched only by a sender identity whose topic has a database series of that name."""
+    """0.6.183: ids of series works identified only by a sender identity whose topic has a database series of that name.
+    0.6.192: only unverified ones („identified“, no confirmed episode) – a matched work is never searched again for this."""
     import broadcaster
     out=[]
     for wid,title,topic in c.execute("""SELECT id,json_extract(meta,'$.title'),topic FROM works WHERE kind='series'
-            AND state IN ('matched','identified') AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)"""%
+            AND state='identified' AND json_valid(meta) AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0
+            AND json_extract(meta,'$.provider') IN (%s)"""%
             ','.join('?'*len(broadcaster.PROVIDERS)),broadcaster.PROVIDERS).fetchall():
         if topic_database_series(c,title,topic):out.append(wid)
     return out

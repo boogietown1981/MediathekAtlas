@@ -1,8 +1,11 @@
-# MediathekAtlas · 0.6.191
+# MediathekAtlas · 0.6.192
+
+## Neu in 0.6.192: Serien behalten ihre bestätigten Folgen
+- Folgen, die ARD oder ZDF eindeutig bestätigt haben (z. B. PUR+, logo!, Leschs Kosmos), bleiben erkannt und werden nicht mehr in eine gleichnamige Datenbank-Reihe verschoben; nur noch ungeprüfte Senderfolgen treten ihr bei.
+- Reihenfilme: „Mörder ohne Gesicht – Kommissar Wallander“ (die Reihe, deren Laufzeit passt), „Maria Wern, Kripo Gotland – Totenwache“ (IMDb-Folgen 45 min) und „Die Inselärztin: Rätsel“ (Reihe ohne IMDb-Laufzeit) stehen in ihrer Reihe.
 
 ## Neu in 0.6.191: Korrektur der Reihen-Erkennung aus 0.6.190
 - Ein Mehrteiler wie „Das Sacher – In bester Gesellschaft (1/2)“ landet nicht mehr in einer fremden, gleichnamigen Reihe; eine Reihe zählt nur, wenn IMDb sie mit Folgen führt, und ein bestätigter Mehrteiler geht vor.
-- Serien, die einer Datenbank-Reihe beitreten, behalten ihre bestätigte Folge (IMDb-Folge wird gleich nachgeprüft).
 - Nach dem Anheben der Altersgrenze stehen lokale Filme (z. B. Narnia, FSK 12) sofort in der Kinderecke.
 
 ## Neu in 0.6.190: Reihenfilme und Mehrteiler besser erkannt

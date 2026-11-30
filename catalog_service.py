@@ -305,11 +305,11 @@ class Service:
         (Usedom-Krimi „Engelmacher (3)“) are searched again and join it (catalog.prefer_database_series)."""
         try:
             with self.db() as c:
-                # 0.6.190: noch einmal (die Vorlage ging in 0.6.183 an prefer_database_series vorbei)
-                if catalog.get_state(c,'sender_series_v06190',False):return 0
+                # 0.6.190/0.6.192: noch einmal (die Vorlage ging in 0.6.183 an prefer_database_series vorbei), nur ungeprüfte
+                if catalog.get_state(c,'sender_series_v06192',False):return 0
                 ids=catalog.sender_series_works(c)
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=0 WHERE id=?",[(w,) for w in ids])
-                catalog.set_state(c,'sender_series_v06190',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'sender_series_v06192',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('sender_series');return 0
@@ -1676,12 +1676,15 @@ class Service:
                     with self.db() as c:
                         now=c.execute('SELECT meta,state FROM works WHERE id=?',(wid,)).fetchone()
                         if not now or now['meta']!=original or now['state']=='manual':return True
-                        joined=catalog.prefer_database_series(c,recognized,entry['source'])   # 0.6.183: keine zweite Reihe
+                        joined=catalog.prefer_database_series(c,recognized,entry['source'],verified_ok=True)   # 0.6.183: keine zweite Reihe
+                        # 0.6.191 (Mac-Prüfung 0.6.190: Serien matched 33.892 → 33.818 nach dem Beitritt): die Folge wird
+                        # in der Datenbank-Reihe gleich nachgeprüft (wie im Vorlagenweg), statt nur „erkannt“ zu bleiben
+                        verified=self.join_episode(entry['source'],joined) if joined else None
+                        # 0.6.192 (Mac-Prüfung 0.6.191: matched 33.895 → 33.831): eine vom Sender bestätigte Folge tritt nur bei,
+                        # wenn IMDb sie in der Reihe bestätigt – sonst bleibt sie unter der Senderkennung erkannt (matched)
+                        if joined and recognized.get('episode_verified') and not verified:joined=None
                         if joined:
                             recognized,chosen=joined,None
-                            # 0.6.191 (Mac-Prüfung 0.6.190: Serien matched 33.892 → 33.818 nach dem Beitritt): die Folge wird
-                            # in der Datenbank-Reihe gleich nachgeprüft (wie im Vorlagenweg), statt nur „erkannt“ zu bleiben
-                            verified=self.join_episode(entry['source'],joined)
                             if verified:recognized=chosen=verified
                             diagnostics.event('catalog_sender_series_joined',title=str(joined.get('title') or '')[:90],
                                               reference_id=joined.get('reference_id'))
