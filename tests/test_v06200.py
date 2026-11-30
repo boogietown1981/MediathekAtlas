@@ -63,5 +63,33 @@ class ImdbFileLeads(unittest.TestCase):
         self.assertEqual(out[0]['imdb_id'], 'tt1109624')
 
 
+class ImdbFileLeadsAfterMatching(unittest.TestCase):
+    """Mac-Prüfung 0.6.200 (3): der Abgleich gab der TMDB-Datei (720p, größer) bereits tt1109624 – die NFO-IMDb-Datei führt
+    trotzdem; 101 Dalmatiner: .mkv ohne NFO (Abgleich-tt) und .mp4 mit NFO-tt → die NFO-Datei führt."""
+
+    def test_paddington_matched(self):
+        a = row(1, 'Paddington (2014).mkv', 'Paddington', 2014, gb=2)
+        a['imdb_id'] = 'tt1109624'
+        b = row(2, 'Paddington (2014) 720p.mkv', 'Paddington', 2014, ref='tt1109624', gb=8)
+        b['tmdb_id'] = '116149'
+        out = lokal.group_versions([b, a])
+        self.assertEqual(len(out), 1)
+        self.assertEqual((out[0]['id'], out[0]['imdb_id'], out[0]['tmdb_id']), (a['id'], 'tt1109624', '116149'))
+
+    def test_dalmatiner(self):
+        a = row(1, '101 Dalmatiner (1996).mp4', '101 Dalmatiner', 1996, gb=2)
+        a['imdb_id'] = 'tt0115433'
+        b = row(2, '101 Dalmatiner (1996) 1080p.mkv', '101 Dalmatiner', 1996, ref='tt0115433', gb=8)
+        out = lokal.group_versions([b, a])
+        self.assertEqual((len(out), out[0]['imdb_id']), (1, 'tt0115433'))
+
+    def test_imdb_id_taken_over_when_no_file_has_nfo_imdb(self):
+        a = row(1, 'Film (2001) 1080p.mkv', 'Film', 2001, ref='tt0000123', gb=9)
+        b = row(2, 'Film (2001) 720p.mkv', 'Film', 2001, ref='tt0000123', gb=2)
+        b['tmdb_id'] = '555'
+        out = lokal.group_versions([a, b])
+        self.assertEqual((len(out), out[0]['id'], out[0]['tmdb_id']), (1, a['id'], '555'))
+
+
 if __name__ == '__main__':
     unittest.main()

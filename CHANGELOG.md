@@ -1,3 +1,7 @@
+## 0.6.201 – Mac-Prüfung 0.6.200 (BEFUND-06200, Punkt 3); auf 0.6.200
+- `lokal.group_versions`: Reihenfolge der Fassungen – Kennung, dann IMDb-Nummer aus der eigenen NFO (`imdb_id`), dann IMDb aus dem Abgleich, dann Qualität (0.6.200 ließ die TMDB-Datei führen, sobald der Abgleich ihr dieselbe tt-Nummer gab: Paddington, 101 Dalmatiner). Fehlende `imdb_id`/`tmdb_id` der führenden Datei kommen aus einer anderen Fassung.
+- tests/test_v06200.py erweitert (gegen 0.6.200 rot).
+
 ## 0.6.200 – Mac-Prüfung 0.6.198/0.6.199 (BEFUND-06198-06199); auf 0.6.199
 - `Service.topic_majority_idle`: die Regel „eine Sendung – eine Kennung“ (`_topic_majority_pass`) auch bei `recognition_idle`, höchstens alle 6 Stunden (`topic_majority_idle_at`). Grund: von 0.6.183 aus setzte `requeue_sender_majority` die IMDb-Werke von Forum am Freitag/Berlin und wir! 3 s vor dem Einmal-Lauf auf pending, der sie deshalb nicht sah (Offline-Gegenprobe am Mac: 528 Werke).
 - `lokal.group_versions`: Datei mit IMDb-Nummer führt vor einer nur mit TMDB (Paddington).

@@ -1057,7 +1057,10 @@ def group_versions(rows):
             # eine Datei mit Kennung führt, unter ihnen die beste
             # 0.6.200 (Mac-Prüfung 0.6.199: Paddington-Kachel trug nur tmdb, weil die TMDB-Datei vorn stand): eine Datei mit
             # IMDb-Nummer führt vor einer nur mit TMDB
-            cluster.sort(key=lambda r: (bool(rk(r)), any(k.startswith('imdb:') for k in _ref_keys(r)), _quality(r)), reverse=True)
+            # 0.6.201 (Mac-Prüfung 0.6.200: der Abgleich gab der TMDB-Datei dieselbe tt-Nummer, 720p entschied wieder): zuerst die
+            # Datei mit IMDb-Nummer aus der eigenen NFO, dann die mit IMDb-Nummer aus dem Abgleich
+            cluster.sort(key=lambda r: (bool(rk(r)), bool(r.get('imdb_id')), any(k.startswith('imdb:') for k in _ref_keys(r)),
+                                        _quality(r)), reverse=True)
             main = cluster[0]
             minutes = {round((r.get('duration') or 0) / 60) for r in cluster if r.get('duration')}
             spread = len(minutes) > 1 and max(minutes) - min(minutes) > max(2, min(minutes) * .03)
@@ -1077,6 +1080,10 @@ def group_versions(rows):
                     us = [r for r in cluster[1:] if isinstance(r.get('us_age'), int)]
                     if us:
                         main['us_age'] = max(r['us_age'] for r in us)
+            # 0.6.201: fehlt der führenden Datei eine Kennung aus der NFO, gilt die einer anderen Fassung (Bewertung, Altersangabe)
+            for field in ('imdb_id', 'tmdb_id'):
+                if not main.get(field):
+                    main[field] = next((r[field] for r in cluster[1:] if r.get(field)), main.get(field) or '')
             if not main.get('poster') and not main.get('local_poster'):
                 donor = next((r for r in cluster[1:] if r.get('poster') or r.get('local_poster')), None)
                 if donor:
