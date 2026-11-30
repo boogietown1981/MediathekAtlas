@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.194
+# MediathekAtlas · 0.6.195
+
+## Neu in 0.6.195: Lokale Filme ohne Doppel, Kinderecke übersichtlicher
+- Mehrere Dateien desselben Films stehen als Fassungen in EINER Kachel – auch solange der Abgleich noch läuft (gleicher Titel und gleiches Jahr) und über verschiedene Archivordner hinweg. Andere Schnittfassungen (Extended, Director's Cut, Kinofassung) sind in derselben Kachel wählbar, mit Laufzeit.
+- Kinderecke: Jede Reihe zeigt höchstens 20 Kacheln; „Alle …“ am Reihenende öffnet die ganze Kategorie als Raster zum Herunterscrollen, „← Zurück“ führt zurück.
+- Ein Titel, den das Einlesen gerade ersetzt hat, erzeugt beim Abgleich keine Fehlermeldung mehr.
 
 ## Neu in 0.6.194: Karte „Lokale Medien“ im Dashboard
 - Im Katalog (Quelle „Alle“ und „Lokales Archiv“) steht über den Kacheln eine Karte „Lokale Medien“: Filme, Serien und Folgen, Zuordnung, Einlesen mit Fortschritt, „Jetzt einlesen“ und „Ordner verwalten“.

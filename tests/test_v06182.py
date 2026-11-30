@@ -71,7 +71,8 @@ class VersionRules(unittest.TestCase):
                                     for i in (1, 2, 3, 4)])), 4)
         self.assertEqual(len(tiles([row(1, 'Teil.CD1.mkv', ref_title='Teil'), row(2, 'Teil.CD2.mkv', ref_title='Teil')])), 2)
         self.assertEqual(len(tiles([row(1, 'Snow White and the Huntsman - (2012) - 1080p.mp4', ref_title='Snow White and the Huntsman', ref_year=2012, minutes=132),
-                                    row(2, 'SNOW_WHITE_AND_THE_HUNTSMAN.theatrical.mp4', ref_title='Snow White and the Huntsman', ref_year=2012, minutes=127)])), 2)
+                                    row(2, 'SNOW_WHITE_AND_THE_HUNTSMAN.theatrical.mp4', ref_title='Snow White and the Huntsman', ref_year=2012, minutes=127)])), 1)
+        # 0.6.195 (Björn 30.11.: Fassungen innerhalb eines Films): Kinofassung = wählbare Fassung derselben Kachel (vorher eigene Kachel)
         # Hobbit 161/81/81: die zwei Kurzfassungen gehören zusammen, die lange bleibt eigen
         out = tiles([row(1, 'Der Hobbit - (2013) - 1080p - H264 AAC.mp4', ref_title='Der Hobbit', minutes=161, gb=14.7),
                      row(2, 'Der Hobbit - (2013) - 1080p - H264 AC-3.mp4', ref_title='Der Hobbit', minutes=81),

@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.195 – Lokale Doppel, Kinderecke-Reihen (30. November 2026)
+- Automatisch: tests/test_v06195.py, Klicktest kids_corner, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.195.
+
 ## 0.6.194 – Hinweise BEFUND-06193 (30. November 2026)
 - Automatisch: tests/test_v06193.py, Klicktest lokal_archive.cjs (Karte „Lokale Medien“), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.194.
 

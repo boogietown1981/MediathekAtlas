@@ -807,7 +807,8 @@ _EDITION = re.compile(r"(?i)(?:^|[ ._\-\[\(])(director'?s[ ._-]?cut|extended|unc
                       r"special[ ._-]?edition|imax|3d|ultimate[ ._-]?edition|redux|langfassung|ungek(?:ü|ue)rzt)(?=$|[ ._\-\]\)])")
 _PART = re.compile(r'(?i)(?:^|[ ._\-\[\(])(?:cd|disc|disk|part|teil|pt)[ ._-]?(\d{1,2})(?=$|[ ._\-\]\)])|\((\d{1,2})\s*/\s*\d{1,2}\)')
 _STOP = frozenset('der die das the and und ein eine von vom zum zur des dem den mit auf aus for off from les la le el'.split())
-VERSION_SPREAD = 0.10
+VERSION_SPREAD = 0.35     # 0.6.195 (Björn 30.11.: „Fassungen innerhalb eines Films“): Schnittfassungen bis ±35 % in einer Kachel;
+                          # größer (Hobbit 161/81 min) = Teile eines geteilten Films, eigene Kacheln
 
 
 def _norm_words(text):
@@ -886,7 +887,8 @@ def _same_version_group(a, b):
     ta, tb = _title_words(a.get('title')), _title_words(b.get('title'))
     if ta and tb and not ta & tb:            # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
         return False
-    if fa['edition'] != fb['edition'] or fa['part'] != fb['part'] or fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
+    # 0.6.195: eine andere Schnittfassung (Director's Cut, Kinofassung …) ist eine Fassung desselben Films (Björn 30.11.)
+    if fa['part'] != fb['part'] or fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
         return False
     if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
         return False
@@ -902,6 +904,13 @@ def _same_version_group(a, b):
     return True
 
 
+def _name_key(row):
+    """(Titelwörter, Jahr) aus Kennung, NFO oder Dateiname – None ohne Jahr oder Titel."""
+    year = _ref_year(row) or row['_facts'].get('name_year')
+    words = ' '.join(_norm_words(row.get('title')))
+    return (words, int(year)) if words and isinstance(year, int) else None
+
+
 def _quality(row):
     return (row.get('state') == 'ok', _res_rank(row['_facts'].get('res')), row.get('size') or 0, row['id'])
 
@@ -914,6 +923,24 @@ def group_versions(rows):
         key = _ref_key(row)
         if key and row.get('_facts') and not row['_facts'].get('episode') and _fits_reference(row):
             buckets.setdefault(key, []).append(row)
+    # 0.6.195 (Björn 30.11.: „101 Dalmatiner“ (1996) ×2, „Ab in den Knast“ (2006) ×3 als eigene Kacheln, während der Abgleich
+    # mit ~9 Titeln/min noch lief): ohne Kennung gilt gleicher Titel + gleiches Jahr als derselbe Film; eine Datei ohne
+    # Kennung tritt der einen Kennung gleichen Titels und Jahres bei. Zwei verschiedene Kennungen werden nie verbunden.
+    by_name = {}
+    for row in rows:
+        if row.get('_facts') and not row['_facts'].get('episode'):
+            nk = _name_key(row)
+            if nk:
+                by_name.setdefault(nk, []).append(row)
+    for nk, members in by_name.items():
+        if len(members) < 2:
+            continue
+        keys = {_ref_key(r) for r in members if _ref_key(r) and _fits_reference(r)}
+        loose = [r for r in members if not _ref_key(r)]
+        if len(keys) > 1 or not loose:
+            continue
+        target = next(iter(keys)) if keys else 'name:%s:%s' % nk
+        buckets.setdefault(target, []).extend(loose)
     drop = set()
     for members in buckets.values():
         if len(members) < 2:
@@ -929,7 +956,10 @@ def group_versions(rows):
             if len(cluster) < 2:
                 continue
             main = cluster[0]
-            main['versions'] = [{'id': r['id'], 'label': version_label(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
+            minutes = {round((r.get('duration') or 0) / 60) for r in cluster if r.get('duration')}
+            spread = len(minutes) > 1 and max(minutes) - min(minutes) > max(2, min(minutes) * .03)
+            label = lambda r: version_label(r) + (' · %d min' % round(r['duration'] / 60) if spread and r.get('duration') else '')
+            main['versions'] = [{'id': r['id'], 'label': label(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
                                  'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
                                  'resolution': r['_facts'].get('res') or ''} for r in cluster]
             # 0.6.188 (Mac-Prüfung 0.6.187: Narnia ohne FSK, weil nur eine Nebenfassung eine NFO-Freigabe hatte): dieselbe

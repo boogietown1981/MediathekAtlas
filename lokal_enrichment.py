@@ -80,8 +80,19 @@ def nfo_lookup(lookup, imdb_id, tmdb_id, row, archive=archive_candidate):
     return wrapped
 
 
+def _gone(exc):
+    return isinstance(exc, ValueError) and 'nicht im Katalog' in str(exc)
+
+
 def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch=None, archive=archive_candidate):
-    imdb_id, tmdb_id, row = _nfo_ids(root, item_id)
+    # 0.6.195 (Mac-Prüfung 0.6.194: 11× ERROR „Lokales Archiv-Titel nicht im Katalog“ beim Neu-Einlesen eines großen Ordners):
+    # ein Titel aus der Warteschlange, den das Einlesen inzwischen ersetzt oder entfernt hat, wird still übersprungen
+    try:
+        imdb_id, tmdb_id, row = _nfo_ids(root, item_id)
+    except ValueError as exc:
+        if _gone(exc):
+            return {'status': 'gone', 'offline_only': True}
+        raise
     offline_only = False
     if lookup is None:
         # 0.6.193 (Diagnose Air 30.11., L5: 9,4 Titel/min): eine IMDb-Nummer aus der NFO, die das IMDb-Archiv kennt,
@@ -93,7 +104,12 @@ def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch
         else:
             import core
             lookup = core.candidates
-    result = engine.enrich(SPEC, root, item_id, settings, lookup=nfo_lookup(lookup, imdb_id, tmdb_id, row, archive), now=now, force=force)
+    try:
+        result = engine.enrich(SPEC, root, item_id, settings, lookup=nfo_lookup(lookup, imdb_id, tmdb_id, row, archive), now=now, force=force)
+    except ValueError as exc:
+        if _gone(exc):
+            return {'status': 'gone', 'offline_only': True}
+        raise
     if result.get('cached'):
         offline_only = True
     try:
@@ -101,6 +117,8 @@ def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch
         if art.get('status') not in ('complete', 'skip', 'no_key'):
             offline_only = False
     except Exception as exc:       # das Nachladen kostet nie den Abgleich
+        if _gone(exc):
+            return {**result, 'offline_only': offline_only}
         try:
             import diagnostics
             diagnostics.error('lokal_artwork_failed', exc)

@@ -52,7 +52,7 @@
     else face.textContent = opts.letter;
     if (opts.badge) face.append(make('span', 'kids-dot', String(opts.badge)));
     b.append(face, make('span', 'kids-chip-name', name));
-    b.onclick = () => { state.filter = id; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+    b.onclick = () => { state.filter = id; state.back = null; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
     return b;
   }
   let chipsWrapped = false;
@@ -146,7 +146,7 @@
     b.setAttribute('aria-label', 'Alle ' + n + ' ' + name + ' anzeigen');
     const th = make('span', 'kids-thumb no-picture'); th.append(make('span', 'kids-letter', '→'));
     b.append(th, make('span', 'kids-title', 'Alle ' + n + ' ' + name));
-    b.onclick = () => { state.filter = filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+    b.onclick = () => { state.back = state.filter; state.filter = filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
     return b;
   }
   function row(title, note, list, grid, all, more, wide) {
@@ -158,7 +158,9 @@
     if (more) box.append(moreTile(more.n, more.filter, more.name, box.classList.contains('is-posters')));
     sec.append(h, grid ? box : scroller(box)); return sec;
   }
-  const STRIP = 40;          // Kacheln je Reihe in „Alle“; der Rest über „Alle …“ bzw. die Auswahl oben
+  // 0.6.195 (Björn 30.11.: „bei 100 Titeln je Kategorie nur noch am Scrollen“): 20 statt 40 Kacheln je Reihe, der Rest
+  // über die Kachel „Alle …“ am Reihenende als Raster zum Herunterscrollen (mit „← Zurück“)
+  const STRIP = 20;         // Kacheln je Reihe in „Alle“; der Rest über „Alle …“ bzw. die Auswahl oben
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   // 0.6.93: Filme und Serien in wenigen Gruppen statt einer langen Reihe (kids_catalog.GROUPS). Ohne Gruppen
   // (ältere Server) bleibt es bei einer Reihe „Filme“ bzw. „Serien“.
@@ -198,6 +200,12 @@
       p.append(make('small', '', 'Für Eltern: In MediathekAtlas unter Plattformen → YouTube → „Kanal-Abos“ einen Kanal abonnieren. Fertig geladene Videos erscheinen dann hier, auch ohne Internet. Kinderfilme und Kinderserien aus dem Katalog erscheinen, sobald sie nach dem Abgleich eindeutig als „Kinder“ eingeordnet sind.'));
       main.append(p); return;
     }
+    if (state.back !== undefined && state.back !== null && state.filter !== state.back && state.filter !== 'all') {
+      const head = make('div', 'kids-series-head');
+      const back = make('button', 'kids-round kids-back', '← Zurück'); back.type = 'button';
+      back.onclick = () => { state.filter = state.back; state.back = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+      head.append(back); main.append(head);
+    }
     if (state.filter === 'new') { main.append(row('Neu für dich', '', state.videos.filter(v => v.new), true)); return; }
     if (state.filter === 'live') { renderLive(main); return; }
     if (state.filter === 'movies') { grouped(main, state.movies, 'Filme'); return; }
@@ -212,7 +220,8 @@
       main.append(row(c ? c.name : 'Kanal', '', state.videos.filter(v => v.abo === state.filter), true)); return;
     }
     const fresh = state.videos.filter(v => v.new);
-    if (fresh.length) main.append(row('Neu für dich', count(fresh.length, 'Video', 'Videos'), fresh.slice(0, 30)));
+    if (fresh.length) main.append(row('Neu für dich', count(fresh.length, 'Video', 'Videos'), fresh.slice(0, STRIP), false, fresh,
+      fresh.length > STRIP ? {n: fresh.length, filter: 'new', name: 'Videos'} : null));
     const started = [...state.videos, ...state.movies].filter(v => v.progress > 0);
     if (started.length) main.append(row('Weiterschauen', '', started.slice(0, 20), false, null, null, true));
     const cut = (n, filter, name) => (n > STRIP ? {n, filter, name} : null);

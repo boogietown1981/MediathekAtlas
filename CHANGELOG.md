@@ -1,3 +1,9 @@
+## 0.6.195 – Björn 30.11. 17:02 (lokale Doppel, Kinderecke-Reihen), Mac-Prüfung 0.6.194; auf 0.6.194
+- `lokal.group_versions`: ohne Kennung gilt (Titelwörter, Jahr) als derselbe Film (`_name_key`); Dateien ohne Kennung treten der einen Kennung gleichen Titels/Jahres bei, zwei verschiedene Kennungen nie; Schnittfassungen (edition) in derselben Kachel, `VERSION_SPREAD` 0,35; Fassungslabel mit Laufzeit, wenn die Fassungen verschieden lang sind.
+- `lokal_enrichment.enrich`: Titel „nicht im Katalog“ (vom Einlesen ersetzt) → `status: gone` ohne ERROR.
+- Kinderecke (kids.js): `STRIP` 20 statt 40, „Neu für dich“ mit „Alle …“-Kachel, Rasteransicht mit „← Zurück“.
+- tests/test_v06195.py; test_v06182 (Kinofassung jetzt Fassung derselben Kachel).
+
 ## 0.6.194 – Mac-Prüfung 0.6.193 (BEFUND-06193, Hinweise); auf 0.6.193
 - Dashboard: Karte „Lokale Medien“ über dem Katalog bei Quelle „Alle“/„Lokales Archiv“ (`refreshLokalCard`, `GET /api/lokal-platform`, 3 s bei laufendem Einlesen); Knopf „Ordner verwalten“.
 - `_reihe_extended`: mehrere gleichnamige Reihen, deren Name das Sender-Thema ist → die eine mit Folgen und Laufzeit ±25 % (Sherlock); ungeprüfte Reihe braucht ≥ 2 IMDb-Folgen (`reihe_eine_folge`, Steve McQueen – Król luzu).
