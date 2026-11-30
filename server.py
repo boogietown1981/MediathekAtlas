@@ -1526,6 +1526,11 @@ def get_fs_native(self,path):
 def get_lokal(self,path):
     return self.send(lokal.state(ROOT))
 
+# 0.6.194 (Mac-Prüfung 0.6.193: im Dashboard nur die Zählzeile „Lokales Archiv: 9“): Karte „Lokale Medien“ im Katalog
+@ROUTES.get('/api/lokal-platform')
+def get_lokal_platform(self,path):
+    return self.send(lokal_platform())
+
 @ROUTES.post('/api/lokal-dirs')
 def post_lokal_dirs(self,path,d):
     # 0.6.153: Eingabefehler (relativer Pfad, Laufwerkswurzel) als Antwort, nicht als ERROR im Protokoll

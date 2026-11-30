@@ -145,6 +145,9 @@ async function waitFor(url, seconds) {
     const cards = await page.$$eval('#atlas-cross-items .atlas-uc-card', n => n.map(c => c.textContent));
     if (cards.length !== films) problems.push('Katalog-Kacheln: ' + cards.length);
     if (!cards.every(t => /Geladen/.test(t))) problems.push('Kacheln ohne „Geladen“: ' + cards.join(' | '));
+    // 0.6.194: Karte „Lokale Medien“ im Dashboard mit Bestand und „Jetzt einlesen“
+    await page.waitForFunction(() => { const h = document.getElementById('atlas-lokal-dashboard'); return h && !h.hidden && /Lokale Medien/.test(h.textContent) && /Jetzt einlesen|Wird eingelesen/.test(h.textContent); },
+      null, { timeout: 15000 }).catch(() => problems.push('Dashboard: Karte „Lokale Medien“ fehlt'));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'lokal-katalog.png') });
     // Titelseite
     await page.locator('#atlas-cross-items .atlas-uc-card', { hasText: 'Das Boot' }).first().locator('button', { hasText: 'Details' }).click();

@@ -1,3 +1,9 @@
+## 0.6.194 – Mac-Prüfung 0.6.193 (BEFUND-06193, Hinweise); auf 0.6.193
+- Dashboard: Karte „Lokale Medien“ über dem Katalog bei Quelle „Alle“/„Lokales Archiv“ (`refreshLokalCard`, `GET /api/lokal-platform`, 3 s bei laufendem Einlesen); Knopf „Ordner verwalten“.
+- `_reihe_extended`: mehrere gleichnamige Reihen, deren Name das Sender-Thema ist → die eine mit Folgen und Laufzeit ±25 % (Sherlock); ungeprüfte Reihe braucht ≥ 2 IMDb-Folgen (`reihe_eine_folge`, Steve McQueen – Król luzu).
+- Werke unbekannter Art mit (k/n) und ≥ 60 min: `catalog.unknown_multipart` → `miniseries_part` (Weißes Haus (2/2), Dasslers); Neusuche-Schlüssel `multipart_unknown_v06194`.
+- tests/test_v06193.py erweitert, Klicktest lokal_archive (Dashboard-Karte); Fixtures test_v06190/test_v06192 mit zweiter Folge.
+
 ## 0.6.193 – Diagnose Air 30.11. nachmittags (Lokale Medien, L1–L6); auf 0.6.192
 - L1 `lokal.start_sync` merkt während eines Laufs einen Nachlauf vor (`_AGAIN`), `_run` liest danach erneut ein; `should_sync` wahr, solange ein eingetragener Ordner nie eingelesen wurde (auch bei „nur von Hand“); Ordnerliste „wartet – wird direkt danach eingelesen“.
 - L2 `lokal.loose_episode`: Datei in Staffelordner (Staffel/Season/Series n, Sn) oder unter tvshow.nfo = Folge; Nummer aus Folge/Episode/E/Teil n oder führender Zahl; `<movie>`-NFO geht vor. `DESCRIBE_VERSION` 6193 (einmal alles neu lesen, frühere Filme werden Folgen).

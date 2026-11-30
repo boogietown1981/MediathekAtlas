@@ -38,9 +38,14 @@ REIHE_ROWS = {
         'tt361\ttvEpisode\tEpisode #1.1\tEpisode #1.1\t0\t2001\t\\N\t\\N\tAction',
         'tt370\ttvSeries\tHomo Sapiens\tHomo sapiens\t0\t1997\t\\N\t50\tDocumentary',
         'tt371\ttvEpisode\tEpisode #1.1\tEpisode #1.1\t0\t1997\t\\N\t\\N\tDocumentary',
+        'tt380\ttvMiniSeries\tSteve McQueen\tSteve McQueen\t0\t\\N\t\\N\t\\N\tDocumentary',
+        'tt381\ttvEpisode\tEpisode #1.1\tEpisode #1.1\t0\t\\N\t\\N\t\\N\tDocumentary',
+        'tt390\ttvSeries\tSherlock\tSherlock\t0\t1984\t\\N\t\\N\tCrime',
+        'tt391\ttvSeries\tSherlock\tSherlock\t0\t2002\t\\N\t\\N\tCrime',
     ],
     'episode': ['tt301\ttt300\t1\t1', 'tt311\ttt310\t1\t1', 'tt321\ttt320\t1\t1', 'tt331\ttt330\t1\t1',
-                'tt341\ttt340\t1\t1', 'tt361\ttt360\t1\t1', 'tt371\ttt370\t1\t1'],
+                'tt341\ttt340\t1\t1', 'tt361\ttt360\t1\t1', 'tt371\ttt370\t1\t1',
+                'tt3021\ttt300\t1\t2', 'tt3221\ttt320\t1\t2', 'tt3811\ttt380\t1\t1'],
 }
 
 MOVIE_NFO = '<movie><title>Das Boot</title><year>1981</year><uniqueid type="imdb">tt0082096</uniqueid></movie>'
@@ -254,6 +259,9 @@ class ReiheMisses(unittest.TestCase):
         (meta, cand), _ = self.hit('Sherlock – Das letzte Problem', 88, 'Sherlock')
         self.assertEqual(cand['reference_id'], 'tt320')
 
+    def test_one_episode_is_no_reihe(self):
+        self.assertEqual(self.hit('Steve McQueen – Król luzu', 77, 'Kino – Mistrzowie kina'), (None, 'reihe_eine_folge'))
+
     def test_film_title_is_no_reihe(self):
         self.assertEqual(self.hit('Edgar Wallace: Der Zinker', 89), (None, 'folge_ist_film'))
         self.assertIsNone(self.hit('Largo Winch: Die Burma Verschwörung – Spielfilm', 114)[0])
@@ -285,6 +293,15 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("source==='lokal' || $('discover')?.hidden", js)
         svc = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertEqual(svc.count('self.requeue_multipart_unknown()'), 2)
+        self.assertIn("'multipart_unknown_v06194'", svc)                     # 0.6.194: noch einmal, jetzt mit Regel
+        self.assertIn("catalog.unknown_multipart(m,entry['source'])", svc)
+        self.assertIn("hit=catalog.miniseries_part(dict(m,kind='movie'),entry['source'])", svc)
+        self.assertTrue(catalog.unknown_multipart({'title': 'x'}, {'title': 'Das weiße Haus am Rhein (2/2)', 'duration': 5400}))
+        self.assertFalse(catalog.unknown_multipart({'title': 'x'}, {'title': 'Das weiße Haus am Rhein (2/2)', 'duration': 1500}))
+        self.assertFalse(catalog.unknown_multipart({'title': 'x'}, {'title': 'Tagesschau', 'duration': 5400}))
+        js = (ROOT / 'web/unified_catalog.js').read_text(encoding='utf-8')
+        self.assertIn("window.api('lokal-platform')", js)
+        self.assertIn("@ROUTES.get('/api/lokal-platform')", src)
 
 
 if __name__ == '__main__':

@@ -3045,11 +3045,19 @@ def _reihe_extended(m,row,pairs):
     part=REIHE_PART.search(str(m.get('title') or ''))
     k=int(part.group(1)) if part else None
     found={};series_only={};seen=[]
+    topic_key=key(str(row.get('topic') or ''))
     for series,ep in pairs:
         if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
         if REIHE_EDITION.search(series) or REIHE_EDITION.search(ep):continue
         meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
         cands=[c for c in archive.candidates(row,meta) if c.get('kind')=='series']
+        if len(cands)>1 and topic_key and topic_key in {key(n) for n in reihe_names(series)}:
+            # 0.6.194 (Mac-Prüfung 0.6.193: „Sherlock – Das letzte Problem“ unter Thema „Sherlock“ blieb offen – drei Reihen
+            # „Sherlock“): nennt das Thema die Reihe, gilt unter gleichnamigen die eine mit Folgen und passender Laufzeit (±25 %)
+            duration=row.get('duration') or 0
+            fit=[c for c in cands if duration and c.get('reference_runtime_seconds')
+                 and abs(c['reference_runtime_seconds']-duration)<=duration*.25 and archive.has_episodes(c.get('reference_id'))]
+            if len(fit)==1:cands=fit
         if cands:seen.append('%s:%d:%s'%(series[:40],len(cands),','.join(str((c.get('reference_runtime_seconds') or 0)//60) for c in cands[:3])))
         if len(cands)!=1:continue                     # nur ein eindeutiger Reihenname
         cand=cands[0];sid=cand.get('reference_id')
@@ -3108,6 +3116,10 @@ def _reihe_extended(m,row,pairs):
         elif not runtime and len(meta['title'].split())<2:why='reihe_ohne_laufzeit'
         elif len(meta['title'])<6:why='name_kurz'
         elif _reihe_ep_is_film(archive,meta.get('episode_title'),duration):why='folge_ist_film'
+        # 0.6.194 (Mac-Prüfung 0.6.193: „Steve McQueen – Król luzu“ → Miniserie „Steve McQueen“ ohne Jahr mit 1 Folge):
+        # eine Reihe hat mindestens zwei IMDb-Folgen
+        elif len(archive._lookup('SELECT tconst FROM title_episode WHERE parentTconst=? LIMIT 2',(cand.get('reference_id'),),
+                                 ('reihe_two_episodes',cand.get('reference_id'))))<2:why='reihe_eine_folge'
     if why:
         if seen:
             # 0.6.191 (Mac-Prüfung 0.6.190: „Mörder ohne Gesicht – Kommissar Wallander“, „Maria Wern, Kripo Gotland –
@@ -3254,6 +3266,11 @@ def miniseries_v06190_works(c):
     for wid,title in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')""").fetchall():
         if RUNTIME_PART.search(title or '') or reihe_pairs(title):out.append(wid)
     return out
+
+def unknown_multipart(m,source):
+    """0.6.194: work of unknown kind with a part number (k/n) and at least 60 min – checked as part of a miniseries."""
+    title=str((source or {}).get('title') or (m or {}).get('title') or '')
+    return bool(RUNTIME_PART.search(title) and int((source or {}).get('duration') or 0)>=3600)
 
 def multipart_unknown_v06193_works(c):
     """0.6.193 (Mac-Prüfung 0.6.192, 3: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (1/2)/(2/2)“ – Art unbekannt, „zu prüfen“,

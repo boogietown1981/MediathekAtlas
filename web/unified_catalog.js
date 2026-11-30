@@ -179,8 +179,8 @@
     const lokal=p.source==='lokal';
     const load=el('button',p.running?(small?'…':lokal?'Wird eingelesen …':'Katalog wird geladen …'):(small?'↻':lokal?'↻ Jetzt einlesen':'↻ Katalog jetzt laden'));load.type='button';load.disabled=!!p.running;
     load.title=lokal?'Archivordner jetzt einlesen':'Katalog von '+p.name+' jetzt neu laden';
-    load.onclick=async()=>{load.disabled=true;try{await window.api(SYNC[p.source],{});}catch(e){load.textContent=e.message;}setTimeout(inTab?()=>mountTabBoard(p.source):refreshPortalBoard,1500);};
-    const open=el('button',inTab?'Im Dashboard anzeigen':small?'Öffnen':'Plattform öffnen');open.type='button';
+    load.onclick=async()=>{load.disabled=true;try{await window.api(SYNC[p.source],{});}catch(e){load.textContent=e.message;}setTimeout(inTab?()=>mountTabBoard(p.source):lokal&&!small?()=>refreshLokalCard().catch(()=>{}):refreshPortalBoard,1500);};
+    const open=el('button',inTab?'Im Dashboard anzeigen':small?'Öffnen':lokal?'Ordner verwalten':'Plattform öffnen');open.type='button';
     open.onclick=inTab?()=>{document.querySelector('[data-view="discover"]')?.click();document.querySelector('[data-catalog-source="'+p.source+'"]')?.click();}:
       ()=>{document.querySelector('[data-view="portals"]')?.click();document.querySelector('.platform-tab[data-platform="'+p.source+'"]')?.click();};
     return [load,open];
@@ -251,8 +251,31 @@
     if (visible) tabTimers[src]=setTimeout(()=>mountTabBoard(src),p.running?4000:15000);
   }
   window.AtlasPlatformBoard={mount:mountTabBoard};
+  // 0.6.194 (Björn 30.11.: „sehe ich sie im Dashboard nicht“; Mac-Prüfung 0.6.193: nur die Zählzeile): eigene Karte
+  // „Lokale Medien“ über dem Katalog bei Quelle „Alle“ und „Lokales Archiv“ – Bestand, Zuordnung, Einlesen mit Fortschritt,
+  // „Jetzt einlesen“. Die Plattform-Übersicht der anderen Kataloge bleibt unter Verwaltung → Status & Abgleich.
+  let lokalTimer=0,lokalSeq=0;
+  async function refreshLokalCard() {
+    clearTimeout(lokalTimer);
+    const content=$('atlas-source-content');
+    if (!content?.parentElement) return;
+    let host=$('atlas-lokal-dashboard');
+    const show=(source==='all'||source==='lokal')&&!$('discover')?.hidden;
+    if (!show) {if(host)host.hidden=true;return;}
+    const seq=++lokalSeq;let p;
+    try {p=await window.api('lokal-platform');}catch(e){return;}
+    if (seq!==lokalSeq) return;
+    if (!p||(!p.folders&&source!=='lokal')) {if(host)host.hidden=true;return;}   // ohne Archivordner nur unter „Lokales Archiv“
+    if (!host) {host=el('section',undefined,'background-status atlas-portal-dashboard atlas-lokal-dashboard');host.id='atlas-lokal-dashboard';
+      host.setAttribute('aria-label','Lokale Medien: Bestand und Einlesen');content.parentElement.insertBefore(host,content);}
+    const grid=el('div',undefined,'atlas-portal-grid');grid.append(portalCard(p,false));
+    host.replaceChildren(el('h2','Lokale Medien · Bestand, Zuordnung & Einlesen','atlas-dashboard-heading'),grid);
+    host.hidden=false;
+    lokalTimer=setTimeout(()=>refreshLokalCard().catch(()=>{}),p.running?3000:15000);
+  }
+  window.AtlasLokalCard={refresh:refreshLokalCard};
   // Returning to the catalogue restarts the overview polling (it pauses while the view is hidden).
-  document.querySelector('[data-view="discover"]')?.addEventListener?.('click', () => setTimeout(() => refreshPortalBoard().catch(() => {}), 0));
+  document.querySelector('[data-view="discover"]')?.addEventListener?.('click', () => setTimeout(() => {refreshPortalBoard().catch(() => {});refreshLokalCard().catch(() => {});}, 0));
   document.addEventListener?.('atlas-view', event => { if (event.detail?.view==='status') refreshPortalBoard().catch(() => {}); });
   async function refreshPortalBoard() {
     clearTimeout(portalTimer);
@@ -300,6 +323,7 @@
     refresh();
     // The overview must never block the catalogue itself.
     refreshPortalBoard().catch(e=>console.warn('MediathekAtlas: Katalog-Übersicht',e));
+    refreshLokalCard().catch(e=>console.warn('MediathekAtlas: Lokale Medien',e));
   }
   function labelSource(item) {return item.source==='netzkino'?'Netzkino':PORTALS[item.source]||'ARD, ZDF & Co.';}
   function medRow(item) {

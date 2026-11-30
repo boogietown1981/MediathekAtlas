@@ -301,18 +301,19 @@ class Service:
         if ids:diagnostics.event('catalog_miniseries_v06190_requeued',works=len(ids))
         return len(ids)
     def requeue_multipart_unknown(self):
-        """0.6.193, once with the IMDb archive ready: open works of unknown kind with a part number (k/n) – searched again."""
+        """0.6.193/0.6.194, once with the IMDb archive ready: open works of unknown kind with a part number (k/n) – searched again
+        (0.6.194: now as miniseries part, catalog.unknown_multipart; the 0.6.193 run had no rule for them)."""
         import imdb_archive
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'multipart_unknown_v06193',False):return 0
+                if catalog.get_state(c,'multipart_unknown_v06194',False):return 0
                 ids=catalog.multipart_unknown_v06193_works(c)
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
-                catalog.set_state(c,'multipart_unknown_v06193',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'multipart_unknown_v06194',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
-            self.busy('multipart_unknown_v06193');return 0
+            self.busy('multipart_unknown_v06194');return 0
         if ids:diagnostics.event('catalog_multipart_unknown_requeued',works=len(ids))
         return len(ids)
     def requeue_sender_series(self):
@@ -1672,6 +1673,15 @@ class Service:
             judged=catalog.match_meta(m,entry['source'])
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
+            if not chosen and m.get('kind')=='unknown' and catalog.unknown_multipart(m,entry['source']):
+                # 0.6.194 (Mac-Prüfung 0.6.193: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (2/2)“ – Art unbekannt, nie
+                # als Mehrteiler gesucht): ein Spielfilm-langes Werk mit Teilnummer (k/n) wird als Mehrteiler-Teil geprüft
+                hit=catalog.miniseries_part(dict(m,kind='movie'),entry['source'])
+                if hit:
+                    judged,chosen=hit;recognized=chosen
+                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
+                                      season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
+                                      verified=True,unknown_kind=True)
             if not chosen and m.get('kind')=='movie':
                 hit=catalog.reihe_episode(m,entry['source'])   # 0.6.177/0.6.184
                 if not hit or hit[1].get('reihe_unverified'):

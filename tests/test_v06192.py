@@ -32,7 +32,8 @@ ROWS = {
         'tt240\ttvSeries\tZeitreise\tZeitreise\t0\t2018\t\\N\t\\N\tDrama',
         'tt241\ttvEpisode\tAnfang\tAnfang\t0\t2018\t\\N\t\\N\tDrama',
     ],
-    'episode': ['tt201\ttt200\t1\t2', 'tt211\ttt210\t1\t1', 'tt221\ttt220\t1\t1', 'tt231\ttt230\t1\t1', 'tt241\ttt240\t1\t1'],
+    'episode': ['tt201\ttt200\t1\t2', 'tt211\ttt210\t1\t1', 'tt221\ttt220\t1\t1', 'tt231\ttt230\t1\t1', 'tt241\ttt240\t1\t1',
+                'tt2021\ttt200\t1\t3', 'tt2221\ttt220\t1\t2', 'tt2321\ttt230\t1\t2', 'tt2421\ttt240\t1\t2'],
 }
 
 

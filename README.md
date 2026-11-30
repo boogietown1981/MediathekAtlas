@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.193
+# MediathekAtlas · 0.6.194
+
+## Neu in 0.6.194: Karte „Lokale Medien“ im Dashboard
+- Im Katalog (Quelle „Alle“ und „Lokales Archiv“) steht über den Kacheln eine Karte „Lokale Medien“: Filme, Serien und Folgen, Zuordnung, Einlesen mit Fortschritt, „Jetzt einlesen“ und „Ordner verwalten“.
+- Reihenfilme: „Sherlock – Das letzte Problem“ steht unter Sherlock; eine IMDb-Miniserie mit nur einer Folge gilt nicht als Reihe.
+- Mehrteiler wie „Das weiße Haus am Rhein (2/2)“ oder „Die Dasslers (2/2)“ werden auch dann als Teil erkannt, wenn die Art des Werks unbekannt war.
 
 ## Neu in 0.6.193: Lokale Medien zuverlässiger einlesen und im Dashboard sehen; Reihenfilme ohne Fehlgriffe
 - Ordner, die du hinzufügst, während schon eingelesen wird, kommen direkt danach dran (vorher erst nach 6 Stunden). Ein neuer Ordner wartet nie auf den Rhythmus.
