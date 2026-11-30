@@ -305,10 +305,11 @@ class Service:
         (Usedom-Krimi „Engelmacher (3)“) are searched again and join it (catalog.prefer_database_series)."""
         try:
             with self.db() as c:
-                if catalog.get_state(c,'sender_series_v06183',False):return 0
+                # 0.6.190: noch einmal (die Vorlage ging in 0.6.183 an prefer_database_series vorbei)
+                if catalog.get_state(c,'sender_series_v06190',False):return 0
                 ids=catalog.sender_series_works(c)
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=0 WHERE id=?",[(w,) for w in ids])
-                catalog.set_state(c,'sender_series_v06183',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'sender_series_v06190',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('sender_series');return 0
@@ -1604,6 +1605,10 @@ class Service:
             numbered=isinstance(m.get('season'),int) and isinstance(m.get('episode'),int)
             if entry and not priority and not numbered and row['state'] in ('pending','retry','review','identified'):
                 known=catalog.series_template_candidate(c,row,entry['source'])
+                # 0.6.190 (Probe 06188 C: 271 Werke „deep und deutlich“ … blieben bei der Sender-Kennung): auch die
+                # Serienvorlage tritt der Datenbank-Reihe gleichen Namens und Themas bei (wie prefer_database_series unten)
+                joined=catalog.prefer_database_series(c,known,entry['source']) if known else None
+                if joined:known=joined
                 if known:
                     import imdb_archive
                     verified=None
@@ -1656,8 +1661,10 @@ class Service:
                 hit=catalog.reihe_episode(m,entry['source']) or catalog.miniseries_part(m,entry['source'])   # 0.6.177/0.6.184
                 if hit:
                     judged,chosen=hit;recognized=chosen
-                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=chosen.get('title'),
-                                      season=chosen.get('season'),episode=chosen.get('episode'),reference_id=chosen.get('reference_id'))
+                    if chosen.get('reihe_unverified'):chosen=None   # 0.6.190: Reihe sicher, Folge ungeprüft → „erkannt“
+                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
+                                      season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
+                                      verified=bool(chosen))
             outcome='retry' if result['warnings'] or result.get('deferred_providers') else 'review'
             if not chosen and usable:self.log_film_review(m,entry['source'],judged,usable)
             for write_attempt in range(4):

@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.189
+# MediathekAtlas · 0.6.190
+
+## Neu in 0.6.190: Reihenfilme und Mehrteiler besser erkannt
+- Reihenfilme wie „Offene Rechnungen – Mankells Wallander“ oder „Maria Wern, Kripo Gotland – Totenwache“ stehen jetzt in ihrer Reihe, auch wenn IMDb die Folge nur unter dem schwedischen Titel kennt (Folge als „ungeprüft“ markiert). „Der Prag-Krimi: Wasserleiche“ und „Blutiger Schnee (1) – Mordach“ finden ihre Folge.
+- Mehrteiler: „Kronprinz Rudolf (1/2)“, „Der Club der singenden Metzger“, „Unschuldig“, „Die Piefke Saga (1/4): …“ werden erkannt; Mehrteiler zeigen den deutschen Titel („Das weiße Haus am Rhein“ statt „Hotel Europa“), und die Laufzeit muss passen.
+- Kinderecke: widersprüchliche Altersangaben aus Wikidata (z. B. FSK 0 bis 18 für den Miraculous-Film) zählen nicht mehr; solche Titel stehen in der Warteliste. Eine höhere Altersgrenze wirkt sofort.
+- Erfolgreiche Downloads stehen im Protokoll.
 
 ## Neu in 0.6.189: Altersgrenze und Live-Sender wieder ohne Fehler
 - Ändern der Altersgrenze oder Ein-/Ausschalten der Kinder-Live-Sender in der Elternansicht meldete in 0.6.188 einen Fehler, und die Kinderecke baute nicht neu auf (z. B. Narnia fehlte nach 6 → 12). Behoben.

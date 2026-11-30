@@ -1,3 +1,11 @@
+## 0.6.190 – Probe 06188 (Pro) und Diagnose Air 0.6.189; auf 0.6.189
+- `catalog.reihe_episode` → `_reihe_extended`: Reihe+Folge als ein IMDb-Folgentitel („Der Prag-Krimi - Wasserleiche“), Folgentitel mit Teilnummer (Präfix über Namensindex), sonst eindeutige Reihe (≥ 50 min, Film ≥ 60 min) als Reihenfilm mit ungeprüfter Folge (`reihe_unverified` → „erkannt“). Fassungsangaben (`REIHE_EDITION`) nie Reihe/Folge.
+- `catalog.miniseries_part`: Name vor der Teilnummer, tvSeries mit genau n Folgen, deutscher Titel/„Teil k“, IMDb-Laufzeit der Folge ±20 % (E1). Einmalige Neusuche `miniseries_v06190` (alte Miniserien-Treffer + offene Reihen-/Mehrteiler-Filme).
+- Serienvorlage tritt der Datenbank-Reihe bei (`prefer_database_series` auch im Vorlagenweg); Neusuche `sender_series_v06190` (Probe: 271 Werke „deep und deutlich“).
+- `kids_rules.judge`: Wikidata-Angaben, die um mehr als eine Stufe auseinanderliegen, ergeben kein Alter (Miraculous Q57958005: 0/6/12/16/18); Wikidata-Alter ≥ 16 einmal neu prüfen.
+- Server: Ereignis `download_done` (D1); höhere Altersgrenze = widen (bisherige Liste sofort), niedrigere wartet.
+- tests/test_v06190.py; test_v06177/test_v06184 angepasst. werkzeuge/probe_06188.py.
+
 ## 0.6.189 – Mac-Prüfung 0.6.188 (Vorab-Befund); auf 0.6.188
 - server.py `post_kids_rules`: `kind`/`value`/`title`/`before` für alle Zweige vorbelegt (max_age/live → 400 UnboundLocalError, Kinderliste nicht neu); `locals()`-Abfragen entfernt.
 - tests/test_v06189.py: echter HTTP-Weg (eigener Server-Prozess) für max_age, live, Sperre/Zurück/Freigabe von Reihe, Werk und lokaler Kachel; test_v06184 wartet den Hintergrund-Aufbau ab.

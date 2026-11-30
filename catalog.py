@@ -3000,14 +3000,74 @@ def reihe_episode(m,source):
         for cand in imdb_archive.ACTIVE.candidates(row,meta):
             if cand.get('episode_verified') and matching.verified(meta,cand):
                 found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(meta,cand))
+    if not found:
+        # 0.6.190 (Probe 06188 A): „Der Prag-Krimi: Wasserleiche“ (IMDb-Folge heißt „Der Prag-Krimi - Wasserleiche“),
+        # „Blutiger Schnee (1) – Mordach“ (IMDb „Blutiger Schnee – Teil 1“), dann Reihe ohne passenden Folgentitel
+        # („Offene Rechnungen – Mankells Wallander“, „Maria Wern, Kripo Gotland – Totenwache“: IMDb kennt nur die
+        # schwedischen Folgentitel) → erkannt als Reihenfilm dieser Reihe, Folge ungeprüft
+        return _reihe_extended(m,row,pairs)
     if len(found)!=1:return None
     meta,cand=next(iter(found.values()))
+    return _reihe_result(m,meta,cand)
+
+REIHE_PART=re.compile(r'\(\s*0?(\d{1,2})\s*(?:/\s*0?\d{1,2}\s*)?\)')
+REIHE_SERIES_MIN_SECONDS=50*60
+# Fassungsangaben sind weder Reihe noch Folge („Pakt der Wölfe – Director's Cut“, „Apocalypse Now – Final Cut“)
+REIHE_EDITION=re.compile(r"(?i)\b(?:director'?s cut|final cut|extended|redux|kinofassung|langfassung|fassung|originalversion|"
+                         r"audiodeskription|untertitel|omu|ov|remastered|restaurierte?)\b")
+def _reihe_result(m,meta,cand):
     # 0.6.180 (Mac-Prüfung 0.6.177: Hotel Heidelberg 11 → 1 unter Filme, alle „… – Kommissar Dupin“ weg): der Reihenfilm
     # trägt seinen Filmeintrag gleich mit (Björn 26.11.: einzeln unter Filme UND in der Reihe); mark_series_films behält ihn
     import metadata as _md
     year=m.get('year') or _md.film_suffix_year(m.get('title'))
     return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
                      series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
+
+def _reihe_extended(m,row,pairs):
+    """0.6.190: (meta, candidate) by series-name + episode name, by part number, or the Reihe alone (unverified); else None."""
+    import imdb_archive,metadata
+    archive=imdb_archive.ACTIVE;norm=imdb_archive.norm
+    part=REIHE_PART.search(str(m.get('title') or ''))
+    k=int(part.group(1)) if part else None
+    found={};series_only={}
+    for series,ep in pairs:
+        if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
+        if REIHE_EDITION.search(series) or REIHE_EDITION.search(ep):continue
+        meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
+        cands=[c for c in archive.candidates(row,meta) if c.get('kind')=='series']
+        if len(cands)!=1:continue                     # nur ein eindeutiger Reihenname
+        cand=cands[0];sid=cand.get('reference_id')
+        eps=archive._lookup('SELECT DISTINCT e.tconst,e.seasonNumber,e.episodeNumber FROM names n JOIN title_episode e ON e.tconst=n.tconst WHERE n.name=? AND e.parentTconst=? LIMIT 3',
+                            (norm(series+' '+ep),sid),('reihe_combined',norm(series+' '+ep),sid))
+        how='Reihe und Folge als ein IMDb-Folgentitel'
+        if not eps and k:
+            start=norm(ep)
+            rows=archive._lookup('SELECT DISTINCT e.tconst,e.seasonNumber,e.episodeNumber,n.name FROM names n JOIN title_episode e ON e.tconst=n.tconst WHERE n.name>? AND n.name<? AND e.parentTconst=? LIMIT 40',
+                                 (start+' ',start+' \uffff',sid),('reihe_prefix',start,sid))
+            hit={}
+            for r in rows:
+                rest=r['name'][len(start):].split()
+                digits=[t for t in rest if t.isdigit()]
+                if digits==[str(k)]:hit[r['tconst']]=r
+            eps=list(hit.values());how='Folgentitel mit Teil %d'%k
+        if len(eps)==1 and eps[0]['episodeNumber']:
+            e=eps[0]
+            found.setdefault(e['tconst'],(meta,dict(cand,season=e['seasonNumber'],episode=e['episodeNumber'],episode_verified=True,
+                                                    episode_reference_id=e['tconst'],episode_title=ep,
+                                                    reason='IMDb-Folge eindeutig (%s)'%how)))
+        elif not eps:
+            series_only.setdefault(sid,(meta,cand))
+    if len(found)==1:
+        meta,cand=next(iter(found.values()))
+        return _reihe_result(m,meta,cand)
+    if found or len(series_only)!=1:return None
+    meta,cand=next(iter(series_only.values()))
+    runtime=cand.get('reference_runtime_seconds') or 0
+    if (row.get('duration') or 0)<3600 or runtime<REIHE_SERIES_MIN_SECONDS or len(meta['title'])<6:return None
+    meta,out=_reihe_result(m,meta,dict(cand,season=None,episode=None,episode_verified=False,episode_reference_id=None,
+                                         reason='Reihe „%s“ eindeutig; Folge bei IMDb nicht unter diesem Titel'%meta['title']))
+    out['reihe_unverified']=True
+    return meta,out
 
 # 0.6.183 (Mac-Abfrage 29.11.2026: „Der Usedom-Krimi“ zweimal unter Serien – „Engelmacher (3)“ hing an der ARD-Kennung der
 # Reihe mit eigenem Jahr, 27 Reihenfilme an tt7845932): trägt eine Reihe desselben Namens und Themas schon eine
@@ -3065,27 +3125,41 @@ def miniseries_part(m,source):
     if not 1<=k<=n or not 2<=n<=6:return None
     base=metadata.query_title(m.get('title') or title)
     base=re.sub(r'\s+[–-]\s+(?:Spielfilm|Fernsehfilm|Film|Zweiteiler|Mehrteiler)\b.*$','',base).strip()
-    if len(base)<3 or metadata.generic_topic(base):return None
+    # 0.6.190 (Probe 06188 B): „Die Piefke Saga (1/4): Der Skandal“, „Auswandern! … (1/3) - Eine neue Welt“ – der Name steht
+    # vor der Teilnummer; IMDb führt Zweiteiler auch als tvSeries mit genau n Folgen („Kronprinz Rudolf“, „Der Club der
+    # singenden Metzger“, „Unschuldig“ 2018)
+    names=[base]
+    raw=str(m.get('title') or title)
+    cut=RUNTIME_PART.search(raw)
+    head=metadata.query_title(raw[:cut.start()]).strip(' -–:') if cut else ''
+    if len(head)>=3 and head!=base and not metadata.generic_topic(head):names.append(head)
+    if len(base)<3 or metadata.generic_topic(base):
+        names=names[1:]
+        if not names:return None
     year=m.get('year') or metadata.film_suffix_year(title)
     archive._reader()
-    hits=archive._lookup('SELECT DISTINCT b.* FROM names x JOIN title_basics b ON b.tconst=x.tconst WHERE x.name=? AND b.titleType=? LIMIT 6',
-                         (imdb_archive.norm(base),'tvMiniSeries'),('miniseries_title',imdb_archive.norm(base)))
-    if isinstance(year,int) and not isinstance(year,bool):
-        hits=[h for h in hits if h['startYear'] and abs(h['startYear']-year)<=1]
     # 0.6.190 (Diagnose Air 0.6.189, E1: „Die Dasslers (k/2)“ → „Rivals Forever – The Sneaker Battle“, „Das weiße Haus am
     # Rhein (k/2)“ → „Hotel Europa“): eine IMDb-Laufzeit der Folge muss zur Dauer des Teils passen (±20 %, mind. 10 min);
     # angezeigt wird der deutsche Titel (Wiederholungen alter Zweiteiler wie „Kronprinz Rudolf“ 2006 bleiben erkennbar)
     duration=int((source or {}).get('duration') or 0)
     fits=[]
-    for h in hits:
-        eps=archive._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? LIMIT 12',
-                            (h['tconst'],),('miniseries_eps',h['tconst']))
-        if len(eps)!=n:continue
-        numbered=[e for e in eps if e['episodeNumber']==k and e['seasonNumber'] in (None,1)]
-        if len(numbered)!=1:continue
-        rt=numbered[0]['runtimeMinutes']
-        if rt and duration and abs(rt*60-duration)>max(600,rt*60*.2):continue
-        fits.append((h,numbered[0]))
+    for name in names:
+        hits=archive._lookup('SELECT DISTINCT b.* FROM names x JOIN title_basics b ON b.tconst=x.tconst WHERE x.name=? AND b.titleType IN (?,?) LIMIT 8',
+                             (imdb_archive.norm(name),'tvMiniSeries','tvSeries'),('miniseries_title2',imdb_archive.norm(name)))
+        if isinstance(year,int) and not isinstance(year,bool):
+            hits=[h for h in hits if h['startYear'] and abs(h['startYear']-year)<=1]
+        fits=[]
+        for h in hits:
+            eps=archive._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? LIMIT 12',
+                                (h['tconst'],),('miniseries_eps',h['tconst']))
+            if len(eps)!=n:continue
+            numbered=[e for e in eps if e['episodeNumber']==k and e['seasonNumber'] in (None,1)]
+            if len(numbered)!=1:continue
+            rt=numbered[0]['runtimeMinutes']
+            if rt and duration and abs(rt*60-duration)>max(600,rt*60*.2):continue
+            fits.append((h,numbered[0]))
+        if fits:
+            base=name;break
     if len(fits)!=1:return None
     h,e=fits[0]
     meta=dict(m,kind='series',title=base,episode_title='Teil %d'%k,season=1,episode=k,year=None)
@@ -3102,9 +3176,13 @@ def miniseries_part(m,source):
 
 MINISERIES_REASON_V06190='Teil %/% = Folge % der IMDb-Miniserie (%'
 def miniseries_v06190_works(c):
-    """0.6.190: ids of films matched by the 0.6.184 miniseries rule (English IMDb title, no runtime/age check) – once again."""
-    return [r[0] for r in c.execute("""SELECT id FROM works WHERE state='matched' AND json_valid(meta)
+    """0.6.190: ids of films matched by the 0.6.184 miniseries rule (English IMDb title, no runtime check) and open films
+    „Folge – Reihe“ / „(k/n)“ (new Reihe and Mehrteiler rules, Probe 06188) – searched once again."""
+    out=[r[0] for r in c.execute("""SELECT id FROM works WHERE state='matched' AND json_valid(meta)
         AND json_extract(meta,'$.reason') LIKE ?""",(MINISERIES_REASON_V06190,))]
+    for wid,title in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')""").fetchall():
+        if RUNTIME_PART.search(title or '') or reihe_pairs(title):out.append(wid)
+    return out
 
 def reihe_v06184_works(c):
     """0.6.184: ids of open films the new Reihe spellings (reihe_pairs) or the miniseries rule (k/n) can name."""

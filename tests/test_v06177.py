@@ -77,7 +77,9 @@ class ReiheEpisodeTests(unittest.TestCase):
         self.assertEqual((cand['reference_id'], cand['episode']), ('tt10', 2))
 
     def test_no_change_without_unique_episode(self):
-        self.assertIsNone(self.hit('Die Schuld – Mankells Wallander'))      # nur die Serie
+        # 0.6.190: nur die Serie (eindeutig, 90 min) → Reihenfilm mit ungeprüfter Folge, nie als bestätigte Folge
+        _, cand = self.hit('Die Schuld – Mankells Wallander')
+        self.assertTrue(cand['reihe_unverified'] and not cand['episode_verified'] and cand['series_film'])
         self.assertIsNone(self.hit('Gleicher Name – Doppelt'))             # zwei Serien, zwei Folgen
         self.assertIsNone(self.hit('Bretonisches Gold'))                   # kein „A – B“
         self.assertIsNone(self.hit('Ein – Zwei – Drei'))

@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import sqlite3
 import time
 import urllib.parse
 import urllib.request
@@ -73,12 +74,25 @@ STATUS = {'checked': 0, 'with_age': 0, 'last_round': None, 'last_error': '', 'pa
 _LOCK = threading.Lock()
 
 
+_RECHECKED = [False]
+
+
 def ensure(c):
     c.executescript(SCHEMA)
     if 'previous' not in {r[1] for r in c.execute('PRAGMA table_info(kids_choices)')}:
         # 0.6.165 (Mac-Prüfung 0.6.164: Heidi gesperrt, zurückgenommen – Reihe blieb weg): die Wahl, die eine Sperre
         # oder Freigabe ersetzt hat, damit „Zurücknehmen“ sie wiederherstellt statt sie mitzulöschen. Nur Schema.
         c.execute("ALTER TABLE kids_choices ADD COLUMN previous TEXT NOT NULL DEFAULT ''")
+    if not _RECHECKED[0]:
+        # 0.6.190: Wikidata-Alter ab 16 einmal neu prüfen (vorher galt bei widersprüchlichen Angaben stets die höchste)
+        import catalog
+        try:
+            if not catalog.get_state(c, 'wikidata_ages_v06190', False):
+                n = c.execute("UPDATE reference_ages SET checked=0 WHERE age>=16 AND source='Wikidata FSK'").rowcount
+                catalog.set_state(c, 'wikidata_ages_v06190', {'recheck': n, 'at': time.time()})
+            _RECHECKED[0] = True
+        except sqlite3.Error:
+            pass
 
 
 def max_age(c):
@@ -397,15 +411,33 @@ def _query(refs, version='', timeout=40):
                                                'User-Agent': 'MediathekAtlas/%s (lokale Mediathek-App)' % version})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read(4_000_000).decode('utf-8'))
-    found = {}
+    ages = {}
     import categories
     for b in (data.get('results') or {}).get('bindings') or []:
         ref = (b.get('imdb') or {}).get('value')
         label = (b.get('label') or {}).get('value') or ''
         age = categories.age_of(label)
         if ref and age is not None:
-            found[ref] = max(found.get(ref, -1), age)      # mehrere Angaben: die strengste gilt
-            found.setdefault(ref + '#label', label)
+            ages.setdefault(ref, set()).add(age)
+    return judge(ages)
+
+
+# 0.6.190 (Probe 06188 D: Wikidata Q57958005 „Miraculous – Der Film“ trägt FSK 0, 6, 12, 16 und 18, alle mit normalem Rang;
+# das Maximum 18 hielt den Kinderfilm heraus): weichen die Angaben um mehr als eine Stufe voneinander ab, ist Wikidata für
+# diesen Titel keine Quelle (kein Alter → Familien-/Animationstitel stehen in der Warteliste, die Eltern entscheiden).
+# Zwei benachbarte Stufen (12/16) bleiben: die strengere gilt.
+STEPS = (0, 6, 12, 16, 18)
+
+
+def judge(ages):
+    found = {}
+    for ref, values in ages.items():
+        values = sorted(values)
+        if len(values) > 1 and STEPS.index(values[-1]) - STEPS.index(values[0]) > 1:
+            found[ref + '#uneinig'] = '/'.join(map(str, values))
+            continue
+        found[ref] = values[-1]                               # mehrere Angaben: die strengste gilt
+        found[ref + '#label'] = 'FSK %d' % values[-1]
     return found
 
 
