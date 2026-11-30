@@ -101,7 +101,7 @@ _PROGRESS = {}
 EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"), ('online_age', 'INTEGER'),
                  ('online_age_source', "TEXT NOT NULL DEFAULT ''"), ('online_poster', "TEXT NOT NULL DEFAULT ''"),
                  ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'),
-                 ('local_poster', "TEXT NOT NULL DEFAULT ''"))
+                 ('local_poster', "TEXT NOT NULL DEFAULT ''"), ('nfo_mtime', 'REAL NOT NULL DEFAULT 0'))
 _MIGRATED = set()
 DESCRIBE_VERSION = '6193'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
@@ -264,6 +264,8 @@ def parse_name(path):
         episode = int(ep.group(2) or ep.group(4))
         show = _words(stem[:ep.start()])
         rest = _words(TAGS.split(stem[ep.end():])[0])
+        if YEAR.fullmatch(' ' + rest) or re.fullmatch(r'\(?(?:19|20)\d\d\)?', rest or ''):
+            rest = ''                      # 0.6.196: „Testserie S01E01 (2010)“ – das Jahr ist kein Folgentitel
         parent = p.parent
         if not show or SEASON_DIR.match(parent.name):
             if SEASON_DIR.match(parent.name):
@@ -403,6 +405,19 @@ def read_nfo(path):
     if seconds is not None and (seconds.text or '').strip().isdigit():
         out['seconds'] = int(seconds.text.strip())
     return out
+
+
+def _nfo_stamp(path, single_in_folder):
+    """0.6.196 (Mac-Prüfung 0.6.195: geänderte NFO ohne geänderte Videodatei wurde nicht neu gelesen): Änderungszeit der
+    NFO-Datei des Videos (0 ohne NFO); weicht sie vom gespeicherten Stand ab, wird die Datei neu gelesen."""
+    p = Path(path)
+    stamp = 0.0
+    for candidate in [p.with_suffix('.nfo')] + ([p.parent / 'movie.nfo'] if single_in_folder else []):
+        try:
+            stamp = max(stamp, float(int(candidate.stat().st_mtime)))
+        except OSError:
+            continue
+    return stamp
 
 
 def _nfo_for(path, names):
@@ -593,7 +608,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 summary.append(entry)
                 continue
             known = {r['path']: dict(r) for r in db.execute(
-                "SELECT id,kind,path,size,mtime,state FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
+                "SELECT id,kind,path,size,mtime,state,nfo_mtime FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
                 "AND state!='gone'", (folder,))}
             if not files and any(r['state'] != 'gone' for r in known.values()):
                 # Leerer Einhängepunkt (Freigabe auf Linux/NAS nicht eingehängt): nichts als gelöscht werten, nur offline
@@ -619,11 +634,12 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             _PROGRESS['done'] = entry['files']
             old = known.pop(path, None)
             if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
-                    old['kind'] == 'movie' and _episode_name(path)):
+                    old['kind'] == 'movie' and _episode_name(path)) and _nfo_stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0):
                 touched.append(old['id'])
                 continue
             try:
                 info = describe_fn(path, siblings == 1)
+                info['nfo_mtime'] = _nfo_stamp(path, siblings == 1)
             except Exception:
                 continue
             if old and old['id'] != _hash('e' if info['kind'] == 'episode' else 'f', path):
@@ -683,6 +699,12 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
 
 
 def _store(db, folder, path, size, mtime, info, now):
+    _store_item(db, folder, path, size, mtime, info, now)
+    db.execute('UPDATE lokal_items SET nfo_mtime=? WHERE id=?',
+               (info.get('nfo_mtime') or 0, _hash('e' if info['kind'] == 'episode' else 'f', path)))
+
+
+def _store_item(db, folder, path, size, mtime, info, now):
     if info['kind'] == 'episode':
         show = info['show'] or 'Unbekannte Serie'
         series_id = _hash('s', folder + '\x00' + show.casefold())
@@ -941,12 +963,27 @@ def group_versions(rows):
             continue
         target = next(iter(keys)) if keys else 'name:%s:%s' % nk
         buckets.setdefault(target, []).extend(loose)
+    # 0.6.196 (Mac-Prüfung 0.6.195: „2 Fast 2 Furious“ ohne Jahr im Namen neben „(2003)“): eine Datei ohne Jahr und ohne
+    # Kennung tritt der einen Kennung desselben Titels bei – nur wenn es genau eine gibt
+    by_words = {}
+    for row in rows:
+        if row.get('_facts') and not row['_facts'].get('episode'):
+            words = ' '.join(_norm_words(row.get('title')))
+            if words:
+                by_words.setdefault(words, []).append(row)
+    for members in by_words.values():
+        yearless = [r for r in members if not _ref_key(r) and not _name_key(r)]
+        keys = {_ref_key(r) for r in members if _ref_key(r) and _fits_reference(r)}
+        if yearless and len(keys) == 1:
+            buckets.setdefault(next(iter(keys)), []).extend(yearless)
     drop = set()
     for members in buckets.values():
         if len(members) < 2:
             continue
         clusters = []
-        for row in sorted(members, key=_quality, reverse=True):
+        # 0.6.196 (Mac-Prüfung 0.6.195: 160 / 178 Extended / 240 min → „240+178“ und „160“ allein, weil die größte Datei
+        # zuerst kam): nach Laufzeit gruppieren (kürzeste zuerst, ohne Laufzeit zuletzt), die beste Fassung führt die Kachel
+        for row in sorted(members, key=lambda r: (not r.get('duration'), r.get('duration') or 0)):
             home = next((c for c in clusters if all(_same_version_group(row, m) for m in c)), None)
             if home is None:
                 clusters.append([row])
@@ -955,6 +992,7 @@ def group_versions(rows):
         for cluster in clusters:
             if len(cluster) < 2:
                 continue
+            cluster.sort(key=_quality, reverse=True)
             main = cluster[0]
             minutes = {round((r.get('duration') or 0) / 60) for r in cluster if r.get('duration')}
             spread = len(minutes) > 1 and max(minutes) - min(minutes) > max(2, min(minutes) * .03)

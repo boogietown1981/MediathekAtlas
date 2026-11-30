@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.195
+# MediathekAtlas · 0.6.196
+
+## Neu in 0.6.196: Fassungen nach Laufzeit, geänderte NFO-Dateien
+- Mehrere Fassungen eines Films werden nach Laufzeit zusammengelegt: Kinofassung und Extended in einer Kachel, eine doppelt so lange Datei bleibt eigen.
+- Eine Datei ohne Jahr im Namen („2 Fast 2 Furious.mp4“) tritt dem Film gleichen Titels bei, wenn es genau einen erkannten gibt.
+- Eine geänderte NFO-Datei wird beim nächsten Einlesen gelesen, auch wenn die Videodatei gleich blieb (nach dem Update einmal alle NFO).
+- Serienfolgen „Serie S01E01 (2010)“ heißen nicht mehr „2010“.
 
 ## Neu in 0.6.195: Lokale Filme ohne Doppel, Kinderecke übersichtlicher
 - Mehrere Dateien desselben Films stehen als Fassungen in EINER Kachel – auch solange der Abgleich noch läuft (gleicher Titel und gleiches Jahr) und über verschiedene Archivordner hinweg. Andere Schnittfassungen (Extended, Director's Cut, Kinofassung) sind in derselben Kachel wählbar, mit Laufzeit.

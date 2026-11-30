@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.196 – Fassungen nach Laufzeit, NFO-Änderung (30. November 2026)
+- Automatisch: tests/test_v06196.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.196.
+
 ## 0.6.195 – Lokale Doppel, Kinderecke-Reihen (30. November 2026)
 - Automatisch: tests/test_v06195.py, Klicktest kids_corner, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.195.
 

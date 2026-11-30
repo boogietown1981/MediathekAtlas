@@ -1,3 +1,9 @@
+## 0.6.196 – Mac-Prüfung 0.6.195 (BEFUND-06195); auf 0.6.195
+- `lokal.group_versions`: Fassungen in Laufzeit-Reihenfolge gruppieren (vorher größte Datei zuerst: 240+178 / 160), beste Fassung führt die Kachel; Datei ohne Jahr und Kennung tritt der einzigen Kennung gleichen Titels bei.
+- `lokal.scan`: NFO-Änderungszeit je Titel (`nfo_mtime`, neue Spalte) – geänderte NFO wird neu gelesen; nach dem Update einmal alle Titel mit NFO.
+- `parse_name`: Jahr nach SxxEyy ist kein Folgentitel.
+- tests/test_v06196.py.
+
 ## 0.6.195 – Björn 30.11. 17:02 (lokale Doppel, Kinderecke-Reihen), Mac-Prüfung 0.6.194; auf 0.6.194
 - `lokal.group_versions`: ohne Kennung gilt (Titelwörter, Jahr) als derselbe Film (`_name_key`); Dateien ohne Kennung treten der einen Kennung gleichen Titels/Jahres bei, zwei verschiedene Kennungen nie; Schnittfassungen (edition) in derselben Kachel, `VERSION_SPREAD` 0,35; Fassungslabel mit Laufzeit, wenn die Fassungen verschieden lang sind.
 - `lokal_enrichment.enrich`: Titel „nicht im Katalog“ (vom Einlesen ersetzt) → `status: gone` ohne ERROR.
