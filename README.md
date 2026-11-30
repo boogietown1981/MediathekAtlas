@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.197
+# MediathekAtlas · 0.6.198
+
+## Neu in 0.6.198: eine Kachel je Sendung, Krimireihen wie Wallander
+- Sendungen, die unter zwei Kennungen gleichen Namens und Themas lagen (z. B. „Forum am Freitag“, „NDR Info“, „Berlin und wir!“), stehen in einer Kachel; vom Sender bestätigte Folgen bleiben unverändert, knappe oder unklare Fälle bleiben getrennt.
+- Folgen von Krimireihen wie „Mankells Wallander“ oder „Inspector Mathias“ werden nicht mehr als gleichnamiger Kinofilm abgewiesen, wenn die Laufzeit zur Reihe passt.
 
 ## Neu in 0.6.197: eine Kachel für Sendungen wie „Henke’s Corner“
 - Folgen einer Sendung, die IMDb nur als Reihe ohne einzelne Folgen kennt, stehen bei der Senderreihe gleichen Namens (vorher zwei Kacheln, z. B. „Henke’s Corner“).

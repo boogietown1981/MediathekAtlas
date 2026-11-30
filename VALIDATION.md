@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.198 – eine Kennung je Sendung, Reihenfolgen statt Kinofilm (30. November 2026)
+- Automatisch: tests/test_v06198.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.198.
+
 ## 0.6.197 – Henke’s Corner, Hinweise 0.6.196 (30. November 2026)
 - Automatisch: tests/test_v06197.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.197.
 

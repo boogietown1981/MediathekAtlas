@@ -1,3 +1,8 @@
+## 0.6.198 – Probe 06198 am Mac (Doppelkacheln, offene Reihen); auf 0.6.197
+- `catalog.topic_majority_moves`/`apply_topic_majority` (einmal, `topic_majority_v06198`, direkt in Stapeln) und `prefer_topic_majority` (Erkennungsweg): je Thema und Serienname führt eine Kennung (mit bestätigten Folgen, sonst die größte; IMDb-Reihe ohne Folgen nur, wenn nichts anderes da ist). Ungeprüfte Werke („identified“, keine bestätigte Folge) einer anderen Kennung treten bei: Senderkennung → Datenbank-Reihe mit bestätigten Folgen, IMDb-Reihe ohne Folgen → führende Kennung, sonst nur bei ≥ 3-facher Mehrheit (mind. 5 Werke). Nie zwischen zwei Einträgen derselben Datenbank, nie zwischen Datenbank-Reihen verschiedener Jahre; zwei bestätigte Datenbank-Reihen verschiedener Jahre → nichts. Vorlage (`series_templates`) der weichenden Kennung entfällt. Ereignisse `catalog_topic_majority_joined`/`_kept`.
+- `_reihe_ep_is_film`: passt die Laufzeit der Reihe (±25 %), ist der Teil eine Folge, kein gleichnamiger Kinofilm (Wallander, Inspector Mathias, Kroatien-Krimi); einmalige Neusuche offener Filme mit Reihen-Paar `reihen_v06198`.
+- tests/test_v06198.py; Probe werkzeuge/probe_06198.py.
+
 ## 0.6.197 – Mac-Prüfung 0.6.196 (BEFUND-06196), Probe Henke’s Corner; auf 0.6.196
 - `catalog.prefer_sender_series`: ungeprüfte IMDb-Reihe ohne IMDb-Folgen tritt der Senderreihe gleichen Namens und Themas bei (≥ 5 Werke, mehr als unter der IMDb-Kennung); Ereignis `catalog_sender_series_kept`; einmalige Neusuche `sender_majority_v06197` (`sender_majority_works`, ein gruppierter Lesevorgang).
 - `lokal.group_versions`: Datei mit Kennung führt die Kachel (Jahr). `lokal.scan`: Folgen mit Titel „2010“ (vor 0.6.196) einmal neu lesen.

@@ -3027,11 +3027,15 @@ def _reihe_result(m,meta,cand):
     return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
                      series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
 
-def _reihe_ep_is_film(archive,ep,duration):
+def _reihe_ep_is_film(archive,ep,duration,series_runtime=0):
     """0.6.193 (Mac-Prüfung 0.6.192: „Edgar Wallace: Der Zinker“ (1963) → Serie „The Edgar Wallace Mystery Theatre“,
     „Largo Winch: Die Burma Verschwörung“ → Serie „Largo Winch“): der Folgenteil ist bei IMDb ein Kinofilm gleichen Namens
     mit passender Laufzeit (±15 %) – dann ist es dieser Film, keine Folge einer Reihe."""
     if not ep or not duration:return False
+    # 0.6.198 (Probe 06198: „Eifersucht – Mankells Wallander“, „Inspector Mathias – Mord in Wales: Treibjagd“, „Gefahr im
+    # Verzug – Der Kroatien-Krimi“ offen – irgendein Kinofilm „Eifersucht“ passt immer): passt die Laufzeit der Reihe zum Film
+    # (±25 %), ist es eine Folge der Reihe; nur sonst entscheidet der gleichnamige Kinofilm
+    if series_runtime and abs(series_runtime-duration)<=duration*.25:return False
     import imdb_archive
     name=imdb_archive.norm(ep)
     rows=archive._lookup("SELECT DISTINCT b.runtimeMinutes FROM names n JOIN title_basics b ON b.tconst=n.tconst WHERE n.name=? AND b.titleType='movie'",
@@ -3115,7 +3119,7 @@ def _reihe_extended(m,row,pairs):
         elif runtime and runtime<REIHE_SERIES_MIN_SECONDS:why='reihe_kurz'
         elif not runtime and len(meta['title'].split())<2:why='reihe_ohne_laufzeit'
         elif len(meta['title'])<6:why='name_kurz'
-        elif _reihe_ep_is_film(archive,meta.get('episode_title'),duration):why='folge_ist_film'
+        elif _reihe_ep_is_film(archive,meta.get('episode_title'),duration,runtime):why='folge_ist_film'
         # 0.6.194 (Mac-Prüfung 0.6.193: „Steve McQueen – Król luzu“ → Miniserie „Steve McQueen“ ohne Jahr mit 1 Folge):
         # eine Reihe hat mindestens zwei IMDb-Folgen
         elif len(archive._lookup('SELECT tconst FROM title_episode WHERE parentTconst=? LIMIT 2',(cand.get('reference_id'),),
@@ -3227,6 +3231,134 @@ def sender_majority_works(c):
             if ref not in empty:empty[ref]=_imdb_series_without_episodes(m)
             if empty[ref]:out.append(wid)
     return out
+
+# 0.6.198 (Probe 06198 am Mac: 477 Titel mit mehreren Serienkennungen gleichen Namens und Themas – „NDR Info“ IMDb 5.590 +
+# ARD 481, „Forum am Freitag“ IMDb ohne Folgen 489 + ZDF 85 mit bestätigten Folgen, „Berlin und wir!“ TVDB 49 + ZDF 34 + IMDb 3):
+# eine Sendung (gleiches Thema, gleicher Name) hat eine Kennung. Ungeprüfte Werke („identified“, keine bestätigte Folge) einer
+# schwächeren Kennung treten der führenden bei; bestätigte Folgen und Handzuordnungen bleiben, wie sie sind.
+TOPIC_MAJORITY_MIN=5          # führende Kennung: mindestens so viele Werke
+TOPIC_MAJORITY_RATIO=3        # ohne besonderen Grund: mindestens dreimal so viele Werke wie die beitretende Kennung
+
+def _identity_stats(rows):
+    """[(meta, n, confirmed)] grouped by (provider, reference_id) → list of dicts."""
+    out={}
+    for meta,n,confirmed in rows:
+        try:m=json.loads(meta)
+        except (TypeError,ValueError):continue
+        ref=(m.get('provider') or '',str(m.get('reference_id') or ''))
+        if not ref[1]:continue
+        e=out.setdefault(ref,{'meta':m,'provider':ref[0],'reference_id':ref[1],'works':0,'confirmed':0})
+        e['works']+=int(n or 0);e['confirmed']+=int(confirmed or 0)
+    return list(out.values())
+
+def _topic_target(ids,no_episodes):
+    """The leading identity of one Sendung: one with confirmed episodes (most works), else the one with most works –
+    an IMDb series without IMDb episodes leads only when nothing else is there."""
+    usable=[e for e in ids if not no_episodes(e)] or ids
+    confirmed=[e for e in usable if e['confirmed']]
+    # zwei bestätigte Datenbank-Reihen mit verschiedenen Jahren: nicht entscheidbar, alles bleibt
+    years=set()
+    for e in confirmed:
+        if e['provider'] not in DATABASE_SERIES_PROVIDERS:continue
+        try:years.add(int(e['meta'].get('year')))
+        except (TypeError,ValueError):pass
+    if years and max(years)-min(years)>1:return None
+    return max(confirmed or usable,key=lambda e:(e['works'],e['confirmed'],e['reference_id']))
+
+def _topic_may_join(src,dst,no_episodes):
+    """May the unverified works of identity src join dst? Never between two entries of the same database (two „Heidi“), never
+    between database series whose years lie apart; a sender identity joins a database series with confirmed episodes,
+    an IMDb series without episodes joins any leading identity, otherwise only a clear majority (×3)."""
+    import broadcaster
+    if dst is None or src is dst or src['provider']==dst['provider']:return False
+    if dst['works']<TOPIC_MAJORITY_MIN:return False
+    sender=src['provider'] in broadcaster.PROVIDERS
+    if not sender and dst['provider'] not in broadcaster.PROVIDERS:
+        a,b=src['meta'].get('year'),dst['meta'].get('year')
+        try:
+            if a and b and abs(int(a)-int(b))>1:return False
+        except (TypeError,ValueError):pass
+    if sender and dst['provider'] in DATABASE_SERIES_PROVIDERS and dst['confirmed']:return True
+    if no_episodes(src):return True
+    return dst['works']>=TOPIC_MAJORITY_RATIO*max(1,src['works'])
+
+def _no_episodes_check():
+    cache={}
+    def check(e):
+        k=(e['provider'],e['reference_id'])
+        if k not in cache:cache[k]=_imdb_series_without_episodes({'provider':e['provider'],'reference_id':e['reference_id']})
+        return cache[k]
+    return check
+
+def _topic_identities(c,topic,title):
+    rows=c.execute("""SELECT meta,COUNT(*),SUM(CASE WHEN state IN ('matched','manual') THEN 1 ELSE 0 END) FROM works
+        WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual') AND json_valid(meta)
+        GROUP BY json_extract(meta,'$.provider'),json_extract(meta,'$.reference_id')""",(topic,)).fetchall()
+    k=key(title)
+    return [e for e in _identity_stats(rows) if key(e['meta'].get('title'))==k]
+
+def _joined_meta(m,dst,reason):
+    out=dict(m)
+    for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
+        if k in dst['meta']:out[k]=dst['meta'][k]
+        elif k in ('poster','show_description','reference_runtime_seconds'):out.pop(k,None)
+    out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,reason=reason,topic_majority_v06198=True)
+    return out
+
+def prefer_topic_majority(c,recognized,source):
+    """0.6.198, live path: an unverified series result joins the leading identity of the same name and topic. None otherwise."""
+    if not recognized or recognized.get('kind')!='series' or recognized.get('episode_verified'):return None
+    topic=(source or {}).get('topic');ref=str(recognized.get('reference_id') or '')
+    if not topic or not ref or not recognized.get('provider'):return None
+    ids=_topic_identities(c,topic,recognized.get('title'))
+    if not ids:return None
+    own=next((e for e in ids if e['provider']==recognized.get('provider') and e['reference_id']==ref),None)
+    if own is None:
+        own={'meta':recognized,'provider':recognized.get('provider'),'reference_id':ref,'works':0,'confirmed':0};ids.append(own)
+    no_eps=_no_episodes_check()
+    dst=_topic_target(ids,no_eps)
+    if not _topic_may_join(own,dst,no_eps):return None
+    return _joined_meta(recognized,dst,'Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works']))
+
+def topic_majority_moves(c):
+    """0.6.198, once: [(work id, new meta)] of unverified series works whose identity yields to the leading identity of
+    their Sendung (same topic, same name). Read only; one grouped read over all series works."""
+    rows=c.execute("""SELECT topic,meta,COUNT(*),SUM(CASE WHEN state IN ('matched','manual') THEN 1 ELSE 0 END) FROM works
+        WHERE kind='series' AND topic!='' AND state IN ('matched','identified','manual') AND json_valid(meta)
+        GROUP BY topic,json_extract(meta,'$.provider'),json_extract(meta,'$.reference_id')""").fetchall()
+    by_topic={}
+    for topic,meta,n,confirmed in rows:by_topic.setdefault(topic,[]).append((meta,n,confirmed))
+    no_eps=_no_episodes_check();moves=[]
+    for topic,group in by_topic.items():
+        if len(group)<2:continue
+        clusters={}
+        for e in _identity_stats(group):clusters.setdefault(key(e['meta'].get('title')),[]).append(e)
+        for k,ids in clusters.items():
+            if len(ids)<2 or not k:continue
+            dst=_topic_target(ids,no_eps)
+            for src in ids:
+                if not _topic_may_join(src,dst,no_eps):continue
+                reason='Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works'])
+                for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND topic=? AND state='identified'
+                        AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
+                        AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,src['provider'],src['reference_id'])).fetchall():
+                    moves.append((wid,_joined_meta(json.loads(meta),dst,reason),(topic,src['provider'],src['reference_id'])))
+    return moves
+
+def apply_topic_majority(c,moves):
+    """Writes [(work id, meta, (topic, provider, reference))] from topic_majority_moves (only works still identified and
+    unverified); the series template of the yielding identity for that topic goes, so new offers are not seeded with it."""
+    done=0
+    for topic,provider,ref in {x[2] for x in moves}:
+        c.execute('DELETE FROM series_templates WHERE topic=? AND provider=? AND reference=?',(key(topic),provider,ref))
+    for wid,m,_ in moves:
+        cur=c.execute("""UPDATE works SET title=?,year=?,show_key=?,meta=? WHERE id=? AND state='identified'
+            AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(m['title'],m.get('year'),showkey(m),json.dumps(m),wid))
+        if cur.rowcount:
+            done+=1
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+            for genre in normalized_genres(m.get('genres')):c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,genre))
+    return done
 
 def sender_series_works(c):
     """0.6.183: ids of series works identified only by a sender identity whose topic has a database series of that name.
@@ -3351,6 +3483,13 @@ def reihe_v06184_works(c):
         if (RUNTIME_PART.search(title or '') or metadata.PART_ORDINAL.search(title or '') or metadata.film_suffix_year(title)
                 or any(p not in olds for p in reihe_pairs(title))):out.append(wid)
     return out
+
+def reihe_v06198_works(c):
+    """0.6.198: ids of open films with a Reihe pair („Folge – Reihe“) – searched again once, since the Reihe's runtime now
+    outweighs a cinema film of the same name as the episode (Wallander, Inspector Mathias; _reihe_ep_is_film)."""
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [wid for wid,title in rows if reihe_pairs(title or '')]
 
 def runtime_works(c):
     """0.6.181: ids of open films „(k/n)“ or with the broadcaster's „- Spielfilm, Land Jahr“ (searched again once)."""

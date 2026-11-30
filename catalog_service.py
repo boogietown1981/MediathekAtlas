@@ -284,6 +284,21 @@ class Service:
             self.busy('reihen_v06184');return 0
         if ids:diagnostics.event('catalog_reihen_v06184_requeued',works=len(ids))
         return len(ids)
+    def requeue_reihen_v06198(self):
+        """0.6.198, once with the IMDb archive ready: open films with a Reihe pair searched again (catalog.reihe_v06198_works)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'reihen_v06198',False):return 0
+                ids=catalog.reihe_v06198_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'reihen_v06198',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('reihen_v06198');return 0
+        if ids:diagnostics.event('catalog_reihen_v06198_requeued',works=len(ids))
+        return len(ids)
     def requeue_miniseries_v06190(self):
         """0.6.190 (Diagnose Air 0.6.189, E1), once with the IMDb archive ready: films the miniseries rule matched under the
         English IMDb title and without runtime/age check are searched again (catalog.miniseries_part)."""
@@ -300,6 +315,29 @@ class Service:
             self.busy('miniseries_v06190');return 0
         if ids:diagnostics.event('catalog_miniseries_v06190_requeued',works=len(ids))
         return len(ids)
+    def heal_topic_majority(self):
+        """0.6.198, once with the IMDb archive ready: unverified series works of a weaker identity join the leading identity
+        of their Sendung (same topic and name; catalog.topic_majority_moves) – written directly, in small batches."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'topic_majority_v06198',False):return 0
+                moves=catalog.topic_majority_moves(c)
+            done=0
+            for start in range(0,len(moves),300):
+                with self.db() as c:done+=catalog.apply_topic_majority(c,moves[start:start+300])
+                if self.stop.is_set():return done
+            names={}
+            for _,m,_ in moves:names[m.get('title')]=names.get(m.get('title'),0)+1
+            with self.db() as c:catalog.set_state(c,'topic_majority_v06198',{'moved':done,'planned':len(moves),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('topic_majority_v06198');return 0
+        if done:
+            diagnostics.event('catalog_topic_majority_joined',works=done,names=dict(sorted(names.items(),key=lambda x:-x[1])[:30]))
+            catalog.invalidate_listings()
+        return done
     def requeue_sender_majority(self):
         """0.6.197, once with the IMDb archive ready: series works under an IMDb series without episodes next to the sender
         series of the same name and topic (Henke’s Corner) – searched again (catalog.prefer_sender_series)."""
@@ -350,7 +388,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -427,7 +465,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193
+        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.heal_topic_majority();self.requeue_reihen_v06198()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -1737,6 +1775,13 @@ class Service:
                                 recognized=kept
                                 diagnostics.event('catalog_sender_series_kept',title=str(kept.get('title') or '')[:90],
                                                   reference_id=kept.get('reference_id'))
+                            else:
+                                # 0.6.198 (Probe 06198: NDR Info, Forum am Freitag, Berlin und wir!): eine Sendung – eine Kennung
+                                led=catalog.prefer_topic_majority(c,recognized,entry['source'])
+                                if led:
+                                    recognized=led
+                                    diagnostics.event('catalog_topic_majority_kept',title=str(led.get('title') or '')[:90],
+                                                      reference_id=led.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)
