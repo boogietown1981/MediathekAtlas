@@ -1055,7 +1055,9 @@ def group_versions(rows):
                 continue
             # 0.6.197 (Mac-Prüfung 0.6.196: „2 Fast 2 Furious.mp4“ ohne Jahr führte die Kachel, die dann kein Jahr zeigte):
             # eine Datei mit Kennung führt, unter ihnen die beste
-            cluster.sort(key=lambda r: (bool(rk(r)), _quality(r)), reverse=True)
+            # 0.6.200 (Mac-Prüfung 0.6.199: Paddington-Kachel trug nur tmdb, weil die TMDB-Datei vorn stand): eine Datei mit
+            # IMDb-Nummer führt vor einer nur mit TMDB
+            cluster.sort(key=lambda r: (bool(rk(r)), any(k.startswith('imdb:') for k in _ref_keys(r)), _quality(r)), reverse=True)
             main = cluster[0]
             minutes = {round((r.get('duration') or 0) / 60) for r in cluster if r.get('duration')}
             spread = len(minutes) > 1 and max(minutes) - min(minutes) > max(2, min(minutes) * .03)

@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.199
+# MediathekAtlas · 0.6.200
+
+## Neu in 0.6.200: Sendungen auch nach dem Update zusammengeführt
+- „Eine Sendung – eine Kachel“ läuft jetzt auch, wenn die Erkennung fertig ist (höchstens alle 6 Stunden): „Forum am Freitag“ und „Berlin und wir!“ stehen auch nach einem Sprung von älteren Versionen in einer Kachel.
+- Lokale Filme mit mehreren Dateien: die Datei mit IMDb-Nummer führt die Kachel (Bewertung, Angaben).
 
 ## Neu in 0.6.199: lokale Filme nicht mehr doppelt
 - Zwei Dateien desselben Films stehen in einer Kachel, auch wenn eine ihre IMDb-Nummer aus der NFO und die andere aus dem Abgleich hat oder die beiden bei verschiedenen Filmdatenbanken (IMDb/TMDB) gefunden wurden. Zwei verschiedene IMDb-Nummern bleiben getrennt.

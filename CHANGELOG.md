@@ -1,3 +1,8 @@
+## 0.6.200 – Mac-Prüfung 0.6.198/0.6.199 (BEFUND-06198-06199); auf 0.6.199
+- `Service.topic_majority_idle`: die Regel „eine Sendung – eine Kennung“ (`_topic_majority_pass`) auch bei `recognition_idle`, höchstens alle 6 Stunden (`topic_majority_idle_at`). Grund: von 0.6.183 aus setzte `requeue_sender_majority` die IMDb-Werke von Forum am Freitag/Berlin und wir! 3 s vor dem Einmal-Lauf auf pending, der sie deshalb nicht sah (Offline-Gegenprobe am Mac: 528 Werke).
+- `lokal.group_versions`: Datei mit IMDb-Nummer führt vor einer nur mit TMDB (Paddington).
+- tests/test_v06200.py (gegen 0.6.199 rot).
+
 ## 0.6.199 – Björn 30.11. 20:16 (0.6.197: lokale Filme im Dashboard weiter doppelt); auf 0.6.198
 - `lokal._ref_keys`/`_canonical_keys`: eine Schreibweise je Kennung (`imdb:tt…` für Abgleich „IMDb Offline“/OMDb und NFO-IMDb, `tmdb:…`); Dateien, die eine Kennung teilen, gehören zusammen (vorher „IMDb Offline:tt…“ ≠ „imdb:tt…“, sobald der Abgleich einer Datei offen oder „zu prüfen“ war). Gleicher Titel + Jahr mit Kennungen verschiedener Datenbanken = ein Film; zwei Einträge derselben Datenbank bleiben getrennt.
 - `lokal.duplicate_candidates` im Diagnose-Abschnitt `lokal.duplicates` (Kacheln gleichen Titels mit Jahr, Kennungen, Laufzeit, Ordnernummer, Abgleich, Fassungen; ohne Pfade).

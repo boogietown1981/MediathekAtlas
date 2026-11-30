@@ -320,9 +320,12 @@ class Service:
         of their Sendung (same topic and name; catalog.topic_majority_moves) – written directly, in small batches."""
         import imdb_archive
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        with self.db() as c:
+            if catalog.get_state(c,'topic_majority_v06198',False):return 0
+        return self._topic_majority_pass('v06198')
+    def _topic_majority_pass(self,label):
         try:
             with self.db() as c:
-                if catalog.get_state(c,'topic_majority_v06198',False):return 0
                 moves=catalog.topic_majority_moves(c)
             done=0
             for start in range(0,len(moves),300):
@@ -330,12 +333,13 @@ class Service:
                 if self.stop.is_set():return done
             names={}
             for _,m,_ in moves:names[m.get('title')]=names.get(m.get('title'),0)+1
-            with self.db() as c:catalog.set_state(c,'topic_majority_v06198',{'moved':done,'planned':len(moves),'at':time.time()})
+            if label=='v06198':
+                with self.db() as c:catalog.set_state(c,'topic_majority_v06198',{'moved':done,'planned':len(moves),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
-            self.busy('topic_majority_v06198');return 0
+            self.busy('topic_majority_'+label);return 0
         if done:
-            diagnostics.event('catalog_topic_majority_joined',works=done,names=dict(sorted(names.items(),key=lambda x:-x[1])[:30]))
+            diagnostics.event('catalog_topic_majority_joined',works=done,run=label,names=dict(sorted(names.items(),key=lambda x:-x[1])[:30]))
             catalog.invalidate_listings()
         return done
     def requeue_sender_majority(self):
@@ -930,7 +934,24 @@ class Service:
         selectable=sum(v.get('selectable',0) for v in blockers.values())
         diagnostics.event('recognition_idle',level='WARNING' if selectable else 'INFO',selectable=selectable,blockers=blockers,
                           lease_busy=getattr(self,'lease_busy_count',0))
+        self.topic_majority_idle(now)
         return blockers
+    TOPIC_MAJORITY_IDLE_SECONDS=6*3600
+    def topic_majority_idle(self,now=None):
+        """0.6.200 (Mac-Prüfung 0.6.198/0.6.199: Forum am Freitag, Berlin und wir! weiter doppelt – die Einmal-Läufe davor hatten
+        deren Werke auf „pending“ gesetzt, der einmalige Lauf sah sie nicht): bei Leerlauf der Erkennung die Regel „eine Sendung –
+        eine Kennung“ erneut, höchstens alle 6 Stunden (gleiche Regel, idempotent)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        now=time.time() if now is None else now
+        try:
+            with self.db() as c:
+                if now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
+                catalog.set_state(c,'topic_majority_idle_at',now)
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            return 0
+        return self._topic_majority_pass('idle')
     def pick(self,c,now=None):
         """User priority, bounded show completion, new work, then due retries.
 

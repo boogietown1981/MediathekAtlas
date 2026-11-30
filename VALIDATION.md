@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.200 – Mehrheitsregel bei Leerlauf (30. November 2026)
+- Automatisch: tests/test_v06200.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.200.
+
 ## 0.6.199 – lokale Doppel mit zwei Kennungs-Schreibweisen (30. November 2026)
 - Automatisch: tests/test_v06199.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.199.
 
