@@ -116,7 +116,7 @@
   // recognition board; Netzkino, Pluto TV and JustWatch TV get their own catalogue, scan and
   // work-assignment progress; "Gesamt" shows the ARD/ZDF board plus all portal catalogues.
   let portalTimer=0,portalSeq=0;
-  const SYNC={netzkino:'netzkino-sync',pluto:'pluto-sync',justwatch:'justwatch-sync',rakuten:'rakuten-sync',youtube:'youtube-sync',joyn:'joyn-sync',toggo:'toggo-sync',crunchyroll:'crunchyroll-sync',plex:'plex-sync',servustv:'servustv-sync',redbulltv:'redbulltv-sync',dmax:'dmax-sync',filmfriend:'filmfriend-sync',dailyme:'dailyme-sync',rtlplus:'rtlplus-sync'};
+  const SYNC={netzkino:'netzkino-sync',pluto:'pluto-sync',justwatch:'justwatch-sync',rakuten:'rakuten-sync',youtube:'youtube-sync',joyn:'joyn-sync',toggo:'toggo-sync',crunchyroll:'crunchyroll-sync',plex:'plex-sync',servustv:'servustv-sync',redbulltv:'redbulltv-sync',dmax:'dmax-sync',filmfriend:'filmfriend-sync',dailyme:'dailyme-sync',rtlplus:'rtlplus-sync',lokal:'lokal-scan'};
   const num=n=>Number(n||0).toLocaleString('de-DE');
   const when=t=>t?new Date(t*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'noch nie';
   function portalBoard() {
@@ -135,7 +135,7 @@
   // order (portalFacts); what only some platforms have (live channels, copy protection, …) goes into
   // one line "Besonderheiten". Several platforms: one table (portalTable), one platform: one card.
   function portalPhase(p) {
-    return p.running?'Abruf läuft':p.last_result==='complete'?'Aktuell':p.last_result==='partial'?'Teilweise geladen':
+    return p.running?(p.source==='lokal'?'Einlesen läuft':'Abruf läuft'):p.last_result==='complete'?'Aktuell':p.last_result==='partial'?'Teilweise geladen':
       p.last_result==='interrupted'?(p.titles?'Abruf unterbrochen · gespeicherter Bestand':'Abruf unterbrochen'):
       p.last_result==='failed'?(p.titles?'Abruf fehlgeschlagen · gespeicherter Bestand':'Abruf fehlgeschlagen'):
       p.titles?'Gespeicherter Bestand':'Noch nicht geladen';
@@ -147,6 +147,15 @@
     const pool=ref.listed!==undefined&&ref.listed!==null?Number(ref.listed||0):titles,checked=Math.min(Number(ref.checked||0),pool||Number(ref.checked||0));
     const share=pool?Math.min(100,Math.round(checked*100/pool)):0,off=p.offline||{};
     const extras=[];
+    // 0.6.193: Lokale Medien – Filme/Serien/Folgen, NFO, Ordner, die noch warten
+    if (p.source==='lokal') {
+      extras.push(num(p.movies)+' Filme · '+num(p.series)+' Serien mit '+num(p.episodes)+' Folgen');
+      if (p.with_nfo) extras.push(num(p.with_nfo)+' mit NFO-Datei');
+      extras.push(num(p.folders)+' Ordner'+(p.folders_waiting?' ('+num(p.folders_waiting)+' warten auf Einlesen)':''));
+      if (p.local_offline) extras.push(num(p.local_offline)+' gerade nicht erreichbar');
+      if (p.last_error) extras.push('Hinweis: '+p.last_error);
+      if (!p.running && p.next_attempt) extras.push('nächstes Einlesen '+when(p.next_attempt));
+    }
     if (p.channels) extras.push(num(p.channels)+' Live-Sender');
     if (p.playable!==undefined) extras.push(num(p.playable)+' im Player abspielbar');
     if (p.sources!==undefined) extras.push(num(p.sources)+' Kanäle/Playlists');
@@ -167,8 +176,9 @@
     return bar;
   }
   function portalButtons(p, inTab, small) {
-    const load=el('button',p.running?(small?'…':'Katalog wird geladen …'):(small?'↻':'↻ Katalog jetzt laden'));load.type='button';load.disabled=!!p.running;
-    load.title='Katalog von '+p.name+' jetzt neu laden';
+    const lokal=p.source==='lokal';
+    const load=el('button',p.running?(small?'…':lokal?'Wird eingelesen …':'Katalog wird geladen …'):(small?'↻':lokal?'↻ Jetzt einlesen':'↻ Katalog jetzt laden'));load.type='button';load.disabled=!!p.running;
+    load.title=lokal?'Archivordner jetzt einlesen':'Katalog von '+p.name+' jetzt neu laden';
     load.onclick=async()=>{load.disabled=true;try{await window.api(SYNC[p.source],{});}catch(e){load.textContent=e.message;}setTimeout(inTab?()=>mountTabBoard(p.source):refreshPortalBoard,1500);};
     const open=el('button',inTab?'Im Dashboard anzeigen':small?'Öffnen':'Plattform öffnen');open.type='button';
     open.onclick=inTab?()=>{document.querySelector('[data-view="discover"]')?.click();document.querySelector('[data-catalog-source="'+p.source+'"]')?.click();}:
@@ -253,10 +263,11 @@
     // 0.5.55: the boards live under Verwaltung → Status & Abgleich and show every platform there;
     // they are only fetched while that view is open.
     // 0.6.27: „YouTube-Abos“ zeigt nur die Abo-Videos je Kanal (web/abo_shelf.js), keine Katalogkarten.
-    if (inStatus ? $('status')?.hidden : (source==='mediatheken' || source==='lokal' || $('discover')?.hidden)) {if(!inStatus)board.hidden=true;return;}
+    // 0.6.193 (Björn 30.11.): auch bei Quelle „Lokales Archiv“ die Übersicht (Bestand, Zuordnung, Einlesen)
+    if (inStatus ? $('status')?.hidden : (source==='mediatheken' || $('discover')?.hidden)) {if(!inStatus)board.hidden=true;return;}
     const seq=++portalSeq;let data;
     try {data=await window.api('film-platforms');}catch(e){if(seq===portalSeq){board.hidden=false;board.replaceChildren(el('p','Katalog-Übersicht nicht verfügbar: '+e.message,'muted'));}return;}
-    if (seq!==portalSeq||(!inStatus&&(source==='mediatheken'||source==='lokal'))) return;
+    if (seq!==portalSeq||(!inStatus&&source==='mediatheken')) return;
     const list=(data.film_platforms||[]).filter(p=>inStatus||source==='all'||p.source===source);
     board.replaceChildren(el('h2',inStatus||source==='all'?'Weitere Kataloge · Bestand & Werkzuordnung':(list[0]?.name||'Katalog')+' · Bestand & Werkzuordnung','atlas-dashboard-heading'));
     if (list.length>1) board.append(portalTable(list));

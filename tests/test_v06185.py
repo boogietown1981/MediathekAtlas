@@ -664,7 +664,7 @@ class Befund06187(unittest.TestCase):
         self.assertNotIn('kids_catalog.invalidate', body)
         self.assertIn("if not lokal_tile:catalog.invalidate_listings(drop=True);unified_index.invalidate()", server)
         src = Path(lokal.__file__).read_text(encoding='utf-8')
-        self.assertIn("if summary and any(e.get('new') or e.get('gone') or e.get('offline') for e in summary):", src)
+        self.assertIn("changed = changed or bool(summary and any(e.get('new') or e.get('gone') or e.get('offline') for e in summary))", src)
 
 
 if __name__ == '__main__':

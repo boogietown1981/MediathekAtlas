@@ -1,3 +1,13 @@
+## 0.6.193 – Diagnose Air 30.11. nachmittags (Lokale Medien, L1–L6); auf 0.6.192
+- L1 `lokal.start_sync` merkt während eines Laufs einen Nachlauf vor (`_AGAIN`), `_run` liest danach erneut ein; `should_sync` wahr, solange ein eingetragener Ordner nie eingelesen wurde (auch bei „nur von Hand“); Ordnerliste „wartet – wird direkt danach eingelesen“.
+- L2 `lokal.loose_episode`: Datei in Staffelordner (Staffel/Season/Series n, Sn) oder unter tvshow.nfo = Folge; Nummer aus Folge/Episode/E/Teil n oder führender Zahl; `<movie>`-NFO geht vor. `DESCRIBE_VERSION` 6193 (einmal alles neu lesen, frühere Filme werden Folgen).
+- L3 `server.lokal_platform()` in `film_platforms` (Bestand, Werkzuordnung, Einlesen, Fortschritt); `refreshPortalBoard` auch bei Quelle lokal; Knopf „Jetzt einlesen“.
+- L4 `lokal.state()` mit `progress`/`queued`, Ereignis `lokal_scan_started`; Diagnose-Abschnitt `lokal` (`lokal_enrichment.diagnosis`: Abgleich nach Art/NFO, Namensmuster, Serien in mehreren Ordnern).
+- L5 `lokal_enrichment.enrich`: NFO-IMDb-Nummer aus dem Archiv ohne Onlineabfrage (`offline_only` → Planer 0,3 s); `EnrichJob.gap` (lokal 2 s); `pending`/`metrics` nur Titel mit state ok/offline.
+- L6 Zeitgrenze auch beim Lesen der Dateien; Gelesenes bleibt, nichts wird als entfernt gewertet; `next_attempt` +10 min.
+- Mac-Prüfung 0.6.192 (BEFUND-06192, b): `_reihe_extended` – nennt das Sender-Thema eine Seite des Titels, ist nur sie die Reihe (`thema_andere_reihe`: Frischer Wind/Schule am Meer, Studio 6/Annika Bengtzon, Sherlock); Titel mit „Spielfilm/Kinofilm/Dokumentarfilm/Der Film“ kein ungeprüfter Reihenfilm (`film_angabe`); Folgenteil = IMDb-Kinofilm mit passender Laufzeit ±15 % (`folge_ist_film`: Edgar Wallace: Der Zinker, Largo Winch). Einmalige Neusuche `multipart_unknown_v06193` (Art unbekannt, (k/n), review/retry: Weißes Haus (2/2), Dasslers).
+- tests/test_v06193.py (Fehlgriffe als feste Fälle); test_v06185 angepasst.
+
 ## 0.6.192 – Mac-Prüfung 0.6.191 (BEFUND-06191); auf 0.6.191
 - (c) `prefer_database_series`: vom Sender bestätigte Folgen (`episode_verified`) treten keiner Datenbank-Reihe bei; `sender_series_works` nur noch `identified` ohne bestätigte Folge; Neusuche-Schlüssel `sender_series_v06192` (0.6.191 nahm 129 matched-Serienwerken den Stand: verschmolzen, retry, identified). Neu erkannte bestätigte Folgen treten nur bei, wenn `join_episode` die IMDb-Folge bestätigt (`verified_ok=True` im Erkennungsweg), sonst bleiben sie unter der Senderkennung matched.
 - (b) `_reihe_extended`: bei mehreren Reihen gilt die eine mit passender Laufzeit (±25 %, Mörder ohne Gesicht/Kommissar Wallander); Reihen ab 40 statt 50 min (Maria Wern 45 min); ohne IMDb-Laufzeit nur mehrwortige Reihennamen (Die Inselärztin), sonst Grund `reihe_ohne_laufzeit`.

@@ -18,7 +18,9 @@ function render(d){
  const status=$('lokal-archive-status');
  const total=[d.movies?num(d.movies)+' Filme':'',d.series?num(d.series)+' Serien mit '+num(d.episodes)+' Folgen':'',
   d.with_nfo?num(d.with_nfo)+' mit NFO-Datei':'',d.offline?num(d.offline)+' gerade nicht erreichbar':''].filter(Boolean);
- status.textContent=d.running?'Wird eingelesen …':!(d.dirs||[]).length?'Noch kein Archivordner eingetragen.':
+ const pr=d.progress||{};
+ // 0.6.193 (L4): Fortschritt beim Einlesen; ein während des Laufs gespeicherter Ordner wartet sichtbar
+ status.textContent=d.running?'Wird eingelesen …'+(pr.folders?' Ordner '+num(pr.folder_no)+' von '+num(pr.folders)+(pr.files?' · '+num(pr.done)+' von '+num(pr.files)+' Dateien':''):'')+(d.queued?' · danach noch einmal':''):!(d.dirs||[]).length?'Noch kein Archivordner eingetragen.':
   (total.length?total.join(' · '):'Noch keine Videodateien gefunden.')+' · zuletzt eingelesen '+when(d.last_attempt)+
   (d.rhythm_label?' · Rhythmus '+d.rhythm_label+(d.auto&&d.next_attempt?', nächstes Einlesen '+when(d.next_attempt):'')+' (Verwaltung → Aufgaben)':'')+
   (d.last_error?' · Hinweis: '+d.last_error:'');
@@ -29,7 +31,7 @@ function render(d){
   const rm=el('button','Entfernen','lokal-folder-remove');rm.type='button';rm.title='Ordner nicht mehr einlesen (Dateien bleiben unberührt)';
   rm.onclick=()=>{if(!confirm('„'+f.folder+'“ nicht mehr einlesen? Seine Titel verschwinden aus dem Katalog, die Dateien bleiben unberührt.'))return;
    busy(rm,()=>save(current.filter(x=>x!==f.folder),'Ordner entfernt.'));};
-  li.append(el('span',' · '+(f.pending?'noch nicht eingelesen':f.reachable?[num(f.files)+' Videos',f.new?num(f.new)+' neu':'',f.changed?num(f.changed)+' geändert':'',
+  li.append(el('span',' · '+(f.pending?(f.waiting||d.running?'wartet – wird direkt danach eingelesen':'noch nicht eingelesen – startet gleich'):f.reachable?[num(f.files)+' Videos',f.new?num(f.new)+' neu':'',f.changed?num(f.changed)+' geändert':'',
    f.gone?num(f.gone)+' entfernt':'',f.small?num(f.small)+' kleine Videos unter 20 MB übergangen (Vorschauen/Beispiele)':'',f.incomplete?'nicht fertig (Zeitbudget), wird fortgesetzt':''].filter(Boolean).join(' · '):
    'nicht erreichbar – Titel bleiben erhalten und sind als offline markiert'),'muted'));
   li.append(rm);list.append(li);}

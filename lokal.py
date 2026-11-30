@@ -88,6 +88,10 @@ CREATE TABLE IF NOT EXISTS lokal_state(name TEXT PRIMARY KEY, value TEXT);
 '''
 _ACTIVE = False
 _SYNC_LOCK = threading.Lock()
+# 0.6.193 (Diagnose Air 30.11.: Movie-4 und Serien-1/2/3 während des Einlesens von Movie-1–3 gespeichert und erst nach
+# 6 h eingelesen): ein Wunsch während eines Laufs wird vorgemerkt, der Lauf liest danach noch einmal ein
+_AGAIN = False
+_PROGRESS = {}
 
 
 # 0.6.184 (Björn 29.11.2026: „ein paar ohne Cover … dann wäre eine Erwartung, dass ein Cover online nachgeladen wird“;
@@ -99,7 +103,8 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
                  ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'),
                  ('local_poster', "TEXT NOT NULL DEFAULT ''"))
 _MIGRATED = set()
-DESCRIBE_VERSION = '6185'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei)
+DESCRIBE_VERSION = '6193'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy)
+AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
 
 
 def _connect(root):
@@ -206,6 +211,9 @@ YEAR = re.compile(r'(?:^|[ ._\-\(\[])((?:19[2-9]|20[0-4])\d)(?=$|[ ._\-\)\]])')
 EPISODE = re.compile(r'(?i)(?:^|[ ._\-])s(\d{1,2})[ ._\-]?e(\d{1,3})|(?:^|[ ._\-])(\d{1,2})x(\d{2,3})(?=$|[ ._\-])')
 SEASON_DIR = re.compile(r'(?i)^(?:season|staffel|series|serie)[ ._\-]*(\d{1,2})$|^s(\d{1,2})$')
 IMDB = re.compile(r'\b(tt\d{7,10})\b')
+# 0.6.193 (Diagnose Air 30.11., L2): Folgen ohne „S01E02“ – „Staffel 2/01 - Mord.mkv“, „Staffel 2/Folge 2.mkv“, unter tvshow.nfo
+EP_WORD = re.compile(r'(?i)(?:^|[ ._\-])(?:folge|episode|ep|e|teil|part)[ ._\-]*(\d{1,3})(?=$|[ ._\-])')
+LEAD_NUMBER = re.compile(r'^(\d{1,3})(?=$|[ ._\-])')
 
 
 def _episode_name(path):
@@ -218,6 +226,32 @@ def _episode_name(path):
 def _words(text):
     text = re.sub(r'[._]+', ' ', str(text or ''))
     return re.sub(r'\s+', ' ', text).strip(' -–[]()')
+
+
+def loose_episode(path, season=None):
+    """0.6.193: Folge ohne SxxEyy im Namen (Datei in einem Staffelordner oder unter tvshow.nfo). Nummer aus „Folge n“,
+    „Episode n“, „E n“, „Teil n“ oder einer führenden Zahl („01 - Mord“); der Rest ist der Folgentitel."""
+    p = Path(path)
+    stem = p.stem
+    cut = TAGS.search(stem)
+    head = stem[:cut.start()] if cut else stem
+    number, title = None, _words(head)
+    found = EP_WORD.search(head)
+    if found:
+        number, title = int(found.group(1)), _words(head[found.end():]) or _words(head[:found.start()])
+    else:
+        lead = LEAD_NUMBER.match(head)
+        if lead:
+            number, title = int(lead.group(1)), _words(head[lead.end():])
+    parent = p.parent
+    if SEASON_DIR.match(parent.name):
+        parent = parent.parent
+    show = _words(parent.name)
+    year = YEAR.search(show)
+    if year and year.start() > 0:
+        show = _words(show[:year.start()]) or show
+    return {'kind': 'episode', 'show': show, 'season': season, 'episode': number, 'title': title,
+            'year': int(year.group(1)) if year else None, 'loose': True}
 
 
 def parse_name(path):
@@ -240,6 +274,9 @@ def parse_name(path):
             show = _words(show[:year.start()]) or show
         return {'kind': 'episode', 'show': show, 'season': season, 'episode': episode, 'title': rest,
                 'year': int(year.group(1)) if year else None}
+    season_dir = SEASON_DIR.match(p.parent.name)
+    if season_dir and _words(p.parent.parent.name):
+        return loose_episode(path, int(season_dir.group(1) or season_dir.group(2)))
     for name in (stem, p.parent.name):
         cut = TAGS.search(name)
         head = name[:cut.start()] if cut else name
@@ -447,9 +484,11 @@ def describe(path, single_in_folder=True):
     guess = parse_name(path)
     nfo_path = _nfo_for(path, ('movie.nfo',) if single_in_folder else ())
     nfo = read_nfo(nfo_path) if nfo_path else {}
+    if guess['kind'] == 'movie' and nfo.get('tag') not in ('movie', 'episodedetails') and _show_nfo(path):
+        guess = loose_episode(path)          # 0.6.193: Ordner mit tvshow.nfo enthält Folgen
     # 0.6.182 (Mac-Probe 29.11.: 19 Dateien „Die Schurken von nebenan - S01E01 …“ mit <movie>-NFO und Serien-TMDB-Kennung
     # lagen als Filme): eine Staffel-/Folgenangabe im Dateinamen mit Seriennamen davor gilt auch bei <movie>-NFO als Folge
-    if nfo.get('tag') == 'episodedetails' or (guess['kind'] == 'episode' and (nfo.get('tag') != 'movie' or guess.get('show'))):
+    if nfo.get('tag') == 'episodedetails' or (guess['kind'] == 'episode' and (nfo.get('tag') != 'movie' or (guess.get('show') and not guess.get('loose')))):
         show_nfo = _show_nfo(path)
         show = read_nfo(show_nfo) if show_nfo else {}
         out = {'kind': 'episode', 'show': show.get('title') or nfo.get('showtitle') or guess.get('show') or _words(Path(path).parent.name),
@@ -526,7 +565,16 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                       db.execute("SELECT name, value FROM lokal_state WHERE name LIKE 'describe_version:%'")}
     finally:
         db.close()
-    for folder in dirs(root):
+    folders = dirs(root)
+    _PROGRESS.clear()
+    _PROGRESS.update(started=now, folders=len(folders), folder_no=0, folder='', files=0, done=0)
+    try:
+        import diagnostics
+        diagnostics.event('lokal_scan_started', folders=len(folders))
+    except Exception:
+        pass
+    for folder in folders:
+        _PROGRESS.update(folder_no=_PROGRESS['folder_no'] + 1, folder=folder, files=0, done=0, phase='Ordner durchsuchen')
         entry = {'folder': folder, 'reachable': _reachable(folder), 'new': 0, 'changed': 0, 'gone': 0, 'files': 0}
         db = _connect(root)
         try:
@@ -560,8 +608,15 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
         rows, touched, retired = [], [], []
         # 0.6.187 (Mac-Prüfung 0.6.184: mit einer nicht eingehängten Freigabe las jeder Lauf alle NFO neu): Stand je Ordner
         fresh_describe = described != DESCRIBE_VERSION and per_folder.get(folder) != DESCRIBE_VERSION
+        _PROGRESS.update(files=len(files), done=0, phase='Dateien lesen')
         for path, size, mtime, siblings in files:
+            # 0.6.193 (L6): die Zeitgrenze gilt auch beim Lesen der NFO-Dateien (große Serienordner auf Freigaben);
+            # Gelesenes wird gespeichert, der Rest folgt im nächsten Lauf (nach 10 min)
+            if time.monotonic() > deadline:
+                entry['incomplete'] = True
+                break
             entry['files'] += 1
+            _PROGRESS['done'] = entry['files']
             old = known.pop(path, None)
             if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
                     old['kind'] == 'movie' and _episode_name(path)):
@@ -585,12 +640,13 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                     _store(db, folder, path, size, mtime, info, now)
                 for old_id in retired:
                     db.execute("UPDATE lokal_items SET state='gone' WHERE id=?", (old_id,))
-                for old in known.values():
+                for old in ([] if entry.get('incomplete') else known.values()):
                     if old['state'] != 'gone':
                         db.execute("UPDATE lokal_items SET state='gone' WHERE id=?", (old['id'],))
                         entry['gone'] += 1
                 _series(db, folder, now)
-                _set(db, 'describe_version:' + folder, DESCRIBE_VERSION)
+                if not entry.get('incomplete'):
+                    _set(db, 'describe_version:' + folder, DESCRIBE_VERSION)
         finally:
             db.close()
         summary.append(entry)
@@ -603,7 +659,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             _set(db, 'last_attempt', now)
             hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
             hours = hours if hours in RHYTHMS else RESCAN // 3600
-            _set(db, 'next_attempt', now + hours * 3600 if hours else 0)
+            _set(db, 'next_attempt', time.time() + AGAIN_SECONDS if any(e.get('incomplete') for e in summary)
+                 else (now + hours * 3600 if hours else 0))
             _set(db, 'last_result', 'ok' if summary and all(e['reachable'] for e in summary) else ('partial' if summary else 'empty'))
             # 0.6.182: Hinweis wie bei den Plattformen (Aufgaben-Zeile); ein erfolgreicher Lauf löscht den alten
             away = [e['folder'] for e in summary if not e['reachable']]
@@ -1059,7 +1116,11 @@ def state(root):
         summary += [{'folder': f, 'reachable': True, 'pending': True} for f in configured if f not in seen]
         hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
         hours = hours if hours in RHYTHMS else RESCAN // 3600
-        return {'running': _ACTIVE, 'auto': bool(hours), 'rhythm': hours, 'rhythm_label': RHYTHM_LABEL[hours],
+        if _ACTIVE:
+            for e in summary:
+                if e.get('pending'):
+                    e['waiting'] = True      # 0.6.193: wird in diesem Lauf oder direkt danach eingelesen
+        return {'running': _ACTIVE, 'queued': _AGAIN, 'progress': dict(_PROGRESS) if _ACTIVE else {}, 'auto': bool(hours), 'rhythm': hours, 'rhythm_label': RHYTHM_LABEL[hours],
                 'rhythms': [{'hours': h, 'label': RHYTHM_LABEL[h]} for h in RHYTHMS], 'dirs': configured,
                 'last_attempt': float(_get(db, 'last_attempt', '0') or 0), 'last_success': float(_get(db, 'last_success', '0') or 0),
                 'next_attempt': float(_get(db, 'next_attempt', '0') or 0), 'last_result': _get(db, 'last_result', 'never'),
@@ -1075,19 +1136,17 @@ def should_sync(root, now=None):
     if _ACTIVE:
         return False
     s = state(root)
-    return bool(s['dirs']) and s['auto'] and now >= s['next_attempt']
+    if not s['dirs']:
+        return False
+    # 0.6.193: ein eingetragener, noch nie eingelesener Ordner wartet nicht auf den Rhythmus
+    if any(f.get('pending') for f in s['folders']):
+        return True
+    return s['auto'] and now >= s['next_attempt']
 
 
-def _run(root):
-    global _ACTIVE
+def _scan_once(root):
     try:
-        import task_control
-        task_control.note('catalog:lokal', 'Liest die Archivordner ein')
-    except Exception:
-        pass
-    summary = None
-    try:
-        summary = scan(root)
+        return scan(root)
     except Exception as exc:
         try:
             import diagnostics
@@ -1100,9 +1159,30 @@ def _run(root):
                 _set(db, 'last_error', str(exc)[:200]);_set(db, 'last_result', 'error');_set(db, 'next_attempt', time.time() + 600)
         finally:
             db.close()
+        return None
+
+
+def _run(root):
+    global _ACTIVE, _AGAIN
+    try:
+        import task_control
+        task_control.note('catalog:lokal', 'Liest die Archivordner ein')
+    except Exception:
+        pass
+    summary, changed = None, False
+    try:
+        while True:
+            summary = _scan_once(root)
+            changed = changed or bool(summary and any(e.get('new') or e.get('gone') or e.get('offline') for e in summary))
+            with _SYNC_LOCK:
+                if not _AGAIN:
+                    _ACTIVE = False
+                    break
+                _AGAIN = False       # 0.6.193: während des Laufs gespeicherte Ordner / „Jetzt einlesen“
     finally:
         with _SYNC_LOCK:
             _ACTIVE = False
+            _PROGRESS.clear()
         try:
             import unified_index
             import local_titles
@@ -1115,7 +1195,7 @@ def _run(root):
             # 0.6.183 (Mac-Prüfung 0.6.182, d): neu eingelesene lokale Kindertitel ohne Warten auf den nächsten Neuaufbau;
             # bis die neue Liste fertig ist, gilt die bisherige
             # 0.6.188: nur neue/verschwundene Dateien (ein Neu-Lesen aller NFO zählt „changed“ und übernimmt der Stempel)
-            if summary and any(e.get('new') or e.get('gone') or e.get('offline') for e in summary):
+            if changed:
                 import kids_catalog
                 kids_catalog.invalidate(widen=True, reason='lokal_neu')
         except Exception:
@@ -1123,9 +1203,11 @@ def _run(root):
 
 
 def start_sync(root):
-    global _ACTIVE
+    """Einlesen starten; läuft schon eines, wird ein Nachlauf vorgemerkt (0.6.193) und False zurückgegeben."""
+    global _ACTIVE, _AGAIN
     with _SYNC_LOCK:
         if _ACTIVE:
+            _AGAIN = True
             return False
         _ACTIVE = True
     threading.Thread(target=_run, args=(root,), daemon=True, name='lokal_scan').start()

@@ -80,21 +80,34 @@ def nfo_lookup(lookup, imdb_id, tmdb_id, row, archive=archive_candidate):
     return wrapped
 
 
-def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch=None):
+def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch=None, archive=archive_candidate):
     imdb_id, tmdb_id, row = _nfo_ids(root, item_id)
+    offline_only = False
     if lookup is None:
-        import core
-        lookup = core.candidates
-    result = engine.enrich(SPEC, root, item_id, settings, lookup=nfo_lookup(lookup, imdb_id, tmdb_id, row), now=now, force=force)
+        # 0.6.193 (Diagnose Air 30.11., L5: 9,4 Titel/min): eine IMDb-Nummer aus der NFO, die das IMDb-Archiv kennt,
+        # gilt ohne Onlineabfrage (TVDB/TMDB/OMDb würden sie nur bestätigen)
+        hit = archive(imdb_id, row) if imdb_id else None
+        if hit:
+            offline_only = True
+            lookup = lambda *_a: {'candidates': [], 'warnings': [], 'provider_checks': [], 'deferred_providers': []}
+        else:
+            import core
+            lookup = core.candidates
+    result = engine.enrich(SPEC, root, item_id, settings, lookup=nfo_lookup(lookup, imdb_id, tmdb_id, row, archive), now=now, force=force)
+    if result.get('cached'):
+        offline_only = True
     try:
-        artwork(root, item_id, settings, fetch=fetch, now=now, report=result)
+        art = artwork(root, item_id, settings, fetch=fetch, now=now, report=result)
+        if art.get('status') not in ('complete', 'skip', 'no_key'):
+            offline_only = False
     except Exception as exc:       # das Nachladen kostet nie den Abgleich
         try:
             import diagnostics
             diagnostics.error('lokal_artwork_failed', exc)
         except Exception:
             pass
-    return result
+    # Planer: ohne Netzabfrage kein 6-s-Abstand (planner.enrich_step)
+    return {**result, 'offline_only': offline_only}
 
 
 # ------------------------------------------------------------------ Cover und Altersfreigabe (0.6.184)
@@ -214,15 +227,82 @@ def artwork_pending(root, limit=10, now=None):
     return [r[0] for r in rows]
 
 
+def _current(root, ids):
+    """0.6.193: nur Titel, die es noch gibt (entfernte Dateien, state 'gone', kosten keine Abgleichszeit)."""
+    if not ids:
+        return []
+    db = lokal._connect(root)
+    try:
+        keep = {r[0] for r in db.execute("SELECT id FROM lokal_items WHERE state IN ('ok','offline') AND id IN (%s)"
+                                         % ','.join('?' * len(ids)), list(ids))}
+    finally:
+        db.close()
+    return [i for i in ids if i in keep]
+
+
 def pending(root, limit=10, now=None):
-    out = engine.pending(SPEC, root, limit, now)
+    out = _current(root, engine.pending(SPEC, root, limit * 3, now))[:limit]
     if len(out) < limit:
         out += [i for i in artwork_pending(root, limit - len(out), now) if i not in out]
     return out
 
 
 def metrics(root):
-    return engine.metrics(SPEC, root)
+    """Wie bei den Plattformen, aber nur Titel, die es noch gibt (0.6.193: Dashboard-Zahlen)."""
+    import json
+    db = engine._conn(SPEC, root)
+    try:
+        listed = db.execute("SELECT COUNT(*) FROM lokal_items WHERE kind IN ('movie','series') AND state IN ('ok','offline')").fetchone()[0]
+        rows = db.execute("""SELECT r.payload, r.checked FROM lokal_reference_checks r JOIN lokal_items i ON i.id=r.item_id
+            WHERE i.kind IN ('movie','series') AND i.state IN ('ok','offline')""").fetchall()
+        stored = db.execute('SELECT COUNT(*) FROM lokal_reference_checks').fetchone()[0]
+    finally:
+        db.close()
+    counts, newest, oldest = {}, 0.0, 0.0
+    for payload, checked in rows:
+        try:
+            status = json.loads(payload).get('status')
+        except (ValueError, AttributeError):
+            status = 'invalid'
+        counts[status] = counts.get(status, 0) + 1
+        checked = float(checked or 0)
+        newest = max(newest, checked)
+        oldest = checked if not oldest else min(oldest, checked)
+    return {'checked': sum(counts.values()), 'by_status': counts, 'last_checked': newest, 'oldest_checked': oldest,
+            'stored': stored, 'listed': int(listed or 0)}
+
+
+def diagnosis(root):
+    """0.6.193 (L4): Abschnitt „lokal“ der Diagnose – Stand, Abgleich nach Art und NFO, Namensmuster (ohne Dateinamen)."""
+    import json
+    out = {'state': lokal.state(root)}
+    db = engine._conn(SPEC, root)
+    try:
+        by = {}
+        for kind, nfo, payload in db.execute("""SELECT i.kind, i.nfo, r.payload FROM lokal_items i
+                LEFT JOIN lokal_reference_checks r ON r.item_id=i.id WHERE i.kind IN ('movie','series') AND i.state IN ('ok','offline')"""):
+            try:
+                status = json.loads(payload).get('status') if payload else 'unchecked'
+            except (ValueError, AttributeError):
+                status = 'invalid'
+            key = '%s/%s' % (kind, 'nfo' if nfo else 'ohne_nfo')
+            by.setdefault(key, {})[status] = by.setdefault(key, {}).get(status, 0) + 1
+        out['reference_by_kind'] = by
+        patterns = {'movie_like_episode': 0, 'movie_without_year': 0, 'episode_without_number': 0, 'episodes_without_season': 0}
+        for kind, title, year, season, episode in db.execute("""SELECT kind, title, year, season, episode FROM lokal_items
+                WHERE kind IN ('movie','episode') AND state IN ('ok','offline')"""):
+            if kind == 'movie':
+                patterns['movie_like_episode'] += bool(lokal.EP_WORD.search(title or '') or lokal.LEAD_NUMBER.match(title or ''))
+                patterns['movie_without_year'] += not year
+            else:
+                patterns['episode_without_number'] += episode is None
+                patterns['episodes_without_season'] += season is None
+        out['patterns'] = patterns
+        out['series_in_several_folders'] = db.execute("""SELECT COUNT(*) FROM (SELECT LOWER(title) t FROM lokal_items
+            WHERE kind='series' AND state IN ('ok','offline') GROUP BY t HAVING COUNT(DISTINCT folder)>1)""").fetchone()[0]
+    finally:
+        db.close()
+    return out
 
 
 def _wiki_rows(root):

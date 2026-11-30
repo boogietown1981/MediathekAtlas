@@ -245,7 +245,26 @@ def film_platforms(offline):
          'last_result':yt.get('last_result'),'running':yt.get('running'),'reference':youtube_enrichment.metrics(ROOT),
          'offline':offline['youtube'],'offline_days':youtube_downloads.OFFLINE_DAYS,
          'offline_note':yt.get('offline_note',''),'key_set':yt.get('key_set'),
-         'music':yt.get('music',0),'tracks':yt.get('tracks',0),'progress':yt.get('progress','')}]
+         'music':yt.get('music',0),'tracks':yt.get('tracks',0),'progress':yt.get('progress','')},
+        lokal_platform()]
+
+def lokal_platform():
+    """0.6.193 (Björn 30.11.: „sehe ich sie im Dashboard nicht“, L3): Lokale Medien in der Übersicht wie eine Plattform –
+    Bestand, Werkzuordnung, Einlesen (läuft/zuletzt/nächstes, Fortschritt)."""
+    st=lokal.state(ROOT);pr=st.get('progress') or {}
+    progress=''
+    if st.get('running') and pr:
+        progress='Ordner %s von %s'%(pr.get('folder_no',0),pr.get('folders',0))+(' · %s von %s Dateien'%(pr.get('done',0),pr.get('files',0)) if pr.get('files') else '')
+        if st.get('queued'):progress+=' · danach noch einmal'
+    waiting=sum(1 for f in st.get('folders') or [] if f.get('pending'))
+    return {'source':'lokal','name':'Lokale Medien','titles':int(st.get('movies') or 0)+int(st.get('series') or 0),
+            'movies':st.get('movies',0),'series':st.get('series',0),'episodes':st.get('episodes',0),'with_nfo':st.get('with_nfo',0),
+            'local_offline':st.get('offline',0),'folders':len(st.get('dirs') or []),'folders_waiting':waiting,
+            'last_success':st.get('last_attempt') or 0,'next_attempt':st.get('next_attempt') or 0,
+            'last_result':{'ok':'complete','partial':'partial','error':'failed'}.get(st.get('last_result'),''),
+            'last_error':st.get('last_error') or '','running':bool(st.get('running')),'progress':progress,
+            'reference':lokal_enrichment.metrics(ROOT),'offline':{},'offline_days':0,
+            'offline_note':'Eigene Dateien – immer offline verfügbar, solange der Ordner erreichbar ist'}
 
 # 0.5.55: Verwaltung → Aufgaben. One list of all background tasks with what they are doing.
 _PORTAL_MODULES=platform_registry.MODULES
@@ -341,7 +360,7 @@ def task_action(task,action,value=None):
         elif spec.get('portal')=='samsung':samsung_tvplus.start_sync(ROOT)
         elif spec.get('portal')=='lokal':
             if not lokal.dirs(ROOT):task_control.note('catalog:lokal','Noch kein Archivordner eingetragen (Plattformen → „Lokale Medien“)')
-            elif not lokal.start_sync(ROOT):task_control.note('catalog:lokal','Einlesen läuft bereits')
+            elif not lokal.start_sync(ROOT):task_control.note('catalog:lokal','Einlesen läuft – wird danach noch einmal gestartet')
         else:_PORTAL_MODULES[spec['portal']][0].start_sync(ROOT)
     else:raise ValueError('Unbekannte Aktion')
     if action in ('resume','resume_all','start'):
@@ -1514,7 +1533,7 @@ def post_lokal_dirs(self,path,d):
     except ValueError as e:return self.send({'error':str(e)},400)
     local_titles.invalidate();unified_index.invalidate(soft=True)
     started=lokal.start_sync(ROOT) if folders else False
-    diagnostics.event('lokal_dirs_saved',folders=len(folders))
+    diagnostics.event('lokal_dirs_saved',folders=len(folders),started=started)
     return self.send({**lokal.state(ROOT),'started':started})
 
 @ROUTES.post('/api/lokal-scan')
@@ -1723,7 +1742,8 @@ def get_diagnostics(self,path):
            'samsung':lambda:samsung_tvplus.summary(ROOT),'plex':lambda:plex.state(ROOT),'servustv':lambda:servustv.state(ROOT),'redbulltv':lambda:redbulltv.state(ROOT),'dmax':lambda:dmax.state(ROOT),'filmfriend':lambda:filmfriend.state(ROOT),'dailyme':lambda:dailyme.state(ROOT),'sender_live':lambda:sender_live.summary(ROOT),'rtlplus':lambda:rtlplus.state(ROOT),
            'youtube':lambda:{**youtube.state(ROOT),'offline_switch':youtube_downloads.status(ROOT)},'youtube_abos':lambda:youtube_abos.summary(ROOT),'youtube_discover':lambda:youtube_discover.summary(ROOT),
            'live_tv':live_tv_summary,'epg':lambda:epg.summary(ROOT),'watch':lambda:watch_state.summary(ROOT),'series_autoload':series_autoload_summary,'archive_works':lambda:archive_recognition.summary(ROOT),
-           'network':lambda:{'trust_store':netcheck.ensure_trust_store(),'hosts':netcheck.probe()},'reference_share':lambda:__import__('reference_share').stats(ROOT),'cast_photos':lambda:__import__('cast_photos').store_stats(ROOT)}
+           'network':lambda:{'trust_store':netcheck.ensure_trust_store(),'hosts':netcheck.probe()},'reference_share':lambda:__import__('reference_share').stats(ROOT),'cast_photos':lambda:__import__('cast_photos').store_stats(ROOT),
+           'lokal':lambda:lokal_enrichment.diagnosis(ROOT)}   # 0.6.193 (L4)
     found=_bounded_parts(parts)
     overview=found.pop('overview')
     if not isinstance(overview,dict) or 'catalog' not in overview:overview={'catalog_error':overview}
@@ -3029,7 +3049,7 @@ if __name__=='__main__':
         PLANNER[0]=platform_registry.start_background(platform_context(),STOP,
             extra_catalog=[planner.CatalogJob('samsung',samsung_tvplus),planner.CatalogJob('youtube_abos',youtube_abos),planner.CatalogJob('epg',epg),planner.CatalogJob('lokal',lokal)],
             extra_enrichment=[planner.EnrichJob('archive',archive_recognition.background_pending(db),archive_recognition.enrich),
-                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich)])   # 0.6.151
+                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich,gap=2.0)])   # 0.6.151
     if not os.environ.get('MEDIATHEKATLAS_DISABLE_BACKGROUND'):
         portal_control.Scheduler(db,STOP).start()
         # 0.6.35: Die Erkennung (viele Schreibzugriffe) startet erst, wenn der einmalige Index steht.

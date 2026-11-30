@@ -1,4 +1,12 @@
-# MediathekAtlas · 0.6.192
+# MediathekAtlas · 0.6.193
+
+## Neu in 0.6.193: Lokale Medien zuverlässiger einlesen und im Dashboard sehen; Reihenfilme ohne Fehlgriffe
+- Ordner, die du hinzufügst, während schon eingelesen wird, kommen direkt danach dran (vorher erst nach 6 Stunden). Ein neuer Ordner wartet nie auf den Rhythmus.
+- Serienfolgen ohne „S01E02“ im Namen werden erkannt: „Staffel 2/01 - Titel.mkv“, „Staffel 2/Folge 2.mkv“, „Season 1/Episode 3“ und Dateien in einem Serienordner mit tvshow.nfo. Eine Film-NFO geht vor.
+- Das Dashboard zeigt „Lokale Medien“ wie eine Plattform: Filme, Serien, Folgen, Zuordnung, Einlesen läuft mit Fortschritt, nächstes Einlesen; auch bei Quelle „Lokales Archiv“.
+- Abgleich schneller: eine IMDb-Nummer aus der NFO gilt direkt aus dem IMDb-Archiv, sonst 2 s statt 6 s Abstand; entfernte Dateien werden nicht mehr geprüft.
+- Reihenfilme: Das Sender-Thema entscheidet, welche Seite eines Titels die Reihe ist („Frischer Wind (1) – Schule am Meer“, „Sherlock – Das letzte Problem“); Spielfilme, Kinofilme und Dokumentarfilme („Edgar Wallace: Der Zinker“, „Largo Winch: Die Burma Verschwörung“) landen nicht mehr in einer gleichnamigen Serie.
+- Nicht fertig eingelesene Ordner (Zeitgrenze) werden nach 10 Minuten fortgesetzt; die Diagnose enthält einen Abschnitt zu Lokale Medien.
 
 ## Neu in 0.6.192: Serien behalten ihre bestätigten Folgen
 - Folgen, die ARD oder ZDF eindeutig bestätigt haben (z. B. PUR+, logo!, Leschs Kosmos), bleiben erkannt und werden nicht mehr in eine gleichnamige Datenbank-Reihe verschoben; nur noch ungeprüfte Senderfolgen treten ihr bei.

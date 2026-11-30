@@ -2992,7 +2992,7 @@ def reihe_episode(m,source):
     if not pairs:return None
     source=source or {}
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
-         'timestamp':source.get('timestamp')}
+         'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
     found={}
     for series,ep in pairs:
         if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
@@ -3010,6 +3010,10 @@ def reihe_episode(m,source):
     meta,cand=next(iter(found.values()))
     return _reihe_result(m,meta,cand)
 
+# 0.6.193 (Mac-Prüfung 0.6.192: „Largo Winch: Die Burma Verschwörung – Spielfilm“, „Homo Sapiens – Dokumentarfilm von
+# Nikolaus Geyrhalter“, „Ein Schloss am Wörthersee – Der Film – Kinofilm, Österreich 1992“ als Folge einer Serie): ein Titel,
+# der sich selbst Film nennt, ist kein ungeprüfter Reihenfilm
+REIHE_FILM_MARK=re.compile(r'(?i)\b(?:spielfilm|kinofilm|dokumentarfilm|der film)\b')
 REIHE_PART=re.compile(r'\(\s*0?(\d{1,2})\s*(?:/\s*0?\d{1,2}\s*)?\)')
 REIHE_SERIES_MIN_SECONDS=40*60   # 0.6.192: 40 statt 50 min (Maria Wern 45 min bei IMDb)
 # Fassungsangaben sind weder Reihe noch Folge („Pakt der Wölfe – Director's Cut“, „Apocalypse Now – Final Cut“)
@@ -3022,6 +3026,17 @@ def _reihe_result(m,meta,cand):
     year=m.get('year') or _md.film_suffix_year(m.get('title'))
     return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
                      series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
+
+def _reihe_ep_is_film(archive,ep,duration):
+    """0.6.193 (Mac-Prüfung 0.6.192: „Edgar Wallace: Der Zinker“ (1963) → Serie „The Edgar Wallace Mystery Theatre“,
+    „Largo Winch: Die Burma Verschwörung“ → Serie „Largo Winch“): der Folgenteil ist bei IMDb ein Kinofilm gleichen Namens
+    mit passender Laufzeit (±15 %) – dann ist es dieser Film, keine Folge einer Reihe."""
+    if not ep or not duration:return False
+    import imdb_archive
+    name=imdb_archive.norm(ep)
+    rows=archive._lookup("SELECT DISTINCT b.runtimeMinutes FROM names n JOIN title_basics b ON b.tconst=n.tconst WHERE n.name=? AND b.titleType='movie'",
+                         (name,),('reihe_ep_film',name))
+    return any(r[0] and abs(r[0]*60-duration)<=duration*.15 for r in rows)
 
 def _reihe_extended(m,row,pairs):
     """0.6.190: (meta, candidate) by series-name + episode name, by part number, or the Reihe alone (unverified); else None."""
@@ -3065,14 +3080,24 @@ def _reihe_extended(m,row,pairs):
         return _reihe_result(m,meta,cand)
     why=''
     duration=row.get('duration') or 0
+    topic=str(row.get('topic') or '')
+    if series_only and topic and any(key(topic) in {key(n) for n in reihe_names(series)} for series,_ in pairs):
+        # 0.6.193 (Mac-Prüfung 0.6.192: „Frischer Wind (1) – Schule am Meer“ unter Thema „Schule am Meer“ → Reihe „Frischer
+        # Wind“; „Studio 6 – Ein Fall für Annika Bengtzon“ → „Studio 6“; „Sherlock – Das letzte Problem“ → Miniserie „Das
+        # letzte Problem“): nennt das Sender-Thema eine Seite des Titels, ist nur diese Seite die Reihe
+        named={k for n in reihe_names(topic) for k in (key(n),)}
+        series_only={sid:v for sid,v in series_only.items() if key(v[0]['title']) in named}
+        if not series_only and not found:why='thema_andere_reihe'
     if len(series_only)>1 and duration:
         # 0.6.192 (Mac-Prüfung 0.6.191: „Mörder ohne Gesicht – Kommissar Wallander“ → Reihe „Kommissar Wallander“ 90 min und
         # gleichnamige Miniserie „Mörder ohne Gesicht“ 208 min): es gilt die eine Reihe, deren Laufzeit zum Film passt (±25 %)
         fitting={sid:v for sid,v in series_only.items()
                  if v[1].get('reference_runtime_seconds') and abs(v[1]['reference_runtime_seconds']-duration)<=duration*.25}
         if len(fitting)==1:series_only=fitting
-    if found:why='mehrere_folgen'
+    if why:pass
+    elif found:why='mehrere_folgen'
     elif len(series_only)!=1:why='reihe_%d'%len(series_only)
+    elif REIHE_FILM_MARK.search('%s %s'%(m.get('title') or '',row.get('source_title') or '')):why='film_angabe'
     else:
         meta,cand=next(iter(series_only.values()))
         runtime=cand.get('reference_runtime_seconds') or 0
@@ -3082,6 +3107,7 @@ def _reihe_extended(m,row,pairs):
         elif runtime and runtime<REIHE_SERIES_MIN_SECONDS:why='reihe_kurz'
         elif not runtime and len(meta['title'].split())<2:why='reihe_ohne_laufzeit'
         elif len(meta['title'])<6:why='name_kurz'
+        elif _reihe_ep_is_film(archive,meta.get('episode_title'),duration):why='folge_ist_film'
     if why:
         if seen:
             # 0.6.191 (Mac-Prüfung 0.6.190: „Mörder ohne Gesicht – Kommissar Wallander“, „Maria Wern, Kripo Gotland –
@@ -3228,6 +3254,12 @@ def miniseries_v06190_works(c):
     for wid,title in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')""").fetchall():
         if RUNTIME_PART.search(title or '') or reihe_pairs(title):out.append(wid)
     return out
+
+def multipart_unknown_v06193_works(c):
+    """0.6.193 (Mac-Prüfung 0.6.192, 3: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (1/2)/(2/2)“ – Art unbekannt, „zu prüfen“,
+    nächster Versuch erst in 4 Wochen): offene Werke unbekannter Art mit Teilnummer (k/n), einmal neu gesucht."""
+    return [wid for wid,title in c.execute("""SELECT id,title FROM works WHERE kind='unknown' AND state IN ('review','retry')""").fetchall()
+            if RUNTIME_PART.search(title or '')]
 
 def reihe_v06184_works(c):
     """0.6.184: ids of open films the new Reihe spellings (reihe_pairs) or the miniseries rule (k/n) can name."""
