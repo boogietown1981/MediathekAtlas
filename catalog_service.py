@@ -331,6 +331,19 @@ class Service:
             for start in range(0,len(moves),300):
                 with self.db() as c:done+=catalog.apply_topic_majority(c,moves[start:start+300])
                 if self.stop.is_set():return done
+            # 0.6.202: danach bestätigte Folgen weichender Kennungen in die Kachel der führenden (Kennung bleibt)
+            with self.db() as c:tiles=catalog.topic_tile_moves(c)
+            tiled=0
+            for start in range(0,len(tiles),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiles[start:start+300])
+                if self.stop.is_set():return done
+            if tiled:
+                tnames={}
+                with self.db() as c:
+                    for (t,) in c.execute('SELECT title FROM works WHERE id IN (%s)'%','.join('?'*min(len(tiles),500)),[w for w,_ in tiles[:500]]):
+                        tnames[t]=tnames.get(t,0)+1
+                diagnostics.event('catalog_topic_tiles_joined',works=tiled,run=label,names=dict(sorted(tnames.items(),key=lambda x:-x[1])[:30]))
+                catalog.invalidate_listings()
             names={}
             for _,m,_ in moves:names[m.get('title')]=names.get(m.get('title'),0)+1
             if label=='v06198':
@@ -1160,7 +1173,10 @@ class Service:
                 if (metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title'])
                         and catalog.template_topic(entry['source'].get('topic')) and not catalog.portal_identity(recognized)):
                     c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(catalog.key(entry['source']['topic']),recognized['provider'],recognized['reference_id'],json.dumps(recognized)))
-                if row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)
+                if row['show_key'] and catalog.tile_guest(row['show_key'],catalog.row_meta(row),recognized):
+                    # 0.6.202: Gast-Folge bleibt in der Kachel der führenden Kennung und schiebt ihre Kennung nicht auf die Gastgeber
+                    c.execute("UPDATE works SET show_key=? WHERE id=? AND kind='series'",(row['show_key'],dest))
+                elif row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)
                 elif metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title']) and not catalog.portal_identity(recognized):
                     peers=c.execute("SELECT * FROM works WHERE topic=? AND kind='unknown' AND state NOT IN ('manual','matched')",(entry['source']['topic'],)).fetchall()
                     for peer in peers:

@@ -1,5 +1,6 @@
 """0.6.202 – Mac-Prüfung 0.6.201: Weiterschauen speicherte je Datei – nach zwei Fassungen standen zwei Einträge „Paddington (2014)“.
 Fassungen eines lokalen Films sind ein Eintrag, die zuletzt gesehene führt (HTTP-Weg: tests/browser/lokal_versions.cjs)."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -28,3 +29,171 @@ class CollapseVersions(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+sys.path.insert(0, str(ROOT / 'tests'))
+import test_v06198 as _t98  # noqa: E402
+import catalog  # noqa: E402
+
+
+class TopicTiles(unittest.TestCase):
+    """0.6.202 (Probe 06198 nach 0.6.200, 378 Doppelkacheln): hält die kleinere Kennung nur bestätigte Folgen (In aller
+    Freundschaft ARD 69, Pfefferkörner ARD 1), behält sie Kennung, Staffel und Folge, steht aber in der Kachel der führenden."""
+    setUp = _t98.TopicMajority.setUp
+    tearDown = _t98.TopicMajority.tearDown
+    add = _t98.TopicMajority.add
+    idents = _t98.TopicMajority.idents
+    ident = staticmethod(_t98.ident)
+
+    def tiles(self, c):
+        tiles = catalog.topic_tile_moves(c)
+        return catalog.apply_topic_tiles(c, tiles)
+
+    def shows(self, c, ids):
+        return {r[0] for r in c.execute('SELECT show_key FROM works WHERE id IN (%s)' % ','.join('?' * len(ids)), ids)}
+
+    def test_in_aller_freundschaft_sender_and_imdb_episodes_join_tvdb_tile(self):
+        tvdb = self.ident('TVDB', '147521', 'In aller Freundschaft', 1998)
+        ard = self.ident('ARD Mediathek', 'Y3JpZDovL21kci', 'In aller Freundschaft')
+        imdb = self.ident('IMDb Offline', 'tt0178142', 'In aller Freundschaft', 1999)  # anderes Jahr = eigene Kachel
+        with self.db() as c:
+            host = self.add(c, tvdb, 20, 'In aller Freundschaft') + self.add(c, tvdb, 10, 'In aller Freundschaft', state='matched', verified=True)
+            guests = self.add(c, ard, 6, 'In aller Freundschaft', state='matched', verified=True)
+            guests += self.add(c, imdb, 2, 'In aller Freundschaft', state='matched', verified=True)
+            self.assertEqual(catalog.topic_majority_moves(c), [])
+            self.assertEqual(self.tiles(c), 8)
+            self.assertEqual(self.shows(c, host + guests), {catalog.showkey(tvdb)})
+            # Kennung, Staffel und Folge bleiben
+            self.assertEqual(self.idents(c, guests[:6]), {('ARD Mediathek', 'Y3JpZDovL21kci')})
+            self.assertEqual(self.idents(c, guests[6:]), {('IMDb Offline', 'tt0178142')})
+            self.assertEqual(self.tiles(c), 0)          # zweiter Lauf ändert nichts
+
+    def test_pfefferkoerner_single_sender_episode_joins_imdb_tile(self):
+        imdb = self.ident('IMDb Offline', 'tt0280289', 'Die Pfefferkörner', 1999)
+        ard = self.ident('ARD Mediathek', 'pfeffer', 'Die Pfefferkörner')
+        with self.db() as c:
+            self.add(c, imdb, 20, 'Die Pfefferkörner')
+            guest = self.add(c, ard, 1, 'Die Pfefferkörner', state='matched', verified=True)
+            self.assertEqual(self.tiles(c), 1)
+            self.assertEqual(self.shows(c, guest), {catalog.showkey(imdb)})
+            self.assertEqual(self.idents(c, guest), {('ARD Mediathek', 'pfeffer')})
+
+    def test_left_alone(self):
+        with self.db() as c:
+            # Datenbank-Reihen verschiedener Jahre (Kulturzeit IMDb 1995 / TVDB 2023 mit einer bestätigten Folge)
+            self.add(c, self.ident('IMDb Offline', 'tt0284746', 'Kulturzeit', 1995), 30, 'Kulturzeit')
+            self.add(c, self.ident('TVDB', '445718', 'Kulturzeit', 2023), 1, 'Kulturzeit', state='matched', verified=True)
+            # keine klare Mehrheit (Die jungen Ärzte TVDB 328 / IMDb 147 bestätigt)
+            title = 'In aller Freundschaft - Die jungen Ärzte'
+            self.add(c, self.ident('TVDB', '291180', title, 2015), 20, title)
+            self.add(c, self.ident('TVDB', '291180', title, 2015), 10, title, state='matched', verified=True)
+            self.add(c, self.ident('IMDb Offline', 'tt3833900', title, 2015), 14, title, state='matched', verified=True)
+            # zwei Einträge derselben Datenbank
+            self.add(c, self.ident('IMDb Offline', 'tt0', 'Heidi', 2014), 20, 'Heidi')
+            self.add(c, self.ident('IMDb Offline', 'tt9', 'Heidi', 2015), 2, 'Heidi', state='matched', verified=True)
+            # anderes Thema
+            self.add(c, self.ident('IMDb Offline', 'tt7', 'Reporter', 2019), 20, 'Reporter')
+            self.add(c, self.ident('ARD Mediathek', 'funk-rep', 'Reporter'), 2, 'reporter (funk)', state='matched', verified=True)
+            # zu kleine führende Kennung
+            self.add(c, self.ident('IMDb Offline', 'tt5', 'Kleinkram', 2019), 4, 'Kleinkram')
+            self.add(c, self.ident('ARD Mediathek', 'klein', 'Kleinkram'), 1, 'Kleinkram', state='matched', verified=True)
+            self.assertEqual(catalog.topic_tile_moves(c), [])
+
+    def test_guest_does_not_push_its_identity_onto_the_hosts(self):
+        imdb = self.ident('IMDb Offline', 'tt0280289', 'Die Pfefferkörner', 1999)
+        ard = self.ident('ARD Mediathek', 'pfeffer', 'Die Pfefferkörner')
+        host = catalog.showkey(imdb)
+        self.assertTrue(catalog.tile_guest(host, ard, dict(ard, episode=4)))
+        self.assertFalse(catalog.tile_guest(host, ard, imdb))                       # neue Kennung: wie bisher weitergeben
+        self.assertFalse(catalog.tile_guest(catalog.showkey(ard), ard, ard))         # eigene Kachel
+        self.assertFalse(catalog.tile_guest(host, dict(ard, reference_id=''), dict(ard, reference_id='')))
+        self.assertFalse(catalog.tile_guest('', ard, ard))
+        src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
+        self.assertIn("catalog.tile_guest(row['show_key'],catalog.row_meta(row),recognized)", src)
+        self.assertIn('catalog.topic_tile_moves(c)', src)
+
+    def test_propagation_skipped_for_guest(self):
+        """Ende zu Ende über store_outcome: eine erneut erkannte Gast-Folge bleibt in der Kachel und ändert die Gastgeber nicht."""
+        import catalog_service
+        imdb = self.ident('IMDb Offline', 'tt0280289', 'Die Pfefferkörner', 1999)
+        ard = self.ident('ARD Mediathek', 'pfeffer', 'Die Pfefferkörner')
+        with self.db() as c:
+            hosts = self.add(c, imdb, 20, 'Die Pfefferkörner')
+            guest = self.add(c, ard, 1, 'Die Pfefferkörner', state='matched', verified=True)
+            self.tiles(c)
+            row = c.execute('SELECT * FROM works WHERE id=?', guest).fetchone()
+            svc = catalog_service.Service.__new__(catalog_service.Service)
+            svc.settings = lambda: {'complete_series': False}
+            recognized = dict(json.loads(row['meta']), kind='series')
+            entry = {'source': {'topic': 'Die Pfefferkörner'}}
+            svc.store_outcome(c, row, entry, json.loads(row['meta']), recognized, recognized, {}, 'matched')
+            self.assertEqual(self.idents(c, hosts), {('IMDb Offline', 'tt0280289')})
+            self.assertEqual(self.shows(c, guest), {catalog.showkey(imdb)})
+
+
+class TopicTilesAtIdle(unittest.TestCase):
+    def test_idle_pass_moves_tiles_and_reports(self):
+        import tempfile, threading, types
+        from unittest import mock
+        import catalog_service, diagnostics, imdb_archive
+        from test_diagnosis_fixes import database
+        imdb = _t98.ident('IMDb Offline', 'tt0280289', 'Die Pfefferkörner', 1999)
+        ard = _t98.ident('ARD Mediathek', 'pfeffer', 'Die Pfefferkörner')
+        archive = types.SimpleNamespace(updated=1, has_episodes=lambda ref: True)
+        events = []
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(imdb_archive, 'ACTIVE', archive), \
+                mock.patch.object(diagnostics, 'event', lambda name, **kw: events.append((name, kw))):
+            db = database(tmp)
+            with db() as c:
+                catalog.initialize(c)
+                for i in range(12):
+                    m = dict(imdb, episode_title='I%d' % i)
+                    c.execute('INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)',
+                              ('i%d' % i, m['title'], 'series', json.dumps(m), 'identified', catalog.showkey(m), 'Die Pfefferkörner'))
+                m = dict(ard, episode_title='A', episode_verified=True, season=1, episode=1)
+                c.execute('INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)',
+                          ('a', m['title'], 'series', json.dumps(m), 'matched', catalog.showkey(m), 'Die Pfefferkörner'))
+            svc = catalog_service.Service(db, lambda: {}, threading.Event(), Path(tmp))
+            svc.topic_majority_idle(now=1e9)
+            with db() as c:
+                self.assertEqual({r[0] for r in c.execute('SELECT show_key FROM works')}, {catalog.showkey(imdb)})
+                self.assertEqual(json.loads(c.execute("SELECT meta FROM works WHERE id='a'").fetchone()[0])['provider'], 'ARD Mediathek')
+            self.assertIn('catalog_topic_tiles_joined', [n for n, _ in events])
+
+
+class ReiheBothReadings(unittest.TestCase):
+    """0.6.202 (Probe 06198 B, thema_andere_reihe): „Brokenwood - Mord in Neuseeland: Im Freien Fall“ unter Thema „Brokenwood –
+    Mord in Neuseeland“ – dieselbe Reihe auch unter „Brokenwood“ gefunden; die Lesart, die das Thema nennt, gilt."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from unittest import mock
+        import imdb_archive, test_v06177
+        cls.tmp = tempfile.TemporaryDirectory()
+        rows = {k: list(v) for k, v in test_v06177.ROWS.items()}
+        rows['basics'] += ['tt400\ttvSeries\tBrokenwood\tThe Brokenwood Mysteries\t0\t2014\t\\N\t90\tCrime',
+                           'tt401\ttvEpisode\tBlackwater\tBlackwater\t0\t2014\t\\N\t90\tCrime',
+                           'tt402\ttvEpisode\tSix Feet Under\tSix Feet Under\t0\t2014\t\\N\t90\tCrime']
+        rows['episode'] = rows.get('episode', []) + ['tt401\ttt400\t1\t1', 'tt402\ttt400\t1\t2']
+        rows['akas'] = rows.get('akas', []) + ['tt400\t2\tBrokenwood - Mord in Neuseeland\tDE\tde\t\\N\t\\N\t0']
+        with mock.patch.object(test_v06177, 'ROWS', rows):
+            cls.archive = test_v06177.build_archive(Path(cls.tmp.name))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def hit(self, title, minutes, topic):
+        from unittest import mock
+        import imdb_archive
+        with mock.patch.object(imdb_archive, 'ACTIVE', self.archive), mock.patch('diagnostics.event') as ev:
+            out = catalog.reihe_episode({'kind': 'movie', 'title': title, 'year': None},
+                                        {'title': title, 'topic': topic, 'duration': minutes * 60, 'timestamp': 1795100000})
+        return out, (ev.call_args[1].get('why') if ev.call_args else None)
+
+    def test_brokenwood(self):
+        (meta, cand), why = self.hit('Brokenwood - Mord in Neuseeland: Im Freien Fall', 92, 'Brokenwood – Mord in Neuseeland')
+        self.assertEqual(cand['reference_id'], 'tt400')
+        self.assertEqual(meta['episode_title'], 'Im Freien Fall')
+        self.assertFalse(cand['episode_verified'])

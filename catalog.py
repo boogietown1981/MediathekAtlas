@@ -3048,7 +3048,7 @@ def _reihe_extended(m,row,pairs):
     archive=imdb_archive.ACTIVE;norm=imdb_archive.norm
     part=REIHE_PART.search(str(m.get('title') or ''))
     k=int(part.group(1)) if part else None
-    found={};series_only={};seen=[]
+    found={};series_only={};seen=[];readings={}
     topic_key=key(str(row.get('topic') or ''))
     for series,ep in pairs:
         if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
@@ -3087,6 +3087,9 @@ def _reihe_extended(m,row,pairs):
             # 0.6.191 (Mac-Prüfung 0.6.190: „Das Sacher – In bester Gesellschaft (1/2)“ → „Symphonie“ 1986, ohne Folgen):
             # nur eine Reihe, die IMDb mit Folgen führt
             series_only.setdefault(sid,(meta,cand))
+            # 0.6.202 (Probe 06198 B: „Brokenwood - Mord in Neuseeland: Im Freien Fall“ unter Thema „Brokenwood – Mord in
+            # Neuseeland“ offen als thema_andere_reihe – dieselbe Reihe auch als „Brokenwood“ gefunden, nur diese Lesart blieb)
+            readings.setdefault(sid,[]).append((meta,cand))
     if len(found)==1:
         meta,cand=next(iter(found.values()))
         return _reihe_result(m,meta,cand)
@@ -3098,7 +3101,8 @@ def _reihe_extended(m,row,pairs):
         # Wind“; „Studio 6 – Ein Fall für Annika Bengtzon“ → „Studio 6“; „Sherlock – Das letzte Problem“ → Miniserie „Das
         # letzte Problem“): nennt das Sender-Thema eine Seite des Titels, ist nur diese Seite die Reihe
         named={k for n in reihe_names(topic) for k in (key(n),)}
-        series_only={sid:v for sid,v in series_only.items() if key(v[0]['title']) in named}
+        series_only={sid:next(v for v in readings.get(sid,[series_only[sid]]) if key(v[0]['title']) in named) for sid in series_only
+                     if any(key(v[0]['title']) in named for v in readings.get(sid,[series_only[sid]]))}
         if not series_only and not found:why='thema_andere_reihe'
     if len(series_only)>1 and duration:
         # 0.6.192 (Mac-Prüfung 0.6.191: „Mörder ohne Gesicht – Kommissar Wallander“ → Reihe „Kommissar Wallander“ 90 min und
@@ -3255,10 +3259,13 @@ def _topic_target(ids,no_episodes):
     """The leading identity of one Sendung: one with confirmed episodes (most works), else the one with most works –
     an IMDb series without IMDb episodes leads only when nothing else is there."""
     usable=[e for e in ids if not no_episodes(e)] or ids
-    confirmed=[e for e in usable if e['confirmed']]
-    # zwei bestätigte Datenbank-Reihen mit verschiedenen Jahren: nicht entscheidbar, alles bleibt
+    # 0.6.202: eine Kennung mit bestätigten Folgen führt nur mit mindestens TOPIC_MAJORITY_MIN Werken (Kulturzeit: TVDB mit 1
+    # bestätigten Folge neben IMDb mit 4.242 Werken)
+    confirmed=[e for e in usable if e['confirmed'] and e['works']>=TOPIC_MAJORITY_MIN]
+    # zwei bestätigte Datenbank-Reihen mit verschiedenen Jahren (auch kleine): nicht entscheidbar, alles bleibt
     years=set()
-    for e in confirmed:
+    for e in usable:
+        if not e['confirmed']:continue
         if e['provider'] not in DATABASE_SERIES_PROVIDERS:continue
         try:years.add(int(e['meta'].get('year')))
         except (TypeError,ValueError):pass
@@ -3320,7 +3327,7 @@ def prefer_topic_majority(c,recognized,source):
     if not _topic_may_join(own,dst,no_eps):return None
     return _joined_meta(recognized,dst,'Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works']))
 
-def topic_majority_moves(c):
+def topic_majority_moves(c,tiles=None):
     """0.6.198, once: [(work id, new meta)] of unverified series works whose identity yields to the leading identity of
     their Sendung (same topic, same name). Read only; one grouped read over all series works."""
     rows=c.execute("""SELECT topic,meta,COUNT(*),SUM(CASE WHEN state IN ('matched','manual') THEN 1 ELSE 0 END) FROM works
@@ -3343,7 +3350,43 @@ def topic_majority_moves(c):
                         AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
                         AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,src['provider'],src['reference_id'])).fetchall():
                     moves.append((wid,_joined_meta(json.loads(meta),dst,reason),(topic,src['provider'],src['reference_id'])))
+                if tiles is not None:
+                    # 0.6.202 (Probe 06198 nach 0.6.200: Kulturzeit, Eisenbahn-Romantik, In aller Freundschaft, Biene Maja – die
+                    # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
+                    # Kachel der führenden Kennung (show_key)
+                    target=showkey(dict(dst['meta'],kind='series'))
+                    for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND show_key!=? AND json_valid(meta)
+                            AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
+                            AND (state IN ('matched','manual') OR (state='identified' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1))""",
+                            (topic,target,src['provider'],src['reference_id'])).fetchall():
+                        tiles.append((wid,target))
     return moves
+
+def row_meta(row):
+    try:return json.loads(row['meta'] or '{}')
+    except (KeyError,IndexError,TypeError,ValueError):return {}
+
+def tile_guest(show,prior,recognized):
+    """0.6.202: did the work stand as a guest in another identity's tile (apply_topic_tiles, Kinder-Ableger) and keeps
+    its own identity? Then a new recognition must not push that identity onto the hosts of the tile (propagate_series)."""
+    try:
+        if not show or (prior.get('provider'),str(prior.get('reference_id') or ''))!=(recognized.get('provider'),str(recognized.get('reference_id') or '')):return False
+        if not prior.get('reference_id'):return False
+        own=showkey(dict(prior,kind='series'))
+        return show!=own and show!=showkey(dict(recognized,kind='series'))
+    except (KeyError,TypeError):return False
+
+def topic_tile_moves(c):
+    """0.6.202: [(work id, show_key)] – bestätigte Folgen einer weichenden Kennung in die Kachel der führenden (read only)."""
+    tiles=[]
+    topic_majority_moves(c,tiles)
+    return tiles
+
+def apply_topic_tiles(c,tiles):
+    done=0
+    for wid,show in tiles:
+        done+=c.execute('UPDATE works SET show_key=? WHERE id=? AND show_key!=?',(show,wid,show)).rowcount
+    return done
 
 def apply_topic_majority(c,moves):
     """Writes [(work id, meta, (topic, provider, reference))] from topic_majority_moves (only works still identified and
