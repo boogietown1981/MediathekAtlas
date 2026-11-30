@@ -1,6 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
-## 0.6.203 – Korrektur BEFUND-06202 (30. November 2026)
+## 0.6.204 – Korrektur BEFUND-06203 (30. November 2026)
+- Automatisch: tests/test_v06202.py IdentityTiles (Brokenwood eine Kachel, Gegenproben Staffel/Sender/fremder Name, Gäste ohne Pendeln), gesamte Suite, Node- und Browsertests. Am Mac: beide Wege, PRUEFLISTE in releases/0.6.204.
+
+## 0.6.203 (nicht bestanden) – Korrektur BEFUND-06202 (30. November 2026)
 - Automatisch: tests/test_v06202.py erweitert (Platzhalter auf allen Wegen, Neubeginn von Senderdaten, Handwerkskunst, erster Leerlauf, Brokenwood eine Kachel; jeweils gegen 0.6.202 rot), gesamte Suite, Node- und Browsertests. Am Mac: beide Wege (0.6.183 direkt, 0.6.201 → 0.6.203), PRUEFLISTE in releases/0.6.203.
 
 ## 0.6.202 (nicht bestanden) – Doppelkacheln, Platzhalterfolgen, Weiterschauen je Film (30. November 2026)

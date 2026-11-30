@@ -186,7 +186,7 @@ class TopicTilesAtIdle(unittest.TestCase):
                 self.assertEqual(json.loads(c.execute("SELECT meta FROM works WHERE id='a'").fetchone()[0])['provider'], 'ARD Mediathek')
             self.assertIn('catalog_topic_tiles_joined', [n for n, _ in events])
             with db() as c:
-                self.assertTrue(catalog.get_state(c, 'topic_tiles_v06203', False))
+                self.assertTrue(catalog.get_state(c, 'topic_tiles_v06204', False))
                 c.execute("UPDATE works SET show_key='x' WHERE id='a'")
             svc.topic_majority_idle(now=1e9 + 60)                            # danach wieder höchstens alle 6 Stunden
             with db() as c:
@@ -352,3 +352,62 @@ class PlaceholderAllPaths(PlaceholderEpisodes):
                                             {'kind': 'series', 'title': 'Alte Wache', 'year': 1980, 'provider': 'IMDb Offline',
                                              'reference_id': 'tt591', 'season': 1, 'episode': 2})['candidates']
         self.assertEqual(out[0]['episode_reference_id'], 'tt5912')
+
+
+class IdentityTiles(unittest.TestCase):
+    """0.6.204 (BEFUND-06203): „Brokenwood“ 31 (Reihenfilme) und „Brokenwood – Mord in Neuseeland“ 6 (ältere Serienwerke aus
+    Senderangaben), beide IMDb tt3640276 – eine Kennung, eine Kachel. Gegenproben: Staffel-Kacheln, Sender-Kennungen, fremde
+    Namen, Gäste in fremder Kachel (kein Pendeln mit der Kachel-Regel)."""
+    setUp = _t98.TopicMajority.setUp
+    tearDown = _t98.TopicMajority.tearDown
+    add = _t98.TopicMajority.add
+    ident = staticmethod(_t98.ident)
+
+    def run_pass(self, c):
+        a = catalog.apply_topic_tiles(c, catalog.topic_tile_moves(c))
+        b = catalog.apply_topic_tiles(c, catalog.identity_tile_moves(c))
+        return a, b
+
+    def shows(self, c, ids):
+        return {r[0] for r in c.execute('SELECT show_key FROM works WHERE id IN (%s)' % ','.join('?' * len(ids)), ids)}
+
+    def test_brokenwood_one_tile(self):
+        reihe = self.ident('IMDb Offline', 'tt3640276', 'Brokenwood', 2014, reihe_episode=True, series_film=1)
+        older = self.ident('IMDb Offline', 'tt3640276', 'Brokenwood - Mord in Neuseeland', 2014)
+        with self.db() as c:
+            big = self.add(c, reihe, 30, 'Filme im Ersten') + self.add(c, reihe, 1, 'Krimis')
+            small = self.add(c, older, 6, 'Brokenwood - Mord in Neuseeland')
+            self.assertEqual(self.run_pass(c), (0, 6))
+            self.assertEqual(self.shows(c, big + small), {catalog.showkey(reihe)})
+            # Kennung, Titel und Folge der Werke bleiben
+            self.assertEqual({json.loads(r[0])['title'] for r in c.execute('SELECT meta FROM works WHERE id IN (%s)' % ','.join('?' * 6), small)},
+                             {'Brokenwood - Mord in Neuseeland'})
+            self.assertEqual(self.run_pass(c), (0, 0))                     # zweiter Lauf: nichts
+
+    def test_left_apart(self):
+        with self.db() as c:
+            # Staffel-Kacheln derselben Kennung
+            self.add(c, self.ident('IMDb Offline', 'tt2724814', 'Die Biene Maja', 2012), 20, 'Die Biene Maja')
+            self.add(c, self.ident('IMDb Offline', 'tt2724814', 'Die Biene Maja Staffel 2', 2012), 5, 'Die Biene Maja')
+            # Sender-Kennung mit zwei Namen
+            self.add(c, self.ident('ARD Mediathek', 'abc', 'Tatort'), 20, 'Tatort')
+            self.add(c, self.ident('ARD Mediathek', 'abc', 'Tatort Kinder'), 3, 'Tatort')
+            # Namen ohne Bezug (Erkennungsfehler, keine Sendung)
+            self.add(c, self.ident('IMDb Offline', 'tt0390683', 'Backstage', 1999), 20, 'Backstage')
+            self.add(c, self.ident('IMDb Offline', 'tt0390683', 'Making of Bergretter', 1999), 3, 'Bergretter')
+            self.assertEqual(catalog.identity_tile_moves(c), [])
+
+    def test_guests_do_not_swing(self):
+        """Pfefferkörner: ARD-Gast in der IMDb-Kachel; eine Datenbank-Kennung als Gast (IAF: IMDb 2 in der TVDB-Kachel) mit
+        eigener kleiner Kachel woanders – zwei Läufe, danach still."""
+        tvdb = self.ident('TVDB', '147521', 'In aller Freundschaft', 1998)
+        imdb = self.ident('IMDb Offline', 'tt0178142', 'In aller Freundschaft', 1999)
+        with self.db() as c:
+            self.add(c, tvdb, 20, 'In aller Freundschaft') + self.add(c, tvdb, 10, 'In aller Freundschaft', state='matched', verified=True)
+            guests = self.add(c, imdb, 2, 'In aller Freundschaft', state='matched', verified=True)
+            other = self.add(c, imdb, 1, 'Serien im Ersten', state='matched', verified=True)
+            first = self.run_pass(c)
+            self.assertEqual(self.shows(c, guests), {catalog.showkey(tvdb)})
+            self.assertEqual(self.run_pass(c), (0, 0))
+            self.assertEqual(self.run_pass(c), (0, 0))
+            self.assertEqual(first[0], 2)

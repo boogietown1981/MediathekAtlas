@@ -1,9 +1,10 @@
-# MediathekAtlas · 0.6.203
+# MediathekAtlas · 0.6.204
 
-## Neu in 0.6.203 (mit 0.6.202): weniger doppelte Serienkacheln, Weiterschauen je Film
+## Neu in 0.6.204 (mit 0.6.202/0.6.203): weniger doppelte Serienkacheln, Weiterschauen je Film
 - Vom Sender bestätigte Folgen einer Sendung stehen in der Kachel der Hauptkennung (In aller Freundschaft, Pfefferkörner, Biene Maja, Eisenbahn-Romantik); Kennung, Staffel und Folge bleiben. Nicht bei unklarer Lage (verschiedene Jahre, keine klare Mehrheit, Reihe ohne echt bestätigte Folge wie Heureka/Backstage).
 - IMDb-Platzhalterfolgen („Episode #1.26“) einer lange beendeten Reihe bestätigen keine aktuelle Senderfolge mehr; so zugeordnete Folgen werden einmal neu gesucht.
 - „Brokenwood – Mord in Neuseeland“-Filme werden der Reihe zugeordnet, in einer Kachel.
+- Eine Serienkennung = eine Kachel, wenn die Namen zusammengehören (z. B. „Brokenwood“ und „Brokenwood – Mord in Neuseeland“); Staffel-Kacheln bleiben.
 - Die Zusammenführung der Kacheln läuft nach dem Update beim ersten Leerlauf der Erkennung sofort.
 - Weiterschauen: mehrere Dateien eines lokalen Films sind ein Eintrag, die zuletzt gesehene Fassung führt.
 

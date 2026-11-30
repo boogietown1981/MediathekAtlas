@@ -3467,6 +3467,39 @@ def reseed_placeholder_works(c,ids):
                      (fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),i-1e6,wid)).rowcount:done.append(wid)
     return done
 
+IDENTITY_TILE_KEEP=re.compile(r'(?i)\b(?:staffel|season|teil|part)\s*\d')
+def identity_tile_moves(c):
+    """0.6.204 (BEFUND-06203: „Brokenwood“ 31 und „Brokenwood – Mord in Neuseeland“ 6, beide IMDb tt3640276): zwei Kacheln mit
+    derselben Datenbank-Serienkennung soll es nicht geben. [(work id, show_key)] der kleineren Kacheln in die größte, wenn ihre
+    Namen zusammengehören (gleich oder einer ist der Anfang des anderen). Bleibt: Sender- und Portal-Kennungen, „Staffel n“-/
+    „Teil n“-Kacheln, Namen ohne Bezug (eine fremde Kennung ist ein Erkennungsfehler, keine Sendung). Read only."""
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    rows=c.execute("""SELECT json_extract(meta,'$.provider') p,json_extract(meta,'$.reference_id') r,show_key,MIN(meta),COUNT(*) n FROM works
+        WHERE kind='series' AND state IN ('matched','identified','manual') AND json_valid(meta) AND COALESCE(show_key,'')!=''
+        AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''
+        GROUP BY p,r,show_key"""%marks,DATABASE_SERIES_PROVIDERS).fetchall()
+    by_id={}
+    for p,r,show,meta,n in rows:by_id.setdefault((p,str(r)),[]).append((show,json.loads(meta),n))
+    out=[]
+    def related(a,b):return a==b or a.startswith(b+' ') or b.startswith(a+' ')
+    for (p,r),tiles in by_id.items():
+        if len(tiles)<2:continue
+        tiles.sort(key=lambda t:(-t[2],t[0]))
+        host,hmeta,_=tiles[0]
+        if portal_identity(dict(hmeta,kind='series')) or IDENTITY_TILE_KEEP.search(str(hmeta.get('title') or '')):continue
+        hk=key(hmeta.get('title'))
+        if not hk:continue
+        for show,meta,_ in tiles[1:]:
+            title=str(meta.get('title') or '')
+            if IDENTITY_TILE_KEEP.search(title) or not related(key(title),hk):continue
+            # nur reine Kacheln dieser Kennung: Gäste (topic_tile_moves) stehen bewusst in einer fremden Kachel – kein Pendeln
+            if c.execute("""SELECT 1 FROM works WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
+                    AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,p,r)).fetchone():continue
+            for (wid,) in c.execute("""SELECT id FROM works WHERE kind='series' AND show_key=? AND state IN ('matched','identified','manual')
+                    AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",(show,p,r)):
+                out.append((wid,host))
+    return out
+
 def topic_tile_moves(c):
     """0.6.202: [(work id, show_key)] – bestätigte Folgen einer weichenden Kennung in die Kachel der führenden (read only)."""
     tiles=[]

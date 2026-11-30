@@ -355,6 +355,12 @@ class Service:
             for start in range(0,len(tiles),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiles[start:start+300])
                 if self.stop.is_set():return done
+            # 0.6.204 (BEFUND-06203, Brokenwood): danach eine Kachel je Datenbank-Serienkennung
+            with self.db() as c:same=catalog.identity_tile_moves(c)
+            for start in range(0,len(same),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,same[start:start+300])
+                if self.stop.is_set():return done
+            tiles=tiles+same
             if tiled:
                 tnames={}
                 with self.db() as c:
@@ -979,10 +985,10 @@ class Service:
             with self.db() as c:
                 # 0.6.203 (BEFUND-06202 Weg 0.6.201 → 0.6.202: die Kachel-Regel kam erst beim nächsten 6-h-Lauf): der erste Leerlauf
                 # nach dem Update läuft sofort, einmal
-                first=not catalog.get_state(c,'topic_tiles_v06203',False)
+                first=not catalog.get_state(c,'topic_tiles_v06204',False)
                 if not first and now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
                 catalog.set_state(c,'topic_majority_idle_at',now)
-                if first:catalog.set_state(c,'topic_tiles_v06203',{'at':now})
+                if first:catalog.set_state(c,'topic_tiles_v06204',{'at':now})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             return 0

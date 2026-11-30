@@ -1,4 +1,8 @@
-## 0.6.203 – Mac-Prüfung 0.6.202 (BEFUND-06202, nicht bestanden); auf 0.6.202
+## 0.6.204 – Mac-Prüfung 0.6.203 (BEFUND-06203: nur Brokenwood); auf 0.6.203
+- `catalog.identity_tile_moves`: eine Datenbank-Serienkennung (IMDb/TVDB/TMDB/OMDb) – eine Kachel. Kleinere Kacheln derselben Kennung ziehen in die größte, wenn die Namen zusammengehören (gleich oder einer der Anfang des anderen) und die Kachel nur Werke dieser Kennung hält. Bleibt: Sender- und Portal-Kennungen, „Staffel n“/„Teil n“, fremde Namen (Erkennungsfehler), Gäste in fremder Kachel (kein Pendeln mit `topic_tile_moves`, Test über drei Läufe). Kennung, Titel, Folge bleiben; Filme (Reihenfilme unter Filme) unberührt (je Werk). Läuft in `_topic_majority_pass` nach den Kachel-Zügen.
+- Erster Leerlauf nach dem Update: Schlüssel `topic_tiles_v06204` (Kopien, die 0.6.203 sahen, laufen erneut).
+
+## 0.6.203 (NICHT-INSTALLIEREN, BEFUND-06203) – Mac-Prüfung 0.6.202 (BEFUND-06202, nicht bestanden); auf 0.6.202
 - Backstage auf Weg 0.6.183 → 0.6.202: Platzhalter-Sperre jetzt nach allen Wegen in `imdb_archive._episode` (Namenssuche, Folgenliste, Staffel/Folge, absolute Nummer); ohne Sendezeit gilt das laufende Jahr (vorher keine Sperre). Die Neusuche (`placeholder_v06203`) beginnt von den Senderdaten (`reseed_placeholder_works`) und löscht Serienvorlagen der Platzhalter-Reihe; eine solche IMDb-Reihe zählt in „eine Sendung – eine Kennung“ wie eine Reihe ohne Folgen (führt nicht). Tests: Folgensuche mit vorhandener IMDb-Kennung in 5 Varianten (2 gegen 0.6.202 rot).
 - Handwerkskunst! (neue Doppelkachel Weg B): Kachel-Züge nur in die größte Kennung des Namens über alle Themen (Thema „Handwerkskunst“ TMDB 492 / Thema „Handwerkskunst!“ ARD 60).
 - Kachel-Regel nach dem Update beim ersten Leerlauf sofort (einmal, `topic_tiles_v06203`), danach wie bisher höchstens alle 6 Stunden (Weg A: kam erst beim nächsten 6-h-Lauf).
