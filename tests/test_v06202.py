@@ -73,6 +73,7 @@ class TopicTiles(unittest.TestCase):
         ard = self.ident('ARD Mediathek', 'pfeffer', 'Die Pfefferkörner')
         with self.db() as c:
             self.add(c, imdb, 20, 'Die Pfefferkörner')
+            self.add(c, imdb, 5, 'Die Pfefferkörner', state='matched', verified=True)
             guest = self.add(c, ard, 1, 'Die Pfefferkörner', state='matched', verified=True)
             self.assertEqual(self.tiles(c), 1)
             self.assertEqual(self.shows(c, guest), {catalog.showkey(imdb)})
@@ -119,6 +120,7 @@ class TopicTiles(unittest.TestCase):
         ard = self.ident('ARD Mediathek', 'pfeffer', 'Die Pfefferkörner')
         with self.db() as c:
             hosts = self.add(c, imdb, 20, 'Die Pfefferkörner')
+            self.add(c, imdb, 5, 'Die Pfefferkörner', state='matched', verified=True)
             guest = self.add(c, ard, 1, 'Die Pfefferkörner', state='matched', verified=True)
             self.tiles(c)
             row = c.execute('SELECT * FROM works WHERE id=?', guest).fetchone()
@@ -129,6 +131,16 @@ class TopicTiles(unittest.TestCase):
             svc.store_outcome(c, row, entry, json.loads(row['meta']), recognized, recognized, {}, 'matched')
             self.assertEqual(self.idents(c, hosts), {('IMDb Offline', 'tt0280289')})
             self.assertEqual(self.shows(c, guest), {catalog.showkey(imdb)})
+
+
+    def test_sender_episode_not_into_unconfirmed_database_tile(self):
+        """Mac-Probe 06202 (2): ZDF „Heureka“ (aktuell, 1 bestätigte Folge) → IMDb „Heureka!“ 1986–1991 mit 21 ungeprüften Werken."""
+        imdb = self.ident('IMDb Offline', 'tt11800448', 'Heureka', 1986)
+        zdf = self.ident('ZDF Mediathek', 'heureka-100', 'Heureka')
+        with self.db() as c:
+            self.add(c, imdb, 21, 'Heureka')
+            self.add(c, zdf, 1, 'Heureka', state='matched', verified=True)
+            self.assertEqual(catalog.topic_tile_moves(c), [])
 
 
 class TopicTilesAtIdle(unittest.TestCase):
@@ -149,7 +161,7 @@ class TopicTilesAtIdle(unittest.TestCase):
                 for i in range(12):
                     m = dict(imdb, episode_title='I%d' % i)
                     c.execute('INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)',
-                              ('i%d' % i, m['title'], 'series', json.dumps(m), 'identified', catalog.showkey(m), 'Die Pfefferkörner'))
+                              ('i%d' % i, m['title'], 'series', json.dumps(m), 'matched' if i < 3 else 'identified', catalog.showkey(m), 'Die Pfefferkörner'))
                 m = dict(ard, episode_title='A', episode_verified=True, season=1, episode=1)
                 c.execute('INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)',
                           ('a', m['title'], 'series', json.dumps(m), 'matched', catalog.showkey(m), 'Die Pfefferkörner'))
@@ -197,3 +209,79 @@ class ReiheBothReadings(unittest.TestCase):
         self.assertEqual(cand['reference_id'], 'tt400')
         self.assertEqual(meta['episode_title'], 'Im Freien Fall')
         self.assertFalse(cand['episode_verified'])
+
+
+
+BACKSTAGE_ROWS = {
+    'basics': ['tt390\ttvSeries\tBackstage\tBackstage\t0\t1999\t2000\t30\tDocumentary']
+              + ['tt39%02d\ttvEpisode\tEpisode #1.%d\tEpisode #1.%d\t0\t1999\t\\N\t\\N\tDocumentary' % (i, i, i) for i in range(1, 30)]
+              + ['tt591\ttvSeries\tAlte Wache\tAlte Wache\t0\t1980\t1991\t45\tCrime',
+                 'tt5911\ttvEpisode\tDer Brand\tDer Brand\t0\t1980\t\\N\t45\tCrime',
+                 'tt5912\ttvEpisode\tDie Flut\tDie Flut\t0\t1980\t\\N\t45\tCrime'],
+    'episode': ['tt39%02d\ttt390\t1\t%d' % (i, i) for i in range(1, 30)] + ['tt5911\ttt591\t1\t1', 'tt5912\ttt591\t1\t2'],
+}
+
+
+class PlaceholderEpisodes(unittest.TestCase):
+    """Mac-Probe 06202 (1): ZDF-Making-ofs „Backstage“ (S1E26) waren als IMDb „Backstage“ 1999–2000 „Episode #1.26“ bestätigt;
+    die ZDF-Folge zog deshalb in diese Kachel. Platzhalter-Folgen einer seit über 15 Jahren beendeten Reihe bestätigen nichts."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from unittest import mock
+        import test_v06177
+        cls.tmp = tempfile.TemporaryDirectory()
+        rows = {k: list(v) for k, v in test_v06177.ROWS.items()}
+        for k, v in BACKSTAGE_ROWS.items():
+            rows[k] = rows.get(k, []) + v
+        with mock.patch.object(test_v06177, 'ROWS', rows):
+            cls.archive = test_v06177.build_archive(Path(cls.tmp.name))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def episode(self, series, title, s, e, year):
+        import calendar
+        row = {'title': title, 'topic': title, 'duration': 1800, 'timestamp': calendar.timegm((year, 6, 1, 0, 0, 0))}
+        meta = {'kind': 'series', 'title': title, 'season': s, 'episode': e, 'episode_title': 'Dr. Nice: Von Weihnachten und Wasserski'}
+        return self.archive._episode(row, meta, series, title)
+
+    def test_backstage_number_alone_confirms_nothing(self):
+        self.assertFalse(self.episode('tt390', 'Backstage', 1, 26, 2025).get('episode_verified'))
+        self.assertTrue(self.archive.stale_placeholder_series('tt390', year=2025))
+
+    def test_counter_checks(self):
+        # innerhalb von 15 Jahren nach dem Ende: wie bisher über die Nummer
+        self.assertTrue(self.episode('tt390', 'Backstage', 1, 26, 2010).get('episode_verified'))
+        # echte Folgentitel: wie bisher über die Nummer, auch Jahrzehnte später
+        self.assertTrue(self.episode('tt591', 'Alte Wache', 1, 2, 2025).get('episode_verified'))
+        self.assertFalse(self.archive.stale_placeholder_series('tt591', year=2025))
+
+    def test_tiles_and_requeue(self):
+        from unittest import mock
+        import imdb_archive, tempfile, calendar
+        from test_diagnosis_fixes import database
+        imdb = _t98.ident('IMDb Offline', 'tt390', 'Backstage', 1999)
+        zdf = _t98.ident('ZDF Mediathek', 'backstage-154', 'Backstage')
+        alte = _t98.ident('IMDb Offline', 'tt591', 'Alte Wache', 1980)
+        stamp = calendar.timegm((2025, 6, 1, 0, 0, 0))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(imdb_archive, 'ACTIVE', self.archive):
+            db = database(tmp)
+            with db() as c:
+                catalog.initialize(c)
+                n = 0
+                for meta, count, state, ep in ((imdb, 24, 'matched', 'tt39%02d'), (zdf, 1, 'matched', None), (imdb, 6, 'identified', None),
+                                               (alte, 6, 'matched', 'tt591%d')):
+                    for i in range(count):
+                        n += 1
+                        m = dict(meta, episode_title='F%d' % n, episode_verified=state == 'matched', season=1, episode=i + 1,
+                                 episode_reference_id=(ep % (i % 2 + 1 if ep.startswith('tt591') else i + 1)) if ep else None)
+                        c.execute('INSERT INTO works(id,title,kind,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?)',
+                                  ('w%03d' % n, m['title'], 'series', json.dumps(m), state, catalog.showkey(m), meta['title']))
+                        c.execute('INSERT INTO offers(id,work_id,payload) VALUES(?,?,?)', ('o%03d' % n, 'w%03d' % n, json.dumps({'timestamp': stamp})))
+                self.assertEqual(catalog.topic_tile_moves(c), [])                 # ZDF-Folge nicht in die Platzhalter-Kachel
+                again = catalog.placeholder_v06202_works(c)
+                self.assertEqual(len(again), 24)                                  # nur die Backstage-Platzhalter, nicht Alte Wache
+                self.assertTrue(all(int(w[1:]) <= 24 for w in again))

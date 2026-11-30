@@ -1,4 +1,10 @@
-# MediathekAtlas · 0.6.201
+# MediathekAtlas · 0.6.202
+
+## Neu in 0.6.202: weniger doppelte Serienkacheln, Weiterschauen je Film
+- Vom Sender bestätigte Folgen einer Sendung stehen in der Kachel der Hauptkennung (In aller Freundschaft, Pfefferkörner, Biene Maja, Eisenbahn-Romantik); Kennung, Staffel und Folge bleiben. Nicht bei unklarer Lage (verschiedene Jahre, keine klare Mehrheit, Reihe ohne echt bestätigte Folge wie Heureka/Backstage).
+- IMDb-Platzhalterfolgen („Episode #1.26“) einer lange beendeten Reihe bestätigen keine aktuelle Senderfolge mehr; so zugeordnete Folgen werden einmal neu gesucht.
+- „Brokenwood – Mord in Neuseeland“-Filme werden der Reihe zugeordnet.
+- Weiterschauen: mehrere Dateien eines lokalen Films sind ein Eintrag, die zuletzt gesehene Fassung führt.
 
 ## Neu in 0.6.201 (mit 0.6.200): Sendungen auch nach dem Update zusammengeführt
 - „Eine Sendung – eine Kachel“ läuft jetzt auch, wenn die Erkennung fertig ist (höchstens alle 6 Stunden): „Forum am Freitag“ und „Berlin und wir!“ stehen auch nach einem Sprung von älteren Versionen in einer Kachel.

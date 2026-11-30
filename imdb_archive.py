@@ -149,6 +149,9 @@ AIR_DATE=re.compile(r'(?<![\d.])([0-3]?\d)\.([01]?\d)\.(\d{2}|(?:19|20)\d{2})(?!
 # 0.6.71 (Mac-Prüfung 0.6.70): repeats on ONE are titled „Episode 1140“ (934 open Sturm-der-Liebe episodes).
 ABSOLUTE_NUMBER=re.compile(r'(?i)\b(?:Folge|Episode)\s*\(?\s*(\d{1,5})\s*\)?(?!\s*/)|^[^()]{2,80}\((\d{3,5})\)\s*$')
 
+PLACEHOLDER_EPISODE=re.compile(r'(?i)^episode\s*#\s*\d')
+STALE_PLACEHOLDER_YEARS=15
+
 def numbered_title(e,row,meta):
     """IMDb's episode title; for a placeholder ("Episode #1.4556") the broadcaster's name or "Folge N"."""
     title=e['primaryTitle'] or ''
@@ -564,6 +567,11 @@ class Archive:
             eps=self._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? AND e.seasonNumber=? AND e.episodeNumber=? LIMIT 2',
                              (series,meta['season'],meta['episode']),('episode_numbers',series,meta['season'],meta['episode']))
             number_fallback=len(eps)==1
+            # 0.6.202 (Mac-Probe 06202: ZDF-Making-ofs „Backstage“ S1E26 als IMDb „Backstage“ 1999–2000 „Episode #1.26“
+            # bestätigt): eine Platzhalter-Folge einer seit über 15 Jahren beendeten Reihe ohne echte Folgentitel bestätigt
+            # allein über die Nummer nichts
+            if number_fallback and PLACEHOLDER_EPISODE.match(eps[0]['primaryTitle'] or '') and self.stale_placeholder_series(series,row):
+                eps=[];number_fallback=False
         # 0.6.73 (Mac-Prüfung 0.6.71): core.EPISODE reads a three-digit "Episode 500"/"Folge 610" as episode
         # 500 without a season, which skipped this branch for all Sturm-der-Liebe repeats 215–999. Such a
         # number is the same absolute number, so it is accepted when it agrees with the title's.
@@ -670,6 +678,20 @@ class Archive:
         rows=self._lookup('SELECT seasonNumber,MAX(episodeNumber) top FROM title_episode WHERE parentTconst=? AND seasonNumber IS NOT NULL GROUP BY seasonNumber LIMIT 2',
                           (series,),('seasons',series))
         return len(rows)==1 and rows[0]['seasonNumber']==1 and (rows[0]['top'] or 0)>=100
+    def stale_placeholder_series(self,series,row=None,year=None):
+        """0.6.202: True if IMDb names (almost) all episodes of the series only „Episode #s.e“ and the series ended more
+        than STALE_PLACEHOLDER_YEARS before the broadcast (offer timestamp or ``year``): its numbers alone prove no episode."""
+        if year is None:
+            try:year=time.gmtime(int((row or {}).get('timestamp'))).tm_year
+            except (TypeError,ValueError,OverflowError,OSError):return False
+        info=self._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(series,),('series_years',series))
+        if not info:return False
+        ended=info[0]['endYear'] or info[0]['startYear']
+        if not ended or year-ended<=STALE_PLACEHOLDER_YEARS:return False
+        rows=self._lookup("SELECT COUNT(*) n,SUM(b.primaryTitle LIKE 'Episode #%') p FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=?",
+                          (series,),('placeholder_share',series))
+        n=(rows[0]['n'] or 0) if rows else 0;p=(rows[0]['p'] or 0) if rows else 0
+        return n>0 and p*10>=n*9
     def has_episodes(self,series):
         return bool(self._lookup('SELECT 1 FROM title_episode WHERE parentTconst=? LIMIT 1',(series,),('has_episodes',series)))
     def series_has_episodes(self,meta):

@@ -3335,7 +3335,7 @@ def topic_majority_moves(c,tiles=None):
         GROUP BY topic,json_extract(meta,'$.provider'),json_extract(meta,'$.reference_id')""").fetchall()
     by_topic={}
     for topic,meta,n,confirmed in rows:by_topic.setdefault(topic,[]).append((meta,n,confirmed))
-    no_eps=_no_episodes_check();moves=[]
+    no_eps=_no_episodes_check();moves=[];host_cache={}
     for topic,group in by_topic.items():
         if len(group)<2:continue
         clusters={}
@@ -3350,7 +3350,7 @@ def topic_majority_moves(c,tiles=None):
                         AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
                         AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,src['provider'],src['reference_id'])).fetchall():
                     moves.append((wid,_joined_meta(json.loads(meta),dst,reason),(topic,src['provider'],src['reference_id'])))
-                if tiles is not None:
+                if tiles is not None and _tile_host_ok(c,topic,src,dst,host_cache):
                     # 0.6.202 (Probe 06198 nach 0.6.200: Kulturzeit, Eisenbahn-Romantik, In aller Freundschaft, Biene Maja – die
                     # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
                     # Kachel der führenden Kennung (show_key)
@@ -3375,6 +3375,51 @@ def tile_guest(show,prior,recognized):
         own=showkey(dict(prior,kind='series'))
         return show!=own and show!=showkey(dict(recognized,kind='series'))
     except (KeyError,TypeError):return False
+
+def _tile_host_ok(c,topic,src,dst,cache):
+    """0.6.202 (Mac-Probe 06202: ZDF „Heureka“ (aktuell, 1 bestätigte Folge) → IMDb „Heureka!“ 1986–1991 ohne eine bestätigte
+    Folge; ZDF-Making-of „Backstage“ → IMDb „Backstage“ 1999–2000, dort nur über „Episode #1.x“-Platzhalter bestätigt):
+    vom Sender bestätigte Folgen ziehen nur in die Kachel einer Datenbank-Reihe mit mindestens einer echt bestätigten Folge –
+    bei IMDb einer mit eigenem Folgentitel."""
+    import broadcaster
+    if src['provider'] not in broadcaster.PROVIDERS or dst['provider'] in broadcaster.PROVIDERS:return True
+    k=(topic,dst['provider'],dst['reference_id'])
+    if k in cache:return cache[k]
+    ok=bool(dst['confirmed'])
+    if ok and dst['provider'] in ('IMDb Offline','OMDb'):
+        import imdb_archive
+        archive=imdb_archive.ACTIVE
+        refs=[r[0] for r in c.execute("""SELECT DISTINCT json_extract(meta,'$.episode_reference_id') FROM works WHERE kind='series' AND topic=?
+                AND state IN ('matched','manual') AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
+                AND json_extract(meta,'$.episode_reference_id') IS NOT NULL LIMIT 200""",(topic,dst['provider'],dst['reference_id'])) if r[0]]
+        if refs and getattr(archive,'updated',0):
+            try:
+                archive._reader()
+                named=archive._reader_local.opened[1].execute('SELECT COUNT(*) FROM title_basics WHERE tconst IN (%s) AND primaryTitle NOT LIKE ?'%','.join('?'*len(refs)),
+                                                             (*refs,'Episode #%')).fetchone()[0]
+                ok=named>0
+            except Exception:pass
+    cache[k]=ok
+    return ok
+
+def placeholder_v06202_works(c):
+    """0.6.202, once: ids of works matched to an IMDb episode that IMDb names only „Episode #s.e“ of a series that ended more
+    than 15 years before the offer and has no real episode titles (Backstage: ZDF-Making-ofs als „Backstage“ 1999–2000)."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not getattr(archive,'updated',0):return []
+    rows=c.execute("""SELECT w.id,json_extract(w.meta,'$.reference_id'),json_extract(w.meta,'$.episode_reference_id') FROM works w
+            WHERE w.kind='series' AND w.state='matched' AND json_valid(w.meta) AND json_extract(w.meta,'$.provider')='IMDb Offline'
+            AND json_extract(w.meta,'$.episode_reference_id') IS NOT NULL""").fetchall()
+    if not rows or not hasattr(archive,'_reader'):return []
+    out=[];archive._reader();ix=archive._reader_local.opened[1]
+    for wid,series,ep in rows:
+        if not series:continue
+        t=ix.execute('SELECT primaryTitle FROM title_basics WHERE tconst=?',(ep,)).fetchone()
+        if not t or not imdb_archive.PLACEHOLDER_EPISODE.match(t[0] or ''):continue
+        stamp=c.execute("SELECT MAX(CAST(json_extract(payload,'$.timestamp') AS INTEGER)) FROM offers WHERE work_id=?",(wid,)).fetchone()[0]
+        if stamp and archive.stale_placeholder_series(series,{'timestamp':stamp}):out.append(wid)
+    return out
 
 def topic_tile_moves(c):
     """0.6.202: [(work id, show_key)] – bestätigte Folgen einer weichenden Kennung in die Kachel der führenden (read only)."""
