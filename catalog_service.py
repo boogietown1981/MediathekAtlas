@@ -300,6 +300,22 @@ class Service:
             self.busy('miniseries_v06190');return 0
         if ids:diagnostics.event('catalog_miniseries_v06190_requeued',works=len(ids))
         return len(ids)
+    def requeue_sender_majority(self):
+        """0.6.197, once with the IMDb archive ready: series works under an IMDb series without episodes next to the sender
+        series of the same name and topic (Henke’s Corner) – searched again (catalog.prefer_sender_series)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'sender_majority_v06197',False):return 0
+                ids=catalog.sender_majority_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'sender_majority_v06197',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('sender_majority_v06197');return 0
+        if ids:diagnostics.event('catalog_sender_majority_requeued',works=len(ids))
+        return len(ids)
     def requeue_multipart_unknown(self):
         """0.6.193/0.6.194, once with the IMDb archive ready: open works of unknown kind with a part number (k/n) – searched again
         (0.6.194: now as miniseries part, catalog.unknown_multipart; the 0.6.193 run had no rule for them)."""
@@ -334,7 +350,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -411,7 +427,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193
+        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -1713,6 +1729,14 @@ class Service:
                             if verified:recognized=chosen=verified
                             diagnostics.event('catalog_sender_series_joined',title=str(joined.get('title') or '')[:90],
                                               reference_id=joined.get('reference_id'))
+                        elif not chosen:
+                            # 0.6.197 (Mac-Probe Henke’s Corner: 159 Werke unter der funk-Kennung, 3 unter IMDb tt31307530 ohne
+                            # IMDb-Folgen): eine ungeprüfte IMDb-Reihe ohne Folgen tritt der Senderreihe gleichen Namens und Themas bei
+                            kept=catalog.prefer_sender_series(c,recognized,entry['source'])
+                            if kept:
+                                recognized=kept
+                                diagnostics.event('catalog_sender_series_kept',title=str(kept.get('title') or '')[:90],
+                                                  reference_id=kept.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)

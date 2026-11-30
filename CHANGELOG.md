@@ -1,3 +1,9 @@
+## 0.6.197 – Mac-Prüfung 0.6.196 (BEFUND-06196), Probe Henke’s Corner; auf 0.6.196
+- `catalog.prefer_sender_series`: ungeprüfte IMDb-Reihe ohne IMDb-Folgen tritt der Senderreihe gleichen Namens und Themas bei (≥ 5 Werke, mehr als unter der IMDb-Kennung); Ereignis `catalog_sender_series_kept`; einmalige Neusuche `sender_majority_v06197` (`sender_majority_works`, ein gruppierter Lesevorgang).
+- `lokal.group_versions`: Datei mit Kennung führt die Kachel (Jahr). `lokal.scan`: Folgen mit Titel „2010“ (vor 0.6.196) einmal neu lesen.
+- `lokal._connect`: Spaltenanlage unter Sperre, vorhandene Spalte kein Fehler (CI-Klicktest: 500 auf `/api/lokal-platform` bei zwei gleichzeitigen Anfragen an eine frische Datenbank).
+- tests/test_v06197.py.
+
 ## 0.6.196 – Mac-Prüfung 0.6.195 (BEFUND-06195); auf 0.6.195
 - `lokal.group_versions`: Fassungen in Laufzeit-Reihenfolge gruppieren (vorher größte Datei zuerst: 240+178 / 160), beste Fassung führt die Kachel; Datei ohne Jahr und Kennung tritt der einzigen Kennung gleichen Titels bei.
 - `lokal.scan`: NFO-Änderungszeit je Titel (`nfo_mtime`, neue Spalte) – geänderte NFO wird neu gelesen; nach dem Update einmal alle Titel mit NFO.

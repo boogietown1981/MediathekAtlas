@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.196
+# MediathekAtlas · 0.6.197
+
+## Neu in 0.6.197: eine Kachel für Sendungen wie „Henke’s Corner“
+- Folgen einer Sendung, die IMDb nur als Reihe ohne einzelne Folgen kennt, stehen bei der Senderreihe gleichen Namens (vorher zwei Kacheln, z. B. „Henke’s Corner“).
+- Lokale Filme: Die Kachel zeigt Jahr und Angaben der erkannten Datei, auch wenn eine Datei ohne Jahr dazugehört; Folgen, die „2010“ hießen, bekommen ihren richtigen Namen.
 
 ## Neu in 0.6.196: Fassungen nach Laufzeit, geänderte NFO-Dateien
 - Mehrere Fassungen eines Films werden nach Laufzeit zusammengelegt: Kinofassung und Extended in einer Kachel, eine doppelt so lange Datei bleibt eigen.

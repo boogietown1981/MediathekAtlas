@@ -3169,6 +3169,65 @@ def prefer_database_series(c,recognized,source,verified_ok=False):
                reason='Reihe mit Datenbank-Kennung (%s); Folge ungeprüft'%found.get('reference_id'))
     return out
 
+SENDER_MAJORITY_MIN=5
+def topic_sender_series(c,title,topic):
+    """0.6.197: (meta, works) of the one sender series (ARD/ZDF Mediathek identity) of this name and topic, else None."""
+    import broadcaster
+    if not title or not topic:return None
+    rows=c.execute("""SELECT meta,COUNT(*) n FROM works WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual')
+        AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) GROUP BY json_extract(meta,'$.reference_id')
+        ORDER BY n DESC LIMIT 2"""%','.join('?'*len(broadcaster.PROVIDERS)),(topic,*broadcaster.PROVIDERS)).fetchall()
+    if len(rows)!=1 or rows[0][1]<SENDER_MAJORITY_MIN:return None
+    m=json.loads(rows[0][0])
+    return (m,rows[0][1]) if key(m.get('title'))==key(title) else None
+
+def _imdb_series_without_episodes(recognized):
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    ref=str(recognized.get('reference_id') or '')
+    if recognized.get('provider')!='IMDb Offline' or not ref.startswith('tt') or not getattr(archive,'updated',0):return False
+    try:return not archive.has_episodes(ref)
+    except Exception:return False
+
+def prefer_sender_series(c,recognized,source):
+    """0.6.197 (Mac-Probe Henke’s Corner): an unverified IMDb series without any IMDb episodes – no episode can ever be
+    confirmed there – joins the sender series of the same name and topic that already holds most works. None otherwise."""
+    if not recognized or recognized.get('kind')!='series' or recognized.get('episode_verified'):return None
+    if not _imdb_series_without_episodes(recognized):return None
+    found=topic_sender_series(c,recognized.get('title'),(source or {}).get('topic'))
+    if not found:return None
+    meta,count=found
+    own=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.reference_id')=?""",
+                  (recognized.get('reference_id'),)).fetchone()[0]
+    if own>=count:return None
+    out=dict(recognized)
+    for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description'):
+        if k in meta:out[k]=meta[k]
+    out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,
+               reason='Senderreihe (%d Werke); IMDb %s ohne Folgen'%(count,recognized.get('reference_id')))
+    return out
+
+def sender_majority_works(c):
+    """0.6.197: ids of identified series works under an IMDb series without episodes beside a sender series of the same
+    name and topic (one grouped read of the sender series, then only the works of those topics)."""
+    import broadcaster
+    topics={}
+    for topic,meta,n in c.execute("""SELECT topic,meta,COUNT(*) n FROM works WHERE kind='series' AND topic!='' AND state IN ('matched','identified','manual')
+            AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) GROUP BY topic,json_extract(meta,'$.reference_id')
+            HAVING n>=?"""%','.join('?'*len(broadcaster.PROVIDERS)),(*broadcaster.PROVIDERS,SENDER_MAJORITY_MIN)).fetchall():
+        topics.setdefault(topic,[]).append(json.loads(meta))
+    out=[];empty={}
+    for topic,found in topics.items():
+        if len(found)!=1:continue
+        for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND topic=? AND state='identified' AND json_valid(meta)
+                AND json_extract(meta,'$.provider')='IMDb Offline' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,)).fetchall():
+            m=json.loads(meta)
+            if key(m.get('title'))!=key(found[0].get('title')):continue
+            ref=m.get('reference_id')
+            if ref not in empty:empty[ref]=_imdb_series_without_episodes(m)
+            if empty[ref]:out.append(wid)
+    return out
+
 def sender_series_works(c):
     """0.6.183: ids of series works identified only by a sender identity whose topic has a database series of that name.
     0.6.192: only unverified ones („identified“, no confirmed episode) – a matched work is never searched again for this."""

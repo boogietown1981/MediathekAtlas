@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -103,6 +104,7 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
                  ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'),
                  ('local_poster', "TEXT NOT NULL DEFAULT ''"), ('nfo_mtime', 'REAL NOT NULL DEFAULT 0'))
 _MIGRATED = set()
+_MIGRATE_LOCK = threading.Lock()
 DESCRIBE_VERSION = '6193'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
 
@@ -112,12 +114,20 @@ def _connect(root):
     db.executescript(SCHEMA)
     key = str(root)
     if key not in _MIGRATED:
-        have = {r[1] for r in db.execute('PRAGMA table_info(lokal_items)')}
-        for name, decl in EXTRA_COLUMNS:
-            if name not in have:
-                db.execute('ALTER TABLE lokal_items ADD COLUMN %s %s' % (name, decl))
-        db.commit()
-        _MIGRATED.add(key)
+        # 0.6.197 (CI-Klicktest: 500 auf /api/lokal-platform): zwei gleichzeitige Anfragen an eine frische Datenbank
+        # wollten dieselbe Spalte anlegen („duplicate column name“) – Anlage unter Sperre, vorhandene Spalte ist kein Fehler
+        with _MIGRATE_LOCK:
+            if key not in _MIGRATED:
+                have = {r[1] for r in db.execute('PRAGMA table_info(lokal_items)')}
+                for name, decl in EXTRA_COLUMNS:
+                    if name not in have:
+                        try:
+                            db.execute('ALTER TABLE lokal_items ADD COLUMN %s %s' % (name, decl))
+                        except sqlite3.OperationalError as e:
+                            if 'duplicate column' not in str(e).lower():
+                                raise
+                db.commit()
+                _MIGRATED.add(key)
     return db
 
 
