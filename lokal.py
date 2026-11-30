@@ -608,7 +608,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 summary.append(entry)
                 continue
             known = {r['path']: dict(r) for r in db.execute(
-                "SELECT id,kind,path,size,mtime,state,nfo_mtime FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
+                "SELECT id,kind,path,size,mtime,state,nfo_mtime,title FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
                 "AND state!='gone'", (folder,))}
             if not files and any(r['state'] != 'gone' for r in known.values()):
                 # Leerer Einhängepunkt (Freigabe auf Linux/NAS nicht eingehängt): nichts als gelöscht werten, nur offline
@@ -634,7 +634,9 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             _PROGRESS['done'] = entry['files']
             old = known.pop(path, None)
             if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
-                    old['kind'] == 'movie' and _episode_name(path)) and _nfo_stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0):
+                    old['kind'] == 'movie' and _episode_name(path)) and _nfo_stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0) and not (
+                    old['kind'] == 'episode' and re.fullmatch(r'\(?(?:19|20)\d\d\)?', old.get('title') or '')):
+                # 0.6.197 (Mac-Prüfung 0.6.196): Folgen, die vor 0.6.196 „2010“ hießen, einmal neu lesen
                 touched.append(old['id'])
                 continue
             try:
@@ -992,7 +994,9 @@ def group_versions(rows):
         for cluster in clusters:
             if len(cluster) < 2:
                 continue
-            cluster.sort(key=_quality, reverse=True)
+            # 0.6.197 (Mac-Prüfung 0.6.196: „2 Fast 2 Furious.mp4“ ohne Jahr führte die Kachel, die dann kein Jahr zeigte):
+            # eine Datei mit Kennung führt, unter ihnen die beste
+            cluster.sort(key=lambda r: (bool(_ref_key(r)), _quality(r)), reverse=True)
             main = cluster[0]
             minutes = {round((r.get('duration') or 0) / 60) for r in cluster if r.get('duration')}
             spread = len(minutes) > 1 and max(minutes) - min(minutes) > max(2, min(minutes) * .03)
