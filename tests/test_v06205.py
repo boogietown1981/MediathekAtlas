@@ -46,13 +46,19 @@ class AllNamesOfATile(unittest.TestCase):
         self.modules = {'toggo': Portal([{'id': 't1', 'kind': 'series', 'title': 'Robin Hood – Schlitzohr von Sherwood', 'year': 2014},
                                          {'id': 't2', 'kind': 'series', 'title': 'Der Zauberlehrling', 'year': 2014}])}
         unified_index.invalidate()
+        # ohne Server-Zwischenspeicher (andere Tests im selben Lauf setzen LISTING_DB; dann käme der Katalog „pending“)
+        from unittest import mock
+        self.patch = mock.patch.object(catalog, 'LISTING_DB', None)
+        self.patch.start()
 
     def tearDown(self):
+        self.patch.stop()
         unified_index.invalidate()
         self.dir.cleanup()
 
     def test_one_entry_under_all(self):
         page = unified_index.page(self.dir.name, self.db, kind='series', modules=self.modules)
+        self.assertFalse(page.get('pending'), page.get('pending'))
         titles = sorted(i['title'] for i in page['items'])
         self.assertEqual(len(titles), 3, titles)                     # Robin Hood (beide Quellen), Der Zauberer, Der Zauberlehrling
         robin = [i for i in page['items'] if i['title'].startswith('Robin Hood')][0]
