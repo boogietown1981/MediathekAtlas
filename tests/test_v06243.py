@@ -35,5 +35,11 @@ class PhaseSeconds(unittest.TestCase):
         self.assertGreaterEqual(found[0]['total'], 0)
 
 
+class NetshareDialog(unittest.TestCase):
+    def test_switch_clears_message(self):
+        js = (ROOT / 'web' / 'lokal_archive.js').read_text(encoding='utf-8')
+        self.assertIn("const mode=()=>{status('');", js)
+
+
 if __name__ == '__main__':
     unittest.main()

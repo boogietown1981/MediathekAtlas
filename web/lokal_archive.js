@@ -92,7 +92,8 @@ function build(){
  let chosen='';
  for(const b of dialog.querySelectorAll('[data-close]'))b.onclick=()=>dialog.close();
  const nfs=()=>q('ns-nfs').checked;
- const mode=()=>{q('ns-login').hidden=nfs()||q('ns-guest').checked;q('ns-guest-label').hidden=nfs();q('ns-export-label').hidden=true;q('ns-export').value='';
+ const mode=()=>{status('');   // 0.6.243 (BEFUND-06241): keine alte Meldung der anderen Art stehen lassen
+ q('ns-login').hidden=nfs()||q('ns-guest').checked;q('ns-guest-label').hidden=nfs();q('ns-export-label').hidden=true;q('ns-export').value='';
   q('ns-list').textContent=nfs()?'Exporte anzeigen':'Freigaben anzeigen';
   q('ns-intro').textContent=nfs()?'Server im Netz suchen, Export wählen. MediathekAtlas verbindet ihn als Netzlaufwerk (NFS, ohne Anmeldung – der Server muss diesen Rechner zulassen) und hält ihn verbunden.':'Server im Netz suchen, anmelden, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk (SMB) und hält sie verbunden.';chosen='';q('ns-mount').disabled=!(nfs()&&q('ns-export').value.trim());q('ns-shares').replaceChildren();};
  q('ns-guest').onchange=mode;q('ns-smb').onchange=mode;q('ns-nfs').onchange=mode;
