@@ -166,6 +166,9 @@ def zdf_small(url):
     try:host=(urllib.parse.urlsplit(url).hostname or '').lower()
     except ValueError:return url
     if not (host=='zdf.de' or host.endswith('.zdf.de')):return url
+    # 0.6.219 (BEFUND-06218 Z1: „Die drei Musketiere – Milady“ mit „~original“ blieb groß): auch die Originalfassung
+    m=re.search(r'~original(?=$|[?#&/])',url) if '/assets/' in url else None
+    if m:return url[:m.start()]+'~768x432'+url[m.end():]
     m=_ZDF_SIZE.search(url)
     if not m or int(m[1])<=ZDF_IMAGE_WIDTH or int(m[1])*9!=int(m[2])*16:return url
     return url[:m.start()]+'~768x432'+url[m.end():]

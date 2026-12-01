@@ -2846,6 +2846,32 @@ def get_cast_photo(self,path):
     if not found:return self.send({'error':'Kein Foto'},404)
     return self.send(found[0],ctype=found[1])
 
+@ROUTES.get('/api/person')
+def get_person(self,path):
+    # 0.6.219 (Björn 1.12.: Personenseite nach Vorbild Infuse/Jellyfin): Lebensdaten/Titel aus dem IMDb-Archiv und dem
+    # eigenen Personenindex, Biografie/Foto von TMDB. Identität nur über die IMDb-Kennung (people.py).
+    import people
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    return self.send(people.person(ROOT,db,q.get('nm',[''])[0].strip(),' '.join(q.get('name',[''])[0].split())[:120],settings().get('tmdb',''),
+                                    tconst=q.get('tt',[''])[0].strip()))
+
+@ROUTES.post('/api/download-nfo')
+def post_download_nfo(self,path,d):
+    # 0.6.219: „NFO prüfen“ in der Downloadliste; apply=false zeigt nur, was geschähe
+    import download_nfo
+    with db() as c:result=download_nfo.check(c,apply=d.get('apply') is True)
+    if result['created'] or result['updated']:diagnostics.event('download_nfo_checked',**{k:v for k,v in result.items() if k not in ('samples','at')},manual=True)
+    return self.send(result)
+
+@ROUTES.get('/api/work-item')
+def get_work_item(self,path):
+    # 0.6.219: ein Katalogfilm als Kachel-Eintrag (Personenseite öffnet daraus die Filmseite)
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    with db() as c:
+        entry=catalog.item(c,c.execute('SELECT * FROM works WHERE id=?',(q.get('id',[''])[0],)).fetchone())
+    if not entry:return self.send({'error':'Titel nicht mehr im Katalog'},404)
+    return self.send({'item':entry})
+
 @ROUTES.post('/api/artwork-priority')
 def post_artwork_priority(self,path,d):
     ids=d.get('ids',[])
@@ -3185,6 +3211,13 @@ if __name__=='__main__':
         threading.Thread(target=kids_rules.loop,args=(db,STOP,VERSION,diagnostics.event,diagnostics.error),
                          kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='kids_ages').start()
         threading.Thread(target=IMDB.loop,daemon=True,name='imdb_archive').start()
+        # 0.6.219: Personenindex (Mitwirkende der Katalogtitel) für die Personenseite, inkrementell im Hintergrund
+        import people
+        threading.Thread(target=people.index_loop,args=(ROOT,db,STOP),daemon=True,name='people_index').start()
+        # 0.6.219: NFO fertiger Film-Downloads anlegen bzw. um die heutige Erkennung ergänzen (download_nfo.py), täglich
+        import download_nfo
+        threading.Thread(target=download_nfo.loop,args=(db,STOP,diagnostics.event,diagnostics.error),
+                         kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='download_nfo').start()
         # Weekly verified catalog.db snapshot, 4 automatic ones kept (0.5.56).
         threading.Thread(target=db_backup.loop,args=(ROOT,STOP,diagnostics.event,diagnostics.error),daemon=True,name='db_backup').start()
         threading.Thread(target=ENCODER.loop,args=(STOP,),daemon=True,name='encoder').start()

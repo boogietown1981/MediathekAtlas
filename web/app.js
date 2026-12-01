@@ -1470,7 +1470,17 @@ $('portal-prev').onclick=()=>{portalOffset=Math.max(0,portalOffset-40);loadPorta
 $('portal-next').onclick=()=>{portalOffset+=40;loadPortals();};
 // 0.6.216 (BEFUND-06215: Senderbilder von ARD/ZDF sind 16:9-Szenenbilder und wurden in Hochformat-Kacheln beschnitten):
 // ein Querformat-Bild in einem Poster-Rahmen wird ganz gezeigt (contain auf dunklem Grund), statt mittig abgeschnitten.
-(()=>{const FRAMES='.wm-poster .wm-art,.tv-poster,.atlas-uc-poster,.grid:not(.episode-list) .art,#detail-cover,.atlas-watch-art';
+(()=>{const FRAMES='.wm-poster .wm-art,.tv-poster,.atlas-uc-poster,.grid:not(.episode-list) .art,#detail-cover,.atlas-watch-art,.person-art';
 window.atlasMarkLandscape=img=>{if(!img||img.tagName!=='IMG'||!img.naturalWidth||!img.closest(FRAMES))return false;
 const wide=img.naturalWidth>=img.naturalHeight*1.2;img.classList.toggle('is-landscape',wide);return wide;};
 document.addEventListener('load',e=>window.atlasMarkLandscape(e.target),true);})();
+
+// 0.6.219 (Björn 1.12.2026: „NFO für heruntergeladene Filme anlegen“): erst zeigen, was geschähe, dann auf Klick schreiben.
+(()=>{const b=$('download-nfo-check'),out=$('download-nfo-result');if(!b||!out)return;
+ const text=r=>{const p=[];if(r.created)p.push(r.created+' anlegen');if(r.updated)p.push(r.updated+' um die Erkennung ergänzen');
+  const rest=[];if(r.conflicts)rest.push(r.conflicts+' mit anderer Kennung als der Katalog (bleiben unverändert)');if(r.unreadable)rest.push(r.unreadable+' unlesbar');if(r.missing_files)rest.push(r.missing_files+' Dateien nicht gefunden');
+  return r.checked+' Filme geprüft'+(p.length?': '+p.join(', '):', alles aktuell')+(rest.length?' · '+rest.join(' · '):'');};
+ b.onclick=async()=>{b.disabled=true;out.textContent='Wird geprüft …';out.querySelector?.('button')?.remove();
+  try{const r=await api('download-nfo',{apply:false});out.textContent=text(r);
+   if(r.created||r.updated){const go=el('button','Jetzt schreiben','primary');go.type='button';go.style.marginLeft='10px';go.onclick=async()=>{go.disabled=true;try{const w=await api('download-nfo',{apply:true});out.textContent='Erledigt: '+(w.created||0)+' angelegt, '+(w.updated||0)+' ergänzt (alte NFO als .nfo.bak).';}catch(e){out.textContent='Fehler: '+e.message;}};out.append(go);}}
+  catch(e){out.textContent='Prüfung nicht möglich: '+e.message;}finally{b.disabled=false;}};})();

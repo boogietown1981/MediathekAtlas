@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.219 – Personenseite, NFO für Downloads, Z1/Z2 (1. Dezember 2026)
+- Automatisch: tests/test_v06219.py (ZDF ~original, Suchtreffer eager; Personenindex mit echtem imdb_archive.Archive, Person mit TMDB-Attrappe und Zwischenspeicher, Zuordnung ohne Kennung nur im Titel, ohne Archiv; Download-NFO: anlegen, ergänzen mit .nfo.bak, abweichend/unlesbar unangetastet, Folgen ausgenommen), gesamte Suite, Node- und Browsertests; Browser-Nachbau Personenseite (Filmseite → Person → Titel öffnen, Person ohne Kennung, Regie über Titel). Am Mac: PRUEFLISTE in releases/0.6.219.
+
 ## 0.6.218 – Nachbesserung Mac-Befund 0.6.217 (1. Dezember 2026)
 - Automatisch: tests/test_v06218.py (ZDF-Bildgröße, Ausschnitt kein Film, echte Kurzfilme und ganze Filme bleiben, Heilung nur nicht bestätigter Werke), gesamte Suite, Node- und Browsertests. Am Mac: Probe probe_06218_clips.py vor dem Start, PRUEFLISTE in releases/0.6.218.
 

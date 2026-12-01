@@ -99,7 +99,10 @@
     const fallback = make('span', 'wm-fallback', (o.title || '?').trim().slice(0, 40));
     art.append(fallback);
     if (o.image) {
-      const img = make('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.src = o.image;
+      const img = make('img'); img.alt = ''; img.loading = o.eager ? 'eager' : 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+      // 0.6.219 (BEFUND-06218 Z2: Suchtreffer-Bild 6 s hinter ~170 Startseitenbildern): Suchtreffer laden zuerst
+      if (o.eager) img.fetchPriority = 'high';
+      img.src = o.image;
       img.onload = () => fallback.remove();
       // 0.6.217 (BEFUND-06216 B1): ein Bild, das nicht lädt, steht in der Diagnose (Rechner der Adresse), statt still zu verschwinden
       img.onerror = () => { img.remove(); try { window.atlasReportError?.('Ansehen-Modus: Bild nicht geladen (' + new URL(o.image, location.href).host + ')'); } catch (e) { /* ohne Meldung */ } };
@@ -114,8 +117,8 @@
     b.onclick = o.action;
     return b;
   }
-  const fromCatalog = item => tile({
-    title: item.title, image: art(item), shape: 'poster', hover: 'ℹ', badge: item.local ? '⬇ GELADEN' : '',
+  const fromCatalog = (item, eager) => tile({
+    title: item.title, image: art(item), shape: 'poster', hover: 'ℹ', badge: item.local ? '⬇ GELADEN' : '', eager: eager === true,
     sub: [NAMES[item.source] || item.source, item.year, item.kind === 'series' || item.series_parent ? 'Serie' : null].filter(Boolean).join(' · '),
     action: () => openCatalog(item)});
   const fromContinue = e => tile({
@@ -359,8 +362,9 @@
     const [m, s] = await Promise.all([unified('movies', {q: S.query, sort: 'title'}).catch(() => null), unified('series', {q: S.query, sort: 'title'}).catch(() => null)]);
     if (seq !== S.seq) return;
     const stations = (S.stations || []).filter(st => st.name.toLowerCase().includes(S.query.toLowerCase()));
-    const parts = [m?.rows.length ? grid('Filme', m.rows.map(fromCatalog), m.data.total + ' Treffer') : null,
-      s?.rows.length ? grid('Serien', s.rows.map(fromCatalog), s.data.total + ' Treffer') : null,
+    const hit = (row, i) => fromCatalog(row, i < 24);
+    const parts = [m?.rows.length ? grid('Filme', m.rows.map(hit), m.data.total + ' Treffer') : null,
+      s?.rows.length ? grid('Serien', s.rows.map(hit), s.data.total + ' Treffer') : null,
       stations.length ? grid('Live-Sender', stations.slice(0, 12).map(fromStation)) : null].filter(Boolean);
     main.replaceChildren(...(parts.length ? parts : [empty('Nichts gefunden für „' + S.query + '“.')]));
   }

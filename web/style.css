@@ -1439,3 +1439,22 @@ body.atlas-hide-card-rating.atlas-hide-card-pick.atlas-hide-card-facts .atlas-uc
 .lokal-netshares:empty{display:none}
 /* 0.6.216: Querformat-Bild (Senderbild 16:9) im Poster-Rahmen ganz zeigen */
 :is(.wm-poster .wm-art,.tv-poster,.atlas-uc-poster,.grid:not(.episode-list) .art,#detail-cover,.atlas-watch-art) img.is-landscape{object-fit:contain;object-position:center;background:#0d1520}
+/* 0.6.219 Personenseite (titleview.js openPerson) */
+.tv-cast .tv-person{cursor:pointer;border-radius:10px;padding:4px 2px}.tv-cast .tv-person:hover,.tv-cast .tv-person:focus-visible{background:#172535;outline:none}.tv-cast .tv-person:focus-visible{box-shadow:0 0 0 2px #59d7b4}
+dialog.person-dialog{width:min(980px,94vw);max-height:90vh;overflow:auto}
+.person-top{display:grid;grid-template-columns:160px minmax(0,1fr);gap:26px;margin-top:6px}
+.person-top .person-photo{width:160px;height:160px;font-size:44px;margin:0}
+.person-text h2{font-size:26px;margin:0 0 6px}.person-jobs{color:#8af1d1;margin:0 0 6px;font-size:13px}
+.person-bio{line-height:1.6;color:#d6dfea;white-space:pre-line;margin:12px 0 4px}.person-bio.clamped{display:-webkit-box;-webkit-line-clamp:7;line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.person-source{margin:4px 0 10px}.person-imdb{display:inline-block;margin-top:6px;text-decoration:none}
+.person-section{margin-top:26px}.person-section h3{font-size:16px;margin:0 0 12px}
+.person-titles{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:14px}
+.person-title{display:flex;flex-direction:column;gap:4px;padding:0;background:transparent;border:0;text-align:left;color:inherit}
+.person-title:hover .person-art,.person-title:focus-visible .person-art{outline:2px solid #59d7b4}
+.person-art{position:relative;aspect-ratio:2/3;border-radius:9px;overflow:hidden;background:linear-gradient(135deg,#284453,#20312c);display:flex;align-items:center;justify-content:center;color:#b9d6da;font-size:11px;letter-spacing:.12em}
+.person-art img{width:100%;height:100%;object-fit:cover;display:block}.person-art img.is-landscape{object-fit:contain;background:#0d1520}
+.person-badge{position:absolute;left:6px;top:6px;font-style:normal;font-size:10px;background:#0c111ad9;color:#8af1d1;border-radius:5px;padding:2px 6px;letter-spacing:0}
+.person-title strong{font-size:12px;font-weight:600;line-height:1.3}.person-title small{font-size:11px;color:#90a2b7;line-height:1.3}
+.person-known{display:flex;flex-wrap:wrap;gap:8px}.person-known a{text-decoration:none;color:#c9d6e4}.person-known .person-here{border-color:#59d7b4;color:#8af1d1}
+@media(max-width:650px){.person-top{grid-template-columns:1fr}.person-top .person-photo{width:120px;height:120px}}
+.download-nfo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}.download-nfo .muted{font-size:12px}

@@ -301,14 +301,14 @@ def shrink_zdf_pictures(c):
     """0.6.218, einmal: schon gespeicherte ZDF-Senderbilder in der kleinen Fassung (broadcaster.zdf_small)."""
     import broadcaster
     import catalog
-    if catalog.get_state(c,'zdf_small_v06218',False):return 0
+    if catalog.get_state(c,'zdf_small_v06219',False):return 0   # 0.6.219: noch einmal für „~original“
     done=0
     for wid,url in c.execute("SELECT id,json_extract(meta,'$.poster') FROM works WHERE kind='movie' AND json_valid(meta) "
-                             "AND json_extract(meta,'$.poster_source')='Sender' AND json_extract(meta,'$.poster') LIKE '%zdf.de/%~%x%'").fetchall():
+                             "AND json_extract(meta,'$.poster_source')='Sender' AND json_extract(meta,'$.poster') LIKE '%zdf.de/%~%'").fetchall():
         small=broadcaster.zdf_small(url)
         if small!=url:
             done+=c.execute("UPDATE works SET meta=json_set(meta,'$.poster',?) WHERE id=?",(small,wid)).rowcount
-    catalog.set_state(c,'zdf_small_v06218',{'works':done,'at':time.time()})
+    catalog.set_state(c,'zdf_small_v06219',{'works':done,'at':time.time()})
     if done:diagnostics.event('film_sender_pictures_resized',works=done)
     return done
 

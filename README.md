@@ -1,5 +1,10 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.219: Personenseite und NFO für Downloads
+- Klick auf Schauspieler oder Regie öffnet eine Personenseite: Foto, Lebensdaten, Biografie und alle Filme und Serien mit dieser Person, die es hier gibt (auch lokal).
+- Heruntergeladene Filme bekommen fehlende NFO-Dateien bzw. die inzwischen erkannte IMDb-Kennung nachgetragen (Knopf „NFO der Filme prüfen“ in der Downloadliste).
+- ZDF-Bilder in kleiner Fassung auch bei „original“-Adressen; Suchtreffer im Ansehen-Modus zeigen ihr Bild sofort.
+
 ## Neu in 0.6.218: Nachbesserungen
 - ZDF-Bilder laden schneller (kleinere Bildfassung).
 - Kurze Ausschnitte und Trailer (unter 10 Minuten) werden nicht mehr als Spielfilm geführt; echte Kurzfilme bleiben.
