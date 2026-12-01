@@ -4,6 +4,12 @@ import core,artwork
 
 from runtime_tools import resolve as tool
 
+
+def nfo_allowed(meta,video_id=''):
+    """0.6.260: NFO nur für erkannte Titel (Kennung wie core.nfo sie schreibt) oder YouTube-Videos (Video-ID)."""
+    import download_nfo
+    return bool(video_id) or bool(download_nfo._identity(meta or {}))
+
 def probe(path):
     binary=tool('ffprobe')
     if not binary:raise ValueError('ffprobe konnte nicht gestartet werden. Unter Einstellungen die Werkzeugprüfung öffnen.')
@@ -316,16 +322,21 @@ def run(row,meta,root,quality,update,cancelled):
             dest=core.final_target(dest,details)
             if any(p.exists() for p in (dest,dest.with_suffix('.nfo'),dest.with_suffix('.metadata.json'))):raise FileExistsError('Zieldatei oder Metadaten existieren bereits – nichts überschrieben')
             # Stage all mandatory sidecars before publishing any file.
-            nfo=Path(work)/'video.nfo.partial';nfo.write_bytes(core.nfo(meta,streams,duration,row.get('_video_id') if row.get('_resolver')=='youtube' else ''))
+            # 0.6.260 (Björn 1.12.2026 22:18: „ein NFO soll erst angelegt werden, wenn auch ein Film erkannt wurde“): eine NFO nur
+            # mit Kennung (IMDb/TMDB/TVDB) bzw. YouTube-Video-ID; sonst bleibt die metadata.json mit allen Angaben
+            video_id=row.get('_video_id') if row.get('_resolver')=='youtube' else ''
+            recognized=nfo_allowed(meta,video_id)
+            nfo=Path(work)/'video.nfo.partial'
+            if recognized:nfo.write_bytes(core.nfo(meta,streams,duration,video_id))
             metadata=Path(work)/'video.json.partial';metadata.write_text(json.dumps({'schema':'MediathekAtlas/1','metadata':meta,'source':row,'streams':streams,'duration':duration,'download_url':public_url(row,url)},ensure_ascii=False,indent=2))
             published=[]
             try:
-                for a,b in [(nfo,dest.with_suffix('.nfo')),(metadata,dest.with_suffix('.metadata.json')),(out,dest)]:
+                for a,b in ([(nfo,dest.with_suffix('.nfo'))] if recognized else [])+[(metadata,dest.with_suffix('.metadata.json')),(out,dest)]:
                     core.publish_exclusive(a,b);published.append(b) # exclusive creation; rename fallback on exFAT/SMB
             except Exception:
                 for p in published:p.unlink(missing_ok=True)
                 raise
-            if meta['kind']=='series':
+            if meta['kind']=='series' and recognized:
                 show=dest.parent.parent/'tvshow.nfo'
                 if not show.exists():
                     try:

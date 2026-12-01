@@ -235,9 +235,9 @@ class DownloadNfo(unittest.TestCase):
         gone = self.add('Weg', work='w7');gone.unlink()
         dry = download_nfo.check(self.c, [self.dir], apply=False)
         self.assertFalse(missing.with_suffix('.nfo').exists())
-        self.assertEqual((dry['created'], dry['updated'], dry['conflicts'], dry['unreadable'], dry['missing_files']), (2, 1, 1, 1, 1))
+        self.assertEqual((dry['created'], dry['updated'], dry['conflicts'], dry['unreadable'], dry['missing_files']), (1, 1, 1, 1, 1))   # 0.6.260: ohne Kennung keine NFO
         r = download_nfo.check(self.c, [self.dir])
-        self.assertEqual((r['created'], r['updated'], r['conflicts'], r['ok'], r['unrecognized']), (2, 1, 1, 1, 1))
+        self.assertEqual((r['created'], r['updated'], r['conflicts'], r['ok'], r['unrecognized']), (1, 1, 1, 1, 1))
         self.assertEqual(self.ids(missing), {'imdb': 'tt0000010'})
         root = ET.parse(missing.with_suffix('.nfo')).getroot()
         self.assertEqual(root.findtext('title'), 'Fehlt (erkannt)')
@@ -250,7 +250,7 @@ class DownloadNfo(unittest.TestCase):
         self.assertEqual(self.ids(same), {'imdb': 'tt0000010'})
         self.assertEqual(unknown.with_suffix('.nfo').read_bytes(), plain)
         self.assertEqual(broken.with_suffix('.nfo').read_bytes(), b'<movie><title>')
-        self.assertTrue(bare.with_suffix('.nfo').exists() and self.ids(bare) == {})   # angelegt, ohne Kennung
+        self.assertFalse(bare.with_suffix('.nfo').exists())   # 0.6.260 (Björn 1.12. 22:18): ohne Erkennung keine NFO
         self.assertFalse((self.dir / 'Folge.nfo').exists())
         again = download_nfo.check(self.c, [self.dir])
         self.assertEqual((again['created'], again['updated']), (0, 0))

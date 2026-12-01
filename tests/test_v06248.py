@@ -125,13 +125,13 @@ class Downloads(unittest.TestCase):
         self.c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,payload TEXT,state TEXT)')
         self.addCleanup(self.c.close)
 
-    def add(self, name, nfo=None, side=None):
+    def add(self, name, nfo=None, side=None, meta=None):
         video = self.dir / (name + '.mkv');video.write_bytes(b'x')
         if nfo is not None:
             video.with_suffix('.nfo').write_bytes(nfo)
         if side is not None:
             video.with_suffix('.metadata.json').write_text(json.dumps(side))
-        job = {'id': name, 'source': {}, 'metadata': {'kind': 'movie', 'title': name, 'year': 2001}, 'path': str(video)}
+        job = {'id': name, 'source': {}, 'metadata': {'kind': 'movie', 'title': name, 'year': 2001, **(meta or {})}, 'path': str(video)}
         self.c.execute("INSERT INTO jobs VALUES(?,?,'done')", (name, json.dumps(job)))
         return video
 
@@ -160,7 +160,7 @@ class Downloads(unittest.TestCase):
         self.assertEqual(again['tracks_added'], 0)
 
     def test_new_nfo_probes_when_sidecar_has_no_tracks(self):
-        video = self.add('Neu', side={'streams': [], 'duration': 5400})
+        video = self.add('Neu', side={'streams': [], 'duration': 5400}, meta={'imdb_id': 'tt0000042'})   # 0.6.260: nur Erkanntes bekommt eine NFO
         download_nfo.check(self.c, [self.dir], probe=lambda p: PROBE)
         root = ET.parse(video.with_suffix('.nfo')).getroot()
         self.assertEqual(root.findtext('fileinfo/streamdetails/audio/channels'), '6')

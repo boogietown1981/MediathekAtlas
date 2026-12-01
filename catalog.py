@@ -5849,7 +5849,7 @@ def header_genres(title,description):
     for word in words:
         word=header_word(word)
         if word and categories.of_label(word):
-            found=normalized_genres([word])
+            found=normalized_genres([HEADER_CANON.get(word.lower(),word)])
             if found:return found
     return []
 
@@ -5863,7 +5863,9 @@ HEADER_GENRE_WORDS=frozenset(w.lower() for w in (
     'Animation','Trickfilm','Zeichentrick','Zeichentrickfilm','Kinderfilm','Familienfilm','Historienfilm','Historiendrama',
     'Historie','Kriegsfilm','Biografie','Biopic','Musikfilm','Musical','Melodram','Heimatfilm','Dokumentation',
     'Dokumentarfilm','Doku','Dokudrama','Langzeitdokumentation','Reportage','Reportagen','Podcast','Talk','Talkshow',
-    'Kabarett','Comedy','Sitcom','Show','Spielshow','Unterhaltung','Magazin','Nachrichten','Reise'))
+    'Kabarett','Comedy','Sitcom','Show','Spielshow','Unterhaltung','Magazin','Nachrichten','Reise','Geschichte'))
+# 0.6.260 (BEFUND-06259): Sonderformen auf ihren gewohnten Genre-Namen
+HEADER_CANON={'langzeitdokumentation':'Dokumentation','reportagen':'Reportage'}
 _HEADER_BASE=(('-dokumentation','Dokumentation'),('-doku','Doku'),('-reportage','Reportage'),('-talk','Talk'))
 
 def header_word(word):
@@ -5884,10 +5886,27 @@ def _offer_texts(c,work_id):
 
 _RUBRIC_PARTS=re.compile(r'\s*(?:,|&|\+|/|\||\bund\b|\bor\b|\bsowie\b)\s*',re.I)
 
+_FILM_PART=re.compile(r'^(?:(?:spiel|fernseh|kino|kurz|tv-)?filme?|serien?|kino)$',re.I)
+
 def mixed_rubric(topic):
-    """True für Rubriken mit mehreren Gattungen („Filme, Dokus, Kabarett“, „Filme & Serien“, „Doku und Reportage“)."""
-    parts=[p for p in _RUBRIC_PARTS.split(str(topic or '')) if p.strip()]
-    return len(parts)>1
+    """True für Rubriken mit mehreren Gattungen („Filme, Dokus, Kabarett“, „Filme & Serien“). 0.6.260 (BEFUND-06259: die
+    erste Fassung nahm jedes „und“/„&“/„,“ – „Dokumentationen und Reportagen“, „Bibi und Tina“, „Kultur und Pop“ verloren
+    2.444 plausible Genres): gemischt nur, wenn die Teile verschiedene Genres ergeben; ein Filmwort („Filme“, „Spielfilm“)
+    zählt als eigene Gattung; ein vorangestellter Bereich („Aktuelles und Gesellschaft - …“) zählt nicht."""
+    import broadcaster
+    text=str(topic or '')
+    if ' - ' in text:text=text.rsplit(' - ',1)[1]
+    parts=[p.strip() for p in _RUBRIC_PARTS.split(text) if p.strip()]
+    if len(parts)<2:return False
+    kinds=set()
+    for p in parts:
+        if _FILM_PART.match(p):kinds.add(('Film',));continue
+        found=broadcaster.genres(p,names=[p])
+        if found:kinds.add(tuple(sorted(found)))
+    return len(kinds)>1
+
+# 0.6.260 (BEFUND-06259 Punkt 6): Rubriken, die selbst ein Genre sind, das broadcaster nicht kennt
+RUBRIC_GENRES={'reise':'Reise','reisen':'Reise','reisereportage':'Reise','reisereportagen':'Reise'}
 
 def derived_genres(c,row,m):
     """0.6.258: Genre eines Werks ohne Kennungs-Genre aus sicheren Senderangaben, in dieser Reihenfolge:
@@ -5907,6 +5926,8 @@ def derived_genres(c,row,m):
         # eine Rubrik, die mehrere Gattungen aufzählt, ist keine Genrequelle
         names=[] if mixed_rubric(topic) else [topic]   # ein Filmtitel („Heute bin ich Samba“) sagt nichts über das Genre
     names=[n for n in dict.fromkeys(names) if n]
+    if row['kind']!='series' and names and RUBRIC_GENRES.get(names[0].strip().lower()):
+        return [RUBRIC_GENRES[names[0].strip().lower()]],'Sender (abgeleitet)','rubrik'
     found=broadcaster.genres(*names,names=names) if names else []
     if found:return found,'Sender (abgeleitet)','rubrik' if row['kind']!='series' else 'sendungsname'
     return [],'',''

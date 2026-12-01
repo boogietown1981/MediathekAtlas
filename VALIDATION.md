@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.260 – Lokal nur Eindeutiges online, NFO nur für Erkanntes (1. Dezember 2026)
+- Cloud: test_v06260 (Regel mit Archiv-Attrappe, Kamera-/Datumsnamen, Privatvideo ohne Abfrage bis zum Klick, Ordner-Klick, Titelseiten-Klick, zugeordneter Titel bleibt, früherer Bericht bleibt erhalten, Freigabe weg mit Ordner; Download-/Archiv-NFO nur mit Kennung; G2, Kopfzeile, Reise; Export-Schwärzung), Klicktest „Nicht zugeordnet“, volle Suite, Node-, Klicktests.
+- Mac: probe_06260_eindeutig.py an Kopie von Björns Datenordner mit IMDb-Archiv (zugeordnete ohne Verlust; Zahl „wird nicht zugeordnet“); 0.6.260 an Kopie: Gruppe „Nicht zugeordnet“, „Online suchen“ je Datei/Ordner, Download ohne Kennung ohne NFO, YouTube mit NFO; probe_06258_genres.py erneut (G2).
+
 ## 0.6.259 – Wertungs-Symbole, Genre G1/G2, Datenschutz-Rest (1. Dezember 2026)
 - Cloud: test_v06259, test_v06258, rating_icons.cjs (Bildschirmfoto geprüft), volle Suite, Node-, Klicktests.
 - Mac: Titelseite eines Films mit Wikidata-Wertungen (z. B. „Marvel's The Avengers“) in Chrome ansehen; probe_06258_genres.py erneut (keine Nicht-Genres in kopfzeile, keine Spielfilme unter „Filme, Dokus, Kabarett“); Ausschluss-Szenario: Schlüssel nicht mehr in reference_share.sqlite3, Privattitel nicht mehr in diagnostic.jsonl und im Diagnose-Export.

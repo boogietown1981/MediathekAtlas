@@ -86,6 +86,7 @@ CREATE INDEX IF NOT EXISTS lokal_items_kind ON lokal_items(kind, state);
 CREATE INDEX IF NOT EXISTS lokal_items_series ON lokal_items(series_id);
 CREATE INDEX IF NOT EXISTS lokal_items_folder ON lokal_items(folder);
 CREATE TABLE IF NOT EXISTS lokal_state(name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS lokal_online_ok(id TEXT PRIMARY KEY, at REAL NOT NULL);
 '''
 _ACTIVE = False
 _SYNC_LOCK = threading.Lock()
@@ -260,7 +261,7 @@ def apply_folders(root, values, exclude=None):
             # P2: Abgleichsberichte und ffprobe-Zwischenspeicher (mit vollem Dateipfad) dieser Titel
             ids = [r['id'] for r in removed]
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            for table in ('lokal_reference_checks', 'lokal_media'):
+            for table in ('lokal_reference_checks', 'lokal_media', 'lokal_online_ok'):
                 if table not in tables:
                     continue
                 column = 'item_id' if table == 'lokal_reference_checks' else 'id'

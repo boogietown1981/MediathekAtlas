@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.259
+# MediathekAtlas · 0.6.260
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.260: Privatvideos werden nicht mehr von selbst gesucht
+Lokale Dateien werden nur noch von selbst im Internet gesucht, wenn sie eindeutig ein Film oder eine Serie sind: IMDb-/TMDB-Kennung in der NFO, oder das lokale IMDb-Archiv kennt genau einen Film zu Titel und Jahr bzw. genau eine Serie zum Namen. Kamera- und Datumsnamen (IMG_…, 2019-07-14 …) gelten nie als eindeutig. Alles andere steht unter „Lokale Medien“ → „Nicht zugeordnet“ und wird erst mit „Online suchen“ (je Datei oder ganzer Ordner) abgefragt. Schon zugeordnete Titel behalten ihre Zuordnung. Eine NFO legt MediathekAtlas nur noch für erkannte Titel an (auch bei Downloads); YouTube-Downloads behalten ihre NFO mit Video-ID.
 
 ## Neu in 0.6.259: Wertungen mit Symbol
 Auf der Titelseite stehen IMDb, TMDB, Rotten Tomatoes (Tomate bei „frisch“ ab 60 %, sonst grüner Klecks; Publikum als Popcorn) und Metacritic (farbiges Kästchen mit dem Wert) jetzt mit eigenem Symbol statt nur mit dem Namen. Die Symbole sind selbst gezeichnet, keine Originallogos; der Name der Quelle steht im Tooltip und für Screenreader. Genre-Nachtrag enger: nur echte Genre-Wörter aus der Kopfzeile, Mischrubriken wie „Filme, Dokus, Kabarett“ zählen nicht. Austragen entfernt Privattitel auch aus dem Diagnoseprotokoll.

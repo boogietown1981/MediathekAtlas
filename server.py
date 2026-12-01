@@ -51,6 +51,8 @@ try:os.chmod(ROOT,0o700)
 except OSError:pass   # z. B. exFAT/SMB ohne Unix-Rechte
 os.environ['MEDIATHEKATLAS_DATA_DIR']=str(ROOT)
 diagnostics.setup(ROOT,HOME)
+try:diagnostics.register_private(*lokal.excludes(ROOT))   # 0.6.260: ausgeschlossene Ordner nie im Export
+except Exception:pass
 metadata.configure_provider_state(ROOT/'provider-pauses.json')
 negative_cache.configure(ROOT/'provider-negative.sqlite')
 diagnostics.event('application_start',version=VERSION,network=NETWORK,managed=MANAGED or None)
@@ -1537,6 +1539,7 @@ def post_lokal_dirs(self,path,d):
     # 0.6.256: optional die ausgeschlossenen Unterordner; Ausgetragenes verschwindet auch aus Verlauf, Kinderecke, Personen
     try:folders,_,removed=lokal.apply_folders(ROOT,d.get('dirs') or '',d.get('excludes') if 'excludes' in d else None)
     except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.register_private(*lokal.excludes(ROOT))
     purged=lokal_purge.purge(ROOT,removed,db) if removed else {}
     local_titles.invalidate();unified_index.invalidate(soft=True)
     started=lokal.start_sync(ROOT) if folders else False
@@ -1615,10 +1618,33 @@ def post_lokal_scan(self,path,d):
 
 @ROUTES.post('/api/lokal-enrich')
 def post_lokal_enrich(self,path,d):
-    with SERVICE.provider_slots:result=lokal_enrichment.enrich(ROOT,str(d.get('id','')),settings(),force=d.get('force') is True)
+    # 0.6.260: ein Klick auf „Erneut abgleichen“ ist Björns Freigabe für die Onlinesuche dieses Titels
+    item=str(d.get('id',''))
+    try:lokal_enrichment.allow(ROOT,[item])
+    except Exception:pass
+    with SERVICE.provider_slots:result=lokal_enrichment.enrich(ROOT,item,settings(),force=d.get('force') is True,user=True)
     diagnostics.event('lokal_reference_check',status=result['status'],candidates=len(result.get('references',[])))
     unified_index.invalidate(soft=True)
     return self.send(result)
+
+# 0.6.260 (Björn 1.12.2026 22:18): nicht eindeutige lokale Dateien (z. B. Privatvideos) werden nicht von selbst online gesucht,
+# sondern stehen unter „Nicht zugeordnet“; „Online suchen“ je Datei oder Ordner gibt sie für die Warteschlange frei
+@ROUTES.get('/api/lokal-unassigned')
+def get_lokal_unassigned(self,path):
+    items=lokal_enrichment.unassigned(ROOT)
+    return self.send({'total':len(items),'items':items[:500]})
+
+@ROUTES.post('/api/lokal-online')
+def post_lokal_online(self,path,d):
+    ids=[str(x) for x in (d.get('ids') or []) if lokal.VALID_ID.fullmatch(str(x))][:2000]
+    folder=str(d.get('folder') or '')
+    if folder:ids+=[r['id'] for r in lokal_enrichment.unassigned(ROOT,folder)]
+    if not ids:return self.send({'error':'Keine Datei gewählt'},400)
+    allowed=lokal_enrichment.allow(ROOT,ids)
+    lokal_enrichment.requeue(ROOT,allowed)
+    diagnostics.event('lokal_online_allowed',items=len(allowed),folder=bool(folder))
+    unified_index.invalidate(soft=True)
+    return self.send({'allowed':len(allowed)})
 
 # 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“): Rotten Tomatoes/Metacritic aus Wikidata (CC0), zwischengespeichert
 @ROUTES.get('/api/title-ratings')
@@ -1659,7 +1685,7 @@ def post_lokal_nfo(self,path,d):
         diagnostics.event('lokal_nfo_refused',reason=str(e)[:120])
         return self.send({'error':str(e)},400)
     try:
-        with SERVICE.provider_slots:lokal_enrichment.enrich(ROOT,item,settings(),force=True)
+        with SERVICE.provider_slots:lokal_enrichment.enrich(ROOT,item,settings(),force=True,user=True)
     except Exception:pass
     unified_index.invalidate(soft=True)
     return self.send(result)

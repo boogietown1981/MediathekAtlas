@@ -302,7 +302,12 @@ def check(c, roots, *, exclude=(), apply=True, now=None, probe=None, probe_limit
             out['updated'] += 1
             sample('ergänzt', video, catalog={want[0]: want[1]})
             continue
-        # keine NFO: anlegen (mit Erkennung, falls vorhanden)
+        # keine NFO: nur mit Erkennung anlegen (0.6.260, Björn 1.12.2026 22:18: „ein NFO soll erst angelegt werden, wenn auch ein
+        # Film erkannt wurde“) – ohne Kennung bleibt es bei der metadata.json; vorhandene NFO ohne Kennung bleiben unberührt
+        if not want:
+            out['unrecognized_without_nfo'] = out.get('unrecognized_without_nfo', 0) + 1
+            sample('nicht erkannt – keine NFO', video)
+            continue
         if apply:
             side = _sidecar(video)
             base = side.get('metadata') if isinstance(side.get('metadata'), dict) and side['metadata'].get('kind') == 'movie' else meta

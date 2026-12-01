@@ -1490,3 +1490,6 @@ dialog.person-dialog{width:min(980px,94vw);max-height:90vh;overflow:auto}
 .ns-summary{margin:.5rem 0;padding:.5rem .75rem;border:1px solid rgba(127,127,127,.35);border-radius:8px;max-height:20vh;overflow:auto}
 .ns-summary p{margin:.2rem 0}
 .ns-summary .ns-warn{color:#b45309}
+
+/* 0.6.260: Lokale Medien – nicht zugeordnet */
+.lokal-unassigned{margin:12px 0;border:1px solid #ffffff22;border-radius:8px;padding:6px 10px}.lokal-unassigned summary{cursor:pointer;padding:4px 0}.lokal-unassigned-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 4px}.lokal-unassigned-list{list-style:none;margin:0;padding:0}.lokal-unassigned-list li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;border-top:1px solid #ffffff10}.lokal-unassigned-list li button{margin-left:auto}

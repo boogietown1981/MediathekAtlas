@@ -37,7 +37,7 @@ class HeaderWords(unittest.TestCase):
         self.assertEqual(catalog.header_genres('Blindspot - Psychothriller, Deutschland 2024', ''), ['Thriller'])
         self.assertEqual(catalog.header_genres('Das blaue Wunder - Komödie, Deutschland 2003', ''), ['Komödie'])
         self.assertEqual(catalog.header_genres('Drei Haselnüsse für Aschenbrödel', 'Märchenfilm Tschechoslowakei 1973 +++'), ['Märchenfilm'])
-        self.assertEqual(catalog.header_genres('x', 'Langzeitdokumentation Deutschland 2010 +++'), ['Langzeitdokumentation'])
+        self.assertEqual(catalog.header_genres('x', 'Langzeitdokumentation Deutschland 2010 +++'), ['Dokumentation'])   # 0.6.260
         # nur Genre-Liste: ein Wort, das categories kennt, aber nicht in der Liste steht, zählt nicht
         self.assertEqual(catalog.header_genres('x | Sport', ''), [])
 
@@ -47,8 +47,8 @@ class MixedRubric(v258.Derived):
 
     def test_mixed_rubric_is_no_source(self):
         self.assertTrue(catalog.mixed_rubric('Filme, Dokus, Kabarett'))
-        self.assertTrue(catalog.mixed_rubric('Filme & Serien'))
-        self.assertTrue(catalog.mixed_rubric('Doku und Reportage'))
+        self.assertTrue(catalog.mixed_rubric('Filme und Dokus'))     # 0.6.260: nur verschiedene Gattungen sind gemischt
+        self.assertFalse(catalog.mixed_rubric('Doku und Reportage'))
         self.assertFalse(catalog.mixed_rubric('Dokus'))
         self.assertFalse(catalog.mixed_rubric('Kulturzeit'))
         self.put([v258.offer('Entführt (1/2)', 'Filme, Dokus, Kabarett', 'ZDF', 1, 'Zweiteiliger Thriller um ein Kind.'),

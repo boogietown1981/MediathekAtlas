@@ -4,6 +4,8 @@ Dieselbe Umsetzung wie bei den Film-Plattformen (portal_enrichment): Titel und J
 nur eine eindeutige Referenz; Folgen nutzen den Bericht ihrer Serie; Berichte in lokal.sqlite3."""
 from __future__ import annotations
 
+import os
+import re
 import time
 
 import portal_enrichment as engine
@@ -80,11 +82,167 @@ def nfo_lookup(lookup, imdb_id, tmdb_id, row, archive=archive_candidate):
     return wrapped
 
 
+# ------------------------------------------------------------------ nur Eindeutiges online suchen (0.6.260)
+# Björn 1.12.2026 22:18: „bei Dateien, die eindeutig ein Film oder eine Serie sind, soll auch online gesucht werden“ – im
+# Umkehrschluss Privatvideos nicht. Eindeutig ist ein Titel nur mit IMDb-/TMDB-Kennung in seiner NFO oder wenn das lokale
+# IMDb-Archiv (ohne Netz) zu Titel und Jahr genau einen Film bzw. zum Seriennamen genau eine Serie kennt. Kamera- und
+# Datumsnamen sind es nie. Alles andere bleibt „nicht zugeordnet“ und wird nur auf Klick („Online suchen“) abgefragt.
+# Schon zugeordnete Titel behalten ihre Zuordnung und werden weiter aufgefrischt.
+CAMERA = re.compile(r'^(?:(?:IMG|MVI|MOV|VID|DSC[NF]?|DSCF|PXL|GOPR|GOPRO|GH0\d|GX0\d|DJI|CLIP|SAM|WP|MAH|M2U|PANA|HDV|'
+                    r'WhatsApp(?: Video)?|Screen ?Recording|Bildschirmaufnahme|Video|Aufnahme|Clip)[ _-]?\d|'
+                    r'(?:19|20)\d\d[-_.]?[01]\d[-_.]?[0-3]\d(?:\b|[ _T-]))', re.I)
+UNASSIGNED = 'unassigned'
+
+
+def camera_name(*names):
+    return any(CAMERA.match(str(n or '').strip()) for n in names if n)
+
+
+def _archive_hits(title, types):
+    import imdb_archive
+    archive = imdb_archive.ACTIVE
+    if not archive or not getattr(archive, 'updated', 0) or not str(title or '').strip():
+        return None
+    try:
+        rows = archive._reader().execute(
+            'SELECT DISTINCT b.tconst,b.startYear FROM names n JOIN title_basics b ON b.tconst=n.tconst WHERE n.name=? '
+            'AND b.titleType IN (%s) LIMIT 50' % ','.join('?' * len(types)), (imdb_archive.norm(title), *types)).fetchall()
+    except Exception:
+        return None
+    return [(r[0], r[1]) for r in rows]
+
+
+def clear(row, hits=None):
+    """(eindeutig, Grund) für einen lokalen Film bzw. eine lokale Serie (Folgen: ihre Serie)."""
+    hits = hits or _archive_hits
+    if str(row.get('imdb_id') or '').startswith('tt') or str(row.get('tmdb_id') or '').strip():
+        return True, 'Kennung in der NFO'
+    stem = os.path.splitext(os.path.basename(str(row.get('path') or '')))[0]
+    if camera_name(stem, row.get('title')):
+        return False, 'Kamera- oder Datumsname'
+    if row.get('kind') == 'series':
+        found = hits(row.get('title'), ('tvSeries', 'tvMiniSeries'))
+        if found is None:
+            return False, 'ohne IMDb-Archiv nur mit Kennung in der NFO'
+        if len({t for t, _ in found}) == 1:
+            return True, 'eine Serie im IMDb-Archiv'
+        return False, 'Serie im IMDb-Archiv nicht eindeutig' if found else 'Serie nicht im IMDb-Archiv'
+    year = row.get('year')
+    if not year:
+        return False, 'Film ohne Jahr'
+    found = hits(row.get('title'), ('movie', 'tvMovie'))
+    if found is None:
+        return False, 'ohne IMDb-Archiv nur mit Kennung in der NFO'
+    near = {t for t, y in found if y and abs(int(y) - int(year)) <= 1}
+    if len(near) == 1:
+        return True, 'ein Film im IMDb-Archiv'
+    return False, 'mehrere Filme im IMDb-Archiv' if near else 'kein Film mit diesem Titel und Jahr im IMDb-Archiv'
+
+
+def allowed(root, item_id):
+    """Auf Klick freigegeben („Online suchen“)."""
+    db = lokal._connect(root)
+    try:
+        return bool(db.execute('SELECT 1 FROM lokal_online_ok WHERE id=?', (item_id,)).fetchone())
+    finally:
+        db.close()
+
+
+def allow(root, ids, now=None):
+    """Titel für die Onlinesuche freigeben (Klick „Online suchen“ an Datei oder Ordner); Folgen geben ihre Serie frei."""
+    now = time.time() if now is None else now
+    db = lokal._connect(root)
+    try:
+        with db:
+            targets = set()
+            for i in ids:
+                r = db.execute('SELECT id,kind,series_id FROM lokal_items WHERE id=?', (i,)).fetchone()
+                if r:
+                    targets.add(r[2] if r[1] == 'episode' and r[2] else r[0])
+            for t in targets:
+                db.execute('INSERT OR REPLACE INTO lokal_online_ok VALUES(?,?)', (t, now))
+        return sorted(targets)
+    finally:
+        db.close()
+
+
+def _assigned(root, item_id):
+    """Hat der Titel schon eine Zuordnung (eindeutige Referenz im letzten Bericht)?"""
+    import portal_reference
+    report = cached(root, item_id)
+    return bool(portal_reference.selected(report))
+
+
+def _mark_unassigned(root, row, reason, now):
+    """Bericht „nicht zugeordnet“ (ohne Netz), damit die Warteschlange den Titel nicht ständig wieder vorlegt."""
+    import json
+    meta = engine.identity(row)
+    report = {'status': UNASSIGNED, 'reason': reason, 'metadata': {}, 'references': [], 'title': meta['title'],
+              'media_type': meta['kind'], 'checked_at': now, 'status_source': 'local_unassigned'}
+    # ein früherer Bericht ohne Zuordnung (prüfen/kein Treffer) bleibt erhalten, er wird nur nicht mehr aufgefrischt
+    prev = cached(root, row['id'])
+    if prev.get('status') not in (None, 'unchecked', UNASSIGNED):
+        report['previous'] = {k: v for k, v in prev.items() if k not in ('cached', 'previous')}
+    elif isinstance(prev.get('previous'), dict):
+        report['previous'] = prev['previous']
+    db = engine._conn(SPEC, root)
+    try:
+        with db:
+            db.execute('INSERT INTO lokal_reference_checks(item_id,checked,identity,payload) VALUES(?,?,?,?) '
+                       'ON CONFLICT(item_id) DO UPDATE SET checked=excluded.checked,identity=excluded.identity,'
+                       'payload=excluded.payload', (row['id'], now, engine._key(meta), json.dumps(report, ensure_ascii=False)))
+            # auch die Cover-Warteschlange (artwork_pending) legt ihn nicht ständig wieder vor – ohne Kennung gibt es dort nichts
+            db.execute('UPDATE lokal_items SET online_checked=? WHERE id=?', (now, row['id']))
+    finally:
+        db.close()
+    return {**report, 'cached': False, 'offline_only': True}
+
+
+def unassigned(root, folder=None):
+    """Titel „nicht zugeordnet“ (Filme und Serien), optional nur unter einem Ordner."""
+    import json
+    db = engine._conn(SPEC, root)
+    try:
+        rows = db.execute("SELECT i.id,i.kind,i.title,i.year,i.path,i.folder,r.payload FROM lokal_items i "
+                          "JOIN lokal_reference_checks r ON r.item_id=i.id WHERE i.kind IN ('movie','series') "
+                          "AND i.state IN ('ok','offline') ORDER BY i.folder,i.title").fetchall()
+    finally:
+        db.close()
+    out = []
+    for r in rows:
+        try:
+            payload = json.loads(r[6])
+        except ValueError:
+            continue
+        if payload.get('status') != UNASSIGNED:
+            continue
+        place = str(r[4] or '')
+        if folder and not (lokal._inside(place, folder) or str(r[5] or '') == folder):
+            continue
+        out.append({'id': r[0], 'kind': r[1], 'title': r[2], 'year': r[3], 'file': os.path.basename(place),
+                    'folder': r[5], 'dir': os.path.dirname(place) if place and r[1] != 'series' else (place or r[5]),
+                    'reason': payload.get('reason') or ''})
+    return out
+
+
+def requeue(root, ids):
+    """Freigegebene Titel vorn in die Warteschlange: ihr Bericht „nicht zugeordnet“ fällt weg (der frühere bleibt nicht)."""
+    db = engine._conn(SPEC, root)
+    try:
+        with db:
+            for i in ids:
+                row = db.execute('SELECT payload FROM lokal_reference_checks WHERE item_id=?', (i,)).fetchone()
+                if row and '"status": "%s"' % UNASSIGNED in str(row[0]):
+                    db.execute('DELETE FROM lokal_reference_checks WHERE item_id=?', (i,))
+    finally:
+        db.close()
+
+
 def _gone(exc):
     return isinstance(exc, ValueError) and 'nicht im Katalog' in str(exc)
 
 
-def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch=None, archive=archive_candidate):
+def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch=None, archive=archive_candidate, user=False):
     # 0.6.195 (Mac-Prüfung 0.6.194: 11× ERROR „Lokales Archiv-Titel nicht im Katalog“ beim Neu-Einlesen eines großen Ordners):
     # ein Titel aus der Warteschlange, den das Einlesen inzwischen ersetzt oder entfernt hat, wird still übersprungen
     try:
@@ -94,6 +252,11 @@ def enrich(root, item_id, settings, *, lookup=None, now=None, force=False, fetch
             return {'status': 'gone', 'offline_only': True}
         raise
     offline_only = False
+    if lookup is None and not user:
+        # 0.6.260: von selbst nur Eindeutiges (oder schon Zugeordnetes/auf Klick Freigegebenes) online suchen
+        ok, reason = clear(row)
+        if not ok and not allowed(root, row['id']) and not _assigned(root, row['id']):
+            return _mark_unassigned(root, row, reason, time.time() if now is None else now)
     if lookup is None:
         # 0.6.193 (Diagnose Air 30.11., L5: 9,4 Titel/min): eine IMDb-Nummer aus der NFO, die das IMDb-Archiv kennt,
         # gilt ohne Onlineabfrage (TVDB/TMDB/OMDb würden sie nur bestätigen)

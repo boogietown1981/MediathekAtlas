@@ -60,8 +60,38 @@ function render(d){
   if(share)li.append(window.AtlasShares.moreButton(share));
   li.append(rm);list.append(li);}
  window.AtlasShares?.list?.();
+ if(!d.running)unassigned();
  clearTimeout(timer);if((d.running||d.tracks?.running)&&visible())timer=setTimeout(load,d.running?3000:10000);}
 async function load(){try{render(await api('lokal'));}catch(e){$('lokal-archive-status').textContent=e.message;}}
+// 0.6.260 (Björn 1.12.2026 22:18): nicht eindeutige Dateien (z. B. Privatvideos ohne Jahr, Kameranamen) werden nicht von selbst
+// online gesucht. Sie stehen hier je Ordner; „Online suchen“ gibt eine Datei oder einen ganzen Ordner für den Abgleich frei.
+let unassignedSeq=0;
+async function unassigned(){
+ const seq=++unassignedSeq;let d;try{d=await api('lokal-unassigned');}catch{return;}
+ if(seq!==unassignedSeq)return;
+ let box=$('lokal-unassigned');
+ if(!box){box=el('details','', 'lokal-unassigned');box.id='lokal-unassigned';$('lokal-archive-folders').after(box);}
+ const open=box.open;box.replaceChildren();box.hidden=!d.total;if(!d.total)return;box.open=open;
+ const sum=el('summary');sum.append(el('strong','Nicht zugeordnet'),el('span',' · '+num(d.total)+(d.total===1?' Datei':' Dateien'),'muted'));box.append(sum);
+ box.append(el('p','Diese Dateien sind nicht eindeutig als Film oder Serie zu erkennen (z. B. ohne Jahr, Kamera- oder Datumsname, nicht im IMDb-Archiv). Sie werden deshalb nicht von selbst im Internet gesucht und bekommen keine NFO. „Online suchen“ gibt sie für den Abgleich frei.','muted'));
+ // je Unterordner (z. B. „Privat“), beschriftet relativ zum Archivordner
+ const groups=new Map();for(const it of d.items){const k=it.dir||it.folder;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(it);}
+ for(const [folder,items] of groups){
+  const sec=el('div',undefined,'lokal-unassigned-folder');const head=el('div',undefined,'lokal-unassigned-head');
+  const base=items[0].folder||'',share=window.AtlasShares?.byMount?.(base),rel=folder.startsWith(base)?folder.slice(base.length).replace(/^[\\/]+/,''):'';
+  const label=(share?window.AtlasShares.label(share,base):base)+(rel?' / '+rel.replace(/[\\/]+/g,' / '):'');
+  const name=el('strong',label);name.title=folder;head.append(name,el('span',' · '+num(items.length),'muted'));
+  const all=el('button','Online suchen (ganzer Ordner)');all.type='button';all.title='Alle nicht zugeordneten Dateien dieses Ordners für den Abgleich freigeben';
+  all.onclick=()=>busy(all,async()=>{const r=await api('lokal-online',{folder});notice(num(r.allowed)+' zum Abgleich freigegeben – sie werden jetzt nacheinander gesucht.');unassigned();});
+  head.append(all);sec.append(head);
+  const ul=el('ul',undefined,'lokal-unassigned-list');
+  for(const it of items){const li=el('li');li.append(el('span',(it.file||it.title)+(it.kind==='series'?' (Serie)':'')),el('span',' · '+it.reason,'muted'));
+   const b=el('button','Online suchen');b.type='button';b.dataset.lokalOnline=it.id;
+   b.onclick=()=>busy(b,async()=>{await api('lokal-online',{ids:[it.id]});notice('„'+(it.title||it.file)+'“ wird online gesucht.');unassigned();});
+   li.append(b);ul.append(li);}
+  sec.append(ul);box.append(sec);}
+ if(d.total>d.items.length)box.append(el('p','… und '+num(d.total-d.items.length)+' weitere','muted'));
+}
 $('lokal-archive-dirs')?.addEventListener('input',e=>{e.target.dataset.dirty='1';});
 async function save(dirs,text,ex){
  const box=$('lokal-archive-dirs');const d=await api('lokal-dirs',{dirs:Array.isArray(dirs)?dirs.join('\n'):dirs,...(ex?{excludes:ex}:{})});if(box)delete box.dataset.dirty;render(d);

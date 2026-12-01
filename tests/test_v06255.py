@@ -163,7 +163,9 @@ class CollectionByImdb(v250.Collections):
 
 class Wiring(unittest.TestCase):
     def test_download_passes_video_id_and_abo_uses_free_target(self):
-        self.assertIn("core.nfo(meta,streams,duration,row.get('_video_id')", (ROOT / 'downloads.py').read_text(encoding='utf-8'))
+        src = (ROOT / 'downloads.py').read_text(encoding='utf-8')
+        self.assertIn("video_id=row.get('_video_id') if row.get('_resolver')=='youtube' else ''", src)   # 0.6.260
+        self.assertIn('core.nfo(meta,streams,duration,video_id)', src)
         self.assertIn('free_target(c, build_job(', (ROOT / 'youtube_abos.py').read_text(encoding='utf-8'))
 
 

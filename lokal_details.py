@@ -381,6 +381,8 @@ def nfo_document(row, report, media=None):
         t = PROVIDER_TAG.get(other.get('provider'))
         if t and other.get('eligible') and other.get('reference_id') and t not in ids:
             ids[t] = str(other['reference_id']).split('/')[-1]
+    if not ids:      # 0.6.260: eine NFO nur für erkannte Titel (mit Kennung)
+        raise ValueError('Für diesen Film steht noch keine Kennung (IMDb/TMDB/TVDB) fest – eine NFO wird erst nach der Zuordnung angelegt.')
     for i, (t, value) in enumerate(ids.items()):
         add('uniqueid', value, type=t, **({'default': 'true'} if i == 0 else {}))
     for g in meta.get('genres') or []:

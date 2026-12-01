@@ -2,18 +2,24 @@
 from version import VERSION
 import io,json,logging,logging.handlers,platform,re,threading,time,traceback,zipfile
 from pathlib import Path
-_lock=threading.RLock();_root=None;_home=None;_secrets=set()
+_lock=threading.RLock();_root=None;_home=None;_secrets=set();_private=set()
 logger=logging.getLogger('atlas');logger.setLevel(logging.INFO);logger.propagate=False;logger.addHandler(logging.NullHandler())
 
 def register_secrets(*values):
     with _lock:_secrets.update(str(v) for v in values if v)
 
+def register_private(*paths):
+    """0.6.260 (BEFUND-06259: status.json im Diagnose-Export nannte den ausgeschlossenen Ordner „…/Privat“): Pfade
+    ausgeschlossener Ordner erscheinen in Protokoll und Export nur als „[ausgeschlossener Ordner]“. Ersetzt die Liste."""
+    with _lock:
+        _private.clear();_private.update(str(p).rstrip('/\\') for p in paths if p and len(str(p).rstrip('/\\'))>=4)
 def clean(value):
     if isinstance(value,dict):return {k:('[REDACTED]' if re.search(r'(?i)token|password|secret|api.?key|authorization|tmdb|omdb|tvdb',k) else clean(v)) for k,v in value.items()}
     if isinstance(value,(list,tuple)):return [clean(v) for v in value]
     if not isinstance(value,str):return value
     with _lock:
         for secret in _secrets:value=value.replace(secret,'[REDACTED]')
+        for p in sorted(_private,key=len,reverse=True):value=value.replace(p,'[ausgeschlossener Ordner]')
     value=value.replace(str(Path.home()),'~')
     value=re.sub(r'https?://[^\s\"\'<>]+','[URL]',value)
     value=re.sub(r'(?i)((?:api.?key|token|password|authorization)\s*[=:]\s*)\S+',r'\1[REDACTED]',value)
