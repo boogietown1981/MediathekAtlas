@@ -1,3 +1,8 @@
+## 0.6.238 – Rest Doppelkacheln: Ausgaben neben ihrer Datenbank-Kachel (probe_06236_rest); auf 0.6.237
+- edition_tile_moves: Themen ohne Leerzeichen verglichen („rbbKultur“/„rbb Kultur“); Rubrik- und Senderthemen („Gesellschaft“, „SR“) zählen beim 90-%-Anteil nicht mit, das Thema muss aber mindestens die Hälfte aller Werke halten (_edition_lead). Rubrik als führendes Thema wie bisher.
+- _edition_host_ok: eine seit über 5 Jahren beendete IMDb-Reihe nimmt Ausgaben auf, wenn ≥ 3 und mindestens die Hälfte ihrer Werke bestätigte Folgen sind („Im Knast“); ohne Bestätigung weiter gesperrt (Heureka).
+- Vorschau: werkzeuge/probe_06238_kacheln.py. Tests: tests/test_v06238.py. Laufzeit edition auf 322k-Werke-Synthese 0,02 → 0,09 s.
+
 ## 0.6.237 – Reihenfilm-Name ohne doppelte Reihe (BEFUND-06236); auf 0.6.236
 - Filme-Liste: „Brokenwood - Mord in Neuseeland – Mord in Neuseeland: Die Vogelscheuche“ heißt jetzt „Brokenwood - Mord in Neuseeland – Die Vogelscheuche“ (series_film_name: Film-Name ohne die ganze Reihe oder deren letzte ≥ 2 Wörter am Anfang). Gespeicherte Namen werden beim nächsten Reihenfilm-Lauf berichtigt (series_film_repair). Auch bei der Erkennung als IMDb-Folge der Reihe.
 - Vorschau: werkzeuge/probe_06237_reihenfilme.py (nur lesend). Tests: tests/test_v06237.py.

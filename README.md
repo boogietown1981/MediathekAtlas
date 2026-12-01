@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.238: weniger doppelte Serienkacheln
+Sendungsausgaben stehen jetzt auch dann in der Kachel ihrer Sendung, wenn der Sender das Thema anders schreibt oder einzelne Ausgaben unter einer Rubrik führt.
+
 ## Neu in 0.6.237: Reihenfilm-Namen ohne Doppelung
 Reihenfilme unter „Filme“ nennen die Reihe nur noch einmal (z. B. „Brokenwood - Mord in Neuseeland – Die Vogelscheuche“).
 

@@ -4202,18 +4202,23 @@ def edition_tile_moves(c,tiles=None):
     hosts={}
     for show,t in tiles.items():
         if not t['db']:continue
+        merged={}
         for g,n in t['groups'].items():
-            if g[0] and g[1] and n>hosts.get(g,(0,None))[0]:hosts[g]=(n,show)
+            if g[0] and g[1]:merged[(_compact(g[0]),g[1])]=merged.get((_compact(g[0]),g[1]),0)+n
+        for g,n in merged.items():
+            if n>hosts.get(g,(0,None))[0]:hosts[g]=(n,show)
     plan=[];checked={}
     for show,t in tiles.items():
         if t['db'] or len(t['keys'])!=1 or not t['states']<=set(EDITION_STATES):continue
-        g,lead=max(t['groups'].items(),key=lambda x:x[1])
-        if lead<EDITION_TOPIC_SHARE*t['works']:continue
+        g,lead=_edition_lead(t)
+        if not g:continue
         n,host=hosts.get(g,(0,None))
         # 0.6.222 (probe_06221_rest: Erwachsen werden, Heli Retter, Land in Sicht …): eine kleine Datenbank-Reihe (< 5 Werke) nimmt
         # die Einträge auf, wenn sie mindestens so viele Werke hat wie die Ausgaben-Kachel
         if not host or host==show or (n<TOPIC_MAJORITY_MIN and n<t['works']):continue
-        if host not in checked:checked[host]=_edition_host_ok(c,host,tiles[host]['raw'].get(g[0],{g[0]}))
+        if host not in checked:
+            topics=set().union(*[v for tk,v in tiles[host]['raw'].items() if _compact(tk)==g[0]] or [{g[0]}])
+            checked[host]=_edition_host_ok(c,host,topics)
         if checked[host]:plan.append((show,host))
     if not plan:return []
     channels=_tile_channels(c,{x for pair in plan for x in pair})
@@ -4225,6 +4230,35 @@ def edition_tile_moves(c,tiles=None):
     return out
 
 EDITION_TOPIC_SHARE=0.9
+EDITION_ENDED_VERIFIED_MIN=3   # bestätigte Folgen, ab denen eine beendete IMDb-Reihe Ausgaben aufnimmt (0.6.238)
+
+def _compact(tk):
+    """0.6.238 (probe_06236_rest „rbbKultur“ 41 + „rbb Kultur“ 6): Themenschlüssel ohne Leerzeichen."""
+    return str(tk or '').replace(' ','')
+
+def _rubric_topic(tk):
+    """0.6.238: Rubrik- oder Senderthema („Gesellschaft“, „Natur“, „SR“, „3sat“) – sagt nichts über die Sendung."""
+    return bool(tk) and (metadata_generic_topic(tk) or bool(channel_families(tk)))
+
+def metadata_generic_topic(topic):
+    import metadata
+    return metadata.generic_topic(topic)
+
+def _edition_lead(t):
+    """0.6.238 (probe_06236_rest: „rbbKultur“/„rbb Kultur“ 41/6, „Politik und Gesellschaft“ 5 + „Gesellschaft“ 1, „SAARTHEMA“ 3 + „SR“ 2
+    blieben neben ihrer Datenbank-Kachel): führende Gruppe (Thema ohne Leerzeichen, Name) einer Ausgaben-Kachel – Anteil
+    ≥ EDITION_TOPIC_SHARE der Werke ohne Rubrik-/Senderthema und mindestens die Hälfte aller Werke. ((Thema, Name), Werke) oder (None, 0)."""
+    merged={};rubric=0
+    for (tk,tt),n in t['groups'].items():
+        if _rubric_topic(tk):rubric+=n
+        merged[(_compact(tk),tt)]=merged.get((_compact(tk),tt),0)+n
+    g,lead=max(merged.items(),key=lambda x:(x[1],x[0]))
+    if not g[0] or not g[1]:return None,0
+    if _rubric_topic(g[0]):   # Rubrik als führendes Thema: wie bis 0.6.237 (≥ 90 % aller Werke)
+        return (g,lead) if lead>=EDITION_TOPIC_SHARE*t['works'] else (None,0)
+    rest=t['works']-rubric
+    if rest<=0 or lead<EDITION_TOPIC_SHARE*rest or 2*lead<t['works']:return None,0
+    return g,lead
 SIGN_LANGUAGE=re.compile(r'(?i)\s*[-–(]?\s*in gebärdensprache\)?\s*$')
 
 def topic_key(topic):
@@ -4643,7 +4677,13 @@ def _edition_host_ok(c,host,topics):
     except Exception:return False
     if not info:return False
     ended=info[0]['endYear']
-    return not (ended and ended<time.gmtime().tm_year-TILE_HOST_ENDED_YEARS)
+    if not (ended and ended<time.gmtime().tm_year-TILE_HOST_ENDED_YEARS):return True
+    # 0.6.238 (probe_06236_rest „Im Knast“ IMDb 2015–2017, 5 von 7 Folgen bestätigt, daneben 2 Ausgaben): eine beendete Reihe, deren
+    # Folgen bestätigt sind, ist keine falsche Kennung (Heureka: nichts bestätigt) – die Ausgaben sind Wiederholungen
+    verified=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND show_key=? AND json_valid(meta)
+        AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?
+        AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1""",(host,row[0],row[1])).fetchone()[0]
+    return verified>=EDITION_ENDED_VERIFIED_MIN and 2*verified>=row[2]
 
 def tile_inputs_signature(c):
     """0.6.207 (BEFUND-06206: der Leerlauf-Lauf „eine Sendung – eine Kennung“ + Kacheln wiederholte alle 6 h die volle Arbeit):

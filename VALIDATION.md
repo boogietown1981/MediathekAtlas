@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.238 – Rest Doppelkacheln (1. Dezember 2026)
+- Cloud: test_v06238 (Schreibweise, Senderthema, Rubrikthema, Gegenfälle Nordmagazin/Rubrik-Mehrheit, beendete Reihe mit/ohne Bestätigung, zweiter Lauf leer), volle Suite, Node-, Klicktests; Vorschau-Skript an 322k-Synthese lauffähig.
+- Mac: probe_06238_kacheln.py an DB-Kopie mit IMDb-Klon; jeden neuen Fall prüfen.
+
 ## 0.6.237 – Reihenfilm-Name (1. Dezember 2026)
 - Cloud: test_v06237 (Namensbildung, Berichtigung gespeicherter Namen, Player-Titel, zweiter Lauf ohne Änderung), volle Suite, Node-, Klicktests.
 - Mac: probe_06237_reihenfilme.py an DB-Kopie; Filme-Liste „Brokenwood“ ohne „… Neuseeland – Mord in Neuseeland: …“.
