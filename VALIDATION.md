@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.269 – Lokale Doppel D1, F1, Netzkino aufgeräumt (2. Dezember 2026)
+- Cloud: test_v06269 (echte Dateimuster Star Wars/Frozen/Mad Max; getrennt: ohne NFO, Barbie, Terminator mit falscher Kennung, Four Seasons, CD1/CD2; fs-Reihenfolge; Swift/Route weg, Modulliste Pflicht; Abdeckung unbekannt), volle Suite, Node-, Klicktests.
+- Mac: doppel-Probe an Kopie von lokal.sqlite3 (35 Gruppen: welche fallen zusammen, why der übrigen), Four Seasons 4 Teile, Teile-Kacheln unverändert; fernsehserien Reihenfolge (Celebrate in den ersten Läufen); Netzkino-Seite Abdeckungszeile.
+
 ## 0.6.268 – Geteilte Anbieterantworten absichern (2. Dezember 2026)
 - Cloud: test_v06268 (Laufzeit je Angebot, Trailer erbt nichts, Folgenbestätigung nicht geteilt, Fehler/Pause nicht gespeichert, neuer Schlüssel, alte Einträge gezählt/entfernt, Heilung einmal verdrahtet), volle Suite, Node-, Klicktests.
 - Mac: Probe probe_06268_referenzcache.py an Kopie vor dem Update (Zahlen), Ereignis reference_share_healed nach Start, Plattform-Zuordnungen (Netzkino, Pluto, JustWatch …) vorher/nachher nach einem Abgleichlauf.

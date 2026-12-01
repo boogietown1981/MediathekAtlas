@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.268
+# MediathekAtlas · 0.6.269
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.269: Ein Film, eine Kachel – auch bei „Star Wars_ … (Episode V)“
+Lokale Dateien mit derselben IMDb-Nummer in der eigenen NFO und gleicher Laufzeit liegen jetzt in einer Kachel, egal wie der Dateiname lautet (Reihenname davor, englischer Titel, „Mad Max 2“/„Mad Max II“). Teile einer Disc (CD1/CD2, Four Seasons) bleiben Teile, verschieden lange Fassungen und falsche NFOs bleiben getrennt. fernsehserien.de fragt abwechselnd große und kleine Reihen, damit kleine nicht tagelang warten. Netzkino zeigt „Abdeckung unbekannt“ mit den gefundenen Zahlen. Das alte Netzkino-Fenster für macOS ist entfernt (Netzkino spielt im eingebauten Player).
 
 ## Neu in 0.6.268: Geteilte Abgleich-Antworten ohne fremde Laufzeit
 Wenn mehrere Plattformen denselben Film führen, fragt MediathekAtlas die Filmdatenbanken nur einmal. Bisher reiste dabei die Laufzeitbewertung des ersten Angebots mit; eine Kurzfassung oder ein Trailer konnte so das Urteil für den ganzen Film prägen. Jetzt prüft jedes Angebot seine Laufzeit selbst, Antworten mit Anbieterfehler werden nicht mehr geteilt, und ein neu eingetragener TMDB-/TVDB-/OMDb-Schlüssel wirkt sofort. Alte geteilte Antworten werden beim ersten Start einmal gezählt und verworfen.

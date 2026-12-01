@@ -1111,7 +1111,14 @@ def _fits_reference(row):
         return False
     words = {w for w in f.get('name_words') or () if len(w) > 2 and w not in _STOP}
     known = _title_words((row.get('reference') or {}).get('title')) | _title_words(row.get('title'))
-    return not words or not known or bool(words & known)
+    if not words or not known or bool(words & known):
+        return True
+    # 0.6.269 (Mac-Befund D1: „Star Wars_ Eine Neue Hoffnung (Episode IV)“, „Frozen“ unter „Die Eiskönigin“): mit eigener
+    # NFO-Kennung darf die Datei mit anderen gehen – aber nur bei gleicher Kennung und gleicher Laufzeit (_strong_pair)
+    if row.get('imdb_id'):
+        f['loose_words'] = True
+        return True
+    return False
 
 
 def _title_words(text):
@@ -1138,16 +1145,31 @@ def _franchise_prefix(longer, shorter, known):
     return all(word in rest for word in shorter)
 
 
+STRONG_SPREAD = 0.02
+
+
+def _strong_pair(a, b):
+    """0.6.269 (Mac-Befund D1, Vorschlag Mac): dieselbe IMDb-Nummer aus der eigenen NFO beider Dateien und dieselbe Laufzeit
+    (±2 %) ist derselbe Film – unabhängig von den Wörtern im Dateinamen („Star Wars_ … (Episode V)“, englischer Dateiname,
+    „Mad Max 2“/„Mad Max II“). Teile (CD1/CD2, „Spring 1“/„Spring 3“) und Jahr im Dateinamen trennen weiter."""
+    ia, ib = str(a.get('imdb_id') or ''), str(b.get('imdb_id') or '')
+    da, db_ = a.get('duration') or 0, b.get('duration') or 0
+    return bool(ia and ia == ib and da and db_ and max(da, db_) / min(da, db_) - 1 <= STRONG_SPREAD)
+
+
 def _version_conflict(a, b):
     """Grund, warum zwei Dateien derselben Kennung KEINE Fassungen voneinander sind ('' = Fassungen)."""
     fa, fb = a['_facts'], b['_facts']
+    strong = _strong_pair(a, b)
     ta, tb = _title_words(a.get('title')), _title_words(b.get('title'))
-    if ta and tb and not ta & tb:            # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
+    if ta and tb and not ta & tb and not strong:   # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
         return 'Titel ohne gemeinsames Wort'
+    if (fa.get('loose_words') or fb.get('loose_words')) and not strong:
+        return 'Dateiname ohne gemeinsames Wort mit dem Titel der Kennung'
     # 0.6.195: eine andere Schnittfassung (Director's Cut, Kinofassung …) ist eine Fassung desselben Films (Björn 30.11.)
     if fa['part'] != fb['part']:
         return 'Teilnummer verschieden'
-    if fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
+    if fa['tail'] != fb['tail'] and (fa['tail'] and fb['tail'] or not strong):
         return 'Endnummer verschieden'
     if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
         return 'Jahr im Dateinamen verschieden'
@@ -1156,7 +1178,7 @@ def _version_conflict(a, b):
     na, nb = _title_words(' '.join(fa.get('name_words') or ())), _title_words(' '.join(fb.get('name_words') or ()))
     known = _title_words((a.get('reference') or {}).get('title')) | _title_words(a.get('title')) | _title_words(b.get('title'))
     prefixed = False
-    if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2:
+    if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2 and not strong:
         oa, ob = _ordered_title_words(' '.join(fa.get('name_words') or ())), _ordered_title_words(' '.join(fb.get('name_words') or ()))
         longer, shorter = (oa, ob) if len(oa) > len(ob) else (ob, oa)
         if not _franchise_prefix(longer, shorter, known):
@@ -1164,7 +1186,8 @@ def _version_conflict(a, b):
         prefixed = True
     # 0.6.261: verschiedene Teilnamen bzw. -nummern im Dateinamen selbst („Splendid Spring 1“/„… 2“ unter einem Ordnertitel)
     pa, pb = ' '.join(_norm_words(_part_name(a))), ' '.join(_norm_words(_part_name(b)))
-    if pa and pb and pa != pb and not prefixed:
+    # mit _strong_pair nur über Ordner hinweg: Teile einer Disc liegen im selben Ordner (Four Seasons)
+    if pa and pb and pa != pb and not prefixed and not (strong and fa.get('dir') != fb.get('dir')):
         return 'Teilname verschieden'
     da, db_ = a.get('duration') or 0, b.get('duration') or 0
     if da and db_ and max(da, db_) / min(da, db_) - 1 > VERSION_SPREAD:

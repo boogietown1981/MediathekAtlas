@@ -6170,9 +6170,19 @@ def fs_candidates(c,limit,found_days,missing_days,now=None):
     now=time.time() if now is None else now
     checked=get_state(c,'fs_checked',{}) or {}
     out=[]
-    for show,title,n in c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n FROM works w WHERE w.kind='series'
+    # 0.6.269 (Mac-Befund F1: Celebrate Culture an Stelle 2.834 von 3.014, ~57 h): abwechselnd eine große Reihe (viele Werke
+    # auf einmal) und eine kleine Reihe ganz ohne Genre (kleinste zuerst) – kleine Reihen warten nicht mehr tagelang
+    rows=c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n,
+            w.show_key IN (%s) any_genre
+            FROM works w WHERE w.kind='series'
             AND COALESCE(w.show_key,'')!='' AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""):
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""%SHOWS_WITH_GENRE).fetchall()
+    big=[r for r in rows];small=sorted((r for r in rows if not r[3]),key=lambda r:(r[2],r[0]))
+    order=[];seen_keys=set()
+    for i in range(max(len(big),len(small))):
+        for r in ((big[i] if i<len(big) else None),(small[i] if i<len(small) else None)):
+            if r and r[0] not in seen_keys:seen_keys.add(r[0]);order.append(r)
+    for show,title,n,_any in order:
         seen=checked.get(show)
         if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
         channels=set();years=set()
