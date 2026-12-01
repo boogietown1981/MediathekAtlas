@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.258
+# MediathekAtlas · 0.6.259
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.259: Wertungen mit Symbol
+Auf der Titelseite stehen IMDb, TMDB, Rotten Tomatoes (Tomate bei „frisch“ ab 60 %, sonst grüner Klecks; Publikum als Popcorn) und Metacritic (farbiges Kästchen mit dem Wert) jetzt mit eigenem Symbol statt nur mit dem Namen. Die Symbole sind selbst gezeichnet, keine Originallogos; der Name der Quelle steht im Tooltip und für Screenreader. Genre-Nachtrag enger: nur echte Genre-Wörter aus der Kopfzeile, Mischrubriken wie „Filme, Dokus, Kabarett“ zählen nicht. Austragen entfernt Privattitel auch aus dem Diagnoseprotokoll.
 
 ## Neu in 0.6.258: Weniger „Unbekannt“ im Werkkatalog
 Filme und Reihen ohne Genre bekommen es aus sicheren Senderangaben: Sendungen von KiKA und ZDFtivi gelten als „Kinder“, die feste Kopfzeile der Sender („Spielfilm Deutschland 2012“, „… - Krimidrama, Deutschland 2022“) und Rubrik bzw. Sendungsname werden ausgewertet. Werke mit TMDB-Kennung holen ihr Genre bei TMDB nach (mit eigenem Schlüssel). Freier Beschreibungstext und Geschwisterfolgen mit gemischten Genres bleiben bewusst außen vor.

@@ -85,6 +85,10 @@
 
   function ratingChip(r) {
     if (!r || typeof r.value !== 'number') return null;
+    // 0.6.259: IMDb/TMDB mit eigenem Symbol (web/rating_icons.js)
+    const b = window.AtlasRatingIcons?.badge({source: r.source, value: r.value.toLocaleString('de-DE', {maximumFractionDigits: 1}),
+      score: Math.round(r.value * 10), votes: r.votes || 0});
+    if (b) { b.classList.add('tv-rating'); return b; }
     const s = make('span', '★ ' + r.value.toLocaleString('de-DE', {maximumFractionDigits: 1}) + (r.source ? ' ' + r.source : ''), 'tv-rating');
     if (r.votes) s.title = Number(r.votes).toLocaleString('de-DE') + ' Stimmen';
     return s;

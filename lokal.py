@@ -245,7 +245,7 @@ def apply_folders(root, values, exclude=None):
             for row in db.execute('SELECT id, kind, path, folder, title, year FROM lokal_items').fetchall():
                 iid, kind, path, folder = row[0], row[1], row[2], row[3]
                 if folder not in new or (kind != 'series' and path and any(_inside(path, e) for e in ex)):
-                    removed.append({'id': iid, 'kind': kind, 'title': row[4], 'year': row[5]})
+                    removed.append({'id': iid, 'kind': kind, 'title': row[4], 'year': row[5], 'path': path or ''})
             ids = [r['id'] for r in removed]
             for start in range(0, len(ids), 400):
                 part = ids[start:start + 400]

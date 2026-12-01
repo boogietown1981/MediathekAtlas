@@ -5847,9 +5847,32 @@ def header_genres(title,description):
     hit=_DESC_HEADER.match(str(description or ''))
     if hit:words.append(hit.group('g'))
     for word in words:
-        if categories.of_label(word):
-            return normalized_genres([word]) or [word]
+        word=header_word(word)
+        if word and categories.of_label(word):
+            found=normalized_genres([word])
+            if found:return found
     return []
+
+# 0.6.259 (BEFUND-06257-06258 G1: „Bundesgartenschau“, „Pre-Show“, „Windsurfen“, „Olympische“, „Musiker“, „Interviews“,
+# „Reportagew“, „Comedy-Familienserie“, „Weihnachtskonzert“ … wurden Genres): nur Wörter dieser festen Genre-Liste zählen;
+# zusammengesetzte „…-Doku“/„…-Reportage“/„…-Talk“ zählen als ihr Grundwort. Alles andere bleibt offen.
+HEADER_GENRE_WORDS=frozenset(w.lower() for w in (
+    'Fernsehfilm','TV-Film','Thriller','Psychothriller','Krimi','Krimidrama','Kriminalfilm','Krimikomödie','Drama',
+    'Familiendrama','Komödie','Tragikomödie','Romanze','Liebesfilm','Satire','Märchen','Märchenfilm','Western','Horror',
+    'Horrorfilm','Science-Fiction','Abenteuer','Abenteuerfilm','Actionfilm','Action','Fantasy','Mystery','Animationsfilm',
+    'Animation','Trickfilm','Zeichentrick','Zeichentrickfilm','Kinderfilm','Familienfilm','Historienfilm','Historiendrama',
+    'Historie','Kriegsfilm','Biografie','Biopic','Musikfilm','Musical','Melodram','Heimatfilm','Dokumentation',
+    'Dokumentarfilm','Doku','Dokudrama','Langzeitdokumentation','Reportage','Reportagen','Podcast','Talk','Talkshow',
+    'Kabarett','Comedy','Sitcom','Show','Spielshow','Unterhaltung','Magazin','Nachrichten','Reise'))
+_HEADER_BASE=(('-dokumentation','Dokumentation'),('-doku','Doku'),('-reportage','Reportage'),('-talk','Talk'))
+
+def header_word(word):
+    """Genre-Wort der Kopfzeile oder '' (feste Liste, Zusammensetzungen aufs Grundwort)."""
+    w=str(word or '').strip()
+    if w.lower() in HEADER_GENRE_WORDS:return w
+    for suffix,base in _HEADER_BASE:
+        if w.lower().endswith(suffix) and len(w)>len(suffix)+1:return base
+    return ''
 
 def _offer_texts(c,work_id):
     """Sender, Rubrik (Thema), Titel und Beschreibung des ersten aktiven Angebots."""
@@ -5858,6 +5881,13 @@ def _offer_texts(c,work_id):
     except (TypeError,ValueError):o={}
     o=o if isinstance(o,dict) else {}
     return (str(o.get('channel') or ''),str(o.get('topic') or ''),str(o.get('title') or ''),str(o.get('description') or ''))
+
+_RUBRIC_PARTS=re.compile(r'\s*(?:,|&|\+|/|\||\bund\b|\bor\b|\bsowie\b)\s*',re.I)
+
+def mixed_rubric(topic):
+    """True für Rubriken mit mehreren Gattungen („Filme, Dokus, Kabarett“, „Filme & Serien“, „Doku und Reportage“)."""
+    parts=[p for p in _RUBRIC_PARTS.split(str(topic or '')) if p.strip()]
+    return len(parts)>1
 
 def derived_genres(c,row,m):
     """0.6.258: Genre eines Werks ohne Kennungs-Genre aus sicheren Senderangaben, in dieser Reihenfolge:
@@ -5873,7 +5903,9 @@ def derived_genres(c,row,m):
     if row['kind']=='series':
         names=[str(x or '') for x in (row['title'],m.get('title'),m.get('sendung_name'),topic)]
     else:
-        names=[topic]          # ein Filmtitel („Heute bin ich Samba“) sagt nichts über das Genre
+        # 0.6.259 (BEFUND-06257-06258 G2: ZDF „Filme, Dokus, Kabarett“ machte Thriller und Komödien zur Dokumentation):
+        # eine Rubrik, die mehrere Gattungen aufzählt, ist keine Genrequelle
+        names=[] if mixed_rubric(topic) else [topic]   # ein Filmtitel („Heute bin ich Samba“) sagt nichts über das Genre
     names=[n for n in dict.fromkeys(names) if n]
     found=broadcaster.genres(*names,names=names) if names else []
     if found:return found,'Sender (abgeleitet)','rubrik' if row['kind']!='series' else 'sendungsname'

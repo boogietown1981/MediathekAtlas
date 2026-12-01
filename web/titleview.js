@@ -178,11 +178,17 @@ function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,cr
  if(people.length||(ctx&&latestSettings?.tmdb_set)){const sec=el('section',undefined,'tv-section tv-section-cast');sec.append(el('h2','Besetzung'));const tt=personTitleRef(ctx);const rows=castGroups(sec,tt);for(const p of people){const c=castCard(p);if(p.crew)c.dataset.crew='1';castPlace(sec,c);}castHeading(sec);sec.hidden=!people.length;out.push(sec);castPhotos(rows.cast,people,ctx);}
  return out;
 }
-function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r)||r<=0)return null;const s=el('span','★ '+r.toLocaleString('de-DE',{maximumFractionDigits:1}),'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
-function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const name=r.source.replace('Internet Movie Database','IMDb'),s=el('span',name.replace('Rotten Tomatoes','RT')+' '+r.value,'tv-chip tv-score');s.dataset.ratingSource=name;s.title=name+' · via OMDb';return s;});}
+// 0.6.259: Symbol + Wert (web/rating_icons.js, selbst gezeichnet); Quellen ohne Symbol wie bisher als ★/Kürzel
+function iconBadge(r,extra){return window.AtlasRatingIcons?.badge(r,extra)||null;}
+function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r)||r<=0)return null;const value=r.toLocaleString('de-DE',{maximumFractionDigits:1});
+ const b=iconBadge({source:ratingSource(m),value,score:Math.round(r*10),votes:m.votes!=null?Number(m.votes):0});if(b){b.classList.add('tv-rating');return b;}
+ const s=el('span','★ '+value,'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
+function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const name=r.source.replace('Internet Movie Database','IMDb');const b=iconBadge({source:name,value:r.value},'via OMDb');if(b)return b;
+ const s=el('span',name.replace('Rotten Tomatoes','RT')+' '+r.value,'tv-chip tv-score');s.dataset.ratingSource=name;s.title=name+' · via OMDb';return s;});}
 // 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“, Vorbild Infuse): Bewertungen mehrerer Quellen als Kürzel
-// mit Wert (keine fremden Logos); Rotten Tomatoes/Metacritic lädt die Seite aus Wikidata nach (/api/title-ratings)
+// mit Wert (keine fremden Logos; seit 0.6.259 eigene Symbole); Rotten Tomatoes/Metacritic lädt die Seite aus Wikidata nach (/api/title-ratings)
 function scoreChips(list){return (list||[]).filter(r=>r&&r.source&&r.value).map(r=>{const main=r.source==='IMDb'||r.source==='TMDB';
+ const b=iconBadge(r);if(b){if(main)b.classList.add('tv-rating');return b;}
  const s=el('span',(main?'★ ':'')+(main?r.value+' '+r.short:r.short+' '+r.value),main?'tv-rating':'tv-chip tv-score');s.dataset.ratingSource=r.source;
  s.title=r.source+(r.votes?' · '+Number(r.votes).toLocaleString('de-DE')+' Stimmen':'')+(r.origin?' · Quelle: '+r.origin:'');return s;});}
 async function loadRatings(host,imdb,current){

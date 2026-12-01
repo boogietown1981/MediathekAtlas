@@ -101,7 +101,9 @@ body.title-open main>header{display:none}.clickable{cursor:pointer}.card h3.clic
 .tv-poster img{width:100%;height:100%;object-fit:cover}.tv-poster span{font-size:22px;letter-spacing:2px;color:#7f97a8}
 .tv-herotext h1{font-size:40px;line-height:1.1;margin:6px 0 12px;letter-spacing:-1px;text-shadow:0 2px 14px #0008}
 .tv-facts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:#c9d6e2;font-size:13px}
-.tv-rating{color:#ffd36b;font-weight:650}.tv-score{font-weight:600;color:#e8eef4;background:#ffffff12}.tv-chip{border:1px solid #ffffff33;border-radius:5px;padding:2px 7px;font-size:12px}
+.tv-rating{color:#ffd36b;font-weight:650}
+/* 0.6.259: Wertungen mit eigenem Symbol */
+.rating-badge{display:inline-flex;align-items:center;gap:5px;padding:1px 7px 1px 4px;color:#e8eef4;font-weight:650;font-variant-numeric:tabular-nums}.rating-badge.tv-rating{color:#ffd36b}.rating-icon{display:block;flex:none}.rating-meta-box{display:inline-block;min-width:22px;padding:2px 3px;border-radius:4px;color:#111;font-weight:800;font-size:12px;line-height:15px;text-align:center}.rating-chips .rating-badge{margin:0 6px 6px 0}.tv-score{font-weight:600;color:#e8eef4;background:#ffffff12}.tv-chip{border:1px solid #ffffff33;border-radius:5px;padding:2px 7px;font-size:12px}
 .tv-actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 16px;align-items:center}
 .tv-actions .play-button{font-size:15px;padding:12px 22px;border-radius:24px}
 .tv-select{margin:0;display:flex;align-items:center;gap:8px;font-size:12px}.tv-select select{margin:0;width:auto;max-width:360px;padding:10px}

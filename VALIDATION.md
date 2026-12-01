@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.259 – Wertungs-Symbole, Genre G1/G2, Datenschutz-Rest (1. Dezember 2026)
+- Cloud: test_v06259, test_v06258, rating_icons.cjs (Bildschirmfoto geprüft), volle Suite, Node-, Klicktests.
+- Mac: Titelseite eines Films mit Wikidata-Wertungen (z. B. „Marvel's The Avengers“) in Chrome ansehen; probe_06258_genres.py erneut (keine Nicht-Genres in kopfzeile, keine Spielfilme unter „Filme, Dokus, Kabarett“); Ausschluss-Szenario: Schlüssel nicht mehr in reference_share.sqlite3, Privattitel nicht mehr in diagnostic.jsonl und im Diagnose-Export.
+
 ## 0.6.258 – Genre-Lücke (1. Dezember 2026)
 - Cloud: test_v06258 (Kopfzeile ja, freier Text nein; KiKA-Film/Reihe → Kinder vor Geschwistern; Rubrik/Sendungsname; TMDB-Kandidaten je Kennung einmal, alle Folgen, 30 Tage Ruhe, Abruf ohne offene DB), angepasste test_v06127/test_v06132, volle Suite, Node-, Klicktests.
 - Mac: probe_06258_genres.py an einer Katalogkopie (Regeltreffer und Stichproben je Regel prüfen, keine Fehlzuordnung), danach 0.6.258 an Kopie: Werkkatalog „Unbekannt“ kleiner, Diagnoseereignis catalog_genres_backfilled mit Regelzahlen.

@@ -14,6 +14,9 @@ aus allem, was Kennungen lokaler Titel aufbewahrt:
   reference_share geht nicht in den Verbund (nur lokale Datei). Der Negativ-Zwischenspeicher (negative_cache) enthält
   nur Prüfsummen der Suchanfragen und verfällt nach höchstens 7 Tagen.
 
+0.6.259: reference_share wird danach mit VACUUM neu geschrieben (Index-Seiten), und Zeilen des Diagnoseprotokolls mit
+Titel, Kennung oder Pfad der ausgetragenen Titel werden gestrichen (diagnostics.forget).
+
 Katalog, Kacheln und Kinderecke lesen den gemeinsamen Index; der wird vom Aufrufer neu aufgebaut. Es wird keine Datei
 gelöscht. Jeder Teil läuft für sich: ein Fehler in einem kostet die anderen nicht.
 """
@@ -103,8 +106,20 @@ def purge(root, removed, catalog_db=None):
                         out['shared'] += db.execute('DELETE FROM shared_lookups WHERE key=? AND source=?',
                                                     (k, lokal.NAME)).rowcount
                 _checkpoint(db)
+                # 0.6.259 (BEFUND-06257-06258 P2-Rest): die Schlüssel standen trotz secure_delete noch in Seiten des
+                # Primärschlüssel-Index – die Datei ist klein (~160 kB), also neu schreiben
+                if out['shared']:
+                    db.execute('VACUUM')
             finally:
                 db.close()
+    except Exception:
+        out['errors'] += 1
+    try:
+        # 0.6.259 (BEFUND-06257-06258): Abgleichsmeldungen (provider_complete) nannten die Privattitel im
+        # Diagnoseprotokoll und damit im Diagnose-Export – Zeilen mit Titel, Kennung oder Dateipfad entfernen
+        import diagnostics
+        marks = [str(r.get(k) or '') for r in rows for k in ('id', 'title', 'path')]
+        out['log_lines'] = diagnostics.forget(marks)
     except Exception:
         out['errors'] += 1
     try:
