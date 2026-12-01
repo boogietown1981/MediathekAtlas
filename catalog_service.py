@@ -223,13 +223,19 @@ class Service:
         """0.6.246, einmal nach dem IMDb-Archiv: Kurzname + falsche Laufzeit (catalog.reseed_short_name_series)."""
         import imdb_archive
         if not getattr(imdb_archive.ACTIVE,'updated',0):return None
-        with self.db() as c:
-            if catalog.get_state(c,'short_name_v06247',False):return None
-        done=self.batched(catalog.reseed_short_name_series,'short_name_v06247')
-        if done is None:return None
-        if done[0]:diagnostics.event('catalog_short_name_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
-        with self.db() as c:catalog.set_state(c,'short_name_v06247',{'works':done[0],'at':time.time()})
-        return done[0]
+        # 0.6.248 (BEFUND-06247: lief aus early_heals und film_heals gleichzeitig, 9 + 5): nur ein Lauf zur Zeit; der zweite
+        # Aufruf sieht danach den Merker. Neuer Merker, weil die Vorlage die 8 DW-Werke in 0.6.247 zurückgeholt hat.
+        lock=self.__dict__.setdefault('_short_name_lock',threading.Lock())
+        if not lock.acquire(blocking=False):return None
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'short_name_v06248',False):return None
+            done=self.batched(catalog.reseed_short_name_series,'short_name_v06248')
+            if done is None:return None
+            if done[0]:diagnostics.event('catalog_short_name_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
+            with self.db() as c:catalog.set_state(c,'short_name_v06248',{'works':done[0],'at':time.time()})
+            return done[0]
+        finally:lock.release()
     def batched(self,fn,label):
         """Runs fn(c,after) -> (n, samples, last id) in short transactions until done; (total, samples) or None on stop."""
         after='';total=0;samples=[]

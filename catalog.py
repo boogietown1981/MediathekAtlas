@@ -414,6 +414,7 @@ def origin_meta(c,row,families=None):
         options=c.execute('SELECT meta FROM series_templates WHERE topic=? LIMIT 2',(key(row.get('topic')),)).fetchall()
         if len(options)==1:template=json.loads(options[0][0])
         if template and families is not False and foreign_to_identity(c,row.get('channel'),template,families):template=None
+        if template and short_name_conflict(template,row):template=None      # 0.6.248 (BEFUND-06247)
     if template and not m.get('video_role'):
         m.update(kind='series',episode_title=m.get('episode_title') or row['title'])
         for k in ('title','year','provider','reference_id','poster','genres','genre_source','reference_runtime_seconds'):m[k]=template.get(k)
@@ -465,6 +466,7 @@ def series_template_candidate(c,row,source):
     if known.get('kind')!='series' or key(known.get('title'))!=key(topic):return None
     if not known.get('reference_id') or not known.get('provider'):return None
     if foreign_to_identity(c,source.get('channel'),known):return None     # 0.6.223 (R1/R2)
+    if short_name_conflict(known,source):return None     # 0.6.248 (BEFUND-06247: DW „Deutschland“ kam über die Vorlage zurück)
     own=json.loads(row['meta'])
     if own.get('year') and known.get('year') and own['year']!=known['year']:return None
     for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
@@ -2326,6 +2328,22 @@ def reseed_clip_films(c,after='',limit=500):
     return changed,samples,(rows[-1]['id'] if rows else None)
 
 SHORT_NAME_REASON='Sendername ist nur ein Kurzname der IMDb-Reihe und die Laufzeit passt nicht; neu einordnen (0.6.246)'
+
+def short_name_conflict(known,source):
+    """0.6.248: dieselbe Prüfung wie imdb_archive.candidates/reseed_short_name_series für übernommene Identitäten (Vorlage):
+    IMDb-Kennung, deren Titel nur Name + Nummer ist („Deutschland“ → „Deutschland 83“), und das Angebot passt nicht zur
+    Folgenlaufzeit. Ohne IMDb-Archiv False (nichts verwerfen, was sich nicht belegen lässt)."""
+    if known.get('provider')!='IMDb Offline' or not str(known.get('reference_id') or '').startswith('tt'):return False
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return False
+    ref=str(known['reference_id'])
+    try:basics=archive._lookup('SELECT * FROM title_basics WHERE tconst=?',(ref,),('basics',ref))
+    except Exception:return False
+    if not basics:return False
+    name=str(known.get('title') or source.get('topic') or source.get('title') or '')
+    try:return bool(imdb_archive.short_name_contradiction(name,basics[0],source.get('duration')))
+    except Exception:return False
 
 def reseed_short_name_series(c,after='',limit=500):
     """0.6.246, einmal (probe_06245_erkennung, DW „Deutschland“ → „Deutschland 83“): automatisch erkannte, unbestätigte IMDb-Serienwerke,

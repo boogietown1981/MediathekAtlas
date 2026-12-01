@@ -35,6 +35,7 @@ KNOWN = ('matched', 'manual', 'identified')
 CATALOG_FIELDS = ('title', 'year', 'provider', 'reference_id', 'imdb_id', 'description', 'genres', 'poster', 'fanart',
                   'rating', 'votes', 'cast', 'directors', 'writers')
 EVERY = 24 * 3600
+PROBE_LIMIT = 200      # 0.6.248: höchstens so viele ffprobe-Aufrufe je Lauf (Downloads ohne Spurangaben im metadata.json)
 
 
 def _identity(meta):
@@ -74,12 +75,44 @@ def _streams_from(path):
     sd = root.find('fileinfo/streamdetails')
     for item in list(sd) if sd is not None else []:
         s = {'type': item.tag}
-        for key in ('codec', 'language'):
+        for key in ('codec', 'language', 'channels', 'width', 'height'):
             n = item.find(key)
             if n is not None and n.text:
                 s[key] = n.text
         out.append(s)
     return out
+
+
+def _probe_streams(video, probe=None):
+    """Spuren der Datei per ffprobe (wie beim Download: downloads.quality_summary); [] wenn das nicht geht."""
+    try:
+        import downloads
+        return downloads.quality_summary((probe or downloads.probe)(video))
+    except Exception:
+        return []
+
+
+def add_streams(nfo, streams, duration=None):
+    """0.6.248 (Björn 1.12.: „bestehende NFO erkennen … diese Informationen neben anderen Informationen dort mit aufnehmen“):
+    fehlende Ton-/Untertitel-/Bildangaben in eine vorhandene NFO eintragen; alles andere bleibt. Gibt die neuen Bytes zurück
+    oder None (nichts zu ergänzen, unlesbar)."""
+    try:
+        root = ET.fromstring(Path(nfo).read_bytes())
+    except (OSError, ET.ParseError):
+        return None
+    sd = root.find('fileinfo/streamdetails')
+    have = {item.tag for item in (list(sd) if sd is not None else [])}
+    types = tuple(t for t in ('video', 'audio', 'subtitle') if t not in have and any(s.get('type') == t for s in streams))
+    if 'audio' not in types and 'subtitle' not in types:
+        return None                   # Tonspuren stehen schon drin (oder die Datei hat keine): nichts anfassen
+    if sd is None:
+        info = root.find('fileinfo')
+        if info is None:
+            info = ET.SubElement(root, 'fileinfo')
+        sd = ET.SubElement(info, 'streamdetails')
+    core.stream_items(sd, streams, duration, types)
+    ET.indent(root)
+    return ET.tostring(root, encoding='utf-8', xml_declaration=True)
 
 
 def _sidecar(video):
@@ -165,7 +198,7 @@ def _write(path, data):
     os.replace(tmp, path)
 
 
-def check(c, roots, *, exclude=(), apply=True, now=None):
+def check(c, roots, *, exclude=(), apply=True, now=None, probe=None, probe_limit=PROBE_LIMIT):
     """Alle fertigen Film-Downloads prüfen. Gibt eine Zusammenfassung mit Beispielen zurück.
 
     roots: die Ordner, in die geschrieben werden darf (aktueller Download- und Zwischenspeicher-Ordner). 0.6.220
@@ -175,7 +208,33 @@ def check(c, roots, *, exclude=(), apply=True, now=None):
     now = time.time() if now is None else now
     roots = [r for r in (roots or []) if r]
     out = {'checked': 0, 'created': 0, 'updated': 0, 'conflicts': 0, 'unreadable': 0, 'missing_files': 0,
-           'unrecognized': 0, 'ok': 0, 'outside': 0, 'applied': bool(apply), 'samples': [], 'at': now}
+           'unrecognized': 0, 'ok': 0, 'outside': 0, 'tracks_added': 0, 'applied': bool(apply), 'samples': [], 'at': now}
+    probes = [0]
+
+    def tracks_of(video, side):
+        streams = side.get('streams') or []
+        if not any(s.get('type') in ('audio', 'subtitle') for s in streams if isinstance(s, dict)) and probes[0] < probe_limit:
+            probes[0] += 1
+            streams = _probe_streams(video, probe) or streams
+        return streams
+
+    def complete(video, nfo):
+        """0.6.248: vorhandene NFO ohne Tonspuren → Spuren eintragen (alte NFO einmal als .nfo.bak)."""
+        streams = _streams_from(nfo)
+        if any(s['type'] == 'audio' for s in streams):
+            return False
+        side = _sidecar(video)
+        data = add_streams(nfo, tracks_of(video, side), side.get('duration'))
+        if data is None:
+            return False
+        if apply:
+            backup = nfo.with_name(nfo.name + '.bak')
+            if not backup.exists():
+                _write(backup, nfo.read_bytes())
+            _write(nfo, data)
+        out['tracks_added'] += 1
+        sample('Spuren ergänzt', video)
+        return True
 
     def sample(kind, video, **extra):
         if len(out['samples']) < 30:
@@ -221,10 +280,12 @@ def check(c, roots, *, exclude=(), apply=True, now=None):
                 continue
             if not want:
                 out['unrecognized' if not ids else 'ok'] += 1
+                complete(video, nfo)
                 continue
             if ids:
                 if want[0] not in ids or ids[want[0]] == want[1]:
                     out['ok'] += 1      # gleiche Kennung oder andere Quelle (z. B. TMDB in der NFO, IMDb im Katalog)
+                    complete(video, nfo)
                 else:
                     out['conflicts'] += 1
                     sample('abweichend', video, nfo=ids, catalog={want[0]: want[1]})
@@ -236,7 +297,9 @@ def check(c, roots, *, exclude=(), apply=True, now=None):
                 if not backup.exists():
                     _write(backup, nfo.read_bytes())
                 side = _sidecar(video)
-                _write(nfo, core.nfo(merged(meta, cat), streams or side.get('streams') or [], side.get('duration')))
+                if not any(s['type'] == 'audio' for s in streams):      # 0.6.248: Tonspuren der Datei mit hinein
+                    streams = tracks_of(video, side) or streams
+                _write(nfo, core.nfo(merged(meta, cat), streams, side.get('duration')))
             out['updated'] += 1
             sample('ergänzt', video, catalog={want[0]: want[1]})
             continue
@@ -244,7 +307,7 @@ def check(c, roots, *, exclude=(), apply=True, now=None):
         if apply:
             side = _sidecar(video)
             base = side.get('metadata') if isinstance(side.get('metadata'), dict) and side['metadata'].get('kind') == 'movie' else meta
-            _write(nfo, core.nfo(merged(base, cat) if cat else {**base, 'kind': 'movie'}, side.get('streams') or [],
+            _write(nfo, core.nfo(merged(base, cat) if cat else {**base, 'kind': 'movie'}, tracks_of(video, side),
                                  side.get('duration')))
         out['created'] += 1
         sample('angelegt', video, catalog={want[0]: want[1]} if want else {})
@@ -267,7 +330,7 @@ def loop(db, stop, roots, event=None, error=None, first_wait=300, ready=None):
                 with db() as c:
                     allowed, excluded = roots()
                     result = check(c, allowed, exclude=excluded)
-                if event and (result['created'] or result['updated'] or _notable(result)[2:] != last[2:]):
+                if event and (result['created'] or result['updated'] or result['tracks_added'] or _notable(result)[2:] != last[2:]):
                     event('download_nfo_checked', **{k: v for k, v in result.items() if k not in ('samples', 'at')},
                           samples=result['samples'][:10])
                 last = _notable(result)

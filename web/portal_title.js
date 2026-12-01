@@ -266,7 +266,8 @@
     if (v) rows.push(['Bild', [v.width ? v.width + '×' + v.height : '', v.codec, v.hdr ? 'HDR' : '', v.fps ? String(v.fps).replace('.', ',') + ' fps' : ''].filter(Boolean).join(' · ')]);
     rows.push(['Tonspuren', (media.audio || []).map(t => track(t, true)).join('; ') || 'keine']);
     rows.push(['Untertitel', (media.subtitles || []).map(t => track(t, false)).join('; ') || 'keine in der Datei']);
-    return rows;
+    // 0.6.248: Datei nicht lesbar, Angaben aus der vorhandenen NFO
+    return media.source === 'nfo' ? rows.map(([k, v]) => [k + ' (laut NFO)', v]) : rows;
   }
   async function loadMedia(m, host, token) {
     const dl = host.querySelector('.tv-info'); if (!dl) return;
@@ -293,6 +294,7 @@
     });
     b.title = fix ? 'Die NFO-Datei beschreibt einen anderen Film. Schreibt eine neue NFO mit den Angaben aus dem Abgleich (Kodi/Jellyfin-Format).' :
       'Legt eine NFO-Datei mit den Kennungen aus dem Abgleich an (Kodi/Jellyfin-Format), damit der Film später sofort zugeordnet ist.';
+    b.title += ' Bild, Tonspuren und Untertitel (Sprache, Codec, Kanäle) kommen mit in die NFO.';
     return b;
   }
 

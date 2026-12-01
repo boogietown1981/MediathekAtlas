@@ -242,11 +242,25 @@ def nfo(meta,streams,duration):
     if meta.get('fanart'):ET.SubElement(ET.SubElement(root,'fanart'),'thumb').text=meta['fanart']
     append_credits(root,meta)
     sd=ET.SubElement(ET.SubElement(root,'fileinfo'),'streamdetails')
-    for s in streams:
-        item=ET.SubElement(sd,s['type'])
-        for key in ('codec','language'):
-            if s.get(key):ET.SubElement(item,key).text=str(s[key])
+    stream_items(sd,streams,duration)
     return ET.tostring(root,encoding='utf-8',xml_declaration=True)
+
+STREAM_KEYS={'video':('codec','width','height'),'audio':('codec','language','channels'),'subtitle':('codec','language')}
+
+def stream_items(sd,streams,duration=None,types=('video','audio','subtitle')):
+    """<video>/<audio>/<subtitle> unter <streamdetails> (Kodi/Jellyfin). 0.6.248 (Björn 1.12.: Ton- und Untertitelangaben
+    mit in die NFO): Bildgröße und Kanäle dazu, Dauer an der Videospur. Gibt die Zahl der angehängten Einträge zurück."""
+    from xml.etree import ElementTree as ET
+    n=0
+    for s in streams or []:
+        if not isinstance(s,dict) or s.get('type') not in types:continue
+        item=ET.SubElement(sd,s['type']);n+=1
+        for key in STREAM_KEYS[s['type']]:
+            if s.get(key) not in (None,'',0):ET.SubElement(item,key).text=str(s[key])
+        if s['type']=='video' and duration:
+            try:ET.SubElement(item,'durationinseconds').text=str(int(float(duration)))
+            except (TypeError,ValueError):pass
+    return n
 
 def show_nfo(meta):
     from xml.etree import ElementTree as ET

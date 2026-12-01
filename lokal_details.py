@@ -169,7 +169,128 @@ def rows(media):
         out.append(['Bild', ' · '.join(x for x in (res, v.get('codec'), 'HDR' if v.get('hdr') else '', fps) if x)])
     out.append(['Tonspuren', '; '.join(track_text(t) for t in media.get('audio') or []) or 'keine'])
     out.append(['Untertitel', '; '.join(track_text(t, False) for t in media.get('subtitles') or []) or 'keine in der Datei'])
+    if media.get('source') == 'nfo':      # 0.6.248: Angaben aus der NFO, nicht aus der Datei gelesen
+        out = [[k + ' (laut NFO)', v] for k, v in out]
     return out
+
+
+# ------------------------------------------------------------------ Spuren in der NFO (0.6.248)
+# Björn 1.12.2026: „bestehende NFO erkennen bzw. wenn Dateien runtergeladen werden, diese Informationen neben anderen
+# Informationen dort mit aufnehmen“. Kodi/Jellyfin/Infuse lesen <fileinfo><streamdetails> mit <video>, <audio>, <subtitle>.
+
+KODI_CODEC = {v: k for k, v in CODECS.items() if not k.startswith('pcm_s24')}
+KODI_LANG = {'de': 'ger', 'en': 'eng', 'fr': 'fre', 'es': 'spa', 'it': 'ita', 'pt': 'por', 'nl': 'dut', 'pl': 'pol', 'cs': 'cze',
+             'da': 'dan', 'sv': 'swe', 'no': 'nor', 'fi': 'fin', 'ru': 'rus', 'tr': 'tur', 'el': 'gre', 'hu': 'hun', 'ro': 'rum',
+             'ja': 'jpn', 'ko': 'kor', 'zh': 'chi', 'ar': 'ara', 'he': 'heb', 'uk': 'ukr', 'hr': 'hrv', 'sr': 'srp', 'bg': 'bul'}
+CHANNEL_COUNT = {v: k for k, v in CHANNELS.items()}
+
+
+def _kodi_codec(label):
+    label = str(label or '')
+    return KODI_CODEC.get(label, label.lower().replace('.', '').replace(' ', ''))[:30]
+
+
+def streamdetails(parent, media, duration=None):
+    """<fileinfo><streamdetails> aus der Spurübersicht (summarize) an parent hängen; gibt das Element zurück.
+    Ohne Spuren und Dauer nichts."""
+    media = media or {}
+    v = media.get('video') or {}
+    audio = media.get('audio') or []
+    subs = media.get('subtitles') or []
+    seconds = int(duration or media.get('duration') or 0)
+    if not (v or audio or subs or seconds):
+        return None
+    sd = ET.SubElement(ET.SubElement(parent, 'fileinfo'), 'streamdetails')
+
+    def add(node, tag, value):
+        if value not in (None, '', 0, False):
+            ET.SubElement(node, tag).text = str(value)
+    if v or seconds:
+        node = ET.SubElement(sd, 'video')
+        add(node, 'codec', _kodi_codec(v.get('codec')) if v else '')
+        if v.get('width') and v.get('height'):
+            add(node, 'aspect', '%.3f' % (v['width'] / v['height']))
+        add(node, 'width', v.get('width'))
+        add(node, 'height', v.get('height'))
+        add(node, 'durationinseconds', seconds)
+        add(node, 'hdrtype', 'hdr10' if v.get('hdr') else '')
+    for t in audio:
+        node = ET.SubElement(sd, 'audio')
+        add(node, 'codec', _kodi_codec(t.get('codec')))
+        add(node, 'language', KODI_LANG.get(t.get('language'), t.get('language')))
+        ch = t.get('channels')
+        add(node, 'channels', CHANNEL_COUNT.get(ch) or (int(str(ch).split()[0]) if str(ch or '').split() and str(ch).split()[0].isdigit() else ''))
+    for t in subs:
+        node = ET.SubElement(sd, 'subtitle')
+        add(node, 'language', KODI_LANG.get(t.get('language'), t.get('language')))
+        add(node, 'codec', _kodi_codec(t.get('codec')))
+    return sd
+
+
+def nfo_media(nfo_path):
+    """Spuren aus <fileinfo><streamdetails> einer vorhandenen NFO in der Form von summarize(); None ohne Ton-/Untertitelangaben
+    (oder unlesbar). Nur lesen."""
+    try:
+        if not nfo_path or os.path.getsize(nfo_path) > lokal.NFO_MAX:
+            return None
+        text = Path(nfo_path).read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        return None
+    start = text.find('<')
+    if start < 0 or '<!DOCTYPE' in text.upper() or '<!ENTITY' in text.upper():
+        return None
+    try:
+        node = ET.fromstring(text[start:].strip())
+    except ET.ParseError:
+        return None
+    sd = node.find('fileinfo/streamdetails')
+    if sd is None:
+        return None
+
+    def txt(el, tag):
+        return ((el.findtext(tag) or '').strip())[:80]
+
+    def num(el, tag):
+        value = txt(el, tag)
+        try:
+            return int(float(value))
+        except ValueError:
+            return 0
+    out = {'video': None, 'audio': [], 'subtitles': [], 'container': '', 'duration': 0, 'bitrate': 0, 'source': 'nfo'}
+    for el in sd:
+        tag = el.tag.lower()
+        codec = txt(el, 'codec').lower()
+        if tag == 'video' and out['video'] is None:
+            out['video'] = {'codec': CODECS.get(codec, codec.upper()), 'width': num(el, 'width'), 'height': num(el, 'height'),
+                            'fps': 0, 'hdr': bool(txt(el, 'hdrtype')), 'bit_depth': 0}
+            out['duration'] = num(el, 'durationinseconds')
+        elif tag in ('audio', 'subtitle'):
+            raw = txt(el, 'language')
+            code, name = _label_language(raw if raw.casefold() not in ('und', 'unk', 'mul', 'zxx') else '')
+            entry = {'language': code, 'label': name, 'codec': CODECS.get(codec, codec.upper()), 'title': '',
+                     'default': False, 'forced': False, 'hearing_impaired': False, 'commentary': False, 'visual_impaired': False}
+            if tag == 'audio':
+                ch = num(el, 'channels')
+                entry['channels'] = CHANNELS.get(ch, '%d Kanäle' % ch if ch else '')
+                out['audio'].append(entry)
+            else:
+                out['subtitles'].append(entry)
+    return out if (out['audio'] or out['subtitles']) else None
+
+
+def _row_nfo(row):
+    path = row.get('path') or ''
+    if not path:
+        return None
+    try:
+        single = sum(1 for p in Path(path).parent.iterdir() if p.suffix.lower() in lokal.VIDEO) == 1
+    except OSError:
+        single = False
+    nfo = lokal._nfo_for(path, ('movie.nfo',) if single and row.get('kind') == 'movie' else ())
+    # eine NFO, die einen anderen Film beschreibt (0.6.212), beschreibt auch andere Spuren
+    if nfo and row.get('kind') == 'movie' and lokal.describe(path, single).get('nfo_note'):
+        return None
+    return nfo
 
 
 def cached_media(root, item_id, row=None):
@@ -187,15 +308,7 @@ def cached_media(root, item_id, row=None):
         return None
 
 
-def media(root, item_id, ffprobe=None, runner=subprocess.run, now=None):
-    """Spuren der Datei (zwischengespeichert); liest sie bei Bedarf mit ffprobe."""
-    row = _row(root, item_id)
-    known = cached_media(root, item_id, row)
-    if known is not None:
-        return {**known, 'cached': True}
-    path = row.get('path') or ''
-    if not lokal.allowed(path, lokal.dirs(root)):
-        raise ValueError('Datei liegt nicht in einem eingetragenen Archivordner')
+def _probe(row, path, ffprobe, runner):
     if not os.path.isfile(path):
         raise ValueError(file_facts(row).get('problem') or 'Datei nicht erreichbar')
     ffprobe = ffprobe or _ffprobe()
@@ -209,9 +322,29 @@ def media(root, item_id, ffprobe=None, runner=subprocess.run, now=None):
     if done.returncode:
         raise ValueError('Die Datei ließ sich nicht lesen')
     try:
-        result = summarize(json.loads(done.stdout))
+        return summarize(json.loads(done.stdout))
     except ValueError:
         raise ValueError('Die Datei ließ sich nicht lesen') from None
+
+
+def media(root, item_id, ffprobe=None, runner=subprocess.run, now=None):
+    """Spuren der Datei (zwischengespeichert); liest sie bei Bedarf mit ffprobe."""
+    row = _row(root, item_id)
+    known = cached_media(root, item_id, row)
+    if known is not None:
+        return {**known, 'cached': True}
+    path = row.get('path') or ''
+    if not lokal.allowed(path, lokal.dirs(root)):
+        raise ValueError('Datei liegt nicht in einem eingetragenen Archivordner')
+    try:
+        result = _probe(row, path, ffprobe, runner)
+    except ValueError as exc:
+        # 0.6.248: geht ffprobe nicht (fehlt, Datei nicht erreichbar, Freigabe zu langsam), gelten die Spurangaben einer
+        # vorhandenen NFO – gekennzeichnet als „laut NFO“, nicht zwischengespeichert (ffprobe bleibt die Quelle)
+        known = nfo_media(_row_nfo(row))
+        if known:
+            return {**known, 'cached': True, 'note': str(exc)}
+        raise
     db = _connect(root)
     try:
         with db:
@@ -228,8 +361,9 @@ def media(root, item_id, ffprobe=None, runner=subprocess.run, now=None):
 PROVIDER_TAG = {'IMDb Offline': 'imdb', 'OMDb': 'imdb', 'IMDb': 'imdb', 'TMDB': 'tmdb', 'TVDB': 'tvdb'}
 
 
-def nfo_document(row, report):
-    """Kodi-/Jellyfin-NFO (<movie>) aus dem Abgleich; die gemessene Laufzeit der Datei bleibt."""
+def nfo_document(row, report, media=None):
+    """Kodi-/Jellyfin-NFO (<movie>) aus dem Abgleich; die gemessene Laufzeit der Datei bleibt. 0.6.248: media (Spuren aus
+    ffprobe oder der alten NFO) kommt als <fileinfo><streamdetails> mit Bild, Tonspuren und Untertiteln dazu."""
     import portal_reference
     sel = portal_reference.selected(report)
     if not sel:
@@ -274,9 +408,7 @@ def nfo_document(row, report):
     add('country', meta.get('country'))
     if meta.get('poster'):
         add('thumb', meta['poster'], aspect='poster')
-    if row.get('duration'):
-        sd = ET.SubElement(ET.SubElement(ET.SubElement(root, 'fileinfo'), 'streamdetails'), 'video')
-        add('durationinseconds', int(row['duration']), sd)
+    streamdetails(root, media, row.get('duration') or (media or {}).get('duration'))
     ET.SubElement(root, 'generator').text = 'MediathekAtlas'
     ET.indent(root)
     return ET.tostring(root, encoding='utf-8', xml_declaration=True)
@@ -287,7 +419,7 @@ def _nfo_target(path, single):
     return Path(existing) if existing else Path(path).with_suffix('.nfo')
 
 
-def write_nfo(root, item_id, now=None):
+def write_nfo(root, item_id, now=None, runner=None):
     """NFO der Datei schreiben (berichtigen oder anlegen). Alte NFO bleibt als „….nfo.bak-JJJJMMTT-hhmmss“ daneben."""
     import lokal_enrichment
     row = _row(root, item_id)
@@ -299,9 +431,15 @@ def write_nfo(root, item_id, now=None):
     if not os.path.isfile(path):
         raise ValueError(file_facts(row).get('problem') or 'Datei nicht erreichbar')
     report = lokal_enrichment.cached(root, item_id)
-    data = nfo_document(row, report)
     siblings = sum(1 for p in Path(path).parent.iterdir() if p.suffix.lower() in lokal.VIDEO) if Path(path).parent.is_dir() else 1
     target = _nfo_target(path, siblings == 1)
+    # 0.6.248: Ton- und Untertitelspuren mit in die NFO – aus ffprobe (zwischengespeichert), sonst aus der alten NFO
+    tracks = None
+    try:
+        tracks = media(root, item_id, runner=runner) if runner else media(root, item_id)
+    except ValueError:
+        tracks = None
+    data = nfo_document(row, report, tracks)
     stamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() if now is None else now))
     backup = None
     if target.exists():

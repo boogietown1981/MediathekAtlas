@@ -386,15 +386,18 @@ def save_login(host, user, password, runner=None):
     line = _keychain_line(['add-internet-password'] + ident + ['-l', host + ' (MediathekAtlas)', '-T', '/sbin/mount_smbfs',
                                                            '-T', '/usr/bin/smbutil', '-w', password])
     r = _run(['security', '-i'], runner, timeout=KEYCHAIN_SECONDS, stdin=line + 'quit\n')
-    said = (r.stderr or '').lower()
-    saved = r.returncode == 0 and not any(w in said for w in ('error', 'already exists', 'not allowed', 'denied'))
+    # 0.6.248 (Diagnose Björn 1.12. 19:35, 0.6.247: 8 × „saved false, quit: returned 1“, aber der Eintrag war da und
+    # „Freigaben anzeigen“ ohne Passwort fand 18 Freigaben): der Rückgabecode von „security -i … quit“ sagt nichts über das
+    # Speichern. Maßgeblich ist, ob der Eintrag danach da ist (Abfrage ohne Kennwort, fragt nie); Meldungen nur zum Protokoll.
+    said = '\n'.join(x for x in (r.stderr or '').splitlines() if not x.strip().lower().startswith('quit'))
+    saved = _run(['security', 'find-internet-password'] + ident, runner, timeout=15).returncode == 0
     TRACE['keychain'] = {'seconds': round(time.monotonic() - started, 2), 'existed': exists, 'replaced': bool(removed),
-                         'saved': saved, 'message': '' if saved else _tail(r.stderr or r.stdout)}
-    if saved:
-        return True
-    if exists and not removed:
+                         'saved': saved, 'returncode': r.returncode, 'message': _tail(said)}
+    if saved and removed is False and exists:
         TRACE['keychain']['kept_old'] = True
         return False
+    if saved:
+        return True
     raise ShareError('Zugangsdaten konnten nicht im Schlüsselbund gespeichert werden – fragt macOS nach dem Schlüsselbund, '
                      'bitte mit dem Anmeldepasswort des Macs bestätigen und „Freigaben anzeigen“ erneut klicken')
 

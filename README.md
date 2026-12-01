@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.248: Netzfreigaben am Mac, Tonspuren in der NFO
+„Freigaben anzeigen“ meldet nicht mehr fälschlich, das Passwort sei nicht im Schlüsselbund gespeichert; klappt das Speichern wirklich nicht, werden die Freigaben trotzdem angezeigt. NFO-Dateien enthalten jetzt Bild, Tonspuren und Untertitel (Sprache, Codec, Kanäle); bei Downloads werden fehlende Angaben in vorhandenen NFO ergänzt. Ist eine Datei nicht lesbar, zeigt die Filmseite die Spuren aus der NFO. YouTube-Videos, die größer als das ganze Abo-Budget sind, werden als „zu groß“ genannt.
+
 ## Neu in 0.6.247: YouTube-Abos füllen ihr Speicherbudget
 Ist das neueste Video eines Kanals zu groß für den restlichen Platz des Abos, werden die kleineren trotzdem geladen.
 

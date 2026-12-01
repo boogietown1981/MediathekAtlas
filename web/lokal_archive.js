@@ -32,7 +32,7 @@ function render(d){
   rm.onclick=()=>{if(!confirm('„'+f.folder+'“ nicht mehr einlesen? Seine Titel verschwinden aus dem Katalog, die Dateien bleiben unberührt.'))return;
    busy(rm,()=>save(current.filter(x=>x!==f.folder),'Ordner entfernt.'));};
   li.append(el('span',' · '+(f.pending?(f.waiting||d.running?'wartet – wird direkt danach eingelesen':'noch nicht eingelesen – startet gleich'):f.reachable?[num(f.files)+' Videos',f.new?num(f.new)+' neu':'',f.changed?num(f.changed)+' geändert':'',
-   f.gone?num(f.gone)+' entfernt':'',f.small?num(f.small)+' kleine Videos unter 20 MB übergangen (Vorschauen/Beispiele)':'',f.incomplete?'nicht fertig (Zeitbudget), wird fortgesetzt':''].filter(Boolean).join(' · '):
+   f.gone?num(f.gone)+' entfernt':'',f.small?(f.small===1?'1 kleines Video':num(f.small)+' kleine Videos')+' unter 20 MB übergangen (Vorschauen/Beispiele)':'',f.incomplete?'nicht fertig (Zeitbudget), wird fortgesetzt':''].filter(Boolean).join(' · '):
    'nicht erreichbar – Titel bleiben erhalten und sind als offline markiert'),'muted'));
   li.append(rm);list.append(li);}
  clearTimeout(timer);if(d.running&&visible())timer=setTimeout(load,3000);}
@@ -115,7 +115,8 @@ function build(){
     b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=false;status('Freigabe: '+name);};
     b.ondblclick=()=>q('ns-mount').click();box.append(b);}
    if(nfs())q('ns-export-label').hidden=!!(r.shares||[]).length;   // Eintippen nur als Rückfall (Björns Regel)
-   status((r.shares||[]).length?(nfs()?'Export anklicken, dann „Einbinden“.':'Freigabe anklicken, dann „Einbinden“.'):(nfs()?'Der Server nennt keine Exporte – nur dann den Pfad oben eintippen.':'Keine Freigaben sichtbar.'));}
+   status(((r.shares||[]).length?(nfs()?'Export anklicken, dann „Einbinden“.':'Freigabe anklicken, dann „Einbinden“.'):(nfs()?'Der Server nennt keine Exporte – nur dann den Pfad oben eintippen.':'Keine Freigaben sichtbar.'))
+     +(r.keychain_note?' Hinweis: Das Passwort ließ sich nicht neu im Schlüsselbund speichern; der Server hat die gespeicherte Anmeldung angenommen.':''));}
   catch(e){status(e.message);}});
  q('ns-mount').onclick=()=>busy(q('ns-mount'),async()=>{
   if(!chosen)return;status('Wird eingebunden …');const guest=q('ns-guest').checked;

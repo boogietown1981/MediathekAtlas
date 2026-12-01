@@ -97,7 +97,7 @@ class Archive(base.Base):
         self.assertEqual((by_dur[843]['state'], by_dur[843]['ref']), ('pending', None))
         self.assertIn('Kurzname', by_dur[843]['why'])
         self.assertEqual(by_dur[2600]['state'], 'identified')               # Laufzeit passt
-        self.assertTrue(catalog.get_state(c, 'short_name_v06247', False))
+        self.assertTrue(catalog.get_state(c, 'short_name_v06248', False))
         c.close()
 
     def test_identity_with_confirmed_episode_untouched(self):
@@ -131,41 +131,55 @@ class KeychainPrompt(unittest.TestCase):
             p.start();self.addCleanup(p.stop)
         netshares.trace_reset()
 
-    def runner(self, find=0, delete=0, add=(0, '')):
+    def runner(self, present=True, delete=0, add=(1, 'quit: returned 1'), stored=True, smb=(0, 'Share  Type\n-----\nMovie  Disk\n')):
+        """Schlüsselbund mit Zustand: find 0/44 je nach Eintrag, delete löscht (rc 0) oder nicht, „security -i“ legt an
+        (stored) und antwortet wie macOS mit „quit: returned 1“ (0.6.248, Diagnose Björn 0.6.247)."""
         calls = []
+        box = {'present': present}
 
         def run(args, input=None, capture_output=True, text=True, timeout=None):
             calls.append((args, input, timeout))
             from types import SimpleNamespace as NS
-            if args[1] == 'find-internet-password':return NS(returncode=find, stdout='', stderr='')
-            if args[1] == 'delete-internet-password':return NS(returncode=delete, stdout='', stderr='')
+            if args[0] == 'smbutil':return NS(returncode=smb[0], stdout=smb[1] if not smb[0] else '', stderr=smb[1] if smb[0] else '')
+            if args[1] == 'find-internet-password':return NS(returncode=0 if box['present'] else 44, stdout='', stderr='')
+            if args[1] == 'delete-internet-password':
+                if not delete:box['present'] = False
+                return NS(returncode=delete, stdout='', stderr='')
+            if stored:box['present'] = True
             return NS(returncode=add[0], stdout='', stderr=add[1])
         run.calls = calls
         return run
 
     def test_new_entry_without_update_flag(self):
-        run = self.runner(find=44)
+        run = self.runner(present=False)
         self.assertTrue(self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run))
-        self.assertEqual([c[0][1] for c in run.calls], ['find-internet-password', '-i'])
-        stdin = run.calls[-1][1]
+        self.assertEqual([c[0][1] for c in run.calls], ['find-internet-password', '-i', 'find-internet-password'])
+        stdin = run.calls[1][1]
         self.assertNotIn('"-U"', stdin)
-        self.assertEqual(run.calls[-1][2], self.ns.KEYCHAIN_SECONDS)          # Zeit für die macOS-Abfrage
+        self.assertEqual(run.calls[1][2], self.ns.KEYCHAIN_SECONDS)          # Zeit für die macOS-Abfrage
         self.assertFalse(any('geheim' in ' '.join(c[0]) for c in run.calls))
 
     def test_existing_entry_replaced_not_rewritten(self):
         run = self.runner()
         self.assertTrue(self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run))
-        self.assertEqual([c[0][1] for c in run.calls], ['find-internet-password', 'delete-internet-password', '-i'])
+        self.assertEqual([c[0][1] for c in run.calls], ['find-internet-password', 'delete-internet-password', '-i', 'find-internet-password'])
         self.assertEqual(run.calls[1][0][2:], ['-a', 'itso-adm', '-s', '192.168.1.14', '-r', 'smb '])
         self.assertEqual(self.ns.trace()['keychain']['replaced'], True)
+        self.assertEqual(self.ns.trace()['keychain']['message'], '')          # „quit: returned 1“ ist kein Fehler
+
+    def test_bjoern_quit_returned_1_counts_as_saved(self):
+        """0.6.248: Diagnose 0.6.247 – 8 × saved false, „quit: returned 1“, obwohl der Eintrag gespeichert war."""
+        run = self.runner(add=(1, 'quit: returned 1'))
+        self.assertTrue(self.ns.save_login('ITSO-Home.local', 'itso-adm', 'geheim', runner=run))
+        self.assertTrue(self.ns.trace()['keychain']['saved'])
 
     def test_old_entry_kept_when_replacing_fails(self):
-        run = self.runner(delete=1, add=(0, 'SecKeychainItemCreateFromContent: The specified item already exists in the keychain.'))
+        run = self.runner(delete=1, stored=False, add=(0, 'SecKeychainItemCreateFromContent: The specified item already exists in the keychain.'))
         self.assertFalse(self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run))     # weiter mit altem Eintrag
         self.assertTrue(self.ns.trace()['keychain']['kept_old'])
 
     def test_nothing_stored_is_an_error_with_hint(self):
-        run = self.runner(find=44, add=(0, 'security: SecKeychainItemCreateFromContent: User interaction is not allowed. error'))
+        run = self.runner(present=False, stored=False, add=(0, 'security: SecKeychainItemCreateFromContent: User interaction is not allowed.'))
         with self.assertRaisesRegex(self.ns.ShareError, 'Anmeldepasswort des Macs'):
             self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run)
         self.assertFalse(self.ns.trace()['keychain']['saved'])
@@ -177,21 +191,34 @@ class KeychainPrompt(unittest.TestCase):
         self.assertEqual(self.ns.parse_addr(text, 'ITSO-Home.local'), '192.168.1.14')
         self.assertEqual(self.ns.parse_addr('', 'ITSO-Home.local'), '')
 
-    def test_failure_is_logged_with_steps(self):
+    def post_list(self, run, body):
         import server
         import diagnostics
-        events = []
-        with mock.patch.object(self.ns, 'reachable', return_value=True), \
-                mock.patch.object(self.ns.subprocess, 'run', side_effect=self.runner(find=44, add=(0, 'error'))), \
+        events, sent = [], []
+        with mock.patch.object(self.ns, 'reachable', return_value=True), mock.patch.object(self.ns, '_check_reachable', return_value=None), \
+                mock.patch.object(self.ns.subprocess, 'run', side_effect=run), \
                 mock.patch.object(diagnostics, 'event', side_effect=lambda name, **f: events.append((name, f))):
-            sent = []
             handler = mock.Mock(send=lambda body, status=200: sent.append((status, body)))
-            server.post_netshares_list(handler, '/api/netshares-list', {'host': '192.168.1.14', 'user': 'itso-adm', 'password': 'pw'})
-        self.assertEqual(sent[0][0], 400)
-        name, fields = [e for e in events if e[0].startswith('netshare_')][0]
+            server.post_netshares_list(handler, '/api/netshares-list', body)
+        return sent[0], [e for e in events if e[0].startswith('netshare_')][0]
+
+    def test_failure_is_logged_with_steps(self):
+        (status, body), (name, fields) = self.post_list(self.runner(present=False, stored=False, smb=(77, 'Authentication error')),
+                                                         {'host': '192.168.1.14', 'user': 'itso-adm', 'password': 'pw'})
+        self.assertEqual(status, 400)
         self.assertEqual(name, 'netshare_list_failed')
+        self.assertIn('Anmeldung abgelehnt', body['error'])
+        self.assertIn('Schlüsselbund', body['error'])
         self.assertIn('keychain', fields['steps'])
         self.assertNotIn('pw', json.dumps(fields))
+
+    def test_keychain_failure_does_not_block_listing(self):
+        """0.6.248 (Björn 1.12. 19:36, Koordinator): ein gescheitertes Speichern verhindert das Auflisten nie."""
+        (status, body), (name, fields) = self.post_list(self.runner(present=False, stored=False),
+                                                         {'host': '192.168.1.14', 'user': 'itso-adm', 'password': 'pw'})
+        self.assertEqual((status, name, body['shares']), (200, 'netshare_listed', ['Movie']))
+        self.assertIn('Schlüsselbund', body['keychain_note'])
+        self.assertTrue(fields['keychain_failed'])
 
 
 from test_v0607_youtube_abos import Fixture, NOW as YNOW  # noqa: E402

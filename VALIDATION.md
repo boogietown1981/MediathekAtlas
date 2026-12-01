@@ -1,5 +1,11 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.248 – SMB-Schlüsselbund, NFO-Spuren, DW-Vorlage (1. Dezember 2026)
+- Cloud: test_v06248 (Spuren schreiben/lesen, Rückfall auf NFO, fremde NFO nicht, write_nfo mit Spuren, Download-NFO ergänzen einmal, ffprobe-Grenze, Archiv unberührt, Vorlage mit Kurzname verworfen, „zu groß“ und ein Ereignis), test_v06246 KeychainPrompt (zustandsbehaftet, „quit: returned 1“ = gespeichert, Auflisten trotz Speicherfehler), volle Suite, Node-, Klicktests.
+- Mac SMB (nur mit Björns Ja): „Freigaben anzeigen“ mit Passwort an 192.168.1.14 – keine Fehlermeldung, Freigaben erscheinen, netshare_listed mit keychain saved true.
+- Mac Erkennung: DW „Deutschland“ nach dem Start nicht wieder tt4445154 (Grund nicht „Serienidentität aus bereits bestätigter Folge“); catalog_short_name_reseeded nur einmal.
+- Mac NFO: Download-NFO ohne Tonspuren werden ergänzt (.nfo.bak daneben), Archivordner unberührt; „NFO anlegen“ auf Klick enthält audio/subtitle.
+
 ## 0.6.247 – YouTube-Abo-Budget (1. Dezember 2026)
 - Cloud: test_v06246 AboBudgetBigVideo (zu großes Video wartet mit Grund, drei kleinere eingereiht; alter Code: eines), YouTube-Budget-Tests 0.6.45/0.6.60, volle Suite, Node-, Klicktests.
 - Mac Kurzname: Vorschau wie probe_06246_kurzname mit 0.6.247 – erwartet nur Deutschland (DW 8, SRF 1); Terra X, Deville, Einsame Herzen, krass nass! unverändert. SMB wie Prüfliste 0.6.246.

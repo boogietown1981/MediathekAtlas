@@ -1559,15 +1559,23 @@ def post_netshares_list(self,path,d):
         # 0.6.240: NFS-Exporte (ohne Anmeldung)
         if d.get('protocol')=='nfs':return self.send({'host':netshares.clean_host(d.get('host')),'shares':netshares.exports(d.get('host')),'protocol':'nfs'})
         netshares.trace_reset()
-        if not guest and d.get('password'):netshares.save_login(d.get('host'),d.get('user'),str(d.get('password')))
-        found=netshares.shares(d.get('host'),'' if guest else d.get('user'),guest)
+        # 0.6.248 (Björn 1.12. 19:36): ein gescheitertes Speichern im Schlüsselbund verhindert das Auflisten nie – ein schon
+        # gespeicherter Eintrag reicht dem Server; der Hinweis kommt nur, wenn die Anmeldung danach scheitert
+        keychain_note=''
+        if not guest and d.get('password'):
+            try:netshares.save_login(d.get('host'),d.get('user'),str(d.get('password')))
+            except netshares.ShareError as e:keychain_note=str(e)
+        try:found=netshares.shares(d.get('host'),'' if guest else d.get('user'),guest)
+        except netshares.ShareError as e:
+            if keychain_note and 'Anmeldung' in str(e):raise netshares.ShareError(str(e)+' – '+keychain_note) from None
+            raise
     except ValueError as e:
         # 0.6.246 (Diagnose Pro 1.12.: Abbruch nach 6 s ohne jede Spur im Protokoll): Grund und Schritte festhalten
         diagnostics.event('netshare_list_failed',reason=str(e)[:200],guest=guest,with_password=bool(d.get('password')),
                           host=str(d.get('host') or '')[:80],system=netshares._os(),steps=netshares.trace())
         return self.send({'error':str(e)},400)
-    diagnostics.event('netshare_listed',shares=len(found),guest=guest,system=netshares._os(),steps=netshares.trace())
-    return self.send({'host':netshares.clean_host(d.get('host')),'shares':found})
+    diagnostics.event('netshare_listed',shares=len(found),guest=guest,system=netshares._os(),steps=netshares.trace(),keychain_failed=bool(keychain_note))
+    return self.send({'host':netshares.clean_host(d.get('host')),'shares':found,**({'keychain_note':keychain_note} if keychain_note else {})})
 
 @ROUTES.post('/api/netshares-mount')
 def post_netshares_mount(self,path,d):

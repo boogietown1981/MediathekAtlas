@@ -654,6 +654,7 @@ def trim_queued(c, db, abo, budget):
 
 
 BUDGET_REASON = 'wartet: Speicherbudget des Abos erreicht'
+TOO_BIG_REASON = 'ausgelassen: größer als das ganze Speicherbudget des Abos'
 
 
 def budget_bytes(abo):
@@ -1051,6 +1052,8 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
         # Budgets, und die Schleife brach ab – kleinere Videos kamen nie dran. Jetzt wartet nur das zu große Video (Grund
         # BUDGET_REASON), die nächsten passenden werden eingereiht; höchstens MAX_QUEUE Versuche wie bisher.
         tried = 0
+        skipped = []      # 0.6.248 (BEFUND-06247: 160–213 Einzelereignisse je Prüfung): ein Ereignis je Durchgang
+        too_big = []
         for v in wanted:
             if tried >= MAX_QUEUE:
                 break
@@ -1068,14 +1071,19 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
                 while used and used + size > budget and _make_room(c, db, abo, now):
                     used = sum(held(c, db, abo))
                 if used and used + size > budget:
-                    waiting += 1
+                    # 0.6.248 (BEFUND-06247: „My Little Pony“ 21,4 GB bei 10 GB Budget): größer als das ganze Budget →
+                    # eigener Grund „zu groß“, in der Verwaltung genannt; geladen wird es nur, wenn sonst nichts liegt (0.6.45)
+                    big = size > budget
                     db.execute("UPDATE youtube_abo_videos SET reason=? WHERE abo_id=? AND video=? AND state='wanted'",
-                               (BUDGET_REASON, abo['id'], v['video']))
+                               (TOO_BIG_REASON if big else BUDGET_REASON, abo['id'], v['video']))
+                    if big:
+                        too_big.append(v['video'])
+                        continue
+                    waiting += 1
                     if budget - used < SMALLEST_FIT:
                         _notify('youtube_abo_budget_full', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'))
                         break
-                    _notify('youtube_abo_budget_skip', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'),
-                            video_gb=round(size / GB, 1), video=v['video'])
+                    skipped.append((v['video'], round(size / GB, 1)))
                     continue
             tried += 1
             if over_total(c, db, root, size, now, planned=True):
@@ -1102,9 +1110,12 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
             state = 'done' if result.get('state') == 'done' else 'queued'
             # 0.6.79: ein Wartegrund (Budget) gilt nach dem Einreihen nicht mehr; sonst zählte die Verwaltung den
             # Auftrag als „wartet auf neuen Versuch“
-            db.execute("UPDATE youtube_abo_videos SET state=?,job_id=?,done_at=?,reason=CASE WHEN reason IN (?,?) THEN '' ELSE reason END WHERE abo_id=? AND video=?",
-                       (state, result['id'], now if state == 'done' else 0, BUDGET_REASON, TOTAL_REASON, abo['id'], v['video']))
+            db.execute("UPDATE youtube_abo_videos SET state=?,job_id=?,done_at=?,reason=CASE WHEN reason IN (?,?,?) THEN '' ELSE reason END WHERE abo_id=? AND video=?",
+                       (state, result['id'], now if state == 'done' else 0, BUDGET_REASON, TOTAL_REASON, TOO_BIG_REASON, abo['id'], v['video']))
             queued += int(bool(result.get('created')))
+        if skipped or too_big:
+            _notify('youtube_abo_budget_skip', abo=abo.get('id'), skipped=len(skipped), too_big=len(too_big),
+                    budget_gb=abo.get('budget_gb'), samples=['%s %s GB' % x for x in skipped[:3]] + too_big[:3])
         db.commit()
         return queued, waiting
     if c is not None:
@@ -1519,8 +1530,8 @@ def overview(root, c=None):
             mine['retry'] = r[1]
             mine['queued'] = max(0, (mine.get('queued') or 0) - r[1])
         reasons = {}
-        for r in db.execute("SELECT abo_id,reason,COUNT(*) FROM youtube_abo_videos WHERE state IN ('skipped','failed','queued') AND reason!='' "
-                            "GROUP BY abo_id,reason ORDER BY 3 DESC"):
+        for r in db.execute("SELECT abo_id,reason,COUNT(*) FROM youtube_abo_videos WHERE (state IN ('skipped','failed','queued') OR (state='wanted' AND reason=?)) AND reason!='' "
+                            "GROUP BY abo_id,reason ORDER BY 3 DESC", (TOO_BIG_REASON,)):
             reasons.setdefault(r[0], []).append({'reason': r[1], 'count': r[2]})
         # 0.6.68 (Mac-Prüfung 0.6.67): Videos, die nur wegen des Budgets warten, auch in der Verwaltung zählen
         budget_wait = dict(db.execute("SELECT abo_id,COUNT(*) FROM youtube_abo_videos WHERE state='wanted' AND reason IN (?,?) GROUP BY abo_id",
