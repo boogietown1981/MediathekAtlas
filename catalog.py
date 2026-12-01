@@ -4188,7 +4188,9 @@ def generic_topic_tile_moves(c,tiles=None):
     return _fitting_moves(c,plan)
 
 GENERIC_PAIR_DURATION_SHARE=0.005   # 0.6.229: gleiche Folge = Laufzeit bis auf 0,5 % (≈13 s bei 45 min); G1 lag 64 s daneben
-GENERIC_PART=re.compile(r'\b(?:folge|teil|part|episode|staffel|ep)\b|\b\d+\b')
+# 0.6.230 (BEFUND-06229 B1: „Der Club der singenden Metzger“ nur über „audiodeskription“ belegt): Fassungswörter sind kein Folgentitel
+GENERIC_PART=re.compile(r'\b(?:folge|teil|part|episode|staffel|ep|audiodeskription|hörfassung|horfassung|originalversion|originalfassung'
+                        r'|gebardensprache|untertitel|untertitelt|omu|ov|dgs|ad|klare sprache|einfache sprache|version|fassung)\b|\b\d+\b')
 
 def _generic_offer_evidence(c,show,name_key):
     """(Folgentitel-Schlüssel, Laufzeiten) der aktiven Angebote einer Kachel. Folgentitel = Angebotstitel ohne den
@@ -4214,6 +4216,58 @@ def generic_pair_evidence(c,a,b,name_key):
         i=bisect.bisect_left(db,x*(1-GENERIC_PAIR_DURATION_SHARE))
         if i<len(db) and db[i]<=x*(1+GENERIC_PAIR_DURATION_SHARE):return True
     return False
+
+SENDER_DB_MIN_KEY=5   # Zeichen des Titelschlüssels
+
+def _tile_identities(c,show):
+    """{(Anbieter, Kennung): Werke} einer Kachel."""
+    return {(p or '',str(r or '')):n for p,r,n in c.execute("""SELECT json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT),
+        COUNT(*) FROM works WHERE kind='series' AND show_key=? AND json_valid(meta) GROUP BY 1,2""",(show,))}
+
+def _only_family(channels,fam):
+    """Führen in der Kachel (führender Sender oder ≥ CHANNEL_SHARE) nur Sender der Familie fam oder gemeinsame/unbekannte Sender?"""
+    if not channels:return True
+    total=sum(channels.values());lead=max(channels.items(),key=lambda x:(x[1],x[0]))[0]
+    for ch,n in channels.items():
+        if ch!=lead and n<CHANNEL_SHARE*total or ch in _SHARED:continue
+        fams=channel_families(ch)
+        if fams and fam not in fams:return False
+    return True
+
+def sender_db_tile_moves(c,tiles=None):
+    """0.6.230 (probe_06229_rest, Ursache „sender_db“ 40: „Aktuelle Stunde“ WDR-Senderkennung 687 + IMDb 24, „Druckfrisch“, „SWR Sport“,
+    „DAS! Rote Sofa“, „Tierärztin Dr. Mertens“, „Feuer & Flamme“, „aspekte“ …): zu einem Namen genau zwei Kacheln – eine, in der eine
+    Senderkennung (ARD/ZDF Mediathek) führt und Datenbank-Kennungen höchstens als Splitter (< TINY_DB_TILE Werke) vorkommen, und eine
+    reine Datenbank-Kachel. Sie werden eine, wenn das führende Thema gleich ist, beide Kacheln nur Sender der Familie der Senderkennung
+    (oder gemeinsame) führen und nichts manuell bestätigt ist. Nicht: Extra 3 (TMDB 490 neben der Senderkennung), Reporter (funk ↔
+    SRF/DW), Hungry (anderes Thema). Die kleinere steht in der größeren (gleich groß: in der Datenbank-Kachel). Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1 or 'manual' in t['states']:continue
+        k=next(iter(t['keys']))
+        if len(k)>=SENDER_DB_MIN_KEY:by_key.setdefault(k,[]).append(show)
+    plan=[];fams={}
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        db=[s for s in shows if tiles[s]['works'] and tiles[s]['db']==tiles[s]['works']]
+        other=[s for s in shows if s not in db]
+        if len(db)!=1 or len(other)!=1:continue
+        d,s=db[0],other[0]
+        if tiles[s].get('wikidata') or tiles[s]['db']>=TINY_DB_TILE:continue
+        lead=lambda x:max(tiles[x]['groups'].items(),key=lambda y:y[1])[0][0]
+        if not lead(d) or lead(d)!=lead(s):continue
+        ids=_tile_identities(c,s)
+        if not ids:continue
+        (prov,_),n=max(ids.items(),key=lambda x:x[1])
+        if prov not in SENDER_PROVIDER_FAMILIES:continue
+        pair=(d,s) if tiles[d]['works']<tiles[s]['works'] else (s,d)
+        plan.append(pair);fams[pair]=SENDER_PROVIDER_FAMILIES[prov]
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    plan=[pair for pair in plan if all(_only_family(channels.get(x),fams[pair]) for x in pair)]
+    return _fitting_moves(c,plan)
 
 def _fitting_moves(c,plan):
     if not plan:return []

@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.230: weniger doppelte Sendungskacheln
+- Sendungen wie „Aktuelle Stunde“, „Druckfrisch“ oder „SWR Sport“, die einmal mit der Senderkennung und einmal mit einer Datenbank-Kennung standen, erscheinen als eine Kachel.
+
 ## Neu in 0.6.229: Korrektur
 - Gleichnamige, aber verschiedene Dokumentationen (z. B. „Die ersten Menschen“) werden nicht mehr in eine Kachel gelegt.
 

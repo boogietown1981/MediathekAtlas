@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.230 – sender_db und B1 (1. Dezember 2026)
+- Automatisch: tests/test_v06230.py (Aktuelle Stunde eine Kachel, stabil gegen alle Kachel-Regeln, Kennung bleibt; größere Datenbank-Kachel nimmt Senderkachel mit Splitter; nicht bei Reporter, Extra 3, anderem Thema, familienfremd, manuell, ohne führende Senderkennung; B1 Fassungswörter kein Beleg), gesamte Suite, Node- und Browsertests. Am Mac: probe_06230_kacheln.py, PRUEFLISTE in releases/0.6.230.
+
 ## 0.6.229 – Korrektur Mac-Befund 0.6.228 (1. Dezember 2026)
 - Automatisch: tests/test_v06229.py (G1 Die ersten Menschen und G2 Mythos Kongo bleiben getrennt; gleicher Folgentitel bei verschiedener Laufzeit und gleiche Laufzeit ±0,5 % werden eine Kachel), tests/test_v06228.py unverändert grün, gesamte Suite, Node- und Browsertests. Am Mac: probe_06229_kacheln.py, PRUEFLISTE in releases/0.6.229.
 
