@@ -117,13 +117,14 @@ async function openPerson(name,nm,tt){
  const parts=[head,top];
  if(d.imdb_id){
   const sec=el('section',undefined,'person-section');sec.append(el('h3',d.titles?.length?'Hier verfügbar ('+d.titles.length+')':'Hier verfügbar'));
+  if(d.titles?.length&&d.index?.pending)sec.append(el('p','Die Titelübersicht wird gerade aktualisiert – neue Titel erscheinen in einigen Minuten.','muted'));
   if(d.titles?.length){const grid=el('div',undefined,'person-titles');
    for(const t of d.titles){const b=el('button',undefined,'person-title');b.type='button';b.title=t.title+(t.year?' ('+t.year+')':'')+' öffnen';
     const art=el('div',undefined,'person-art'),img=personArt(t.poster,'');if(img)art.append(img);else art.append(el('span',t.kind==='series'?'SERIE':'FILM'));
     if(t.source==='lokal')art.append(el('em','Lokal','person-badge'));else if(t.kind==='series')art.append(el('em','Serie','person-badge'));
     b.append(art,el('strong',t.title||'Ohne Titel'),el('small',[t.year,(t.roles||[]).join(' · ')].filter(Boolean).join(' · ')));b.onclick=()=>openPersonTitle(t,dlg);grid.append(b);}
    sec.append(grid);}
-  else sec.append(el('p',d.index?.running?'Die Titelübersicht wird gerade im Hintergrund aufgebaut. Bitte später erneut öffnen.':d.index?.at?'Keine weiteren Titel mit dieser Person im Katalog oder im lokalen Archiv.':'Die Titelübersicht wird nach dem Start im Hintergrund aufgebaut (IMDb-Archiv nötig).','muted'));
+  else sec.append(el('p',d.index?.running||d.index?.pending?'Die Titelübersicht wird nach dem Start im Hintergrund aufgebaut (etwa 3 Minuten). Bitte danach erneut öffnen.':d.index?.at?'Keine weiteren Titel mit dieser Person im Katalog oder im lokalen Archiv.':'Die Titelübersicht wird nach dem Start im Hintergrund aufgebaut (IMDb-Archiv nötig).','muted'));
   parts.push(sec);
   const known=(d.known_for||[]).filter(k=>k.title);
   if(known.length){const ks=el('section',undefined,'person-section');ks.append(el('h3','Bekannt für'));const row=el('div',undefined,'person-known');

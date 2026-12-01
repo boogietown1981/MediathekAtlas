@@ -1,3 +1,9 @@
+## 0.6.221 – Nachträge BEFUND-06220 (Mac-Prüfung 1.12.2026); auf 0.6.220
+- Doppelkacheln: neue Werke einer schon zusammengeführten Reihe folgen ihren Geschwistern sofort (bei Leerlauf alle 20 min), nicht erst beim nächsten 6-h-Kachel-Lauf (`catalog.sibling_tile_moves`, Ereignis `catalog_sibling_tiles_joined`). Nur wenn alle Gäste derselben Herkunft in genau einer Kachel stehen, jedes neue Werk erkannt/bestätigt ist und eine Kennung trägt, die schon einer der Gäste hat, und die kleine Kachel nicht größer ist als die Zahl der Gäste. Anlass: 85 → 89 Doppelkacheln (Inspector Barnaby, Tinkas Welt, Tru Doku, IaF – Die jungen Ärzte, Ungelöste Fälle der Archäologie).
+- D5: Der NFO-Lauf für Downloads schreibt auch nicht in Archivordner von „Lokale Medien“ (lokal.dirs), die im Download-Ordner liegen.
+- P3: Personenseite zeigt vor dem ersten Personenindex nach dem Start „wird aufgebaut (etwa 3 Minuten)“ statt einer leeren Liste.
+- tests/test_v06221.py.
+
 ## 0.6.220 – Nachbesserung BEFUND-06219 (Mac-Prüfung 1.12.2026); auf 0.6.219
 - D1: Der NFO-Lauf für Downloads schreibt nur noch unter dem aktuellen Download- und Zwischenspeicher-Ordner (aufgelöst, Symlinks führen nicht hinaus) und nie in Archivordnern (library_dirs), auch wenn diese im Download-Ordner liegen. Per „Download wiederfinden“ verknüpfte, alte oder umgezogene Downloads werden nur als „außerhalb“ gezählt.
 - D2: Die Vorschau („NFO der Filme prüfen“) wird nicht mehr als download_nfo_checked protokolliert; das Ergebnis trägt `applied`.

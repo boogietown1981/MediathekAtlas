@@ -1023,6 +1023,7 @@ class Service:
         import imdb_archive
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         now=time.time() if now is None else now
+        self.sibling_tiles(now)
         try:
             with self.db() as c:
                 # 0.6.203 (BEFUND-06202 Weg 0.6.201 → 0.6.202: die Kachel-Regel kam erst beim nächsten 6-h-Lauf): der erste Leerlauf
@@ -1044,6 +1045,28 @@ class Service:
             with self.db() as c:catalog.set_state(c,'topic_majority_idle_sig',[getattr(imdb_archive.ACTIVE,'updated',0)]+catalog.tile_inputs_signature(c))
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
+        return done
+    SIBLING_TILES_SECONDS=20*60
+    def sibling_tiles(self,now=None):
+        """0.6.221: neue Werke einer schon zusammengeführten Reihe folgen ihren Geschwistern (catalog.sibling_tile_moves), bei
+        Leerlauf höchstens alle 20 min – nicht erst beim nächsten 6-h-Kachel-Lauf."""
+        now=time.time() if now is None else now
+        if now-getattr(self,'_sibling_at',0)<self.SIBLING_TILES_SECONDS:return 0
+        self._sibling_at=now
+        try:
+            with self.db() as c:
+                moves=catalog.sibling_tile_moves(c)
+                done=catalog.apply_topic_tiles(c,moves) if moves else 0
+                names={}
+                if done:
+                    for (t,) in c.execute('SELECT title FROM works WHERE id IN (%s)'%','.join('?'*min(len(moves),300)),[w for w,_ in moves[:300]]):
+                        names[t]=names.get(t,0)+1
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            return 0
+        if done:
+            diagnostics.event('catalog_sibling_tiles_joined',works=done,names=dict(sorted(names.items(),key=lambda x:-x[1])[:20]))
+            catalog.invalidate_listings()
         return done
     def pick(self,c,now=None):
         """User priority, bounded show completion, new work, then due retries.

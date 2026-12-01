@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.221 – Nachträge Mac-Befund 0.6.220 (1. Dezember 2026)
+- Automatisch: tests/test_v06221.py (neue Werke folgen Geschwistern; nicht bei fremder Kennung, Mehrheit in eigener Kachel, zwei Gastkacheln, unbestätigtem Werk; keine verwaisten Gäste; lokal.dirs ausgeschlossen; Personenindex „pending“), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.221.
+
 ## 0.6.220 – Nachbesserung Mac-Befund 0.6.219 (1. Dezember 2026)
 - Automatisch: tests/test_v06220.py (nur im Download-Ordner schreiben: verknüpft/alt/Archiv im Download-Ordner/Symlink/keine Ordner; Kennung aus Auftrag tmdb/imdb/guid; Werk über job.work_id und downloaded_items; Konflikt einmal protokolliert; Serien-Regie „einzelne Folgen“; unbekannte Kennung), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.220.
 

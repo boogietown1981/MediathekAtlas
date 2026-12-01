@@ -3847,6 +3847,48 @@ def identity_tile_moves(c):
                 out.append((wid,host))
     return out
 
+def _norm_identity(m):
+    p=m.get('provider');r=str(m.get('reference_id') or '')
+    return ('IMDb' if p in ('OMDb','IMDb Offline') else p,r) if p and r else None
+
+def sibling_tile_moves(c,limit=2000):
+    """0.6.221 (BEFUND-06220: Doppelkacheln 85 → 89 – „Inspector Barnaby“, „Tinkas Welt“ u. a. bestanden nur aus NEUEN Werken der
+    Filmliste, deren ältere Geschwister ein Kachel-Lauf schon als Gäste in eine andere Kachel gesetzt hatte; bis zum nächsten
+    6-h-Lauf standen sie allein): neue Werke folgen ihren Geschwistern. Geschwister = Gäste, deren eigene Kachel (showkey aus
+    ihren Metadaten, wie release_guests) die Kachel des neuen Werks ist. Nur wenn
+    – alle Gäste dieser Herkunft in GENAU EINER Gastkachel stehen,
+    – jedes Werk der kleinen Kachel kein Gast ist und eine Kennung trägt, die schon einer dieser Gäste hat (gleiche Regel, die der
+      Lauf angewandt hätte – nichts Neues wird verbunden),
+    – die kleine Kachel nicht größer ist als die Zahl der Gäste (die Mehrheit bleibt maßgeblich).
+    [(work id, show_key)] für apply_topic_tiles. Read only."""
+    origin={}
+    for wid,show,meta in c.execute("""SELECT id,show_key,meta FROM works WHERE kind='series' AND json_valid(meta)
+            AND json_extract(meta,'$.tile_guest')=1 AND COALESCE(show_key,'')!=''"""):
+        try:m=json.loads(meta)
+        except ValueError:continue
+        if not m.get('title'):continue
+        own=showkey(dict(m,kind='series'))
+        if own==show:continue
+        o=origin.setdefault(own,{'hosts':set(),'ids':set(),'n':0})
+        o['hosts'].add(show);o['n']+=1
+        ident=_norm_identity(m)
+        if ident:o['ids'].add(ident)
+    out=[]
+    for own,o in origin.items():
+        if len(o['hosts'])!=1 or not o['ids']:continue
+        host=next(iter(o['hosts']))
+        rows=c.execute("SELECT id,state,meta FROM works WHERE kind='series' AND show_key=?",(own,)).fetchall()
+        if not rows or len(rows)>o['n']:continue
+        ok=True
+        for wid,state,meta in rows:
+            try:m=json.loads(meta or '{}')
+            except ValueError:ok=False;break
+            if m.get('tile_guest') or state not in ('matched','identified','manual') or _norm_identity(m) not in o['ids']:ok=False;break
+        if ok:
+            out+=[(r[0],host) for r in rows]
+            if len(out)>=limit:break
+    return out
+
 EDITION_STATES=('format','review','retry','pending')
 
 def edition_tile_moves(c):

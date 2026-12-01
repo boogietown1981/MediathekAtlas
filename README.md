@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.221: Nachbesserungen
+- Neue Folgen einer schon zusammengefassten Reihe landen gleich in der richtigen Kachel (keine kurzzeitigen Doppelkacheln mehr).
+- NFO-Prüfung lässt auch die Ordner von „Lokale Medien“ unberührt; Personenseite meldet, wenn die Titelübersicht noch aufgebaut wird.
+
 ## Neu in 0.6.220: Nachbesserungen
 - NFO-Prüfung für Downloads schreibt nur im Download-Ordner, nie in Archivordnern; übernimmt auch die Kennung aus dem Download selbst (z. B. Plex).
 - Personenseite: bei Serien „(einzelne Folgen)“ für Regie und Auftritte; Hinweis bei unbekannter Person.

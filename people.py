@@ -333,7 +333,7 @@ def person(root, catalog_db, nconst, name='', key='', tmdb=None, tconst=''):
     """Alles für die Personenseite. Ohne nconst nur über den Titel, aus dem die Seite geöffnet wurde (resolve_in_title);
     sonst nur der Name – keine freie Namenssuche."""
     out = {'name': name, 'imdb_id': '', 'professions': [], 'known_for': [], 'titles': [], 'biography': '',
-           'index': dict(STATUS), 'tmdb_configured': bool(key)}
+           'index': dict(STATUS, pending=not STATUS['at']), 'tmdb_configured': bool(key)}
     if not NM.match(str(nconst or '')) and name and TT.match(str(tconst or '')):
         archive = _archive()
         if archive is not None:

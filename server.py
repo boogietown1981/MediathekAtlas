@@ -2859,7 +2859,10 @@ def get_person(self,path):
 def download_nfo_roots(s=None):
     # 0.6.220 (BEFUND-06219 D1): geschrieben wird nur im aktuellen Download- und Zwischenspeicher-Ordner, nie in Archiven
     s=s or settings()
-    return [x for x in (s.get('download_dir',''),s.get('cache_dir') or '') if x],[x for x in (s.get('library_dirs') or []) if x]
+    # 0.6.221 (BEFUND-06220 D5): auch die Archivordner von „Lokale Medien“ (lokal.dirs) sind tabu
+    try:local_dirs=lokal.dirs(ROOT)
+    except Exception:local_dirs=[]
+    return [x for x in (s.get('download_dir',''),s.get('cache_dir') or '') if x],[x for x in list(s.get('library_dirs') or [])+local_dirs if x]
 
 @ROUTES.post('/api/download-nfo')
 def post_download_nfo(self,path,d):
