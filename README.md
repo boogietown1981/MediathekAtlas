@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.204
+# MediathekAtlas · 0.6.205
+
+## Neu in 0.6.205: weitere Sendungen in einer Kachel
+- Sendungen wie „heute journal update“, „ZDFzeit“, „hallo deutschland“ oder „Wahre Verbrechen“ stehen in einer Kachel, auch wenn die Mediathek die Folgen bestätigt und die Filmdatenbank die Reihe führt; jede Folge behält ihre Angaben.
+- Unter „Alle“ zählen alle Namen einer Serienkachel (Robin Hood mit TOGGOs „Robin Hood – Schlitzohr von Sherwood“ wieder ein Eintrag).
 
 ## Neu in 0.6.204 (mit 0.6.202/0.6.203): weniger doppelte Serienkacheln, Weiterschauen je Film
 - Vom Sender bestätigte Folgen einer Sendung stehen in der Kachel der Hauptkennung (In aller Freundschaft, Pfefferkörner, Biene Maja, Eisenbahn-Romantik); Kennung, Staffel und Folge bleiben. Nicht bei unklarer Lage (verschiedene Jahre, keine klare Mehrheit, Reihe ohne echt bestätigte Folge wie Heureka/Backstage).

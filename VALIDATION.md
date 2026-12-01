@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.205 – Doppelkacheln nach Probe 06205, alle Namen unter „Alle“ (1. Dezember 2026)
+- Automatisch: tests/test_v06205.py (Größte-Kennung-Kachel mit echtem Archiv, Gegenproben, zweiter Lauf still, Gäste behalten Kennung, Robin Hood unter „Alle“; jeweils gegen 0.6.204 rot), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.205.
+
 ## 0.6.204 – Korrektur BEFUND-06203 (30. November 2026)
 - Automatisch: tests/test_v06202.py IdentityTiles (Brokenwood eine Kachel, Gegenproben Staffel/Sender/fremder Name, Gäste ohne Pendeln), gesamte Suite, Node- und Browsertests. Am Mac: beide Wege, PRUEFLISTE in releases/0.6.204.
 

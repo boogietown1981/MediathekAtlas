@@ -1543,6 +1543,9 @@ def propagate_series(c,old_show,m):
     common={k:m[k] for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds') if k in m}
     for row in c.execute("SELECT * FROM works WHERE show_key=? AND state NOT IN ('manual','matched')",(old_show,)).fetchall():
         own=json.loads(row['meta'])
+        # 0.6.205: a guest of the tile (apply_topic_tiles marks it tile_guest) keeps its own identity; the tile's own works and
+        # works without identity follow as before
+        if own.get('tile_guest') and own.get('reference_id') and (own.get('provider'),str(own.get('reference_id')))!=(m.get('provider'),str(m.get('reference_id') or '')):continue
         # Every recognised episode propagates again; rewriting unchanged siblings made this quadratic per series.
         unchanged=all(own.get(k)==v for k,v in common.items())
         # 0.6.58 (Björns Diagnose 20.11. nachts: „BR retro“ 399-mal in 4,5 min neu eingeordnet, 165.000
@@ -3384,12 +3387,52 @@ def topic_majority_moves(c,tiles=None):
                     # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
                     # Kachel der führenden Kennung (show_key)
                     target=showkey(dict(dst['meta'],kind='series'))
-                    for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND show_key!=? AND json_valid(meta)
+                    for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND json_valid(meta)
+                            AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
                             AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
                             AND (state IN ('matched','manual') OR (state='identified' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1))""",
                             (topic,target,src['provider'],src['reference_id'])).fetchall():
                         tiles.append((wid,target))
+            if tiles is not None:_size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles)
     return moves
+
+TILE_HOST_ENDED_YEARS=5
+def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles):
+    """0.6.205 (Probe 06205 nach 0.6.204: heute journal update IMDb 1060 / ZDF 9 bestätigt, ZDFzeit IMDb 121 / ZDF 25, TRU DOKU,
+    hallo deutschland, Wahre Verbrechen TVDB 391 / ZDF 36, Dein Song): führt keine Kennung die andere (bestätigte Senderfolgen, aber
+    eine viel größere Datenbank-Reihe), stehen alle Werke der kleineren Kennungen in der Kachel der größten – Kennung, Staffel,
+    Folge bleiben. Die größte ist eine Datenbank-Reihe mit ≥ TOPIC_MAJORITY_MIN Werken und ≥ ×3 jeder kleineren, die größte des
+    Namens über alle Themen, keine IMDb-Reihe ohne (echte) Folgen und für Senderfolgen keine seit über 5 Jahren beendete IMDb-Reihe
+    (Heureka 1986–1991). Nie dieselbe Datenbank, nie Datenbank-Reihen mehr als ein Jahr auseinander."""
+    import broadcaster
+    host=max(ids,key=lambda e:(e['works'],e['confirmed'],e['reference_id']))
+    if host['provider'] in broadcaster.PROVIDERS or host['works']<TOPIC_MAJORITY_MIN or no_eps(host):return
+    if largest.get(k,(0,None))[1]!=(host['provider'],host['reference_id']):return
+    ended=None;known=host['provider']!='IMDb Offline'
+    if host['provider']=='IMDb Offline':
+        import imdb_archive
+        archive=imdb_archive.ACTIVE
+        try:
+            if getattr(archive,'updated',0) and hasattr(archive,'_lookup'):
+                info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(host['reference_id'],),('series_years',host['reference_id']))
+                ended=info[0]['endYear'] if info else None;known=bool(info)
+        except Exception:ended=None
+    target=showkey(dict(host['meta'],kind='series'))
+    for src in ids:
+        if src is host or src['provider']==host['provider']:continue
+        if host['works']<TOPIC_MAJORITY_RATIO*max(1,src['works']):continue
+        sender=src['provider'] in broadcaster.PROVIDERS
+        if sender and (not known or (ended and ended<time.gmtime().tm_year-TILE_HOST_ENDED_YEARS)):continue
+        if not sender:
+            a,b=src['meta'].get('year'),host['meta'].get('year')
+            try:
+                if a and b and abs(int(a)-int(b))>1:continue
+            except (TypeError,ValueError):pass
+        for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual')
+                AND json_valid(meta) AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+                AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
+                (topic,target,src['provider'],src['reference_id'])).fetchall():
+            if (wid,target) not in tiles:tiles.append((wid,target))
 
 def row_meta(row):
     try:return json.loads(row['meta'] or '{}')
@@ -3529,9 +3572,12 @@ def topic_tile_moves(c):
     return tiles
 
 def apply_topic_tiles(c,tiles):
+    """Writes [(work id, show_key)]; the work is marked tile_guest (propagate_series leaves its identity). Counts changed works
+    (also a guest placed by 0.6.202–0.6.204 that only gets the mark now)."""
     done=0
     for wid,show in tiles:
-        done+=c.execute('UPDATE works SET show_key=? WHERE id=? AND show_key!=?',(show,wid,show)).rowcount
+        done+=c.execute("""UPDATE works SET show_key=?,meta=json_set(meta,'$.tile_guest',1) WHERE id=? AND json_valid(meta)
+            AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)""",(show,wid,show)).rowcount
     return done
 
 def apply_topic_majority(c,moves):

@@ -1203,7 +1203,7 @@ class Service:
                     c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(catalog.key(entry['source']['topic']),recognized['provider'],recognized['reference_id'],json.dumps(recognized)))
                 if row['show_key'] and catalog.tile_guest(row['show_key'],catalog.row_meta(row),recognized):
                     # 0.6.202: Gast-Folge bleibt in der Kachel der führenden Kennung und schiebt ihre Kennung nicht auf die Gastgeber
-                    c.execute("UPDATE works SET show_key=? WHERE id=? AND kind='series'",(row['show_key'],dest))
+                    c.execute("UPDATE works SET show_key=?,meta=json_set(meta,'$.tile_guest',1) WHERE id=? AND kind='series' AND json_valid(meta)",(row['show_key'],dest))
                 elif row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)
                 elif metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title']) and not catalog.portal_identity(recognized):
                     peers=c.execute("SELECT * FROM works WHERE topic=? AND kind='unknown' AND state NOT IN ('manual','matched')",(entry['source']['topic'],)).fetchall()
