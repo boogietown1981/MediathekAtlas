@@ -31,7 +31,31 @@ def allowed(url):
         u = urllib.parse.urlsplit(url)
     except ValueError:
         return False
-    return u.scheme == 'https' and (u.hostname or '') in HOSTS and not u.username and not u.password
+    try:
+        port = u.port
+    except ValueError:
+        return False
+    # 0.6.243 (BEFUND-06242 S1): nur der Standardport 443 – kein „img.ardmediathek.de:8443“
+    return (u.scheme == 'https' and (u.hostname or '') in HOSTS and not u.username and not u.password and port in (None, 443)
+            and (u.netloc.rsplit('@', 1)[-1].lower() in (u.hostname, u.hostname + ':443')))
+
+
+class _Redirect(__import__('urllib.request').request.HTTPRedirectHandler):
+    """0.6.243 (BEFUND-06242 S2): Umleitungen nur zu erlaubten Sender-Bildservern (allowed), sonst Abbruch."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed(newurl):
+            raise ValueError('Umleitung zu fremder Adresse')
+        import core
+        core.public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open(url):
+    import urllib.request
+    import core
+    core.public_url(url)
+    req = urllib.request.Request(url, headers={'User-Agent': core.UA})
+    return urllib.request.build_opener(_Redirect()).open(req, timeout=FETCH_TIMEOUT)
 
 
 def folder(root):
@@ -74,8 +98,7 @@ def fetch(root, url, opener=None):
         return hit
     try:
         if opener is None:
-            import core
-            opener = lambda u: core.open_url(u, timeout=FETCH_TIMEOUT)
+            opener = _open
         with opener(url) as r:
             data = r.read(MAX_BYTES + 1)
     except Exception:

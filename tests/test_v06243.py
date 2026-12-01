@@ -41,5 +41,34 @@ class NetshareDialog(unittest.TestCase):
         self.assertIn("const mode=()=>{status('');", js)
 
 
+class SenderImageHardening(unittest.TestCase):
+    """BEFUND-06242 S1/S2."""
+    def test_port_only_443(self):
+        import sender_images
+        self.assertTrue(sender_images.allowed('https://img.ardmediathek.de/x.jpg'))
+        self.assertTrue(sender_images.allowed('https://img.ardmediathek.de:443/x.jpg'))
+        for bad in ('https://img.ardmediathek.de:8443/x.jpg', 'https://www.zdf.de:80/x', 'https://www.zdf.de:abc/x', 'https://www.zdf.de:0/x'):
+            self.assertFalse(sender_images.allowed(bad), bad)
+
+    def test_redirects_only_to_sender_hosts(self):
+        import urllib.request
+        import sender_images
+        h = sender_images._Redirect()
+        req = urllib.request.Request('https://www.zdf.de/a.jpg')
+        for bad in ('https://evil.example/x.jpg', 'https://img.ardmediathek.de:8443/x', 'http://www.zdf.de/x.jpg'):
+            with self.assertRaises(ValueError, msg=bad):
+                h.redirect_request(req, None, 302, 'Found', {}, bad)
+        with mock.patch('core.public_url', side_effect=lambda u: u):
+            new = h.redirect_request(req, None, 302, 'Found', {}, 'https://epg-image.zdf.de/b.jpg')
+        self.assertEqual(new.full_url, 'https://epg-image.zdf.de/b.jpg')
+
+    def test_default_opener_is_restricted(self):
+        import sender_images
+        with mock.patch.object(sender_images, '_open', side_effect=ValueError('Umleitung zu fremder Adresse')) as o, \
+                tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(sender_images.fetch(Path(tmp), 'https://www.zdf.de/a.jpg'))
+        o.assert_called_once_with('https://www.zdf.de/a.jpg')
+
+
 if __name__ == '__main__':
     unittest.main()

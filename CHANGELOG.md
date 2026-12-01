@@ -1,3 +1,10 @@
+## 0.6.243 – Härtung Senderbilder (BEFUND-06242 S1/S2), Laufzeit je Abschnitt, NFS-Meldung; auf 0.6.242
+- S1: sender_images.allowed nur mit Standardport 443 („img.ardmediathek.de:8443“ → 404).
+- S2: Laden folgt Umleitungen nur zu den festen Sender-Bildservern (eigener Redirect-Handler, zusätzlich core.public_url); sonst kein Bild (Weiterleitung an die ursprüngliche Adresse wie bisher).
+- Kachel-Lauf: neues Ereignis catalog_tile_pass_seconds mit der Dauer je Abschnitt (majority_read/_write, foreign, orphans, topic_tiles_read/_write, identity, rules, stale) und Zugzahlen – Grundlage für die Laufzeit-Arbeit.
+- NFS/SMB-Dialog (BEFUND-06241): Umschalten löscht die letzte Meldung.
+- Tests: tests/test_v06243.py.
+
 ## 0.6.242 – Senderbilder lokal zwischenspeichern; NFS-Einleitung; auf 0.6.241
 - Neu sender_images.py: ARD-/ZDF-Bilder (nur feste Bild-Server, https, JPEG/PNG/WebP ≤ 4 MB) liegen nach dem ersten Laden in <Datenordner>/cache/sender_images (höchstens 300 MB, älteste zuerst gelöscht). Der Senderbild-Durchgang (alle 10 min) lädt je Lauf bis zu 30 fehlende Bilder von Filmen vor (Ereignis film_sender_pictures_cached).
 - Route /api/sender-image?u=…&token=… (Seitenschlüssel wie /api/kids-image) liefert die Datei vom eigenen Rechner; fehlt sie, einmal holen, sonst Weiterleitung zur Senderadresse (kein offener Weiterleiter: andere Adressen 404). Oberfläche: window.atlasArtUrl in Filmliste, Detail, Titelseite, Gesamtkatalog, Merkliste, Ansehen-Modus, Portal-Titel.

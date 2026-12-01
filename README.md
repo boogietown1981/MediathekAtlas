@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.243: Sicherheit und Messung
+Senderbilder werden nur noch von den Bildservern der Sender auf dem Standardport geladen, auch bei Umleitungen. Der Kachel-Lauf protokolliert seine Dauer je Abschnitt.
+
 ## Neu in 0.6.242: Senderbilder schneller
 Cover von ARD- und ZDF-Filmen werden einmal auf dem eigenen Rechner abgelegt und erscheinen danach sofort.
 

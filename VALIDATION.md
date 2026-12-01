@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.243 – Härtung, Messung (1. Dezember 2026)
+- Cloud: test_v06243 (Port nur 443, Umleitungen nur zu Sender-Bildservern, Standard-Opener eingeschränkt, catalog_tile_pass_seconds mit allen Abschnitten, Dialog-Meldung), volle Suite, Node-, Klicktests.
+- Mac: S1/S2 wie in BEFUND-06242 erneut; Ereignis catalog_tile_pass_seconds im ersten Lauf (Werte je Abschnitt bitte in den Befund).
+
 ## 0.6.242 – Senderbilder-Zwischenspeicher (1. Dezember 2026)
 - Cloud: test_v06242 (erlaubte Server, einmal laden, keine Nicht-Bilder/zu große, Aufräumen, Vorladen fehlender Filmbilder, Route über echten HTTP-Weg: 200 aus Zwischenspeicher, 302 bei Fehlschlag, 404 fremde Adresse; Oberfläche verdrahtet), volle Suite, Node-, Klicktests.
 - Mac: Ansehen-Modus „10 Fakten zum Christentum“ ohne Browser-Zwischenspeicher – Bild aus /api/sender-image; Ereignis film_sender_pictures_cached; Größe des Ordners cache/sender_images.
