@@ -21,6 +21,12 @@ def issues(meta,c,work_only=False):
     if c.get('similarity',0)<.985:errors.append('Titel nicht eindeutig genug')
     if (c.get('year_mismatch') or (meta.get('year') and c.get('year') and meta['year']!=c['year'])) and not year_close(meta,c):
         errors.append('Erscheinungsjahr widersprüchlich')
+    # 0.6.263 (Mac-Befund 0.6.262: „The Four Seasons (2002)“ stand auf tt4009722 – IMDb-Eintrag ohne Jahr, ohne Laufzeit, ohne
+    # Bewertung): ein Film mit bekanntem Jahr wird keinem IMDb-Archiv-Film zugeordnet, der weder Jahr noch Laufzeit kennt –
+    # gleicher Name allein ist kein Beleg. Mit Kennung aus der NFO (reason) bleibt er erlaubt.
+    if (meta.get('kind')=='movie' and meta.get('year') and c.get('kind')=='movie' and c.get('provider')=='IMDb Offline'
+            and not c.get('year') and not reference_runtime(c) and 'NFO' not in str(c.get('reason') or '')):
+        errors.append('IMDb-Eintrag ohne Jahr und Laufzeit – Name allein ist kein Beleg')
     # Short clips may share a valid *show* title. They can receive the series
     # identity, but never a verified full-episode identity.
     suspicious=bool(c.get('video_role_needs_review'))

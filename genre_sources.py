@@ -53,7 +53,7 @@ _WHOLE = {"children's": 'Kinder', 'children': 'Kinder', 'family': 'Familie', 'hi
           'documentary': 'Dokumentation', 'docudrama': 'Dokumentation', 'nature documentary': 'Dokumentation',
           'travel documentary': 'Reise', 'cooking show': 'Kochen', 'cooking': 'Kochen', 'sports': 'Sport',
           'short film': 'Kurzfilm', 'musical': 'Musical', 'music': 'Musik', 'concert film': 'Musik',
-          'satire': 'Satire', 'political satire': 'Satire', 'comedy-drama': ['Komödie', 'Drama'],
+          'satire': 'Satire', 'political satire': 'Satire', 'parody': 'Satire', 'spoof': 'Satire', 'comedy-drama': ['Komödie', 'Drama'],
           'comedy drama': ['Komödie', 'Drama'], 'romantic comedy': ['Romantik', 'Komödie'],
           'crime thriller': ['Krimi', 'Thriller'], 'crime drama': ['Krimi', 'Drama']}
 # „… film“, „… television series“ usw. nennen nur das Medium
@@ -199,7 +199,7 @@ def parse(bindings):
         item, b = rows[0]
         v = lambda k: (b.get(k) or {}).get('value') or ''
         article = v('article')
-        out[ref] = {'qid': item, 'genres': genres(_split(v('genres'), 20)), 'directors': _split(v('directors')),
+        out[ref] = {'qid': item, 'genres': genres(_split(v('genres'), 20)), 'raw_genres': _split(v('genres'), 6), 'directors': _split(v('directors')),
                     'writers': _split(v('writers')), 'series': _split(v('series'), 1)[0] if _split(v('series'), 1) else '',
                     'dewiki': article if article.startswith('https://de.wikipedia.org/') else ''}
     return out
@@ -256,7 +256,7 @@ def apply(c, asked, answers, now=None):
                 c.execute('UPDATE works SET meta=? WHERE id=?', (json.dumps(m), wid))
                 touched += 1
                 if len(samples) < 20:
-                    samples.append({'title': str(title or '')[:80], 'genres': found['genres'], 'qid': found['qid'],
+                    samples.append({'title': str(title or '')[:80], 'genres': found['genres'], 'wikidata': found.get('raw_genres') or [], 'qid': found['qid'],
                                     'directors': found['directors'][:2]})
     tried = {k: t for k, t in tried.items() if now - float(t) < 2 * RETRY}
     catalog.set_state(c, 'wikidata_genre_tried', tried)
@@ -307,30 +307,50 @@ def audience_text(a):
     return (' · '.join(parts) + ' (ARD)') if parts else ''
 
 
+# 0.6.263 (Mac-Befund 0.6.262 K1: „Anna im Land der tausend Seen“ stand an Stelle 274 von 1.236 – erst nach 5–7 h): Reihenfolge
+# nach Kinderhinweisen, nur zum Vorziehen, nie als Beleg – Kindersender, bekannte Kinderreihe im Namen, Kinderwort im Text
+KIDS_WORDS = re.compile(r'(?i)\b(?:kinder\w*|kika|zeichentrick\w*|trickfilm\w*|märchen\w*|familienfilm\w*|'
+                        r'ab \d{1,2} jahren|für (?:die )?ganze familie|jugendliche\w*|schüler\w*)\b')
+
+
+def ard_priority(row):
+    import broadcaster
+    import catalog
+    channel = str(row.get('channel') or '').strip().lower()
+    names = ' '.join(str(row.get(k) or '') for k in ('topic', 'title'))
+    if channel in catalog.KIDS_CHANNELS:
+        return 0
+    if broadcaster.KIDS_HINT.search(names):
+        return 1
+    if KIDS_WORDS.search(names + ' ' + str(row.get('description') or '')):
+        return 2
+    return 3
+
+
 def ard_candidates(c, limit=60, now=None):
-    """Werke ohne Genre mit aktivem ARD-Angebot: je Reihe (show_key) bzw. Film ein Angebot. Returns
-    [(Schlüssel, kind, show_key oder '', work_id, payload)]."""
+    """Werke ohne Genre mit aktivem ARD-Angebot: je Reihe (show_key) bzw. Film ein Angebot, Kinderhinweise zuerst.
+    Returns [(Schlüssel, kind, show_key oder '', work_id, payload)]."""
     import broadcaster
     import catalog
     now = time.time() if now is None else now
     tried = catalog.get_state(c, 'ard_kids_tried', {}) or {}
-    out, seen = [], set()
+    found = {}
     for wid, kind, show, payload in c.execute(
             """SELECT w.id,w.kind,COALESCE(w.show_key,''),o.payload FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1
             WHERE w.kind IN ('movie','series') AND w.state!='manual'
             AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
             AND json_extract(o.payload,'$.url_website') LIKE '%ardmediathek.de/%' ORDER BY w.id"""):
         key = ('show:' + show) if kind == 'series' and show else 'work:%s' % wid
-        if key in seen or (key in tried and now - float(tried[key] or 0) < RETRY):
+        if key in tried and now - float(tried[key] or 0) < RETRY:
             continue
         row = json.loads(payload or '{}')
+        prio = ard_priority(row)
+        if key in found and found[key][0] <= prio:
+            continue
         if not broadcaster.reference(row):
             continue
-        seen.add(key)
-        out.append((key, kind, show if kind == 'series' else '', wid, row))
-        if len(out) >= limit:
-            break
-    return out
+        found[key] = (prio, len(found) if key not in found else found[key][1], (key, kind, show if kind == 'series' else '', wid, row))
+    return [entry for _, _, entry in sorted(found.values(), key=lambda x: (x[0], x[1]))][:limit]
 
 
 def ard_apply(c, answers, now=None):

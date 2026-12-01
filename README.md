@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.262
+# MediathekAtlas · 0.6.263
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.263: „Ohne Genre“ sofort, Reihengenre auch bei wenigen Folgen
+Der Werkkatalog-Filter „Ohne Genre“ bei Reihen lädt wieder in Sekundenbruchteilen statt Minuten. Trägt eine Reihe nur ein oder zwei Folgen mit Genre und stimmen sie überein, gilt das Genre für alle Folgen (nicht bei Sammelthemen und Riesenreihen). Kinderreihen werden bei der ARD zuerst gefragt. Filme mit Jahr werden keinem IMDb-Eintrag ohne Jahr und Laufzeit mehr zugeordnet.
 
 ## Neu in 0.6.262: Genre aus Wikidata und ARD-Kinderkennzeichen
 Werke ohne Genre fragen Wikidata über ihre vorhandene TMDB-/IMDb-Kennung (Genre, Regie, Drehbuch, Filmreihe, Wikipedia-Artikel als Beleg). Die ARD-Sendungsseite liefert Kinderinhalt, Zielgruppe und FSK; Kinderinhalt wird Genre „Kinder“ (Kinderecke weiter nur über Freigabe). Folgen einer erkannten Reihe bekommen deren Genre. Gemessene Wirkung laut Mac-Probe: klein (Wikidata kennt nur einen Teil der Kennungen).

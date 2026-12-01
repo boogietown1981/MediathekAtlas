@@ -1256,6 +1256,12 @@ def category_labels(c):
         for name in categories.of_label(raw):out.setdefault(name,[]).append(raw)
     return out
 
+# 0.6.263 (Mac-Befund 0.6.262 L1: Filter „Ohne Genre“ bei Reihen 188–240 s – die korrelierte Unterabfrage prüfte je
+# genrelosem Werk alle Folgen seiner Reihe, bei SR info mit ~3.000 Folgen quadratisch): die Menge der Reihen mit Genre
+# einmal je Abfrage bilden (nicht korreliert, SQLite legt sie einmal als Zwischenindex an), wie tree()
+SHOWS_WITH_GENRE=("SELECT s.show_key FROM work_genres g JOIN works s ON s.id=g.work_id "
+                  "WHERE s.kind='series' AND COALESCE(s.show_key,'')!=''")
+
 def category_clause(c,genre):
     """SQL filter for a fixed category, 'Unklassifiziert', 'Sonstige' or (classic tree in
     Verwaltung → Werkkatalog) one raw genre exactly as stored."""
@@ -1265,10 +1271,10 @@ def category_clause(c,genre):
         # 0.6.261 (Björn 1.12.: „Unbekannt“ bei Reihen änderte sich nach dem Genre-Nachtrag kaum): eine Reihe ist nur
         # unbekannt, wenn keine ihrer Folgen ein Genre trägt – wie tree() zählt
         return ("NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND (w.kind!='series' OR COALESCE(w.show_key,'')='' OR "
-                "NOT EXISTS(SELECT 1 FROM works s INDEXED BY work_show JOIN work_genres g ON g.work_id=s.id WHERE s.show_key=w.show_key AND s.kind='series'))"),[]
+                "w.show_key NOT IN ("+SHOWS_WITH_GENRE+"))"),[]
     if text==UNKNOWN_EPISODES:
         return ("NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND w.kind='series' AND COALESCE(w.show_key,'')!='' AND "
-                "EXISTS(SELECT 1 FROM works s INDEXED BY work_show JOIN work_genres g ON g.work_id=s.id WHERE s.show_key=w.show_key AND s.kind='series')"),[]
+                "w.show_key IN ("+SHOWS_WITH_GENRE+")"),[]
     if text==categories.UNCLASSIFIED:
         return 'NOT '+CLASSIFIED_SQL,[]
     labels=category_labels(c)
@@ -6068,6 +6074,9 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
                 common=c.execute('SELECT g.genre,COUNT(*) n '+own+' GROUP BY g.genre ORDER BY n DESC,g.genre LIMIT 3',
                     (row['show_key'],BACKFILL_SOURCE)).fetchall()
                 picked=[g for g,n in common if n*3>=with_genre*2] if with_genre>=BACKFILL_MIN_SIBLINGS else []
+                few=False
+                if not picked and 0<with_genre<BACKFILL_MIN_SIBLINGS:
+                    picked=few_sibling_genres(c,row['show_key'],with_genre,common);few=bool(picked)
                 # 0.6.261 (Diagnose 0.6.259: DW-Beiträge von 7 min unter der Reihe „Deutschland“ bekamen Drama/Thriller):
                 # typische Länge der Geschwister mit eigenem Genre, um kurze fremde Beiträge zu erkennen
                 typical=0
@@ -6077,14 +6086,16 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
                         AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'')!=? GROUP BY w.id LIMIT 60""",
                         (row['show_key'],BACKFILL_SOURCE)) if d)
                     typical=lengths[len(lengths)//2] if lengths else 0
-                siblings[row['show_key']]=(picked,typical)
-            found,typical=siblings[row['show_key']];source=BACKFILL_SOURCE
+                siblings[row['show_key']]=(picked,typical,few)
+            found,typical,few=siblings[row['show_key']];source=BACKFILL_SOURCE
             if found and typical:
                 own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(row['id'],)).fetchone()[0] or 0
                 if own_len and own_len<BACKFILL_SHORT_SECONDS and own_len<typical*0.4:
                     found=[]
                     if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
         if not found:continue
+        if source==BACKFILL_SOURCE and row['kind']=='series' and siblings.get(row['show_key'],(0,0,False))[2] and stats is not None:
+            stats['reihe_wenige_einhellig']=stats.get('reihe_wenige_einhellig',0)+1
         m['genres']=found;m['genre_source']=source
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
         for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row['id'],g))
@@ -6097,6 +6108,23 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
 BACKFILL_FICTION=frozenset({'Drama','Thriller','Krimi','Romantik','Komödie','Horror','Action','Science-Fiction','Fantasy',
                             'Seifenoper','Abenteuer','Mystery','Western','Krieg','Erotik','Historie'})
 BACKFILL_SHORT_SECONDS=20*60
+
+# 0.6.263 (Björn 1.12. 23:10: „wenn eine Serie eindeutig … zu einem Genre gehört, gehören auch alle Folgen dazu“; Mac-Probe
+# 0.6.263: 335 der 426 Reihen mit einzelnen Folgen ohne Genre scheiterten an „mindestens 3 Folgen mit eigenem Genre“):
+# eine Reihe mit nur 1–2 Folgen mit eigenem Genre gilt als eindeutig, wenn diese Folgen dasselbe Genre tragen (Schnittmenge),
+# die Reihe kein Sammelthema ist („Filme im MDR“, „Doku“) und die Folgen mit Genre keine verschwindende Minderheit sind
+# (Reihe höchstens FEW_SIBLINGS_MAX_WORKS Folgen oder mindestens 10 % mit Genre) – eine falsche Einzelzuordnung unter
+# 3.000 Nachrichtenbeiträgen (SR info) breitet sich so nicht aus.
+FEW_SIBLINGS_MAX_WORKS=40
+
+def few_sibling_genres(c,show_key,with_genre,common):
+    import broadcaster
+    total,topic=c.execute("""SELECT COUNT(*),MAX(topic) FROM works WHERE show_key=? AND kind='series'
+        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""",(show_key,)).fetchone()
+    if not total or (total>FEW_SIBLINGS_MAX_WORKS and with_genre*10<total):return []
+    if topic and broadcaster.CONTAINER.search(str(topic)):return []
+    return [g for g,n in common if n==with_genre]
+
 
 def heal_header_canon(c):
     """0.6.261 (BEFUND-06260 H3): vor 0.6.260 gespeicherte Kopfzeilen-Genres in der Schreibweise von HEADER_CANON
