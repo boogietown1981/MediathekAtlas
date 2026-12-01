@@ -1,3 +1,9 @@
+## 0.6.225 – Serienvorlage nachgeschärft (BEFUND-06224); auf 0.6.224
+- Senderkennungen (ARD Mediathek, ZDF Mediathek) als Vorlage nur für Sender ihrer Familie: Panorama (ARD) ← ZDF, Klartext (ZDF) ← ARD/rbb, Prisma (hr) ← ORF, Tagesgespräch (BR) ← SRF, Aufgeklärt (ZDF) ← SRF, Reporter (funk) ← SRF werden abgewiesen (`SENDER_PROVIDER_FAMILIES`). Gemeinsame Sender (KiKA, 3sat, arte, funk, phoenix) gehören zu beiden.
+- Datenbank-Kennungen für eine Familie, die die Kennung nicht führt: nur wenn die Familie darunter schon in der Kachel steht (Tatort ← SRF/ORF, Sturm der Liebe ← ORF, Bergdoktor/ESC ← SRF); hat sie eine eigene gleichnamige Sendung ohne Datenbank-Kennung, erst ab 3 bestätigten Werken (Puls, Rundschau, nano-IMDb ← ZDF). Kommt sie gar nicht vor, wird abgewiesen; die Erkennung sucht dann wie gewohnt.
+- Hinweis nano: Eine Vorlage gilt nur, wenn das Thema genau eine hat; „nano“ hat fünf und bekommt deshalb unabhängig davon keine.
+- Vorschau-Probe werkzeuge/probe_06225_vorlagen.py. tests/test_v06225.py (7 Senderfälle aus BEFUND-06224, Tatort, nano, gemeinsame Sender).
+
 ## 0.6.224 – Nachbesserung BEFUND-06223 (V1, H1, L1); auf 0.6.223
 - V1: Die Serienvorlage weist ein Angebot einer anderen Senderfamilie nur noch ab, wenn diese Familie eine eigene gleichnamige Sendung ohne Datenbank-Kennung hat (≥ 3 Werke, `catalog.own_sister_sendung`; wie `foreign_identity_moves`). Koproduktionen und Übernahmen (Tatort ← SRF/ORF, nano ← ZDF, Sturm der Liebe ← ORF, Bergdoktor/Traumschiff/Dupin/ESC/Literaturclub/1000 Tricks …) behalten die Vorlage; abgewiesen bleiben gleichnamige fremde Sendungen (Rundschau, Puls, Reporter, Klartext …).
 - H1: `stale_guest_identity_moves` läuft nach den Kachel-Läufen, die die Gäste erst bilden (Helix, „Märchen“ tt11664260 schon im ersten Leerlauf nach dem Update).

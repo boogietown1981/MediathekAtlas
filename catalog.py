@@ -3594,19 +3594,26 @@ def family_foreign(channel,families):
     mine=channel_families(channel)
     return bool(mine and families and not mine&set(families))
 
-def identity_families(c,meta,cache=None):
-    """Familien einer Datenbank-Serienkennung aus den Werken ihrer Kachel (show_key-Index). cache: dict je Lauf."""
+def identity_channels(c,meta,cache=None):
+    """0.6.225: {sender: [Werke, bestätigte]} der Werke unter dieser Kennung in ihrer Kachel (show_key-Index). cache: dict je Lauf."""
     provider=meta.get('provider');ref=str(meta.get('reference_id') or '')
-    if not provider or not ref or not meta.get('title'):return set()
+    if not provider or not ref or not meta.get('title'):return {}
     show=showkey(dict(meta,kind='series'))
     if cache is not None and (show,provider,ref) in cache:return cache[(show,provider,ref)]
     counts={}
-    for ch,n in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*) FROM works WHERE show_key=? AND kind='series' AND json_valid(meta)
+    for ch,n,ok in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*),TOTAL(state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1)
+            FROM works WHERE show_key=? AND kind='series' AND json_valid(meta)
             AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=? GROUP BY 1""",(show,provider,ref)):
-        if ch:counts[ch]=n
-    out=host_families(counts)
-    if cache is not None:cache[(show,provider,ref)]=out
-    return out
+        if ch:counts[ch]=[n,int(ok)]
+    if cache is not None:cache[(show,provider,ref)]=counts
+    return counts
+
+def identity_families(c,meta,cache=None):
+    """Familien einer Serienkennung aus den Werken ihrer Kachel (host_families)."""
+    return host_families({ch:v[0] for ch,v in identity_channels(c,meta,cache).items()})
+
+# 0.6.225 (BEFUND-06224): Senderkennungen gehören der Familie ihres Anbieters (ARD-Mediathek-Kennung „Panorama“ nicht für ZDF).
+SENDER_PROVIDER_FAMILIES={'ARD Mediathek':'ard','ZDF Mediathek':'zdf'}
 
 def own_sister_sendung(c,title,mine,cache=None):
     """0.6.224: hat die Senderfamilie ``mine`` eine eigene gleichnamige Sendung ohne Datenbank-Kennung (Kachel des Namens ohne Jahr,
@@ -3624,15 +3631,33 @@ def own_sister_sendung(c,title,mine,cache=None):
     return out
 
 def foreign_to_identity(c,channel,meta,cache=None):
-    """0.6.223: passt der Sender eines Angebots familienfremd nicht zur Kennung ``meta``?
-    0.6.224 (BEFUND-06223 V1: Tatort ← SRF/ORF, nano ← ZDF, Sturm der Liebe ← ORF, Bergdoktor ← SRF … wären abgewiesen worden):
-    fremd nur, wenn die eigene Familie außerdem eine gleichnamige Sendung ohne Datenbank-Kennung hat (BR-„Rundschau“, BR-„PULS“) –
-    wie bei foreign_identity_moves. Koproduktionen und Übernahmen behalten die Vorlage."""
-    if not channel or (meta or {}).get('provider') not in DATABASE_SERIES_PROVIDERS:return False
-    mine=channel_families(channel)
+    """Passt der Sender eines Angebots nicht zur Kennung ``meta`` (Serienvorlage beim Import und in der Erkennung)?
+    0.6.223: fremd = Senderfamilie außerhalb der Familien, die die Kennung führen (BR-„Rundschau“ ← SRF-TVDB).
+    0.6.224 (BEFUND-06223 V1): Koproduktionen/Übernahmen nicht abweisen.
+    0.6.225 (BEFUND-06224):
+    – Senderkennung (ARD/ZDF Mediathek): fremd, wenn der Sender nicht zur Familie des Anbieters gehört (Panorama ARD ← ZDF,
+      Klartext ZDF ← ARD, Prisma hr ← ORF, Tagesgespräch BR ← SRF, Aufgeklärt ZDF ← SRF, Reporter funk ← SRF).
+    – Datenbank-Kennung: nicht fremd, wenn die Familie die Kennung führt; sonst
+      · hat die Familie eine eigene gleichnamige Sendung ohne Datenbank-Kennung: fremd, außer ≥ FOREIGN_SISTER_MIN ihrer Werke unter
+        der Kennung sind bestätigt (Puls, Rundschau, Operation Autsch!, Ein Sommer in …),
+      · sonst nur dann zugehörig, wenn die Familie unter dieser Kennung schon in der Kachel steht (Tatort ← SRF/ORF, Sturm der Liebe ←
+        ORF, Bergdoktor/ESC ← SRF …); kommt sie dort gar nicht vor: fremd."""
+    provider=(meta or {}).get('provider')
+    if not channel or not provider:return False
+    ch=str(channel).strip().lower();mine=channel_families(ch)
     if not mine:return False
-    if not family_foreign(str(channel).strip().lower(),identity_families(c,meta,cache)):return False
-    return own_sister_sendung(c,meta.get('title'),mine,cache)
+    if provider in SENDER_PROVIDER_FAMILIES:
+        if not meta.get('reference_id'):return False
+        return SENDER_PROVIDER_FAMILIES[provider] not in mine
+    if provider not in DATABASE_SERIES_PROVIDERS:return False
+    chans=identity_channels(c,meta,cache)
+    fams=host_families({k:v[0] for k,v in chans.items()})
+    if not fams or not family_foreign(ch,fams):return False
+    n=confirmed=0
+    for k,(works,ok) in chans.items():
+        if channel_families(k)&mine:n+=works;confirmed+=ok
+    if own_sister_sendung(c,meta.get('title'),mine,cache):return confirmed<FOREIGN_SISTER_MIN
+    return n==0
 
 def prefer_topic_majority(c,recognized,source):
     """0.6.198, live path: an unverified series result joins the leading identity of the same name and topic. None otherwise."""

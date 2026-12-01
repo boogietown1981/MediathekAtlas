@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.225: genauere Zuordnung gleichnamiger Sendungen
+- Gleichnamige Sendungen verschiedener Sender (Panorama, Klartext, Prisma, Reporter …) übernehmen die Kennung des anderen Senders nicht mehr; gemeinsam gezeigte Serien (Tatort, Bergdoktor …) weiterhin schon.
+
 ## Neu in 0.6.224: Nachbesserung
 - Serien, die mehrere Sender gemeinsam zeigen (Tatort, Bergdoktor, Sturm der Liebe, nano …), werden bei neuen Folgen wieder sofort erkannt.
 

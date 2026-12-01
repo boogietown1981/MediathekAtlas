@@ -45,13 +45,13 @@ class Coproductions(base.Base):
         """reporter/klartext/rundschau/puls: die andere Familie hat ihre eigene gleichnamige Sendung."""
         puls = {'title': 'Puls', 'provider': 'TMDB', 'reference_id': '206710', 'year': 2013}
         self.put('s', puls, 30, 'Puls', channel='SRF')
-        self.assertFalse(catalog.foreign_to_identity(self.c, 'BR', puls))
+        self.put('m', puls, 1, 'Puls', 'matched', channel='BR', verified=True)       # ein bestätigtes BR-Werk bleibt (BEFUND-06223)
+        self.assertFalse(catalog.foreign_to_identity(self.c, 'BR', puls))           # BR steht unter der Kennung, keine eigene Sendung
         self.put('p', self.sendung('PULS'), 2, 'PULS', 'format', channel='BR')
-        self.assertFalse(catalog.foreign_to_identity(self.c, 'BR', puls))           # Schwester zu klein
         self.put('q', self.sendung('PULS'), 2, 'PULS', 'format', channel='ARD')
-        self.assertTrue(catalog.foreign_to_identity(self.c, 'BR', puls))            # BR+ARD = 4 Werke derselben Familie
+        self.assertTrue(catalog.foreign_to_identity(self.c, 'BR', puls))            # BR+ARD = 4 Werke eigene Sendung, 1 bestätigt
         self.assertFalse(catalog.foreign_to_identity(self.c, 'SRF', puls))
-        self.assertFalse(catalog.foreign_to_identity(self.c, 'ZDF', puls))           # ZDF ohne eigene Sendung
+        self.assertTrue(catalog.foreign_to_identity(self.c, 'ZDF', puls))            # 0.6.225: ZDF kommt in der Kachel gar nicht vor
 
 
 class Order(unittest.TestCase):

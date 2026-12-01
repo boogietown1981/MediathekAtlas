@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.225 – Serienvorlage nachgeschärft (1. Dezember 2026)
+- Automatisch: tests/test_v06225.py (Senderkennung nur für die eigene Familie, 7 Fälle aus BEFUND-06224; gemeinsame/unbekannte Sender; Tatort ORF/SRF; eigene Sendung braucht bestätigte Werke; mehrere Vorlagen je Thema → keine), test_v06224 angepasst, gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06225_vorlagen.py, PRUEFLISTE in releases/0.6.225.
+
 ## 0.6.224 – Nachbesserung Mac-Befund 0.6.223 (1. Dezember 2026)
 - Automatisch: tests/test_v06224.py (Vorlage bleibt für 10 Koproduktions-/Übernahme-Fälle der 56er-Vorschau; abgewiesen nur mit eigener gleichnamiger Sendung ≥ 3 Werke derselben Familie; Reihenfolge H1; Ereignisnamen L1), tests/test_v06223.py angepasst, gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06224_vorlagen.py, PRUEFLISTE in releases/0.6.224.
 
