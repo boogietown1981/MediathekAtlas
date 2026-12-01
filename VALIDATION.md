@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.218 – Nachbesserung Mac-Befund 0.6.217 (1. Dezember 2026)
+- Automatisch: tests/test_v06218.py (ZDF-Bildgröße, Ausschnitt kein Film, echte Kurzfilme und ganze Filme bleiben, Heilung nur nicht bestätigter Werke), gesamte Suite, Node- und Browsertests. Am Mac: Probe probe_06218_clips.py vor dem Start, PRUEFLISTE in releases/0.6.218.
+
 ## 0.6.217 – Nachbesserung Mac-Befund 0.6.216 (1. Dezember 2026)
 - Automatisch: tests/test_v06217.py (Tippfehler-Name schnell „nicht gefunden“, keine zweite Namensauflösung, Port-Prüfung an der Adresse; Ansehen-Modus-Bild), gesamte Suite, Node- und Browsertests; Nachbau Ansehen-Modus-Suche mit Senderbild im Browser. Am Mac: PRUEFLISTE in releases/0.6.217.
 

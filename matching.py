@@ -13,11 +13,34 @@ def issues(meta,c,work_only=False):
     if c.get('identity_contradicted'):errors.append('Gleichnamige alte Miniserie, keine bestätigte Folge')
     if c.get('runtime_mismatch') and not (work_only and suspicious and c.get('kind')=='series'):
         errors.append('Laufzeit widersprüchlich')
+    elif clip_as_film(c):errors.append('Kurzer Ausschnitt, kein vollständiger Film')
     if c.get('kind')=='series':
         for field in ('season','episode'):
             if meta.get(field) is not None and c.get(field) is not None and meta[field]!=c[field]:errors.append('Staffel/Folge widersprüchlich')
         if c.get('episode_scan_complete') is False and c.get('episode_verified'):errors.append('Episodenprüfung unvollständig')
     return errors
+
+# 0.6.218 (BEFUND-06217: ZDF „Jurassic Park“ – ein Ausschnitt von 168 s – stand als Film „Jurassic Park“ (identified); ein
+# Kandidat ohne bekannte Laufzeit (TMDB-Suche) prüft keine Laufzeit): ein Video unter CLIP_MAX_SECONDS wird nur dann ein
+# Film-Werk, wenn die Quelle selbst einen kurzen Film nennt (Laufzeit ≤ SHORT_FILM_MAX_SECONDS). Echte Kurzfilme mit
+# bekannter Laufzeit bleiben; ohne Laufzeit bleibt das Video offen („prüfen“), statt einem Spielfilm zugeordnet zu werden.
+CLIP_MAX_SECONDS=600
+SHORT_FILM_MAX_SECONDS=40*60
+
+def reference_runtime(c):
+    for key in ('imdb_runtime_seconds','reference_runtime_seconds','expected_runtime_seconds'):
+        try:value=float(c.get(key) or 0)
+        except (TypeError,ValueError):value=0
+        if value>0:return value
+    return 0
+
+def clip_as_film(c):
+    if c.get('kind')!='movie':return False
+    try:duration=float(c.get('source_duration_seconds') or 0)
+    except (TypeError,ValueError):return False
+    if not 0<duration<CLIP_MAX_SECONDS:return False
+    ref=reference_runtime(c)
+    return not (ref and ref<=SHORT_FILM_MAX_SECONDS)
 
 def year_close(meta,c):
     """0.6.97 (Mac-Abfrage Runde 6: 113+20 IMDb- und 145 TMDB-Filme „prüfen“ nur wegen des Jahres): the broadcaster

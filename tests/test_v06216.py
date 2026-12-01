@@ -92,7 +92,7 @@ class ZdfAddresses(unittest.TestCase):
     def test_page_image(self):
         page = ('<html><head><meta name="description" content="x"><meta content="https://www.zdf.de/assets/jp~1280x720?cb=1&amp;b=2"'
                 ' property="og:image"><meta property="og:image" content="https://evil.example/x.jpg"></head>')
-        self.assertEqual(broadcaster.page_image_from_html(page), 'https://www.zdf.de/assets/jp~1280x720?cb=1&b=2')
+        self.assertEqual(broadcaster.page_image_from_html(page), 'https://www.zdf.de/assets/jp~768x432?cb=1&b=2')   # 0.6.218: kleine Fassung
         self.assertEqual(broadcaster.page_image_from_html('<meta property="og:image" content="https://evil.example/x.jpg">'), '')
         self.assertEqual(broadcaster.page_image_from_html('<meta name="twitter:image" content="https://epg-image.zdf.de/a.jpg">'),
                          'https://epg-image.zdf.de/a.jpg')
@@ -104,8 +104,8 @@ class ZdfAddresses(unittest.TestCase):
         with mock.patch.object(broadcaster, 'lookup_limited', return_value={'image': ''}), \
                 mock.patch.object(broadcaster, '_fetch', return_value=html) as page, \
                 mock.patch.object(broadcaster, '_charge') as charge:
-            self.assertEqual(broadcaster.picture_limited(row), ('https://www.zdf.de/assets/jp~1280x720', True, 'page'))
-            self.assertEqual(broadcaster.picture_limited(row)[0], 'https://www.zdf.de/assets/jp~1280x720')   # zweites Mal aus dem Speicher
+            self.assertEqual(broadcaster.picture_limited(row), ('https://www.zdf.de/assets/jp~768x432', True, 'page'))
+            self.assertEqual(broadcaster.picture_limited(row)[0], 'https://www.zdf.de/assets/jp~768x432')   # zweites Mal aus dem Speicher
         self.assertEqual(page.call_count, 1)
         self.assertEqual(charge.call_count, 1)
         broadcaster._CACHE.clear()

@@ -266,7 +266,9 @@ def sender_pictures(service,now=None,limit=SENDER_BATCH):
     now=time.time() if now is None else now
     if not service.settings().get('auto_metadata',True):
         LAST_SENDER.update(at=now,stopped=False);return 0,0,False
-    with service.db() as c:ids=sender_candidates(c,now,limit)
+    with service.db() as c:
+        shrink_zdf_pictures(c)
+        ids=sender_candidates(c,now,limit)
     found=asked=unasked=page=0;stopped=False
     for wid in ids:
         url,stopped,tried,how=sender_picture(service,wid)
@@ -294,6 +296,21 @@ def sender_pictures(service,now=None,limit=SENDER_BATCH):
             except Exception:
                 pass
     return found,asked,stopped
+
+def shrink_zdf_pictures(c):
+    """0.6.218, einmal: schon gespeicherte ZDF-Senderbilder in der kleinen Fassung (broadcaster.zdf_small)."""
+    import broadcaster
+    import catalog
+    if catalog.get_state(c,'zdf_small_v06218',False):return 0
+    done=0
+    for wid,url in c.execute("SELECT id,json_extract(meta,'$.poster') FROM works WHERE kind='movie' AND json_valid(meta) "
+                             "AND json_extract(meta,'$.poster_source')='Sender' AND json_extract(meta,'$.poster') LIKE '%zdf.de/%~%x%'").fetchall():
+        small=broadcaster.zdf_small(url)
+        if small!=url:
+            done+=c.execute("UPDATE works SET meta=json_set(meta,'$.poster',?) WHERE id=?",(small,wid)).rowcount
+    catalog.set_state(c,'zdf_small_v06218',{'works':done,'at':time.time()})
+    if done:diagnostics.event('film_sender_pictures_resized',works=done)
+    return done
 
 def sender_pictures_due(now=None):
     now=time.time() if now is None else now

@@ -158,11 +158,23 @@ PAGE_LIMIT=2*1024*1024
 _META_IMAGE=re.compile(r'<meta\b[^>]*?(?:property|name)\s*=\s*["\'](?:og:image(?::secure_url)?|twitter:image)["\'][^>]*>',re.I)
 _CONTENT=re.compile(r'\bcontent\s*=\s*["\']([^"\']+)["\']',re.I)
 
+ZDF_IMAGE_WIDTH=768
+_ZDF_SIZE=re.compile(r'~(\d{3,4})x(\d{3,4})(?=$|[?#&/])')
+
+def zdf_small(url):
+    """0.6.218: ZDF-Bildadressen (…/assets/…~1920x1080) in der Fassung ~768x432 – 65 statt 271 KB."""
+    try:host=(urllib.parse.urlsplit(url).hostname or '').lower()
+    except ValueError:return url
+    if not (host=='zdf.de' or host.endswith('.zdf.de')):return url
+    m=_ZDF_SIZE.search(url)
+    if not m or int(m[1])<=ZDF_IMAGE_WIDTH or int(m[1])*9!=int(m[2])*16:return url
+    return url[:m.start()]+'~768x432'+url[m.end():]
+
 def page_image_from_html(text):
     for tag in _META_IMAGE.findall(text or ''):
         m=_CONTENT.search(tag)
         url=_image(html.unescape(m[1]).strip()) if m else ''
-        if url:return url
+        if url:return zdf_small(url)
     return ''
 
 def page_image(row):
@@ -311,7 +323,10 @@ def parse_zdf(data):
     images=((video.get('teaser') or {}).get('image') or {}).get('list') or {}
     def width(item):
         m=re.match(r'(\d+)x',str(item[0]));return 10**6 if item[0]=='original' else int(m[1]) if m else 0
-    image=next((_image(u) for _,u in sorted(images.items(),key=width,reverse=True) if _image(u)),'') if isinstance(images,dict) else ''
+    # 0.6.218 (BEFUND-06217: ~1920x1080 = 271 KB, Kachel lud 3–4 s): die kleinste Fassung ab ZDF_IMAGE_WIDTH, sonst die größte
+    ranked=sorted(images.items(),key=width) if isinstance(images,dict) else []
+    wide=[kv for kv in ranked if ZDF_IMAGE_WIDTH<=width(kv)<10**6]
+    image=next((_image(u) for _,u in wide+ranked[::-1] if _image(u)),'')
     info=video.get('episodeInfo') or {};collection=video.get('smartCollection') or {}
     nodes=(video.get('currentMedia') or {}).get('nodes') or [];duration=next((n.get('duration') for n in nodes if isinstance(n,dict) and isinstance(n.get('duration'),int)),None)
     def number(v):return v if isinstance(v,int) and v>=0 else None

@@ -2155,6 +2155,34 @@ def reseed_non_films(c,after='',limit=500):
     return changed,samples,(rows[-1]['id'] if rows else None)
 NON_FILM_REASON='Kein Film (Ausgabe, nummerierter Teil oder Kurzbeitrag); neu einordnen (0.6.123)'
 
+CLIP_FILM_REASON='Kurzer Ausschnitt unter 10 min, kein vollständiger Film; neu einordnen (0.6.218)'
+
+def reseed_clip_films(c,after='',limit=500):
+    """0.6.218, once (BEFUND-06217, ZDF „Jurassic Park“ 168 s als Film identified): automatisch erkannte Film-Werke (nicht
+    bestätigt, nicht vom Nutzer), deren längstes Angebot unter matching.CLIP_MAX_SECONDS läuft und deren Quelle keinen kurzen
+    Film nennt, werden aus den Senderdaten neu erkannt. Returns (changed, samples, last id)."""
+    import matching
+    rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='movie' AND state IN ('identified','pending','retry','review') ORDER BY id LIMIT ?""",
+                   (after,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        try:m=json.loads(row['meta'] or '{}')
+        except (TypeError,ValueError):continue
+        if m.get('scan_requested') or not m.get('reference_id'):continue
+        source=film_source(c,row['id'])
+        if not source:continue
+        try:duration=int(source.get('duration') or 0)
+        except (TypeError,ValueError):continue
+        if not matching.clip_as_film(dict(m,kind='movie',source_duration_seconds=duration)):continue
+        if SHORT_FILM.search(' '.join(str(source.get(k) or '') for k in ('title','topic','description'))[:600]):continue
+        fresh=seed(source);fresh['reason']=CLIP_FILM_REASON
+        if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=0
+                WHERE id=? AND state IN ('identified','pending','retry','review')""",
+                (fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
+            changed+=1
+            if len(samples)<20:samples.append('%s (%d s)'%(str(source.get('title') or '')[:80],duration))
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
 def film_source(c,wid):
     """0.6.128 (Diagnose Pro 0.6.127: „Kurzer Prozess – Righteous Kill – Spielfilm, USA 2008“ fiel aus den Filmen,
     weil das beste Angebot ein kurzer Ausschnitt mit vollem Titel war): the best offer, with the running time of the

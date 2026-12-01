@@ -189,6 +189,15 @@ class Service:
         if done[0]:diagnostics.event('catalog_non_films_reseeded',works=done[0],samples=done[1],rule='numbered_episode_v06213');catalog.invalidate_listings()
         with self.db() as c:catalog.set_state(c,'film_seed_v06213',{'works':done[0],'at':time.time()})
         return done[0]
+    def reseed_clip_films(self):
+        """0.6.218, once: kurze Ausschnitte, die als Film-Werk erkannt waren (catalog.reseed_clip_films)."""
+        with self.db() as c:
+            if catalog.get_state(c,'clip_films_v06218',False):return None
+        done=self.batched(catalog.reseed_clip_films,'clip_films_v06218')
+        if done is None:return None
+        if done[0]:diagnostics.event('catalog_clip_films_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
+        with self.db() as c:catalog.set_state(c,'clip_films_v06218',{'works':done[0],'at':time.time()})
+        return done[0]
     def batched(self,fn,label):
         """Runs fn(c,after) -> (n, samples, last id) in short transactions until done; (total, samples) or None on stop."""
         after='';total=0;samples=[]
@@ -449,7 +458,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_clip_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():

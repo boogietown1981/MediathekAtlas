@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.218: Nachbesserungen
+- ZDF-Bilder laden schneller (kleinere Bildfassung).
+- Kurze Ausschnitte und Trailer (unter 10 Minuten) werden nicht mehr als Spielfilm geführt; echte Kurzfilme bleiben.
+
 ## Neu in 0.6.217: Nachbesserungen
 - Netzfreigaben: ein Tippfehler im Servernamen wird nach wenigen Sekunden als „Servername nicht gefunden“ gemeldet.
 - Ansehen-Modus: Kacheln zeigen das Senderbild auch, wenn es bei einem weiteren Anbieter des Titels steht.
