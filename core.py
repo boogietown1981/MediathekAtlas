@@ -217,10 +217,16 @@ def existing_download(planned):
     legacy=planned.stem.replace(' - (',' (',1)
     for f in folder.iterdir():
         if f.suffix.lower() not in ('.mkv','.mp4') or f.name.endswith('.partial'):continue
-        if f.stem.startswith(planned.stem+' - ') or f.stem==legacy:return f
+        # 0.6.255: only the measured quality may follow the name; „Titel - Teil 2 - 1080p …“ is another title than „Titel“
+        if (f.stem.startswith(planned.stem+' - ') and QUALITY_SUFFIX.fullmatch(f.stem[len(planned.stem)+3:])) or f.stem==legacy:return f
     return None
 
-def nfo(meta,streams,duration):
+_CODEC=r'(?:[A-Z0-9][A-Z0-9.+-]{0,11}|Opus|Vorbis|TrueHD)'
+QUALITY_SUFFIX=re.compile(r'(?:\d{1,4}p(?: - %s(?: %s)?)?|%s(?: %s)?)'%((_CODEC,)*4))
+
+def nfo(meta,streams,duration,video_id=''):
+    """NFO of a finished download. 0.6.255: ``video_id`` (YouTube) goes in as <uniqueid type="youtube">, because the
+    file name no longer carries it (Björn 1.12.: „das in den eckigen Klammern muss ja nicht sein“)."""
     from xml.etree import ElementTree as ET
     g={**meta,'reference':''}
     root=ET.fromstring(render_nfo(g,{'season':meta.get('season'),'episode':meta.get('episode'),'duration':duration}))
@@ -234,6 +240,8 @@ def nfo(meta,streams,duration):
         ET.SubElement(root,'uniqueid',{'type':'imdb','default':'true'}).text=meta['imdb_id']
     if meta['kind']=='series' and meta.get('provider')=='IMDb Offline' and meta.get('episode_verified') and meta.get('episode_reference_id'):
         ET.SubElement(root,'uniqueid',{'type':'imdb','default':'true'}).text=str(meta['episode_reference_id'])
+    if re.fullmatch(r'[A-Za-z0-9_-]{11}',str(video_id or '')):
+        ET.SubElement(root,'uniqueid',{'type':'youtube','default':'false' if root.find('uniqueid') is not None else 'true'}).text=video_id
     for genre in meta.get('genres',[]):ET.SubElement(root,'genre').text=genre
     if meta.get('rating') is not None and meta.get('provider')=='IMDb Offline' and meta.get('kind')=='movie':
         rating=ET.SubElement(ET.SubElement(root,'ratings'),'rating',{'name':'imdb','max':'10','default':'true'})

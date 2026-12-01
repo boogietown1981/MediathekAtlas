@@ -129,7 +129,8 @@ class CheckTests(Fixture):
         self.assertEqual(job['quality'], '720')
         self.assertEqual(job['source']['_container'], 'mp4')
         self.assertTrue(job['source']['_target'].startswith(str(self.downloads / 'YouTube-Abos' / 'Kinderkanal')))
-        self.assertTrue(job['target'].endswith('[%s].mp4' % job['source']['_video_id']))
+        # 0.6.255 (Björn 1.12.): keine [Kennung] mehr im Dateinamen
+        self.assertTrue(job['target'].endswith('.mp4') and job['source']['_video_id'] not in job['target'])
         self.assertIn('Kinder', job['metadata']['genres'])
         self.assertEqual(job['license']['days'], yd.OFFLINE_DAYS)
         # Ein neues Video erscheint: nur dieses kommt dazu, als „neu“ gezählt.

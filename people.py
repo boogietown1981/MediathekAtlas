@@ -109,7 +109,8 @@ def catalog_titles(c):
 
 def local_titles(root):
     """{tconst: [('lokal', id, kind, title, year, poster)]} aus der Datenbank der lokalen Medien (Kennung aus der NFO).
-    0.6.253 (Code-Review 0.6.252 F1): die Datei heißt lokal.sqlite3 (lokal._connect) – vorher wurde nie ein lokaler Film gefunden."""
+    0.6.253 (Code-Review 0.6.252 F1): die Datei heißt lokal.sqlite3 (lokal._connect) – vorher wurde nie ein lokaler Film gefunden.
+    0.6.255 (Mac-Prüfung 0.6.253): auch Filme einer gerade ausgehängten Freigabe (state 'offline') wie in der Archivliste."""
     out = {}
     path = Path(root) / 'lokal.sqlite3'
     if not path.exists():
@@ -121,7 +122,7 @@ def local_titles(root):
             extra = ','.join(c if c in cols else "''" for c in ('online_poster', 'local_poster'))
             for iid, kind, title, year, poster, online, local, tt in db.execute(
                     "SELECT id,kind,title,year,poster,%s,imdb_id FROM lokal_items WHERE imdb_id LIKE 'tt%%' AND kind='movie' "
-                    "AND state='ok'" % extra):
+                    "AND state IN ('ok','offline')" % extra):
                 if TT.match(tt or ''):
                     art = poster or online or (('/api/kids-image?lokal=%s' % iid) if local else '')
                     out.setdefault(tt, []).append(('lokal', iid, 'movie', title, year, art))

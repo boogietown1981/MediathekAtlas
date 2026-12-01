@@ -519,7 +519,9 @@ def build_job(root, download_dir, abo, video, now=None):
     folder = Path(download_dir) / FOLDER
     old_channel = clean_path_part(channel)[:80] or 'YouTube'
     channel_dir = old_channel if (folder / old_channel).is_dir() else (clean_path_part(core.tidy_name(channel))[:80].rstrip(' .-') or 'YouTube')
-    target = folder / channel_dir / ('%s [%s].mp4' % (name, video['video']))
+    # 0.6.255 (Björn 1.12.: „das in den eckigen Klammern muss ja nicht sein“): no [Kennung] in the name any more; it lives
+    # in DB, metadata.json and NFO (<uniqueid type="youtube">). Same name of another video: free_target numbers it.
+    target = folder / channel_dir / ('%s.mp4' % name)
     item_id = 'v.' + video['video']
     source = {'_id': 'youtube:' + item_id, '_resolver': 'youtube', '_youtube_id': item_id, '_youtube_home': str(root),
               '_video_id': video['video'], '_target': str(target), '_container': 'mp4', '_abo': int(abo['id']),
@@ -530,6 +532,38 @@ def build_job(root, download_dir, abo, video, now=None):
             'license': {'kind': youtube_downloads.LICENSE, 'days': youtube_downloads.OFFLINE_DAYS, 'granted': now,
                         'note': 'YouTube-Abo: Offline-Kopie auf eigene Verantwortung (Schalter), %d Tage'
                                 % youtube_downloads.OFFLINE_DAYS}}
+
+
+def _sidecar_video(path):
+    try:
+        data = json.loads(Path(path).with_suffix('.metadata.json').read_text(encoding='utf-8'))
+        return str((data.get('source') or {}).get('_video_id') or '')
+    except (OSError, ValueError, AttributeError):
+        return ''
+
+
+def free_target(c, job):
+    """0.6.255: Abo-Namen tragen keine Kennung mehr. Hat ein anderes Video schon denselben Namen (Datei oder Auftrag),
+    bekommt dieses „(2)“, „(3)“ …; liegt dasselbe Video schon da (metadata.json), bleibt es bei FileExistsError wie bisher."""
+    import core
+    planned = Path(job['target'])
+    vid = job['source']['_video_id']
+    rows = [json.loads(p) for (p,) in c.execute(
+        "SELECT payload FROM jobs WHERE state IN ('queued','downloading','tagging','done')")]
+    if any(r.get('origin') == job['origin'] and r.get('youtube_id') == job['youtube_id'] for r in rows):
+        return job                                  # dasselbe Video läuft schon: portal_duplicate meldet den Auftrag
+    for n in range(1, 100):
+        cand = planned if n == 1 else planned.with_name('%s (%d)%s' % (planned.stem, n, planned.suffix))
+        if any(r.get('target') == str(cand) and r.get('youtube_id') != job['youtube_id'] for r in rows):
+            continue
+        found = core.existing_download(cand)
+        if found and _sidecar_video(found) == vid:
+            raise FileExistsError(str(found))
+        if found or any(p.exists() for p in (cand.with_suffix('.nfo'), cand.with_suffix('.metadata.json'))):
+            continue
+        job['target'] = job['source']['_target'] = str(cand)
+        return job
+    raise ValueError('Kein freier Dateiname für dieses Video')
 
 
 # ---------------------------------------------------------------- Speicherbudget (0.6.45)
@@ -1097,7 +1131,7 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
                 _notify('youtube_abo_reserve_reached', reserve_gb=reserve_gb(root), imdb_gb=round(imdb_space(target_dir) / GB, 1))
                 break
             try:
-                job = build_job(root, target_dir, abo, v, now)
+                job = free_target(c, build_job(root, target_dir, abo, v, now))
                 result = offline.portal_duplicate(c, job) or offline.insert(c, job)
             except FileExistsError:
                 db.execute("UPDATE youtube_abo_videos SET state='skipped',reason='Datei liegt schon vor' WHERE abo_id=? AND video=?",

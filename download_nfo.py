@@ -215,10 +215,15 @@ def check(c, roots, *, exclude=(), apply=True, now=None, probe=None, probe_limit
     def complete(video, nfo):
         """0.6.248: vorhandene NFO ohne Tonspuren → Spuren eintragen (alte NFO einmal als .nfo.bak)."""
         streams = _streams_from(nfo)
-        if any(s['type'] == 'audio' for s in streams):
+        have = {s['type'] for s in streams}
+        if {'audio', 'subtitle'} <= have:
             return False
         side = _sidecar(video)
-        data = add_streams(nfo, tracks_of(video, side), side.get('duration'))
+        # 0.6.255 (Mac-Prüfung 0.6.253): hat die NFO schon Tonspuren, kommen fehlende Untertitel dazu wie im Archiv
+        # (vorher stieg der Lauf hier aus). Dann nur aus metadata.json, ohne ffprobe: die meisten Downloads haben
+        # keine Untertitel, und der tägliche Lauf soll nicht jede Datei neu messen.
+        found = tracks_of(video, side) if 'audio' not in have else (side.get('streams') or [])
+        data = add_streams(nfo, found, side.get('duration'))
         if data is None:
             return False
         if apply:

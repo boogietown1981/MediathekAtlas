@@ -84,6 +84,52 @@ def find_collection(name, api_key, fetch=None):
     return str(same[0]['id']) if len(same) == 1 else ''
 
 
+MAX_ID_LOOKUPS = 12
+
+
+def _by_ids(root, parts, used, api_key, fetch=None):
+    """0.6.255 (Mac-Prüfung 0.6.253: „Marvel's The Avengers“ 2012 weiter „fehlt“ – seine Archiv-NFO hat kein <set>, nur
+    die IMDb-Kennung): offene TMDB-Teile über die Kennung mit dem ganzen Archiv abgleichen. Erst TMDB-Kennung des Archivs,
+    dann die IMDb-Kennung des Teils (TMDB movie/<id>/external_ids) – nur für Teile, zu denen das Archiv einen Film
+    desselben Jahres (±1) mit IMDb-Kennung hat, höchstens MAX_ID_LOOKUPS Abrufe. Nur gleiche Kennung verbindet."""
+    import core
+    open_parts = [p for p in parts if not p.get('local_id') and p.get('tmdb_id')]
+    if not open_parts:
+        return
+    db = lokal._connect(root)
+    try:
+        rows = [dict(r) for r in db.execute(
+            "SELECT id, year, imdb_id, tmdb_id, state, local_poster FROM lokal_items WHERE kind='movie' "
+            "AND state IN ('ok','offline') AND (imdb_id LIKE 'tt%' OR tmdb_id<>'')")]
+    finally:
+        db.close()
+    rows = [r for r in rows if r['id'] not in used]
+    rows.sort(key=lambda r: r['state'] != 'ok')                    # vorhandene Fassung vor ausgehängter
+
+    def take(p, r):
+        used.add(r['id'])
+        p.update(local_id=r['id'], playable=r['state'] == 'ok',
+                 local_poster='/api/kids-image?lokal=%s' % r['id'] if r['local_poster'] else '')
+    lookups = 0
+    for p in open_parts:
+        r = next((r for r in rows if r['id'] not in used and str(r['tmdb_id'] or '') == p['tmdb_id']), None)
+        if r:
+            take(p, r)
+            continue
+        near = [r for r in rows if r['id'] not in used and str(r['imdb_id'] or '').startswith('tt') and p.get('year')
+                and r['year'] and abs(r['year'] - p['year']) <= 1]
+        if not near or lookups >= MAX_ID_LOOKUPS:
+            continue
+        lookups += 1
+        try:
+            imdb = str(((fetch or core.tmdb)('movie/%s/external_ids' % p['tmdb_id'], api_key) or {}).get('imdb_id') or '')
+        except Exception:
+            continue
+        r = next((r for r in near if r['imdb_id'] == imdb), None) if imdb.startswith('tt') else None
+        if r:
+            take(p, r)
+
+
 def collection(root, name, tmdb_id='', api_key='', fetch=None):
     local = local_parts(root, name)
     tmdb_id = str(tmdb_id or next((p['set_id'] for p in local if p.get('set_id')), '') or '')
@@ -119,6 +165,7 @@ def collection(root, name, tmdb_id='', api_key='', fetch=None):
         if len(same) == 1:
             used.add(l['local_id'])
             same[0].update(local_id=l['local_id'], playable=l['playable'], local_poster=l['local_poster'])
+    _by_ids(root, parts, used, api_key, fetch)
     extra = [l for l in local if l['local_id'] not in used]      # im Archiv, aber nicht in der TMDB-Liste
     return {'name': title or name, 'source': 'TMDB', 'tmdb_id': tmdb_id,
             'parts': sorted(parts + extra, key=lambda p: (p['year'] or 9999, p['title'] or ''))}

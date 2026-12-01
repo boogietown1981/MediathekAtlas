@@ -316,7 +316,7 @@ def run(row,meta,root,quality,update,cancelled):
             dest=core.final_target(dest,details)
             if any(p.exists() for p in (dest,dest.with_suffix('.nfo'),dest.with_suffix('.metadata.json'))):raise FileExistsError('Zieldatei oder Metadaten existieren bereits – nichts überschrieben')
             # Stage all mandatory sidecars before publishing any file.
-            nfo=Path(work)/'video.nfo.partial';nfo.write_bytes(core.nfo(meta,streams,duration))
+            nfo=Path(work)/'video.nfo.partial';nfo.write_bytes(core.nfo(meta,streams,duration,row.get('_video_id') if row.get('_resolver')=='youtube' else ''))
             metadata=Path(work)/'video.json.partial';metadata.write_text(json.dumps({'schema':'MediathekAtlas/1','metadata':meta,'source':row,'streams':streams,'duration':duration,'download_url':public_url(row,url)},ensure_ascii=False,indent=2))
             published=[]
             try:

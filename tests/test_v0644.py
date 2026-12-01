@@ -143,7 +143,7 @@ class FileNames(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             job = ab.build_job(tmp, tmp, abo, video, now=1)
             self.assertEqual(Path(job['target']).parent.name, 'Kinder - Kanal')
-            self.assertEqual(Path(job['target']).name, '2026-11-20 - Bluey - Ganze Folge [abcdefghijk].mp4')
+            self.assertEqual(Path(job['target']).name, '2026-11-20 - Bluey - Ganze Folge.mp4')     # 0.6.255: ohne [Kennung]
             (Path(tmp) / ab.FOLDER / 'Kinder ｜ Kanal 🐻').mkdir(parents=True)
             job = ab.build_job(tmp, tmp, abo, video, now=1)
             self.assertEqual(Path(job['target']).parent.name, 'Kinder ｜ Kanal 🐻')

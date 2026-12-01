@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.254
+# MediathekAtlas · 0.6.255
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.255: YouTube-Dateinamen ohne Kennung
+Neue YouTube-Abo-Downloads heißen wie die übrigen Downloads „Datum - Titel - Qualität“, ohne Emoji und ohne [Kennung]; die Kennung steht in der NFO. Zwei Videos mit gleichem Namen bekommen „(2)“.
 
 ## Neu in 0.6.254: NFO mit Umlauten richtig gelesen
 NFO-Dateien in älteren Kodierungen (z. B. Latin-1) zeigen Titel und Inhalt wieder mit richtigen Umlauten; Spursprachen stehen einheitlich wie in Kodi/Jellyfin.
