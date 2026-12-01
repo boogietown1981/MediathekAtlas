@@ -46,7 +46,7 @@ class PersistedQueryRetry(unittest.TestCase):
     def test_gives_up_after_three(self):
         miss = {'errors': [{'message': 'PersistedQueryNotFound', 'extensions': {'code': 'PERSISTED_QUERY_NOT_FOUND'}}]}
         with self.assertRaises(netzkino.GraphQLCatalogError):
-            self.run_with([miss, miss, miss])
+            self.run_with([miss] * netzkino.PERSISTED_ATTEMPTS)   # 0.6.216: 4 Versuche
 
     def test_other_graphql_errors_not_retried(self):
         bad = {'errors': [{'message': 'nope', 'extensions': {'code': 'GRAPHQL_VALIDATION_FAILED'}}]}

@@ -216,30 +216,37 @@ def run_once(service):
 # ORF, SRF und KiKA haben keine freigegebene Schnittstelle und bleiben ohne Abfrage.
 SENDER_PICTURE_OFFERS=3
 def sender_picture(service,wid):
-    """(Bildadresse oder '', angehalten) für einen Film aus seinen ARD-/ZDF-Angeboten; angehalten = Sender pausiert oder
-    Stundenlimit erreicht (später erneut)."""
+    """(Bildadresse oder '', angehalten, gefragt, Weg) für einen Film aus seinen ARD-/ZDF-Angeboten; angehalten = Sender
+    pausiert oder Stundenlimit erreicht (später erneut); gefragt=False, wenn kein Angebot abgefragt werden konnte."""
     import broadcaster
     try:
         with service.db() as c:
             rows=[json.loads(p) for (p,) in c.execute(
                 'SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY special IS NOT NULL AND special<>\'\',rank DESC LIMIT 12',(wid,))]
-    except Exception:return '',False
-    rows=[r for r in rows if isinstance(r,dict) and broadcaster.reference(r)][:SENDER_PICTURE_OFFERS]
+    except Exception:return '',False,False,''
+    rows=[r for r in rows if isinstance(r,dict) and (broadcaster.reference(r) or broadcaster.zdf_page(r))][:SENDER_PICTURE_OFFERS]
+    asked=False
     for r in rows:
-        try:info=broadcaster.lookup_limited(r,purpose='pictures') or {}
-        except broadcaster.Unavailable:return '',True
-        except Exception:continue
-        url=str(info.get('image') or '')
-        if valid(url):return url,False
-    return '',False
+        try:url,tried,how=broadcaster.picture_limited(r)
+        except broadcaster.Unavailable:return '',True,asked,''
+        except Exception:
+            asked=True;continue
+        asked=asked or tried
+        if url and valid(url):return url,False,True,how
+    return '',False,asked,''
 
 # 0.6.215 (BEFUND-06211-06213: nach 25 min 0 Senderbilder – die Bildprüfung nimmt Werke nach Fälligkeit und Änderungszeit,
 # zehntausende Serienfolgen kamen zuerst, kein Film): eigener kleiner Durchgang nur für Filme ohne Bild mit ARD-/ZDF-Angebot,
 # alle 10 min höchstens SENDER_BATCH Filme. Das Senderbild ist das Bild des eigenen Angebots und passt daher auch zu Filmen,
 # die noch „prüfen“ sind. Ergebnis (auch „kein Bild“) in meta.sender_picture_at; nach SENDER_RETRY erneut.
-SENDER_BATCH=15
+# 0.6.216 (BEFUND-06215): 30 je Durchgang (Stundenlimit je Sender bremst ohnehin); ein Film, bei dem kein Angebot abgefragt
+# werden konnte (Adresse unbekannter Form), wird nicht als „gefragt“ markiert, sondern nur für diesen Erkennungsstand
+# (SENDER_REF_LEVEL) zurückgestellt – nach einem Update, das mehr Adressen kennt, kommt er wieder dran. Markierungen von
+# 0.6.215 (ohne sender_picture_v) zählen nicht: diese Filme werden einmal neu gefragt.
+SENDER_BATCH=30
 SENDER_EVERY=600
 SENDER_RETRY=7*86400
+SENDER_REF_LEVEL=2
 SENDER_STATES=('matched','manual','identified','review','retry','pending')
 LAST_SENDER={'at':0.0,'stopped':False}
 
@@ -248,10 +255,11 @@ def sender_candidates(c,now,limit):
     return [r[0] for r in c.execute(
         "SELECT w.id FROM works w WHERE w.kind='movie' AND w.state IN ("+marks+") "
         "AND COALESCE(json_extract(w.meta,'$.poster'),'')='' "
-        "AND COALESCE(json_extract(w.meta,'$.sender_picture_at'),0)<? "
+        "AND (COALESCE(json_extract(w.meta,'$.sender_picture_at'),0)<? OR COALESCE(json_extract(w.meta,'$.sender_picture_v'),0)<?) "
+        "AND COALESCE(json_extract(w.meta,'$.sender_picture_unasked'),0)<? "
         "AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1 "
         "AND (o.payload LIKE '%ardmediathek.de/%' OR o.payload LIKE '%://www.zdf.de/%' OR o.payload LIKE '%://zdf.de/%')) "
-        "ORDER BY w.updated DESC LIMIT ?",(*SENDER_STATES,now-SENDER_RETRY,limit))]
+        "ORDER BY w.updated DESC LIMIT ?",(*SENDER_STATES,now-SENDER_RETRY,SENDER_REF_LEVEL,SENDER_REF_LEVEL,limit))]
 
 def sender_pictures(service,now=None,limit=SENDER_BATCH):
     """Ein Durchgang; gibt (gefunden, gefragt, angehalten) zurück."""
@@ -259,22 +267,26 @@ def sender_pictures(service,now=None,limit=SENDER_BATCH):
     if not service.settings().get('auto_metadata',True):
         LAST_SENDER.update(at=now,stopped=False);return 0,0,False
     with service.db() as c:ids=sender_candidates(c,now,limit)
-    found=asked=0;stopped=False
+    found=asked=unasked=page=0;stopped=False
     for wid in ids:
-        url,stopped=sender_picture(service,wid)
+        url,stopped,tried,how=sender_picture(service,wid)
         if stopped:break
-        asked+=1
+        asked+=1 if tried else 0;unasked+=0 if tried else 1;page+=1 if how=='page' else 0
         with service.db() as c:
             row=c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()
             if not row:continue
             m=json.loads(row[0] or '{}')
             if m.get('poster'):continue
-            m['sender_picture_at']=now
+            if tried:
+                m['sender_picture_at']=now;m['sender_picture_v']=SENDER_REF_LEVEL;m.pop('sender_picture_unasked',None)
+            else:
+                m['sender_picture_unasked']=SENDER_REF_LEVEL
             if url:m.update(poster=url,poster_source='Sender');found+=1
             c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
     LAST_SENDER.update(at=now,stopped=stopped)
     if ids:
-        diagnostics.event('film_sender_pictures',found=found,asked=asked,candidates=len(ids),stopped=stopped)
+        diagnostics.event('film_sender_pictures',found=found,asked=asked,unasked=unasked,from_page=page,
+                          candidates=len(ids),stopped=stopped)
         if found:
             try:
                 import catalog

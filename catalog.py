@@ -1668,6 +1668,7 @@ def work_choice(meta,rows):
 def propagate_series(c,old_show,m):
     # Transfer work metadata, never a sibling's episode number or episode plot.
     common={k:m[k] for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds') if k in m}
+    moved_to=set()
     for row in c.execute("SELECT * FROM works WHERE show_key=? AND state NOT IN ('manual','matched')",(old_show,)).fetchall():
         own=json.loads(row['meta'])
         # 0.6.205: a guest of the tile (apply_topic_tiles marks it tile_guest) keeps its own identity; the tile's own works and
@@ -1683,6 +1684,50 @@ def propagate_series(c,old_show,m):
         if row['state'] in ('identified','format') and unchanged:continue
         own.update(common)
         save_metadata(c,row['id'],own,'format' if row['state']=='format' else 'identified')
+        if not own.get('tile_guest') and own.get('kind')=='series':moved_to.add(showkey(own))
+    follow_host(c,old_show,moved_to)
+
+GUEST_HOSTED="""SELECT 1 FROM works WHERE show_key=? AND (NOT json_valid(meta) OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+    AND id!=? LIMIT 1"""
+
+def follow_host(c,old_show,moved_to=()):
+    """0.6.216 (BEFUND-06215, Brokenwood: 6 Gäste in einer eigenen Kachel „Brokenwood“ 2014, die Gastgeber unter „Brokenwood –
+    Mord in Neuseeland“): bekommt die Gastgeber-Kennung einen neuen Titel/ein neues Jahr, wandert die Kachel (show_key) der
+    Gastgeber mit – Gäste (tile_guest) blieben bisher in der alten, nun leeren Kachel zurück. Hat die alte Kachel keinen Gastgeber
+    mehr, ziehen sie mit, wenn die Gastgeber gemeinsam in genau eine neue Kachel gingen (Gast bleibt Gast), sonst zurück zu ihrer
+    eigenen Kennung."""
+    if not old_show or c.execute(GUEST_HOSTED,(old_show,'')).fetchone():return 0
+    guests=[r[0] for r in c.execute("SELECT id FROM works WHERE show_key=? AND json_valid(meta) AND json_extract(meta,'$.tile_guest')=1",(old_show,))]
+    if not guests:return 0
+    targets={t for t in moved_to if t and t!=old_show}
+    if len(targets)==1:
+        target=targets.pop()
+        return sum(c.execute('UPDATE works SET show_key=? WHERE id=?',(target,w)).rowcount for w in guests)
+    return release_guests(c,guests)
+
+def release_guests(c,wids):
+    """Gäste einer Kachel ohne Gastgeber: zurück in die Kachel ihrer eigenen Kennung (Titel/Jahr), Gast-Markierung weg. Die
+    Kachel-Läufe (topic_tile_moves, identity_tile_moves) setzen sie danach wieder richtig zu."""
+    done=0
+    for wid in wids:
+        row=c.execute('SELECT meta,show_key FROM works WHERE id=?',(wid,)).fetchone()
+        if not row:continue
+        try:m=json.loads(row[0] or '{}')
+        except ValueError:continue
+        m.pop('tile_guest',None)
+        own=showkey(dict(m,kind='series')) if m.get('title') else row[1]
+        done+=c.execute('UPDATE works SET show_key=?,meta=? WHERE id=?',(own or row[1],json.dumps(m),wid)).rowcount
+    return done
+
+def orphan_guests(c):
+    """0.6.216: Gäste in Kacheln ohne einen einzigen Gastgeber (Brokenwood seit 0.6.207). [work id]."""
+    out=[]
+    shows=[r[0] for r in c.execute("SELECT DISTINCT show_key FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' AND json_valid(meta) "
+                                   "AND json_extract(meta,'$.tile_guest')=1")]
+    for show in shows:
+        if c.execute(GUEST_HOSTED,(show,'')).fetchone():continue
+        out+=[r[0] for r in c.execute("SELECT id FROM works WHERE show_key=? AND json_valid(meta) AND json_extract(meta,'$.tile_guest')=1",(show,))]
+    return out
 
 def focus_series(c,show_key,limit=24,cooldown=1800):
     """Boost a *bounded* number of sibling episodes after verified show recognition.

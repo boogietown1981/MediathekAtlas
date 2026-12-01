@@ -1,5 +1,11 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.216: Nachbesserungen
+- Senderbilder jetzt auch vom ZDF (auch neue ZDF-Adressen); breite Szenenbilder werden in der Kachel ganz gezeigt statt abgeschnitten.
+- Netzkino: Kategorien mit kurzzeitigem Fehler werden am Ende des Abgleichs noch einmal versucht.
+- Serien, deren Name sich ändert, bleiben in einer Kachel (Brokenwood).
+- Netzfreigaben: Tippfehler im Servernamen werden als „Servername nicht gefunden“ gemeldet.
+
 ## Neu in 0.6.215: Nachbesserungen
 - Filme ohne Bild bekommen jetzt tatsächlich das Bild ihrer ARD-/ZDF-Mediathek-Seite (eigener Durchgang alle 10 Minuten).
 - Netzkino: kurzzeitige „PersistedQueryNotFound“-Fehler werden wiederholt, auch wenn Netzkino keinen Fehlercode mitschickt.

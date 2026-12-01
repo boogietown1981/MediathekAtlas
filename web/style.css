@@ -1437,3 +1437,5 @@ body.atlas-hide-card-rating.atlas-hide-card-pick.atlas-hide-card-facts .atlas-uc
 .netshare-servers{display:flex;flex-wrap:wrap;gap:.3rem}
 .netshare-body .picker-list{max-height:30vh;min-height:0}
 .lokal-netshares:empty{display:none}
+/* 0.6.216: Querformat-Bild (Senderbild 16:9) im Poster-Rahmen ganz zeigen */
+:is(.wm-poster .wm-art,.tv-poster,.atlas-uc-poster,.grid:not(.episode-list) .art,#detail-cover,.atlas-watch-art) img.is-landscape{object-fit:contain;object-position:center;background:#0d1520}

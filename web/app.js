@@ -1468,3 +1468,9 @@ $('portal-language').onchange=()=>{portalOffset=0;loadPortals();};
 $('portal-filter').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();portalOffset=0;loadPortals();}};
 $('portal-prev').onclick=()=>{portalOffset=Math.max(0,portalOffset-40);loadPortals();};
 $('portal-next').onclick=()=>{portalOffset+=40;loadPortals();};
+// 0.6.216 (BEFUND-06215: Senderbilder von ARD/ZDF sind 16:9-Szenenbilder und wurden in Hochformat-Kacheln beschnitten):
+// ein Querformat-Bild in einem Poster-Rahmen wird ganz gezeigt (contain auf dunklem Grund), statt mittig abgeschnitten.
+(()=>{const FRAMES='.wm-poster .wm-art,.tv-poster,.atlas-uc-poster,.grid:not(.episode-list) .art,#detail-cover,.atlas-watch-art';
+window.atlasMarkLandscape=img=>{if(!img||img.tagName!=='IMG'||!img.naturalWidth||!img.closest(FRAMES))return false;
+const wide=img.naturalWidth>=img.naturalHeight*1.2;img.classList.toggle('is-landscape',wide);return wide;};
+document.addEventListener('load',e=>window.atlasMarkLandscape(e.target),true);})();

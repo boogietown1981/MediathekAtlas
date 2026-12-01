@@ -5,7 +5,7 @@ The film list links every offer to its Mediathek page. The JSON behind that page
 magazines, news and documentaries. Endpoints follow the public web/app clients (reference: yt-dlp
 ard.py/zdf.py, MediathekView MServer); they are undocumented and may change, so every field is optional.
 """
-import datetime,json,re,threading,time,urllib.parse
+import datetime,html,json,re,threading,time,urllib.parse
 import categories,core,diagnostics
 PROVIDERS=('ARD Mediathek','ZDF Mediathek')
 IMAGE_HOSTS={'api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'}
@@ -60,9 +60,19 @@ def reference(row):
         return ('ARD Mediathek',ident) if re.fullmatch(r'[A-Za-z0-9]{8,200}',ident) else None
     if host in ('www.zdf.de','zdf.de'):
         ident=path[-1][:-5] if path[-1].endswith('.html') else path[-1]
-        if path[0] in ('video','play') or path[-1].endswith('.html'):
+        # 0.6.216 (BEFUND-06215: neue ZDF-Adressen wie /dokus/10-fakten-zum-christentum-movie-100 – ohne /video/ und ohne
+        # .html): der letzte Abschnitt mit der dreistelligen ZDF-Endung (-100, -102 …) ist die Kennung der Seite
+        if path[0] in ('video','play') or path[-1].endswith('.html') or (len(path)>=2 and re.search(r'-\d{3}$',ident)):
             return ('ZDF Mediathek',ident) if re.fullmatch(r'[a-z0-9][a-z0-9-]{2,200}',ident) else None
     return None
+
+def zdf_page(row):
+    """Adresse der ZDF-Seite eines Angebots (auch Formen, die reference() nicht kennt), sonst ''."""
+    url=str(row.get('url_website') or '')
+    try:p=urllib.parse.urlsplit(url);host=(p.hostname or '').lower();port=p.port
+    except ValueError:return ''
+    if p.scheme!='https' or host not in ('www.zdf.de','zdf.de') or p.username or p.password or port not in (None,443):return ''
+    return url if len([x for x in p.path.split('/') if x])>=2 else ''
 
 def imported_reference(row):
     """Sender page identity from an existing import, never a live API request."""
@@ -124,6 +134,10 @@ def lookup_limited(row,purpose='recognition'):
     with _LOCK:
         cached=_CACHE.get(ref)
         if cached and time.time()-cached[0]<CACHE_SECONDS:return cached[1]
+    _charge(provider,purpose)
+    return lookup(row)
+
+def _charge(provider,purpose):
     # A paused provider must not consume the hourly allowance.
     if status(provider)['paused']:raise Unavailable(provider+' pausiert')
     with _LOCK:
@@ -136,14 +150,54 @@ def lookup_limited(row,purpose='recognition'):
         if used>=limit:
             raise BudgetExhausted(provider+': automatisches Stundenlimit erreicht')
         _AUTOMATED_BUDGET[provider]=(start,used+1)
-    return lookup(row)
+
+# 0.6.216 (BEFUND-06215: ZDF lieferte 0 Senderbilder, auch bei erkannter .html-Kennung wie Jurassic Park/Oasis): liefern die
+# ZDF-Programmdaten kein Bild (oder kennt reference() die Adresse nicht), gilt das Vorschaubild der öffentlichen Seite
+# (og:image) – dasselbe Bild, das die Seite beim Teilen zeigt. Ein Abruf je Film, im selben Stundenlimit.
+PAGE_LIMIT=2*1024*1024
+_META_IMAGE=re.compile(r'<meta\b[^>]*?(?:property|name)\s*=\s*["\'](?:og:image(?::secure_url)?|twitter:image)["\'][^>]*>',re.I)
+_CONTENT=re.compile(r'\bcontent\s*=\s*["\']([^"\']+)["\']',re.I)
+
+def page_image_from_html(text):
+    for tag in _META_IMAGE.findall(text or ''):
+        m=_CONTENT.search(tag)
+        url=_image(html.unescape(m[1]).strip()) if m else ''
+        if url:return url
+    return ''
+
+def page_image(row):
+    url=zdf_page(row)
+    if not url:return ''
+    key=('ZDF Seite',url)
+    with _LOCK:cached=_CACHE.get(key)
+    if cached and time.time()-cached[0]<CACHE_SECONDS:return cached[1] or ''
+    raw=_fetch('ZDF Mediathek',url,headers={'Accept':'text/html'},limit=PAGE_LIMIT,truncate=True)
+    image=page_image_from_html(raw.decode('utf-8','replace')) if raw else ''
+    with _LOCK:
+        if len(_CACHE)>=4096:_CACHE.pop(next(iter(_CACHE)))
+        _CACHE[key]=(time.time(),image)
+    return image
+
+def picture_limited(row):
+    """Senderbild eines Angebots für die Bildsuche: (Adresse oder '', gefragt, Weg 'api'/'page'/''). gefragt=False, wenn das
+    Angebot weder eine ARD-/ZDF-Kennung noch eine ZDF-Seite hat – dann wurde nichts abgerufen."""
+    ref=reference(row);asked=False
+    if ref:
+        info=lookup_limited(row,purpose='pictures') or {};asked=True
+        url=str(info.get('image') or '')
+        if url or ref[0]!='ZDF Mediathek':return url,True,'api' if url else ''
+    if not zdf_page(row):return '',asked,''
+    with _LOCK:cached=_CACHE.get(('ZDF Seite',zdf_page(row)))
+    if not cached:_charge('ZDF Mediathek','pictures')
+    url=page_image(row)
+    return url,True,'page' if url else ''
 
 
 def status(provider):
     with _LOCK:until=_PAUSED.get(provider,0)
     return {'paused':until>time.time(),'retry_at':until if until>time.time() else None}
 
-def _request(provider,url,data=None,headers=None):
+def _fetch(provider,url,data=None,headers=None,limit=4*1024*1024,truncate=False):
     if status(provider)['paused']:raise Unavailable(provider+' pausiert')
     with _REQUEST_LOCK:
         # Be a polite client of a public service: at most two requests per second in total.
@@ -151,15 +205,22 @@ def _request(provider,url,data=None,headers=None):
         if wait>0:time.sleep(wait)
         _LAST[0]=time.monotonic()
         try:
-            with core.open_url(url,data,{'Accept':'application/json',**(headers or {})}) as r:raw=r.read(4*1024*1024+1)
+            with core.open_url(url,data,{'Accept':'application/json',**(headers or {})}) as r:raw=r.read(limit+1)
         except core.urllib.error.HTTPError as e:
             e.close()
-            if e.code==404:return None
+            if e.code in (404,410):return None
             if e.code in (401,403,429) or e.code>=500:_pause(provider,'HTTP '+str(e.code))
             raise Unavailable(provider+': HTTP '+str(e.code)) from None
         except (core.urllib.error.URLError,TimeoutError,OSError):
             _pause(provider,'network');raise Unavailable(provider+': Netzwerkfehler') from None
-    if len(raw)>4*1024*1024:raise ValueError(provider+': Antwort zu groß')
+    if len(raw)>limit:
+        if truncate:return raw[:limit]
+        raise ValueError(provider+': Antwort zu groß')
+    return raw
+
+def _request(provider,url,data=None,headers=None):
+    raw=_fetch(provider,url,data,headers)
+    if raw is None:return None
     try:return json.loads(raw)
     except (ValueError,UnicodeDecodeError):raise ValueError(provider+': keine gültige Antwort') from None
 
@@ -173,7 +234,10 @@ def _text(value):
 def _image(url):
     url=str(url or '').replace('{width}','1280')
     p=urllib.parse.urlsplit(url)
-    return url if p.scheme=='https' and p.hostname in IMAGE_HOSTS and not p.username and p.port in (None,443) else ''
+    try:host=p.hostname or '';port=p.port
+    except ValueError:return ''
+    # 0.6.216: ZDF-Bilder kommen je nach Seite von verschiedenen zdf.de-Unterdomänen
+    return url if p.scheme=='https' and (host in IMAGE_HOSTS or host.endswith('.zdf.de')) and not p.username and port in (None,443) else ''
 
 def _episode_numbers(title):
     m=re.search(r'\(S(\d+)/E(\d+)\)',title)

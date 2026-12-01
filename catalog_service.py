@@ -360,6 +360,9 @@ class Service:
             for start in range(0,len(moves),300):
                 with self.db() as c:done+=catalog.apply_topic_majority(c,moves[start:start+300])
                 if self.stop.is_set():return done
+            # 0.6.216 (Brokenwood): verwaiste Gäste zuerst zurück zu ihrer Kennung; die Läufe unten setzen sie neu zu
+            with self.db() as c:released=catalog.release_guests(c,catalog.orphan_guests(c))
+            if released:diagnostics.event('catalog_orphan_guests_released',works=released,run=label)
             # 0.6.202: danach bestätigte Folgen weichender Kennungen in die Kachel der führenden (Kennung bleibt)
             with self.db() as c:tiles=catalog.topic_tile_moves(c)
             tiled=0
@@ -1241,7 +1244,10 @@ class Service:
                 if (metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title'])
                         and catalog.template_topic(entry['source'].get('topic')) and not catalog.portal_identity(recognized)):
                     c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(catalog.key(entry['source']['topic']),recognized['provider'],recognized['reference_id'],json.dumps(recognized)))
-                if row['show_key'] and catalog.tile_guest(row['show_key'],catalog.row_meta(row),recognized):
+                # 0.6.216 (Brokenwood): festgehalten wird nur in einer Kachel, die noch einen Gastgeber hat – sonst ist die Kachel
+                # verwaist (Gastgeber umbenannt) und der Gast folgt seiner eigenen Kennung
+                if (row['show_key'] and catalog.tile_guest(row['show_key'],catalog.row_meta(row),recognized)
+                        and c.execute(catalog.GUEST_HOSTED,(row['show_key'],dest)).fetchone()):
                     # 0.6.202: Gast-Folge bleibt in der Kachel der führenden Kennung und schiebt ihre Kennung nicht auf die Gastgeber
                     c.execute("UPDATE works SET show_key=?,meta=json_set(meta,'$.tile_guest',1) WHERE id=? AND kind='series' AND json_valid(meta)",(row['show_key'],dest))
                 elif row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)

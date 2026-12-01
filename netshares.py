@@ -220,9 +220,32 @@ def reachable(host, port=445, timeout=None):
         return False
 
 
+def resolves(host, timeout=None):
+    """0.6.216 (BEFUND-06215 A2): lässt sich der Servername auflösen? True/False, None = keine Antwort in der Zeit
+    (Namensauflösung in einem Hilfsfaden, damit ein hängendes mDNS die Oberfläche nicht aufhält)."""
+    import socket
+    import threading
+    if re.fullmatch(r'[0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:]*', host or ''):
+        return True
+    out = {}
+
+    def ask():
+        try:
+            out['ok'] = bool(socket.getaddrinfo(host, 445, proto=socket.IPPROTO_TCP))
+        except (OSError, UnicodeError):
+            out['ok'] = False
+    t = threading.Thread(target=ask, name='netshares_resolve', daemon=True)
+    t.start()
+    t.join(REACH_SECONDS if timeout is None else timeout)
+    return out.get('ok')
+
+
 def _check_reachable(host):
-    if not reachable(host):
-        raise ShareError('Server nicht erreichbar (keine Antwort auf Port 445 innerhalb von %d s)' % REACH_SECONDS)
+    if reachable(host):
+        return
+    if resolves(host) is False:
+        raise ShareError('Servername „%s“ nicht gefunden – Schreibweise prüfen oder die IP-Adresse des Servers eingeben' % host)
+    raise ShareError('Server nicht erreichbar (keine Antwort auf Port 445 innerhalb von %d s)' % REACH_SECONDS)
 
 
 def shares(host, user='', guest=False, runner=None):
