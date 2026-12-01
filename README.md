@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.261
+# MediathekAtlas · 0.6.262
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.262: Genre aus Wikidata und ARD-Kinderkennzeichen
+Werke ohne Genre fragen Wikidata über ihre vorhandene TMDB-/IMDb-Kennung (Genre, Regie, Drehbuch, Filmreihe, Wikipedia-Artikel als Beleg). Die ARD-Sendungsseite liefert Kinderinhalt, Zielgruppe und FSK; Kinderinhalt wird Genre „Kinder“ (Kinderecke weiter nur über Freigabe). Folgen einer erkannten Reihe bekommen deren Genre. Gemessene Wirkung laut Mac-Probe: klein (Wikidata kennt nur einen Teil der Kennungen).
 
 ## Neu in 0.6.261: Teile eines Titels, „Ohne Genre“ statt „Unbekannt“
 Mehrere Dateien eines Titels (Blu-ray-Rip in Teilen, CD1/CD2) erscheinen als eine Kachel mit „◫ 4 Teile“; die Titelseite zeigt die Teile in Reihenfolge, Abspielen beginnt mit Teil 1 und geht mit dem nächsten Teil weiter. Der Werkkatalog nennt Titel ohne Genre „Ohne Genre“ und zählt eine Reihe nur dann, wenn keine Folge ein Genre hat; der Stand des Genre-Nachtrags steht unter dem Baum.

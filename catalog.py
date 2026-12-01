@@ -673,7 +673,8 @@ def alternatives(c,wid):
         out.append(entry)
     return out
 
-SHOW_FIELDS=('title','year','kind','provider','reference_id','imdb_id','poster','fanart','genres','genre_source','rating','votes','rating_source','ratings','networks','studios','show_credits','artwork_provider','show_description')
+SHOW_FIELDS=('title','year','kind','provider','reference_id','imdb_id','poster','fanart','genres','genre_source','rating','votes','rating_source','ratings','networks','studios','show_credits','artwork_provider','show_description',
+           'sender_audience','film_series','wikipedia_de','wikidata_qid')   # 0.6.262: genre_sources
 STATE_ORDER={'manual':0,'matched':1,'identified':2,'review':3,'retry':4,'pending':5,'format':6}
 
 def series_credits_from_works(metas,limit=40):
@@ -5790,6 +5791,7 @@ def heal_derived_genres(c,after='',limit=500):
     return changed,samples,(rows[-1]['id'] if rows else None)
 
 BACKFILL_SOURCE='Reihe (nachgetragen)'
+SERIES_REF_SOURCE='IMDb Offline (Reihe)'   # 0.6.262: Genre der erkannten Reihe für ihre Folgen
 BACKFILL_MIN_SIBLINGS=3
 
 def news_backfill_heal(c,after='',limit=500):
@@ -6024,6 +6026,20 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
             try:found=normalized_genres(imdb_genres(ref))
             except Exception:found=[]
             source='IMDb Offline (nachgetragen)'
+            # 0.6.262 (Björn 1.12.: „wenn eine Serie eindeutig identifiziert ist …, gehören auch alle Folgen zu diesem
+            # Genre“): hat die Folge selbst kein Genre im Archiv, gilt das der erkannten Reihe (Reihenkennung). Folgen ohne
+            # eigene Folgenkennung, die viel kürzer als eine Folge sind, bekommen kein Erzählgenre (wie 0.6.261).
+            series_ref=str(m.get('reference_id') or '')
+            if not found and row['kind']=='series' and series_ref.startswith('tt') and series_ref!=ref:
+                try:found=normalized_genres(imdb_genres(series_ref))
+                except Exception:found=[]
+                source=SERIES_REF_SOURCE
+            if found and row['kind']=='series' and not m.get('episode_reference_id') and set(found)<=BACKFILL_FICTION:
+                own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(row['id'],)).fetchone()[0] or 0
+                if own_len and own_len<BACKFILL_SHORT_SECONDS:
+                    found=[]
+                    if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
+            if found and row['kind']=='series' and stats is not None:stats['reihenkennung']=stats.get('reihenkennung',0)+1
         if not found and row['kind']=='series' and row['show_key']:
             # 0.6.138 (Mac-Prüfung 0.6.136: hessenschau 3.442 ohne Genre): a regional news name is Nachrichten itself
             import broadcaster

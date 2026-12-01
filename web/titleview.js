@@ -178,7 +178,7 @@ function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,cr
  const buttons=el('div',undefined,'tv-actions');buttons.append(...actions.filter(Boolean));text.append(buttons);
  const plot=el('p',overview||overviewHint,'tv-overview'+(overview?'':' muted'));text.append(plot);
  if(overview&&overview.length>420){plot.classList.add('clamped');const more=el('button','Mehr anzeigen','tv-more');more.onclick=()=>{const open=plot.classList.toggle('clamped');more.textContent=open?'Mehr anzeigen':'Weniger anzeigen';};text.append(more);}
- const dl=el('dl',undefined,'tv-info');for(const [k,v] of info){if(v)dl.append(el('dt',k),el('dd',v));}if(dl.childElementCount)text.append(dl);
+ const dl=el('dl',undefined,'tv-info');for(const [k,v] of info){if(!v)continue;const dd=el('dd');if(v instanceof Node)dd.append(v);else dd.textContent=v;dl.append(el('dt',k),dd);}if(dl.childElementCount)text.append(dl);
  body.append(cover,text);wrap.append(body);
  const out=[wrap];
  const people=castPeople(cast,crew),ctx=castRef===undefined?castContext(meta):castRef;
@@ -206,6 +206,12 @@ async function loadRatings(host,imdb,current){
  for(const chip of scoreChips(d.ratings)){if(!have.has(chip.dataset.ratingSource))line.append(chip);}}
 window.atlasScoreChips=scoreChips;window.atlasLoadRatings=loadRatings;
 function creditInfo(credits){return [['Regie',(credits.directors||[]).join(', ')],['Drehbuch',(credits.writers||[]).join(', ')]];}
+// 0.6.262 (Björn 1.12.: „Rückfall auf Wiki … gibt es direkt bei ARD“): Filmreihe, Zielgruppe des Senders und der deutsche
+// Wikipedia-Artikel als Beleg (genre_sources.py); nur, was eine Quelle wirklich nennt
+function sourceInfo(m){const rows=[['Filmreihe',m.film_series||''],['Zielgruppe',m.sender_audience||'']];
+ if(/^https:\/\/de\.wikipedia\.org\//.test(m.wikipedia_de||'')){const a=el('a','Artikel öffnen');a.href=m.wikipedia_de;a.target='_blank';a.rel='noopener noreferrer';rows.push(['Wikipedia',a]);}
+ if(m.genre_source==='Wikidata (nachgetragen)'||m.genre_source==='ARD (Kinderinhalt)')rows.push(['Genre-Quelle',m.genre_source.replace(' (nachgetragen)','')]);
+ return rows;}
 
 async function openShow(show,focusWork){
  if(!show)return;const seq=++titleSequence;showTitleView();pushTitle();const host=$('title-view');host.replaceChildren(el('p','Serie wird geladen …','muted tv-loading'));
@@ -227,7 +233,7 @@ function renderShow(){
  const years=s.year?String(s.year):'';const nSeasons=s.seasons.filter(x=>x.season!==null).length;
  const facts=[years,ratingFact(s),...extraRatings(s),nSeasons?nSeasons+(nSeasons===1?' Staffel':' Staffeln'):'',s.episode_count+(s.episode_count===1?' Folge':' Folgen')+' verfügbar',s.downloaded?s.downloaded+' heruntergeladen (Dateipfade ggf. prüfen)':'',(s.genres||[]).slice(0,3).join(' · '),AtlasLanguages.chip(s.languages)];
  const hint=s.state==='format'?'Sendung mit einzelnen Beiträgen. Sendungsbeiträge werden nicht mit Filmdatenbanken abgeglichen.':!latestSettings.tmdb_set&&!latestSettings.tvdb_set?'Noch keine Serienbeschreibung. Mit einem TMDB- oder TVDB-Zugang in den Einstellungen werden Beschreibung und Hintergrundbild ergänzt.':'Serienbeschreibung wird beim nächsten Abgleich ergänzt.';
- const info=[['Genres',(s.genres||[]).join(', ')],['Sender',s.channels.join(', ')],['Netzwerk',(s.networks||[]).join(', ')],['Studios',(s.studios||[]).join(', ')],...creditInfo(credits),...AtlasLanguages.rows(s.languages),matchInfo(s.state,s.provider,s.reference_id)];
+ const info=[['Genres',(s.genres||[]).join(', ')],['Sender',s.channels.join(', ')],['Netzwerk',(s.networks||[]).join(', ')],['Studios',(s.studios||[]).join(', ')],...creditInfo(credits),...sourceInfo(s),...AtlasLanguages.rows(s.languages),matchInfo(s.state,s.provider,s.reference_id)];
  host.replaceChildren(...hero({meta:s,type:'Serie',facts,overview:s.show_description,overviewHint:hint,actions,info,cast:credits.cast,crew:credits.directors,castRef:{...castContext(s),kind:'series'}}));
  const sec=el('section',undefined,'tv-section');const head=el('div',undefined,'tv-sectionhead');head.append(el('h2','Staffeln & Folgen'));
  const tabs=el('div',undefined,'tv-tabs');tabs.setAttribute('role','tablist');
@@ -333,7 +339,7 @@ function renderMovie(){
  if(versions&&versions.length>1){const label=el('label',undefined,'tv-select');label.append('Fassung ');const sel=el('select');sel.setAttribute('aria-label','Fassung wählen');versions.forEach((a,i)=>{const o=el('option',versionLabel(a));o.value=String(i);if(a.id===selected.id)o.selected=true;sel.append(o);});sel.onchange=()=>{titleState.selected=versions[Number(sel.value)];renderMovie();};label.append(sel);actions.push(label);}
  const facts=[m.year?String(m.year):'',minutes(r.duration),ratingFact(m),...extraRatings(m),(m.genres||[]).slice(0,3).join(' · '),item.downloaded?(item.file_state==='missing'?'⚠ Lokale Datei verschoben':'✓ Heruntergeladen'):'',pickLabel(m,item.state)?pickLabel(m,item.state):'',AtlasLanguages.chip(item.languages)];
  const hint=item.state==='format'?'Beitrag einer Sendung.':(r.description?'':'Noch keine Beschreibung vorhanden.');
- const info=[['Genres',(m.genres||[]).join(', ')],...creditInfo(m),['Studios',(m.studios||[]).join(', ')],['Sender',r.channel],['Fassung',(selected.special||'Regulär')+(selected.available===false?' · nicht mehr gelistet':'')],...AtlasLanguages.rows(item.languages),matchInfo(item.state,m.provider,m.reference_id)];
+ const info=[['Genres',(m.genres||[]).join(', ')],...creditInfo(m),...sourceInfo(m),['Studios',(m.studios||[]).join(', ')],['Sender',r.channel],['Fassung',(selected.special||'Regulär')+(selected.available===false?' · nicht mehr gelistet':'')],...AtlasLanguages.rows(item.languages),matchInfo(item.state,m.provider,m.reference_id)];
  host.replaceChildren(...hero({meta:m,type:'Film',facts,overview:m.description||r.description||'',overviewHint:hint,actions,info,cast:m.cast,crew:m.directors}));
  const ratingSeq=titleSequence;loadRatings(host,m.imdb_id||(/^tt\d+$/.test(m.reference_id||'')?m.reference_id:''),()=>ratingSeq===titleSequence);
  const sec=el('section',undefined,'tv-section tv-section-versions');sec.append(el('h2','Fassungen & Dateien'));

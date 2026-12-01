@@ -317,7 +317,16 @@ def parse_ard(page):
             'image':_image(images[0].get('url') if images and isinstance(images[0],dict) else ''),'series_image':_image(show_image),
             'duration':duration if isinstance(duration,int) and duration>0 else None,'channel':_text(meta.get('clipSourceName')),
             'broadcast':_text(meta.get('broadcastedOnDateTime') or player.get('broadcastedOn')),
-            'available_until':explicit_expiry(meta,media,player)}
+            'available_until':explicit_expiry(meta,media,player),
+            # 0.6.262 (Mac-Probe: isChildContent, Zielgruppe, FSK – kein Genre): genre_sources.ard_audience
+            'audience':_audience(page)}
+
+def _audience(page):
+    try:
+        import genre_sources
+        return genre_sources.ard_audience(page)
+    except Exception:
+        return None
 
 def parse_zdf(data):
     """Normalise a ZDF GraphQL videoByCanonical node."""

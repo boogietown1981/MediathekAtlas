@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.262 – Genre-Rückfall Wikidata/ARD, Reihen-Genre für Folgen (1. Dezember 2026)
+- Cloud: test_v06262 (Genre-Zuordnung nur bekannte, mehrdeutige Kennung, Abfrageform, Kandidaten/Eintragen/Merker, vorhandene Regie bleibt, gescheiterter Stapel nicht gemerkt; ARD-Felder, Reihe bekommt „Kinder“ einmal je Reihe, Kinderecke-Quelle abgeleitet, Stundenlimit ohne Merker; Reihenkennung mit Kurzbeitrag-Ausnahme), volle Suite, Node-, Klicktests. Wikidata und ARD sind aus der Cloud gesperrt – echte Abfragen nicht geprüft.
+- Mac: Ereignisse catalog_genres_wikidata/catalog_genres_ard_kids an Kopie (Zahlen, Stichproben), Anna im Land der tausend Seen „Kinder“ + Zielgruppe, Billy Kuckuck Filmreihe/Wikipedia, Werkkatalog-Zahlen vorher/nachher.
+
 ## 0.6.261 – Teile eines Titels, „Ohne Genre“, Genre-Nachtrag sichtbar (1. Dezember 2026)
 - Cloud: test_v06261 (Teile nummeriert/benannt/mit Fassungen/CD1-CD2, Zweifelsfälle getrennt, echtes Einlesen mit Titelseite und Weiterschauen; Kurzbeitrag ohne Erzählgenre, Kinderserie gleich lang mit Genre; Werkkatalog-Zählung und Filter; Status und Neuzählung; H1–H3), lokal_parts.cjs (Bildschirmfoto geprüft), lokal_unassigned.cjs, volle Suite, Node-, Klicktests.
 - Mac: Four-Seasons-Kachel am echten Archiv (Kopie), Werkkatalog „Ohne Genre“ Filme/Reihen und „einzelne Folgen“ an Kopie von Björns Datenordner, Zahl kurzbeitrag_ohne_fiktion, H1-Fälle (Kopflos, Nobody) nach Einlesen.

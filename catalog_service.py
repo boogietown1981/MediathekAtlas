@@ -2198,15 +2198,21 @@ class Service:
             done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
             seconds=round(time.monotonic()-started,1)
             tmdb=self.backfill_tmdb_genres()
+            # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
+            wiki=ard=0
+            try:wiki=self.backfill_wikidata_genres()
+            except Exception as e:diagnostics.error('wikidata_genres_failed',e)
+            try:ard=self.backfill_ard_kids()
+            except Exception as e:diagnostics.error('ard_kids_failed',e)
             if done and done[0]:
                 diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
-            if (done and done[0]) or tmdb:
+            if (done and done[0]) or tmdb or wiki or ard:
                 catalog.invalidate_listings();catalog.kids_signal_invalidate()
                 for hook in list(AFTER_GENRES):
                     try:hook()
                     except Exception as e:diagnostics.error('after_genres_hook_failed',e)
             if done is not None:
-                self.genre_status.update(at=time.time(),works=done[0],tmdb=tmdb or 0,seconds=seconds,
+                self.genre_status.update(at=time.time(),works=done[0],tmdb=tmdb or 0,wikidata=wiki or 0,ard=ard or 0,seconds=seconds,
                                          next=time.time()+self.GENRES_EVERY)
             return done
         finally:
@@ -2231,6 +2237,55 @@ class Service:
             if pause and self.stop.wait(pause):break
         with self.db() as c:n,samples=catalog.apply_tmdb_genres(c,answers)
         if answers:diagnostics.event('catalog_genres_tmdb',works=n,asked=len(answers),samples=samples[:10],seconds=round(time.monotonic()-started,1))
+        return n
+    # 0.6.262: Wikidata über Kennung – je Lauf höchstens 600 Kennungen in Stapeln zu 120, 2 s Abstand; Netzfehler → Pause
+    WIKIDATA_GENRE_LIMIT=600
+    def backfill_wikidata_genres(self,fetch=None,pause=2.0):
+        """Genre/Regie/Drehbuch/Reihe/Wikipedia-Link aus Wikidata für Werke ohne Genre mit TMDB-/IMDb-/Wikidata-Kennung
+        (genre_sources). Keine Datenbankverbindung während der Abrufe; ein Stapel, der scheitert, wird nicht gemerkt."""
+        import genre_sources
+        if time.time()<getattr(self,'wikidata_pause_until',0):return 0
+        with self.db() as c:todo=genre_sources.candidates(c,self.WIKIDATA_GENRE_LIMIT)
+        if not todo:return 0
+        fetch=fetch or (lambda prop,ids:genre_sources.fetch(prop,ids,version.VERSION))
+        groups={}
+        for (prop,ref),kind in todo.items():groups.setdefault(prop,[]).append(ref)
+        asked={};answers={};failed=0;started=time.monotonic()
+        for prop,refs in groups.items():
+            for i in range(0,len(refs),genre_sources.BATCH):
+                if self.stop.is_set():break
+                chunk=refs[i:i+genre_sources.BATCH]
+                try:found=genre_sources.parse(fetch(prop,chunk))
+                except Exception as e:
+                    failed+=1;self.wikidata_pause_until=time.time()+3600
+                    diagnostics.event('wikidata_genres_unavailable','WARNING',reason=str(e)[:160]);break
+                answers.update(found)
+                for ref in chunk:asked[(prop,ref)]=todo[(prop,ref)]
+                if pause and self.stop.wait(pause):break
+            if failed:break
+        if not asked:return 0
+        with self.db() as c:n,touched,samples=genre_sources.apply(c,asked,answers)
+        diagnostics.event('catalog_genres_wikidata',works=n,touched=touched,asked=len(asked),objects=len(answers),
+                          samples=samples[:10],seconds=round(time.monotonic()-started,1))
+        return n
+    # 0.6.262: ARD-Kinderkennzeichen – je Lauf höchstens 60 Seiten im Stundenlimit von broadcaster (Zweck „genres“)
+    ARD_KIDS_LIMIT=60
+    def backfill_ard_kids(self,lookup=None):
+        import genre_sources
+        with self.db() as c:todo=genre_sources.ard_candidates(c,self.ARD_KIDS_LIMIT)
+        if not todo:return 0
+        lookup=lookup or (lambda row:broadcaster.lookup_limited(row,purpose='genres'))
+        answers={};started=time.monotonic()
+        for key,kind,show,wid,row in todo:
+            if self.stop.is_set():break
+            try:info=lookup(row)
+            except broadcaster.Unavailable:break        # Stundenlimit oder Pause: im nächsten Lauf weiter
+            except Exception:continue
+            answers[key]=(kind,show,wid,(info or {}).get('audience') if info else None)
+        if not answers:return 0
+        with self.db() as c:n,samples=genre_sources.ard_apply(c,answers)
+        diagnostics.event('catalog_genres_ard_kids',works=n,asked=len(answers),samples=samples[:10],
+                          seconds=round(time.monotonic()-started,1))
         return n
     SERIES_FILMS_EVERY=6*3600
     def mark_series_films(self,force=False):

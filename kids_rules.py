@@ -188,7 +188,8 @@ def _chosen(choice):
 
 
 # 0.6.106: diese Herkunft des Genres „Kinder“ ist aus Namen abgeleitet (Sender, Sendung, Thema) und kein Signal
-DERIVED_SOURCES = ('Sender (abgeleitet)', 'Senderhinweis', 'Unbekannt', '')
+# 0.6.262: das ARD-Kinderkennzeichen (genre_sources.ARD_SOURCE) ist ein Sendersignal, keine Datenbank – höchstens Warteliste
+DERIVED_SOURCES = ('Sender (abgeleitet)', 'Senderhinweis', 'Unbekannt', '', 'ARD (Kinderinhalt)')
 
 
 def live_clause():
