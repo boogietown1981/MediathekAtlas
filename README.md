@@ -1,5 +1,11 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.215: Nachbesserungen
+- Filme ohne Bild bekommen jetzt tatsächlich das Bild ihrer ARD-/ZDF-Mediathek-Seite (eigener Durchgang alle 10 Minuten).
+- Netzkino: kurzzeitige „PersistedQueryNotFound“-Fehler werden wiederholt, auch wenn Netzkino keinen Fehlercode mitschickt.
+- Netzfreigaben: klare Meldung, wenn der Server keinen Gast-Zugang erlaubt; nicht erreichbare Server melden sich nach wenigen Sekunden; eingebundene Freigaben werden gleich beim Start und danach regelmäßig wieder verbunden.
+- Zwei weitere doppelte Filme werden zusammengelegt (lange Titel mit fast gleicher Laufzeit); Serien mit derselben IMDb-Nummer in einer Kachel, auch wenn die Nummer aus zwei Quellen kam.
+
 ## Neu in 0.6.214: Netzfreigaben direkt einbinden (Mac)
 - Plattformen → Lokale Medien → „Netzfreigabe einbinden …“: Server im Netz suchen (oder Namen eintippen), anmelden oder als Gast, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk, liest sie als Archivordner ein und verbindet sie nach dem Ruhezustand von selbst wieder. Das Passwort liegt im Schlüsselbund des Macs, nicht in MediathekAtlas. „Trennen“ nimmt sie wieder heraus (Dateien bleiben unberührt).
 - Windows und Linux folgen; auf einem NAS liegen die Freigaben ohnehin lokal und werden wie bisher per Ordnerauswahl eingetragen.

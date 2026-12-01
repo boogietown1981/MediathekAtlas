@@ -1608,7 +1608,12 @@ def get_lokal_media(self,path):
 def post_lokal_nfo(self,path,d):
     import lokal_details
     item=str(d.get('id',''))
-    result=lokal_details.write_nfo(ROOT,item)
+    # 0.6.215 (BEFUND-06211-06213: „keine eindeutige Zuordnung“ stand als ERROR http_post_failed im Protokoll): eine erwartete
+    # Ablehnung ist eine Antwort an die Oberfläche, kein Fehler
+    try:result=lokal_details.write_nfo(ROOT,item)
+    except ValueError as e:
+        diagnostics.event('lokal_nfo_refused',reason=str(e)[:120])
+        return self.send({'error':str(e)},400)
     try:
         with SERVICE.provider_slots:lokal_enrichment.enrich(ROOT,item,settings(),force=True)
     except Exception:pass
@@ -3160,6 +3165,16 @@ if __name__=='__main__':
                 # 0.6.152: Sender pausiert/Stundenlimit erreicht → nach 10 min erneut statt erst nach einer Stunde
                 if STOP.wait(600 if kids_catalog.LAST_FETCH.get('stopped') else 3600):return
         threading.Thread(target=prewarm_listing,daemon=True,name='catalog_listing_prewarm').start()
+        # 0.6.215 (BEFUND-06214 A3): eigene Netzfreigaben gleich beim Start und danach alle 10 min wieder verbinden (Ruhezustand,
+        # Netzwechsel) – nicht erst vor dem nächsten Einlesen (bis zu 6 h offline)
+        def netshares_keepalive():
+            if STOP.wait(5):return
+            while True:
+                try:
+                    if netshares.load(ROOT):netshares.ensure(ROOT)
+                except Exception as e:diagnostics.error('netshare_keepalive_failed',e)
+                if STOP.wait(netshares.KEEPALIVE_SECONDS):return
+        threading.Thread(target=netshares_keepalive,daemon=True,name='netshares_keepalive').start()
         # 0.6.99: Altersfreigaben (FSK) erkannter Werke aus Wikidata für die Kinderecke
         # 0.6.184: auch die IMDb-Nummern lokaler Filme/Serien (Björn: „Die Unglaublichen … keine FSK“)
         def lokal_ages(ages):

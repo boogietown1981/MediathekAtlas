@@ -1427,9 +1427,12 @@ body.atlas-hide-card-external .atlas-uc-card-a .atlas-uc-main.atlas-uc-external{
 body.atlas-hide-card-rating.atlas-hide-card-pick.atlas-hide-card-facts .atlas-uc-card-a .atlas-uc-badges{display:none}
 /* 0.6.214: Netzfreigaben einbinden */
 .netshare-dialog{max-width:560px;width:92vw}
-.netshare-body{display:grid;gap:.6rem;padding:.4rem 0}
+.netshare-body{display:grid;gap:.6rem;padding:.4rem 1rem}
 .netshare-body label{display:grid;gap:.2rem}
-.netshare-body .netshare-check{display:flex;gap:.4rem;align-items:center}
+/* 0.6.215 (BEFUND-06214 A4): Häkchen direkt vor dem Text, nicht über die ganze Breite gezogen */
+.netshare-body .netshare-check{display:flex;gap:.5rem;align-items:center;justify-content:flex-start}
+.netshare-body .netshare-check input{width:auto;flex:0 0 auto;margin:0}
+.netshare-dialog .picker-foot{padding-left:1rem;padding-right:1rem}
 .netshare-row{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
 .netshare-servers{display:flex;flex-wrap:wrap;gap:.3rem}
 .netshare-body .picker-list{max-height:30vh;min-height:0}

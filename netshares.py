@@ -17,7 +17,7 @@ Ablauf (macOS):
 * ``mount()``: ``mount_smbfs -N`` in einen eigenen Ordner der App (``<Datenordner>/mounts/<server>-<freigabe>``),
   ohne Administratorrechte, sichtbar nur für MediathekAtlas (``nobrowse``). Der Ordner wird dann wie jeder andere als
   Archivordner eingetragen (lokal.set_dirs); der Rest der App bleibt unverändert (ffprobe, Abspielen, NFO).
-* ``ensure()``: vor jedem Einlesen und beim Start wieder einbinden, wenn eine Freigabe nach Ruhezustand/Netzwechsel
+* ``ensure()``: beim Start, alle 10 min (server.netshares_keepalive) und vor jedem Einlesen wieder einbinden, wenn eine Freigabe nach Ruhezustand/Netzwechsel
   fehlt. Ist der Server nicht erreichbar, bleibt alles wie bei einem ausgehängten Laufwerk („nicht erreichbar“, Titel
   bleiben); es wird nie etwas gelöscht.
 * ``unmount()``/``remove()``: trennen und aus der Liste nehmen (Schlüsselbund-Eintrag bleibt, wie im Finder).
@@ -40,6 +40,9 @@ MOUNT_DIR = 'mounts'
 DISCOVER_SECONDS = 3.0
 RESOLVE_SECONDS = 2.0
 COMMAND_TIMEOUT = 30
+REACH_SECONDS = 4
+MOUNT_CHECK_SECONDS = 3
+KEEPALIVE_SECONDS = 600
 MAX_SHARES = 40
 KEYCHAIN_PROTOCOL = 'smb '          # Protokoll-Kennung des Schlüsselbunds für SMB (vier Zeichen, wie der Finder)
 _HOST = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$')
@@ -207,17 +210,36 @@ def parse_view(text):
     return out[:MAX_SHARES]
 
 
+def reachable(host, port=445, timeout=None):
+    """0.6.215 (BEFUND-06214 A2: nicht erreichbare IP wartete 30 s): kurze Vorprüfung, ob der SMB-Port antwortet."""
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=REACH_SECONDS if timeout is None else timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _check_reachable(host):
+    if not reachable(host):
+        raise ShareError('Server nicht erreichbar (keine Antwort auf Port 445 innerhalb von %d s)' % REACH_SECONDS)
+
+
 def shares(host, user='', guest=False, runner=None):
     host, user = clean_host(host), clean_user(user)
+    _check_reachable(host)
     r = _run(['smbutil', 'view', '-N'] + (['-G'] if guest else []) + [_url(host, user=user, guest=guest)], runner)
     if r.returncode != 0:
-        raise ShareError(_explain(r.stderr or r.stdout))
+        raise ShareError(_explain(r.stderr or r.stdout, guest))
     return parse_view(r.stdout)
 
 
-def _explain(text):
+def _explain(text, guest=False):
     t = str(text or '').lower()
     if 'authentication' in t or 'auth' in t or 'permission' in t or 'password' in t:
+        # 0.6.215 (BEFUND-06214 A1): beim Gast-Zugang gibt es weder Benutzer noch Passwort
+        if guest:
+            return 'Dieser Server erlaubt keinen Gast-Zugang – bitte mit Benutzer und Passwort anmelden'
         return 'Anmeldung abgelehnt – Benutzername oder Passwort prüfen'
     if 'no route' in t or 'timed out' in t or 'not resolve' in t or 'unknown host' in t or 'host is down' in t:
         return 'Server nicht erreichbar'
@@ -259,11 +281,20 @@ def mountpoint_for(root, host, share):
     return Path(root) / MOUNT_DIR / ('%s-%s' % (_slug(host.split('.')[0]), _slug(share)))
 
 
-def mounted(path):
-    try:
-        return os.path.ismount(str(path))
-    except OSError:
-        return False
+def mounted(path, timeout=None):
+    """True/False; None, wenn die Prüfung hängt (0.6.215, BEFUND-06214 A5: ismount() kann auf einer hängenden SMB-Verbindung
+    blockieren) – dann in einem eigenen Faden mit Zeitlimit."""
+    result = []
+
+    def check():
+        try:
+            result.append(os.path.ismount(str(path)))
+        except OSError:
+            result.append(False)
+    t = threading.Thread(target=check, daemon=True, name='netshare_ismount')
+    t.start()
+    t.join(MOUNT_CHECK_SECONDS if timeout is None else timeout)
+    return result[0] if result else None
 
 
 def mount(root, host, share, user='', guest=False, runner=None, now=None):
@@ -292,8 +323,12 @@ def mount(root, host, share, user='', guest=False, runner=None, now=None):
 
 
 def _attach(entry, point, runner):
-    if mounted(point):
+    state = mounted(point)
+    if state:
         return
+    if state is None:
+        raise ShareError('Die Verbindung hängt – der Server antwortet nicht')
+    _check_reachable(entry['host'])
     try:
         point.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -301,12 +336,12 @@ def _attach(entry, point, runner):
     url = _url(entry['host'], entry['share'], entry.get('user') or '', bool(entry.get('guest')))
     r = _run(['mount_smbfs', '-N', '-o', 'nobrowse', url, str(point)], runner)
     if r.returncode != 0 and not mounted(point):
-        raise ShareError(_explain(r.stderr or r.stdout))
+        raise ShareError(_explain(r.stderr or r.stdout, bool(entry.get('guest'))))
 
 
 def unmount(entry, runner=None):
     point = entry.get('mountpoint')
-    if not point or not mounted(point):
+    if not point or mounted(point) is False:
         return False
     r = _run(['umount', str(point)], runner)
     if r.returncode != 0:
@@ -342,8 +377,12 @@ def ensure(root, runner=None):
         return out
     for entry in items:
         point = Path(entry['mountpoint'])
-        if mounted(point):
+        state = mounted(point)
+        if state:
             out[entry['id']] = 'eingebunden'
+            continue
+        if state is None:
+            out[entry['id']] = 'hängt – Server antwortet nicht'
             continue
         try:
             with _LOCK:
@@ -362,7 +401,8 @@ def state(root):
     ok, why = available()
     items = []
     for s in load(root):
-        items.append({**s, 'mounted': mounted(s['mountpoint'])})
+        state = mounted(s['mountpoint'])
+        items.append({**s, 'mounted': bool(state), 'hanging': state is None})
     return {'available': ok, 'reason': why, 'shares': items}
 
 

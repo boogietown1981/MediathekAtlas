@@ -194,19 +194,15 @@ def run_once(service):
         if not errors:
             with service.db() as c:c.execute('INSERT OR REPLACE INTO artwork_cache VALUES(?,?,?)',(key,json.dumps(found),time.time()))
     shared=0
-    sender=None;sender_stopped=False
-    if m.get('kind')=='movie' and not m.get('poster') and not found.get('poster') and not errors:
-        sender,sender_stopped=sender_picture(service,row['id'])
     with service.db() as c:
         current=c.execute('SELECT meta FROM works WHERE id=?',(row['id'],)).fetchone()
         if current and current[0]==original:
             apply(m,found)
-            if sender and not m.get('poster'):m.update(poster=sender,poster_source='Sender')
             c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
             if not errors:shared=share_series(c,row,m,found)
     with service.db() as c:
         c.execute('UPDATE artwork_checks SET next_try=? WHERE work_id=?',
-                  (time.time()+(3600 if errors or sender_stopped else NOT_FOUND_RETRY if found.get('not_found') else 86400),row['id']))
+                  (time.time()+(3600 if errors else NOT_FOUND_RETRY if found.get('not_found') else 86400),row['id']))
     service.artwork_checked+=1+shared
     # Cache hits repeat a known result; logging each of them crowded real events out of the rotating log.
     if (not cache or errors) and (shared or log_due(m['title'],errors)):
@@ -236,6 +232,60 @@ def sender_picture(service,wid):
         url=str(info.get('image') or '')
         if valid(url):return url,False
     return '',False
+
+# 0.6.215 (BEFUND-06211-06213: nach 25 min 0 Senderbilder – die Bildprüfung nimmt Werke nach Fälligkeit und Änderungszeit,
+# zehntausende Serienfolgen kamen zuerst, kein Film): eigener kleiner Durchgang nur für Filme ohne Bild mit ARD-/ZDF-Angebot,
+# alle 10 min höchstens SENDER_BATCH Filme. Das Senderbild ist das Bild des eigenen Angebots und passt daher auch zu Filmen,
+# die noch „prüfen“ sind. Ergebnis (auch „kein Bild“) in meta.sender_picture_at; nach SENDER_RETRY erneut.
+SENDER_BATCH=15
+SENDER_EVERY=600
+SENDER_RETRY=7*86400
+SENDER_STATES=('matched','manual','identified','review','retry','pending')
+LAST_SENDER={'at':0.0,'stopped':False}
+
+def sender_candidates(c,now,limit):
+    marks=','.join('?'*len(SENDER_STATES))
+    return [r[0] for r in c.execute(
+        "SELECT w.id FROM works w WHERE w.kind='movie' AND w.state IN ("+marks+") "
+        "AND COALESCE(json_extract(w.meta,'$.poster'),'')='' "
+        "AND COALESCE(json_extract(w.meta,'$.sender_picture_at'),0)<? "
+        "AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1 "
+        "AND (o.payload LIKE '%ardmediathek.de/%' OR o.payload LIKE '%://www.zdf.de/%' OR o.payload LIKE '%://zdf.de/%')) "
+        "ORDER BY w.updated DESC LIMIT ?",(*SENDER_STATES,now-SENDER_RETRY,limit))]
+
+def sender_pictures(service,now=None,limit=SENDER_BATCH):
+    """Ein Durchgang; gibt (gefunden, gefragt, angehalten) zurück."""
+    now=time.time() if now is None else now
+    if not service.settings().get('auto_metadata',True):
+        LAST_SENDER.update(at=now,stopped=False);return 0,0,False
+    with service.db() as c:ids=sender_candidates(c,now,limit)
+    found=asked=0;stopped=False
+    for wid in ids:
+        url,stopped=sender_picture(service,wid)
+        if stopped:break
+        asked+=1
+        with service.db() as c:
+            row=c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()
+            if not row:continue
+            m=json.loads(row[0] or '{}')
+            if m.get('poster'):continue
+            m['sender_picture_at']=now
+            if url:m.update(poster=url,poster_source='Sender');found+=1
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+    LAST_SENDER.update(at=now,stopped=stopped)
+    if ids:
+        diagnostics.event('film_sender_pictures',found=found,asked=asked,candidates=len(ids),stopped=stopped)
+        if found:
+            try:
+                import catalog
+                catalog.invalidate_listings()
+            except Exception:
+                pass
+    return found,asked,stopped
+
+def sender_pictures_due(now=None):
+    now=time.time() if now is None else now
+    return now-LAST_SENDER['at']>=(SENDER_EVERY if not LAST_SENDER['stopped'] else 3*SENDER_EVERY)
 
 # 0.6.121 (Langzeitdiagnose Air 23.11.2026, N-F): artwork_checked filled 73 % of the protocol, so 8 × 4 MB covered only
 # 44 hours. A failing title is logged once a day, a success that shared images always, other successes as every

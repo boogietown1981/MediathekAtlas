@@ -234,34 +234,46 @@ class SenderPicture(unittest.TestCase):
             return json.loads(c.execute('SELECT meta FROM works WHERE id=?', (self.wid,)).fetchone()[0])
 
     def test_film_without_poster_takes_sender_picture(self):
+        """0.6.215: eigener Durchgang (artwork.sender_pictures) statt in der allgemeinen Bildprüfung."""
         image = 'https://api.ardmediathek.de/image-service/images/urn:ard:image:abc?w=1280'
         asked = []
 
         def lookup(row, purpose='recognition'):
             asked.append((row['channel'], purpose));return {'image': image}
-        with mock.patch.object(artwork, 'lookup', return_value=({'not_found': ['HTTP 404']}, [])), \
-                mock.patch.object(broadcaster, 'lookup_limited', side_effect=lookup):
-            self.assertTrue(artwork.run_once(self.service))
+        with mock.patch.object(broadcaster, 'lookup_limited', side_effect=lookup):
+            self.assertEqual(artwork.sender_pictures(self.service), (1, 1, False))
+            self.assertEqual(artwork.sender_pictures(self.service), (0, 0, False))   # erledigt, nicht noch einmal
         m = self.meta()
         self.assertEqual((m['poster'], m['poster_source']), (image, 'Sender'))
         self.assertEqual(asked, [('ARD', 'pictures')])     # 3sat wird nicht gefragt
 
     def test_poster_from_database_wins_and_sender_not_asked(self):
-        with mock.patch.object(artwork, 'lookup', return_value=({'poster': 'https://image.tmdb.org/t/p/w500/p.jpg'}, [])), \
-                mock.patch.object(broadcaster, 'lookup_limited') as sender:
-            artwork.run_once(self.service)
-        sender.assert_not_called()
-        self.assertEqual(self.meta()['poster'], 'https://image.tmdb.org/t/p/w500/p.jpg')
-
-    def test_paused_sender_retries_within_the_hour(self):
-        import time
-        with mock.patch.object(artwork, 'lookup', return_value=({}, [])), \
-                mock.patch.object(broadcaster, 'lookup_limited', side_effect=broadcaster.BudgetExhausted('ARD: Stundenlimit')):
-            artwork.run_once(self.service)
         with self.db() as c:
-            due = c.execute('SELECT next_try FROM artwork_checks WHERE work_id=?', (self.wid,)).fetchone()[0]
-        self.assertLess(due - time.time(), 3700)
+            m = self.meta();m['poster'] = 'https://image.tmdb.org/t/p/w500/p.jpg'
+            c.execute('UPDATE works SET meta=? WHERE id=?', (json.dumps(m), self.wid))
+        with mock.patch.object(broadcaster, 'lookup_limited') as sender:
+            self.assertEqual(artwork.sender_pictures(self.service), (0, 0, False))
+        sender.assert_not_called()
+
+    def test_paused_sender_retries_later(self):
+        with mock.patch.object(broadcaster, 'lookup_limited', side_effect=broadcaster.BudgetExhausted('ARD: Stundenlimit')):
+            self.assertEqual(artwork.sender_pictures(self.service), (0, 0, True))
         self.assertFalse(self.meta().get('poster'))
+        self.assertNotIn('sender_picture_at', self.meta())
+        with mock.patch.object(broadcaster, 'lookup_limited', return_value={'image': ''}):
+            self.assertEqual(artwork.sender_pictures(self.service), (0, 1, False))
+        self.assertIn('sender_picture_at', self.meta())     # kein Bild: nach einer Woche wieder
+
+    def test_open_film_gets_its_own_offer_picture(self):
+        with self.db() as c:
+            c.execute("UPDATE works SET state='review' WHERE id=?", (self.wid,))
+        with mock.patch.object(broadcaster, 'lookup_limited', return_value={'image': 'https://img.ardmediathek.de/x.jpg'}):
+            self.assertEqual(artwork.sender_pictures(self.service)[0], 1)
+
+    def test_loop_runs_without_database_keys(self):
+        import inspect
+        src = inspect.getsource(catalog_service.Service.artwork_loop)
+        self.assertIn('artwork.sender_pictures(self)', src)
 
 
 if __name__ == '__main__':

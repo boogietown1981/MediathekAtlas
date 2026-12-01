@@ -72,6 +72,10 @@ class GraphQLCatalogError(ValueError):
         # hint): a short, cleaned excerpt of Netzkino's error text goes into the diagnosis.
         self.hint=re.sub(r'[^\w .,:;()\'"-]+',' ',str(message or ''))[:80].strip()
         code=str(code or 'UNKNOWN')
+        # 0.6.215 (BEFUND-06211-06213, N1: 28 Kategorien „PersistedQueryNotFound“ als graphql_unknown, 0 Wiederholungen):
+        # Netzkino schickt die Meldung ohne extensions.code bzw. mit eigenem Code – die Meldung selbst zählt
+        if code not in ('PERSISTED_QUERY_NOT_FOUND',) and re.search(r'(?i)persisted[\s_-]*query[\s_-]*not[\s_-]*found',str(message or '')+' '+code):
+            code='PERSISTED_QUERY_NOT_FOUND'
         self.code=code if code in (
             'PERSISTED_QUERY_NOT_FOUND','GRAPHQL_VALIDATION_FAILED','FORBIDDEN',
             'UNAUTHENTICATED','BAD_USER_INPUT','NOT_FOUND','UNKNOWN') else 'UNKNOWN'

@@ -64,7 +64,7 @@ function renderShares(d){
  for(const s of info.shares||[]){
   const li=el('li',undefined,'lokal-folder'+(s.mounted?'':' lokal-folder-offline'));
   li.append(el('strong','🖧 '+s.host+' / '+s.share));
-  li.append(el('span',' · '+(s.mounted?'verbunden':'nicht verbunden – wird vor dem nächsten Einlesen erneut verbunden')+' · '+(s.guest?'als Gast':'Benutzer '+(s.user||'')),'muted'));
+  li.append(el('span',' · '+(s.mounted?'verbunden':s.hanging?'Verbindung hängt – Server antwortet nicht':'nicht verbunden – wird in wenigen Minuten erneut verbunden')+' · '+(s.guest?'als Gast':'Benutzer '+(s.user||'')),'muted'));
   const rm=el('button','Trennen','lokal-folder-remove');rm.type='button';rm.title='Freigabe trennen und nicht mehr einlesen (Dateien bleiben unberührt)';
   rm.onclick=()=>{if(!confirm('„'+s.host+' / '+s.share+'“ trennen und nicht mehr einlesen? Die Dateien auf dem Server bleiben unberührt.'))return;
    busy(rm,async()=>{const r=await api('netshares-remove',{id:s.id});renderShares(r.netshares);window.AtlasLokal?.reload?.();notice('Freigabe getrennt.');});};

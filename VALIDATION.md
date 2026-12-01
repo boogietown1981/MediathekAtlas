@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.215 – Nachbesserung Mac-Befund 0.6.211–0.6.213 (1. Dezember 2026)
+- Automatisch: tests/test_v06215.py (PersistedQueryNotFound ohne Code wiederholt, IMDb Offline/OMDb eine Kachel, NFO-Ablehnung 400 ohne ERROR, Zürich-Krimi/Vogelperspektiven zusammen, kurze Titel nicht), tests/test_v06213.py (Senderbild-Durchgang), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.215.
+
 ## 0.6.214 – Netzfreigaben einbinden, macOS (1. Dezember 2026)
 - Automatisch: tests/test_v06214.py (Mac-Befehle nachgestellt), gesamte Suite, Node- und Browsertests. Echte SMB-Anmeldung und mount_smbfs nur am Mac prüfbar: PRUEFLISTE in releases/0.6.214 (Björn meldet sich selbst an).
 

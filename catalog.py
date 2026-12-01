@@ -1442,6 +1442,9 @@ TWIN_STATES=('matched','manual','identified','review','retry','pending')
 TWIN_NEAR_YEAR_SECONDS=10      # Jahr ±1 zwischen zwei erkannten Werken
 TWIN_OPEN_SECONDS=6            # ein Werk noch ohne bestätigten Eintrag
 TWIN_OPEN_MIN=40*60            # … nur bei Filmlänge
+TWIN_LONG_TITLE=15          # 0.6.215: Titelschlüssel ab 15 Zeichen …
+TWIN_LONG_MIN=60*60         # … ab Spielfilmlänge …
+TWIN_LONG_SHARE=.02         # … ±2 % Laufzeit für ein noch offenes Werk
 TWIN_SPECIAL_SECONDS=3         # Hörfassung/Audiodeskription desselben Senders und derselben Sendung
 TWIN_GROUP_MAX=12
 ARD_VERSION_SUFFIX=re.compile(r'/(?:audiodeskription|gebaerdensprache|gebärdensprache|originalversion|untertitel)$',re.I)
@@ -1501,8 +1504,13 @@ def same_movie_twin(a,b):
     if ya and yb and ya!=yb:return False
     if (a['all_special'] or b['all_special']) and a['senders']&b['senders'] and _close(a,b,TWIN_SPECIAL_SECONDS):
         return True
-    return (min(a['durations'])>=TWIN_OPEN_MIN and min(b['durations'])>=TWIN_OPEN_MIN
-            and _close(a,b,TWIN_OPEN_SECONDS))
+    if min(a['durations'])<TWIN_OPEN_MIN or min(b['durations'])<TWIN_OPEN_MIN:return False
+    if _close(a,b,TWIN_OPEN_SECONDS):return True
+    # 0.6.215 (BEFUND-06211-06213, Doppel-Rest: „Der Zürich-Krimi: Borchert und der fatale Irrtum“ 5367/5281 s,
+    # „Vogelperspektiven“ 5394/5308 s – Sender schneiden Vor-/Abspann verschieden): bei einem langen, unverwechselbaren
+    # Titel und Spielfilmlänge genügen ±2 %
+    return (len(a['title_key'])>=TWIN_LONG_TITLE and min(a['durations'])>=TWIN_LONG_MIN and min(b['durations'])>=TWIN_LONG_MIN
+            and _close(a,b,lambda x,y:max(x,y)*TWIN_LONG_SHARE))
 
 def _merge_twin_group(c,rows):
     """Werke einer Titelgruppe paarweise zusammenführen, bis nichts mehr passt. Gibt [(behalten, Titel)] zurück."""
@@ -3736,7 +3744,10 @@ def identity_tile_moves(c):
     Namen zusammengehören (gleich oder einer ist der Anfang des anderen). Bleibt: Sender- und Portal-Kennungen, „Staffel n“-/
     „Teil n“-Kacheln, Namen ohne Bezug (eine fremde Kennung ist ein Erkennungsfehler, keine Sendung). Read only."""
     marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
-    rows=c.execute("""SELECT json_extract(meta,'$.provider') p,json_extract(meta,'$.reference_id') r,show_key,MIN(meta),COUNT(*) n FROM works
+    # 0.6.215 (BEFUND-06211-06213, Brokenwood wieder zwei Kacheln, eine tt3640276): IMDb-Kennungen kommen als „IMDb Offline“
+    # oder „OMDb“ – dieselbe Nummer ist dieselbe Serie
+    rows=c.execute("""SELECT CASE WHEN json_extract(meta,'$.provider') IN ('OMDb','IMDb Offline') THEN 'IMDb' ELSE json_extract(meta,'$.provider') END p,
+        json_extract(meta,'$.reference_id') r,show_key,MIN(meta),COUNT(*) n FROM works
         WHERE kind='series' AND state IN ('matched','identified','manual') AND json_valid(meta) AND COALESCE(show_key,'')!=''
         AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''
         GROUP BY p,r,show_key"""%marks,DATABASE_SERIES_PROVIDERS).fetchall()
@@ -3755,10 +3766,11 @@ def identity_tile_moves(c):
             title=str(meta.get('title') or '')
             if IDENTITY_TILE_KEEP.search(title) or not related(key(title),hk):continue
             # nur reine Kacheln dieser Kennung: Gäste (topic_tile_moves) stehen bewusst in einer fremden Kachel – kein Pendeln
+            names=('OMDb','IMDb Offline') if p=='IMDb' else (p,p)
             if c.execute("""SELECT 1 FROM works WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
-                    AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,p,r)).fetchone():continue
+                    AND json_extract(meta,'$.provider') IN (?,?) AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,*names,r)).fetchone():continue
             for (wid,) in c.execute("""SELECT id FROM works WHERE kind='series' AND show_key=? AND state IN ('matched','identified','manual')
-                    AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",(show,p,r)):
+                    AND json_valid(meta) AND json_extract(meta,'$.provider') IN (?,?) AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",(show,*names,r)):
                 out.append((wid,host))
     return out
 

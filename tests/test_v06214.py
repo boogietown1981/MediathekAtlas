@@ -118,7 +118,8 @@ class Mounting(unittest.TestCase):
         self.root = Path(tmp.name)
         self.mounted = set()
         patches = [mock.patch.object(netshares, 'available', return_value=(True, '')),
-                   mock.patch.object(netshares, 'mounted', side_effect=lambda p: str(p) in self.mounted)]
+                   mock.patch.object(netshares, 'reachable', return_value=True),       # 0.6.215: Vorprüfung Port 445
+                   mock.patch.object(netshares, 'mounted', side_effect=lambda p, timeout=None: str(p) in self.mounted)]
         for p in patches:
             p.start();self.addCleanup(p.stop)
 
@@ -192,7 +193,8 @@ class ServerRoutes(unittest.TestCase):
             if args[0] == 'umount':mounted.discard(args[-1])
             return SimpleNamespace(returncode=0, stdout=VIEW if args[0] == 'smbutil' else '', stderr='')
         patches = [mock.patch.object(server, 'ROOT', root), mock.patch.object(netshares, 'available', return_value=(True, '')),
-                   mock.patch.object(netshares, 'mounted', side_effect=lambda p: str(p) in mounted),
+                   mock.patch.object(netshares, 'mounted', side_effect=lambda p, timeout=None: str(p) in mounted),
+                   mock.patch.object(netshares, 'reachable', return_value=True),
                    mock.patch.object(netshares.subprocess, 'run', side_effect=fake_run),
                    mock.patch.object(server.lokal, 'start_sync', return_value=True),
                    mock.patch('diagnostics.register_secrets')]
