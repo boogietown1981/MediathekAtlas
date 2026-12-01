@@ -34,6 +34,7 @@ if __name__ == '__main__':
 sys.path.insert(0, str(ROOT / 'tests'))
 import test_v06198 as _t98  # noqa: E402
 import catalog  # noqa: E402
+import version  # noqa: E402
 
 
 class TopicTiles(unittest.TestCase):
@@ -186,7 +187,7 @@ class TopicTilesAtIdle(unittest.TestCase):
                 self.assertEqual(json.loads(c.execute("SELECT meta FROM works WHERE id='a'").fetchone()[0])['provider'], 'ARD Mediathek')
             self.assertIn('catalog_topic_tiles_joined', [n for n, _ in events])
             with db() as c:
-                self.assertTrue(catalog.get_state(c, 'topic_tiles_v06204', False))
+                self.assertTrue(catalog.get_state(c, 'topic_tiles_'+version.VERSION, False))
                 c.execute("UPDATE works SET show_key='x' WHERE id='a'")
             svc.topic_majority_idle(now=1e9 + 60)                            # danach wieder höchstens alle 6 Stunden
             with db() as c:

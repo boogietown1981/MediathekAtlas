@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.205
+# MediathekAtlas · 0.6.206
+
+## Neu in 0.6.206: Sendungseinträge ziehen mit
+- Bei „ZDFzeit“, „hallo deutschland“, „TRU DOKU“, „heute journal update“ und „das aktuelle sportstudio“ stehen jetzt auch die Sendungseinträge (Ausgaben ohne eigene Folge) in der gemeinsamen Kachel – vorher blieb dafür eine zweite Kachel.
+- Die Zusammenführung läuft nach jedem Update beim ersten Leerlauf sofort.
 
 ## Neu in 0.6.205: weitere Sendungen in einer Kachel
 - Sendungen wie „heute journal update“, „ZDFzeit“, „hallo deutschland“ oder „Wahre Verbrechen“ stehen in einer Kachel, auch wenn die Mediathek die Folgen bestätigt und die Filmdatenbank die Reihe führt; jede Folge behält ihre Angaben.

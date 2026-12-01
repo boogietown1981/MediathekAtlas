@@ -1545,7 +1545,7 @@ def propagate_series(c,old_show,m):
         own=json.loads(row['meta'])
         # 0.6.205: a guest of the tile (apply_topic_tiles marks it tile_guest) keeps its own identity; the tile's own works and
         # works without identity follow as before
-        if own.get('tile_guest') and own.get('reference_id') and (own.get('provider'),str(own.get('reference_id')))!=(m.get('provider'),str(m.get('reference_id') or '')):continue
+        if own.get('tile_guest') and (own.get('provider'),str(own.get('reference_id') or ''))!=(m.get('provider'),str(m.get('reference_id') or '')):continue
         # Every recognised episode propagates again; rewriting unchanged siblings made this quadratic per series.
         unchanged=all(own.get(k)==v for k,v in common.items())
         # 0.6.58 (Björns Diagnose 20.11. nachts: „BR retro“ 399-mal in 4,5 min neu eingeordnet, 165.000
@@ -3386,13 +3386,18 @@ def topic_majority_moves(c,tiles=None):
                     # 0.6.202 (Probe 06198 nach 0.6.200: Kulturzeit, Eisenbahn-Romantik, In aller Freundschaft, Biene Maja – die
                     # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
                     # Kachel der führenden Kennung (show_key)
-                    target=showkey(dict(dst['meta'],kind='series'))
+                    target=showkey(dict(dst['meta'],kind='series'));moved=False
                     for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND json_valid(meta)
                             AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
                             AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
                             AND (state IN ('matched','manual') OR (state='identified' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1))""",
                             (topic,target,src['provider'],src['reference_id'])).fetchall():
                         tiles.append((wid,target))
+                        moved=True
+                    # 0.6.206: auch wenn die bestätigten Folgen schon (seit 0.6.202–0.6.205) in der Kachel stehen
+                    if moved or c.execute("""SELECT 1 FROM works WHERE kind='series' AND topic=? AND show_key=? AND json_valid(meta)
+                            AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=? LIMIT 1""",
+                            (topic,target,src['provider'],src['reference_id'])).fetchone():_carry_tile(c,topic,src,target,tiles)
             if tiles is not None:_size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles)
     return moves
 
@@ -3433,6 +3438,22 @@ def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles):
                 AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
                 (topic,target,src['provider'],src['reference_id'])).fetchall():
             if (wid,target) not in tiles:tiles.append((wid,target))
+        _carry_tile(c,topic,src,target,tiles)
+
+def _carry_tile(c,topic,src,target,tiles):
+    """0.6.206 (BEFUND-06205: ZDFzeit, hallo deutschland, heute journal update – die Sendungseinträge („format“) blieben unter der
+    alten ZDF-Kachel, zwei Kacheln in der Oberfläche): die übrigen Werke der alten Kachel(n) der weichenden Kennung ziehen mit, wenn
+    diese Kachel keine fremde Kennung hält – nur Werke desselben Themas (dieselbe Kennung unter anderem Thema bleibt, IAF)."""
+    olds=[r[0] for r in c.execute("""SELECT DISTINCT show_key FROM works WHERE kind='series' AND topic=? AND COALESCE(show_key,'')!='' AND show_key!=?
+            AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
+            (topic,target,src['provider'],str(src['reference_id'])))]
+    seen={w for w,_ in tiles}
+    for show in olds:
+        if c.execute("""SELECT 1 FROM works WHERE kind='series' AND show_key=? AND json_valid(meta)
+                AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' AND NOT (json_extract(meta,'$.provider')=?
+                AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,src['provider'],str(src['reference_id']))).fetchone():continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=? AND topic=?",(show,topic)).fetchall():
+            if wid not in seen:tiles.append((wid,target));seen.add(wid)
 
 def row_meta(row):
     try:return json.loads(row['meta'] or '{}')
@@ -3533,6 +3554,18 @@ def tile_names(c):
     if cached:_TILE_NAMES.update(gen=_LISTING_GEN[0],at=now,names=names)
     return names
 
+def ui_double_tiles(c):
+    """0.6.206 (BEFUND-06205: Probe und Tests zählten nur matched/identified – die Oberfläche zeigt jede Serienkachel mit aktivem
+    Angebot in jedem Zustand): {Titelschlüssel: Zahl der Kacheln} wie die Serienliste sie bildet (show_key, Titel des ersten Werks),
+    nur Schlüssel mit ≥ 2 Kacheln."""
+    shows={}
+    for show,title in c.execute("""SELECT g.show_key,w.title FROM (SELECT show_key,MIN(id) id FROM works WHERE kind='series'
+            AND COALESCE(show_key,'')!='' AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1) GROUP BY show_key) g
+            JOIN works w ON w.id=g.id"""):
+        k=key(title)
+        if k:shows.setdefault(k,set()).add(show)
+    return {k:len(v) for k,v in shows.items() if len(v)>1}
+
 def identity_tile_moves(c):
     """0.6.204 (BEFUND-06203: „Brokenwood“ 31 und „Brokenwood – Mord in Neuseeland“ 6, beide IMDb tt3640276): zwei Kacheln mit
     derselben Datenbank-Serienkennung soll es nicht geben. [(work id, show_key)] der kleineren Kacheln in die größte, wenn ihre
@@ -3576,8 +3609,8 @@ def apply_topic_tiles(c,tiles):
     (also a guest placed by 0.6.202–0.6.204 that only gets the mark now)."""
     done=0
     for wid,show in tiles:
-        done+=c.execute("""UPDATE works SET show_key=?,meta=json_set(meta,'$.tile_guest',1) WHERE id=? AND json_valid(meta)
-            AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)""",(show,wid,show)).rowcount
+        done+=c.execute("""UPDATE works SET show_key=?,meta=json_set(CASE WHEN json_valid(meta) THEN meta ELSE '{}' END,'$.tile_guest',1) WHERE id=?
+            AND (show_key!=? OR NOT json_valid(meta) OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)""",(show,wid,show)).rowcount
     return done
 
 def apply_topic_majority(c,moves):

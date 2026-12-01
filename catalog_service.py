@@ -3,7 +3,7 @@ import hashlib,json,random,time,threading,secrets,sqlite3
 from collections import deque
 import platform
 from pathlib import Path
-import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts
+import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts,version
 
 def retry_delay(attempts,result):
     """Back off stable non-matches; retry genuine network failures sooner."""
@@ -985,10 +985,10 @@ class Service:
             with self.db() as c:
                 # 0.6.203 (BEFUND-06202 Weg 0.6.201 → 0.6.202: die Kachel-Regel kam erst beim nächsten 6-h-Lauf): der erste Leerlauf
                 # nach dem Update läuft sofort, einmal
-                first=not catalog.get_state(c,'topic_tiles_v06204',False)
+                first=not catalog.get_state(c,'topic_tiles_'+version.VERSION,False)
                 if not first and now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
                 catalog.set_state(c,'topic_majority_idle_at',now)
-                if first:catalog.set_state(c,'topic_tiles_v06204',{'at':now})
+                if first:catalog.set_state(c,'topic_tiles_'+version.VERSION,{'at':now})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             return 0

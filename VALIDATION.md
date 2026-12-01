@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.206 – Sendungseinträge ziehen mit, Doppelkacheln wie die Oberfläche (1. Dezember 2026)
+- Automatisch: tests/test_v06206.py (Einträge der alten ZDF-Kachel ziehen mit, Weg nach 0.6.205, fremde Kennung bleibt, anderes Thema bleibt, zweiter Lauf still, Oberflächen-Zählung, Schlüssel je Version), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.206.
+
 ## 0.6.205 – Doppelkacheln nach Probe 06205, alle Namen unter „Alle“ (1. Dezember 2026)
 - Automatisch: tests/test_v06205.py (Größte-Kennung-Kachel mit echtem Archiv, Gegenproben, zweiter Lauf still, Gäste behalten Kennung, Robin Hood unter „Alle“; jeweils gegen 0.6.204 rot), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.205.
 
