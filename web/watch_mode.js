@@ -25,7 +25,11 @@
     const id = raw ? String(raw.local_poster).split('=').pop() : '';
     return LOKAL_ID.test(id) ? local('lokal', id) : '';
   };
-  const art = item => posterOkay(item?.poster) ? item.poster : lokalArt(item);
+  // 0.6.217 (BEFUND-06216 B1: Senderbild nur Textkachel): wie die Filmliste (makeCard) das erste Bild aller Angebote, nicht nur des
+  // ersten – das Senderbild steht beim Mediatheken-Angebot, vorne kann ein Anbieter ohne Bild stehen
+  const offerArt = item => { const list = (item?.offers && item.offers.length ? item.offers : [item]).filter(Boolean);
+    return ((list.find(o => o.source !== 'youtube' && posterOkay(o.poster)) || list.find(o => posterOkay(o.poster)) || {}).poster) || ''; };
+  const art = item => posterOkay(item?.poster) ? item.poster : offerArt(item) || lokalArt(item);
   const refArt = e => posterOkay(e?.poster) ? e.poster : e?.ref?.job ? local('job', e.ref.job) : LOKAL_ID.test(String(e?.ref?.lokal || '')) ? local('lokal', e.ref.lokal) : '';
   const clock = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' Std. ' + m + ' Min.' : m ? m + ' Min.' : ''; };
   const NAMES = {mediatheken: 'ARD, ZDF & Co.', lokal: 'Lokales Archiv', netzkino: 'Netzkino', pluto: 'Pluto TV', justwatch: 'JustWatch TV', rakuten: 'Rakuten TV',
@@ -96,7 +100,10 @@
     art.append(fallback);
     if (o.image) {
       const img = make('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.src = o.image;
-      img.onload = () => fallback.remove(); img.onerror = () => img.remove(); art.append(img);
+      img.onload = () => fallback.remove();
+      // 0.6.217 (BEFUND-06216 B1): ein Bild, das nicht lädt, steht in der Diagnose (Rechner der Adresse), statt still zu verschwinden
+      img.onerror = () => { img.remove(); try { window.atlasReportError?.('Ansehen-Modus: Bild nicht geladen (' + new URL(o.image, location.href).host + ')'); } catch (e) { /* ohne Meldung */ } };
+      art.append(img);
     }
     if (o.badge) art.append(make('span', 'wm-badge' + (o.badge === 'NEU' ? ' wm-new' : o.badge === 'LIVE' ? ' wm-live' : o.badge === '⬇ GELADEN' ? ' wm-local' : ''), o.badge));
     if (o.time) art.append(make('span', 'wm-time', o.time));

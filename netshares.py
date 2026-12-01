@@ -211,39 +211,60 @@ def parse_view(text):
 
 
 def reachable(host, port=445, timeout=None):
-    """0.6.215 (BEFUND-06214 A2: nicht erreichbare IP wartete 30 s): kurze Vorprüfung, ob der SMB-Port antwortet."""
+    """0.6.215 (BEFUND-06214 A2: nicht erreichbare IP wartete 30 s): kurze Vorprüfung, ob der SMB-Port antwortet.
+    0.6.217 (BEFUND-06216 N1: Tippfehler „itso-hom.local“ nach 9 s „nicht erreichbar“): zuerst der Name mit eigenem Zeitlimit
+    (RESOLVE_SECONDS), dann die Verbindung zur Adresse; der Grund eines Fehlschlags steht in _REASON[host] ('name'/'port')."""
     import socket
+    addr = resolve_addr(host)
+    if not addr:
+        _REASON[host] = 'name'
+        return False
     try:
-        with socket.create_connection((host, port), timeout=REACH_SECONDS if timeout is None else timeout):
+        with socket.create_connection((addr, port), timeout=REACH_SECONDS if timeout is None else timeout):
             return True
     except OSError:
+        _REASON[host] = 'port'
         return False
 
 
-def resolves(host, timeout=None):
-    """0.6.216 (BEFUND-06215 A2): lässt sich der Servername auflösen? True/False, None = keine Antwort in der Zeit
-    (Namensauflösung in einem Hilfsfaden, damit ein hängendes mDNS die Oberfläche nicht aufhält)."""
+_REASON = {}
+RESOLVE_SECONDS = 6      # mDNS (.local) gibt nach rund 5 s auf
+
+
+def resolve_addr(host, timeout=None):
+    """Erste Adresse des Namens; '' = Name unbekannt, None = keine Antwort in der Zeit (Hilfsfaden – ein hängendes
+    mDNS hält die Oberfläche nicht auf)."""
     import socket
     import threading
     if re.fullmatch(r'[0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:]*', host or ''):
-        return True
+        return host
     out = {}
 
     def ask():
         try:
-            out['ok'] = bool(socket.getaddrinfo(host, 445, proto=socket.IPPROTO_TCP))
-        except (OSError, UnicodeError):
-            out['ok'] = False
+            infos = socket.getaddrinfo(host, 445, proto=socket.IPPROTO_TCP)
+            out['addr'] = infos[0][4][0] if infos else ''
+        except (OSError, UnicodeError, IndexError):
+            out['addr'] = ''
     t = threading.Thread(target=ask, name='netshares_resolve', daemon=True)
     t.start()
-    t.join(REACH_SECONDS if timeout is None else timeout)
-    return out.get('ok')
+    t.join(RESOLVE_SECONDS if timeout is None else timeout)
+    return out.get('addr')
+
+
+def resolves(host, timeout=None):
+    """0.6.216 (BEFUND-06215 A2): lässt sich der Servername auflösen? True/False, None = keine Antwort in der Zeit."""
+    addr = resolve_addr(host, timeout)
+    return None if addr is None else bool(addr)
 
 
 def _check_reachable(host):
+    _REASON.pop(host, None)
     if reachable(host):
         return
-    if resolves(host) is False:
+    reason = _REASON.pop(host, None)
+    # ein Name ohne Antwort (mDNS gibt auf) ist für den Nutzer ebenso „nicht gefunden“
+    if reason == 'name' or (reason is None and not resolves(host)):
         raise ShareError('Servername „%s“ nicht gefunden – Schreibweise prüfen oder die IP-Adresse des Servers eingeben' % host)
     raise ShareError('Server nicht erreichbar (keine Antwort auf Port 445 innerhalb von %d s)' % REACH_SECONDS)
 

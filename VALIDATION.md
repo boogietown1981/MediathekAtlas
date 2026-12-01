@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.217 – Nachbesserung Mac-Befund 0.6.216 (1. Dezember 2026)
+- Automatisch: tests/test_v06217.py (Tippfehler-Name schnell „nicht gefunden“, keine zweite Namensauflösung, Port-Prüfung an der Adresse; Ansehen-Modus-Bild), gesamte Suite, Node- und Browsertests; Nachbau Ansehen-Modus-Suche mit Senderbild im Browser. Am Mac: PRUEFLISTE in releases/0.6.217.
+
 ## 0.6.216 – Nachbesserung Mac-Befund 0.6.215 (1. Dezember 2026)
 - Automatisch: tests/test_v06216.py (Netzkino zweiter Durchgang und Slug, 4 Versuche; ZDF-Adressen und Seitenbild; keine Markierung ohne Abfrage; Brokenwood-Gäste folgen dem umbenannten Gastgeber, verwaiste Gäste; Netzfreigabe-Name nicht gefunden), gesamte Suite, Node- und Browsertests. ZDF ist aus der Cloud gesperrt (HTTP 403): Bildabruf nur am Mac prüfbar. Am Mac: PRUEFLISTE in releases/0.6.216.
 

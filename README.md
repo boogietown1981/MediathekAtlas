@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.217: Nachbesserungen
+- Netzfreigaben: ein Tippfehler im Servernamen wird nach wenigen Sekunden als „Servername nicht gefunden“ gemeldet.
+- Ansehen-Modus: Kacheln zeigen das Senderbild auch, wenn es bei einem weiteren Anbieter des Titels steht.
+
 ## Neu in 0.6.216: Nachbesserungen
 - Senderbilder jetzt auch vom ZDF (auch neue ZDF-Adressen); breite Szenenbilder werden in der Kachel ganz gezeigt statt abgeschnitten.
 - Netzkino: Kategorien mit kurzzeitigem Fehler werden am Ende des Abgleichs noch einmal versucht.
