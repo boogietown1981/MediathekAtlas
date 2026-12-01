@@ -1,3 +1,10 @@
+## 0.6.226 – BEFUND-06225 V2 und Doppelkacheln aus probe_06225_rest (178); auf 0.6.225
+- V2: Senderkennung (ARD/ZDF Mediathek) als Vorlage auch für eine andere Familie, die unter genau dieser Kennung schon als Minderheit (< 25 %) in der Kachel steht und keine eigene gleichnamige Sendung hat (Der Bergdoktor ZDF ← SRF, Kafka NDR ← ORF). Panorama ← ZDF (Mehrheit) und Prisma ← ORF mit eigener Sendung bleiben abgewiesen. `own_sister_sendung` zählt die Werke der Kennung selbst nicht mit.
+- Neue Kachel-Regel `catalog.ended_db_tile_moves`: eine Kachel aus genau einer IMDb-Serienkennung, deren Reihe seit über 5 Jahren beendet ist und deren Werke erst danach gesendet wurden, steht in der Ausgaben-Kachel derselben Sendung (Name, führendes Thema, Senderfamilie gleich), gleich welche größer ist. Anlass: SRF „Zur Nacht“, „Antenne“, „Schauplatz“, „myZambo“, „5GEGEN5“, „Zebra“, „Mainz bleibt Mainz“ …
+- Neue Kachel-Regel `catalog.wikidata_tile_moves`: Wikidata-Kachel und Ausgaben-Kachel derselben Sendung werden eine (die kleinere als Gast in der größeren; „ENE MENE BU“).
+- Beide laufen im Kachel-Lauf nach small_db_tile_moves; Kennungen bleiben (Gäste). Vorschau-Probe werkzeuge/probe_06226_kacheln.py.
+- tests/test_v06226.py.
+
 ## 0.6.225 – Serienvorlage nachgeschärft (BEFUND-06224); auf 0.6.224
 - Senderkennungen (ARD Mediathek, ZDF Mediathek) als Vorlage nur für Sender ihrer Familie: Panorama (ARD) ← ZDF, Klartext (ZDF) ← ARD/rbb, Prisma (hr) ← ORF, Tagesgespräch (BR) ← SRF, Aufgeklärt (ZDF) ← SRF, Reporter (funk) ← SRF werden abgewiesen (`SENDER_PROVIDER_FAMILIES`). Gemeinsame Sender (KiKA, 3sat, arte, funk, phoenix) gehören zu beiden.
 - Datenbank-Kennungen für eine Familie, die die Kennung nicht führt: nur wenn die Familie darunter schon in der Kachel steht (Tatort ← SRF/ORF, Sturm der Liebe ← ORF, Bergdoktor/ESC ← SRF); hat sie eine eigene gleichnamige Sendung ohne Datenbank-Kennung, erst ab 3 bestätigten Werken (Puls, Rundschau, nano-IMDb ← ZDF). Kommt sie gar nicht vor, wird abgewiesen; die Erkennung sucht dann wie gewohnt.

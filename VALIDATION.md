@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.226 – V2 und Doppelkacheln (1. Dezember 2026)
+- Automatisch: tests/test_v06226.py (Bergdoktor/Kafka-Übernahme erlaubt, eigene Sendung/Mehrheit abgewiesen; beendete IMDb-Kachel in Ausgaben-Kachel, stabil gegen alle Kachel-Regeln, nicht bei laufender/kürzlich beendeter Reihe, ohne Archiv, manuell, familienfremd, anderem Thema; Wikidata-Kachel ENE MENE BU, familienfremd bleibt), test_v06225 angepasst, gesamte Suite, Node- und Browsertests. Am Mac: probe_06226_kacheln.py und probe_06225_vorlagen.py, PRUEFLISTE in releases/0.6.226.
+
 ## 0.6.225 – Serienvorlage nachgeschärft (1. Dezember 2026)
 - Automatisch: tests/test_v06225.py (Senderkennung nur für die eigene Familie, 7 Fälle aus BEFUND-06224; gemeinsame/unbekannte Sender; Tatort ORF/SRF; eigene Sendung braucht bestätigte Werke; mehrere Vorlagen je Thema → keine), test_v06224 angepasst, gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06225_vorlagen.py, PRUEFLISTE in releases/0.6.225.
 

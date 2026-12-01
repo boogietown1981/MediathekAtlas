@@ -3615,16 +3615,19 @@ def identity_families(c,meta,cache=None):
 # 0.6.225 (BEFUND-06224): Senderkennungen gehören der Familie ihres Anbieters (ARD-Mediathek-Kennung „Panorama“ nicht für ZDF).
 SENDER_PROVIDER_FAMILIES={'ARD Mediathek':'ard','ZDF Mediathek':'zdf'}
 
-def own_sister_sendung(c,title,mine,cache=None):
+def own_sister_sendung(c,title,mine,cache=None,exclude=None):
     """0.6.224: hat die Senderfamilie ``mine`` eine eigene gleichnamige Sendung ohne Datenbank-Kennung (Kachel des Namens ohne Jahr,
-    ≥ FOREIGN_SISTER_MIN Werke ihrer Sender)? show_key-Index."""
+    ≥ FOREIGN_SISTER_MIN Werke ihrer Sender)? show_key-Index. exclude: (Anbieter, Kennung), deren Werke nicht zählen (0.6.226:
+    die Senderkennung selbst liegt in derselben Kachel)."""
     show=showkey({'title':title,'kind':'series'})
-    ck=('sister',show,tuple(sorted(mine)))
+    ck=('sister',show,tuple(sorted(mine)),exclude)
     if cache is not None and ck in cache:return cache[ck]
     n=0
+    prov,ref=exclude or ('','')
     for ch,k in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*) FROM works WHERE show_key=? AND kind='series' AND NOT (json_valid(meta)
-            AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='') GROUP BY 1"""
-            %','.join('?'*len(DATABASE_SERIES_PROVIDERS)),(show,*DATABASE_SERIES_PROVIDERS)):
+            AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='')
+            AND NOT (json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) GROUP BY 1"""
+            %','.join('?'*len(DATABASE_SERIES_PROVIDERS)),(show,*DATABASE_SERIES_PROVIDERS,prov,str(ref))):
         if ch and channel_families(ch)&mine:n+=k
     out=n>=FOREIGN_SISTER_MIN
     if cache is not None:cache[ck]=out
@@ -3648,7 +3651,14 @@ def foreign_to_identity(c,channel,meta,cache=None):
     if not mine:return False
     if provider in SENDER_PROVIDER_FAMILIES:
         if not meta.get('reference_id'):return False
-        return SENDER_PROVIDER_FAMILIES[provider] not in mine
+        if SENDER_PROVIDER_FAMILIES[provider] in mine:return False
+        # 0.6.226 (BEFUND-06225 V2: Der Bergdoktor ZDF ← SRF 8, Kafka NDR ← ORF 6): Übernahme, wenn die Familie unter der Kennung
+        # schon als Minderheit (< CHANNEL_SHARE) steht und keine eigene gleichnamige Sendung hat
+        chans=identity_channels(c,meta,cache)
+        total=sum(v[0] for v in chans.values())
+        n=sum(v[0] for k,v in chans.items() if channel_families(k)&mine)
+        if n and n<CHANNEL_SHARE*total and not own_sister_sendung(c,meta.get('title'),mine,cache,(provider,str(meta['reference_id']))):return False
+        return True
     if provider not in DATABASE_SERIES_PROVIDERS:return False
     chans=identity_channels(c,meta,cache)
     fams=host_families({k:v[0] for k,v in chans.items()})
@@ -4040,6 +4050,7 @@ def _series_tiles(c):
         t['groups'][g]=t['groups'].get(g,0)+n;t['keys'].add(g[1]);t['states'].add(state);t['works']+=n
         t['raw'].setdefault(g[0],set()).add(topic or '')
         if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
+        elif prov=='Wikidata':t['wikidata']=t.get('wikidata',0)+n
     return tiles
 
 TINY_DB_TILE=TOPIC_MAJORITY_MIN   # Werke; darunter ist eine Datenbank-Kachel „klein“
@@ -4068,6 +4079,83 @@ def small_db_tile_moves(c,tiles=None):
         n,host=big.get(g,(0,None))
         if not host or host==show or n<=t['works']:continue
         plan.append((show,host))
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    out=[]
+    for show,host in plan:
+        own=channels.get(show)
+        if not own or not channels.get(host) or not channel_fits(own,channels[host]):continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
+
+def _edition_hosts(tiles,allow=lambda t:True):
+    """{(Themenschlüssel, Titelschlüssel): (Werke, show_key)} – größte Kachel je Sendung ohne Datenbank-Kennung, ein Name, führendes
+    Thema ≥ EDITION_TOPIC_SHARE."""
+    big={}
+    for show,t in tiles.items():
+        if t['db'] or len(t['keys'])!=1 or not allow(t):continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if not g[0] or not g[1] or lead<EDITION_TOPIC_SHARE*t['works']:continue
+        if t['works']>big.get(g,(0,None))[0]:big[g]=(t['works'],show)
+    return big
+
+def _tile_identity(c,show):
+    """(Anbieter, Kennung, Werke, späteste Sendung) der Werke einer Kachel, wenn alle genau eine Kennung tragen; sonst None."""
+    rows=c.execute("""SELECT json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT),COUNT(*),
+        MAX((SELECT MAX(CAST(json_extract(o.payload,'$.timestamp') AS INTEGER)) FROM offers o WHERE o.work_id=works.id AND json_valid(o.payload)))
+        FROM works WHERE kind='series' AND show_key=? AND json_valid(meta) GROUP BY 1,2""",(show,)).fetchall()
+    return tuple(rows[0]) if len(rows)==1 and rows[0][1] else None
+
+def ended_db_tile_moves(c,tiles=None,now=None):
+    """0.6.226 (probe_06225_rest, „kennungen“: SRF „Zur Nacht“ IMDb 1967 63 + Sendung 52, „Antenne“ 1962 44 + 56, „Mainz bleibt Mainz“
+    1965 66 + 41, „Schauplatz“, „myZambo“, „5GEGEN5“, „Zebra“ …): eine Datenbank-Kachel aus genau einer IMDb-Serienkennung, deren Reihe
+    laut Archiv seit über TILE_HOST_ENDED_YEARS Jahren beendet ist und deren Werke erst danach gesendet wurden, darf keine Ausgaben
+    aufnehmen (Heureka) – sie steht stattdessen in der Ausgaben-Kachel derselben Sendung (gleicher Name, gleiches führendes Thema,
+    familiengleich), gleich welche größer ist. Keine manuell bestätigten Werke. Kennungen bleiben (Gäste). Ohne IMDb-Archiv nichts.
+    [(work id, show_key)]. Read only."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return []
+    tiles=_series_tiles(c) if tiles is None else tiles
+    big=_edition_hosts(tiles)
+    year=time.gmtime(now or time.time()).tm_year
+    plan=[]
+    for show,t in tiles.items():
+        if t['db']!=t['works'] or t['works']<TINY_DB_TILE or 'manual' in t['states'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead<EDITION_TOPIC_SHARE*t['works']:continue
+        n,host=big.get(g,(0,None))
+        if not host or host==show:continue
+        ident=_tile_identity(c,show)
+        if not ident or ident[0]!='IMDb Offline':continue
+        try:info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(ident[1],),('series_years',ident[1]))
+        except Exception:info=None
+        end=info[0]['endYear'] if info else None
+        if not end or end>=year-TILE_HOST_ENDED_YEARS:continue
+        try:aired=time.gmtime(int(ident[3])).tm_year
+        except (TypeError,ValueError,OverflowError,OSError):continue
+        if aired<=end+1:continue
+        plan.append((show,host))
+    return _fitting_moves(c,plan)
+
+def wikidata_tile_moves(c,tiles=None):
+    """0.6.226 (probe_06225_rest: KiKA „ENE MENE BU“ Wikidata Q42897625 184 + Sendung 119, zwei Kacheln nur wegen des Jahres der
+    Wikidata-Angabe): eine Kachel, deren Werke nur eine Wikidata-Kennung (und Sendungsausgaben) tragen, und die Ausgaben-Kachel derselben
+    Sendung (gleicher Name, gleiches führendes Thema, familiengleich) werden eine; die kleinere steht in der größeren. Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    plain=_edition_hosts(tiles,lambda t:not t.get('wikidata'))
+    plan=[]
+    for show,t in tiles.items():
+        if t['db'] or not t.get('wikidata') or 'manual' in t['states'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead<EDITION_TOPIC_SHARE*t['works']:continue
+        n,other=plain.get(g,(0,None))
+        if not other or other==show:continue
+        plan.append((other,show) if t['works']>=n else (show,other))
+    return _fitting_moves(c,plan)
+
+def _fitting_moves(c,plan):
     if not plan:return []
     channels=_tile_channels(c,{x for pair in plan for x in pair})
     out=[]

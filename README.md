@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.226: weniger doppelte Sendungskacheln
+- Sendungen, die zusätzlich unter einer längst beendeten Datenbank-Reihe oder einer Wikidata-Angabe standen (z. B. „Zur Nacht“, „ENE MENE BU“), erscheinen als eine Kachel.
+- Übernahmen wie „Der Bergdoktor“ auf SRF werden bei neuen Folgen wieder sofort erkannt.
+
 ## Neu in 0.6.225: genauere Zuordnung gleichnamiger Sendungen
 - Gleichnamige Sendungen verschiedener Sender (Panorama, Klartext, Prisma, Reporter …) übernehmen die Kennung des anderen Senders nicht mehr; gemeinsam gezeigte Serien (Tatort, Bergdoktor …) weiterhin schon.
 

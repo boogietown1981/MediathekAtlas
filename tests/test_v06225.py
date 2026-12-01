@@ -28,7 +28,8 @@ class SenderTemplates(base.Base):
         for i, (title, prov, home, other) in enumerate(self.CASES):
             ident = {'title': title, 'provider': prov, 'reference_id': 'ref%d' % i}
             self.put('h%d' % i, ident, 20, title, channel=home)
-            self.put('x%d' % i, ident, 3, title, channel=other)                  # stehen schon (falsch) darunter: zählt nicht
+            self.assertTrue(catalog.foreign_to_identity(self.c, other, ident), title + ' ← ' + other)
+            self.put('x%d' % i, ident, 30, title, channel=other)                 # 0.6.226: als Mehrheit darunter zählt nicht
             self.assertTrue(catalog.foreign_to_identity(self.c, other, ident), title + ' ← ' + other)
             self.assertFalse(catalog.foreign_to_identity(self.c, home, ident), title + ' ← ' + home)
             self.c.execute('DELETE FROM series_templates')

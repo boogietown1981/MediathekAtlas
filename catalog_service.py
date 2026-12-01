@@ -411,7 +411,12 @@ class Service:
             for start in range(0,len(tiny),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiny[start:start+300])
                 if self.stop.is_set():return done
-            tiles=tiles+same+eds+tiny
+            # 0.6.226 (probe_06225_rest): Kachel einer lange beendeten IMDb-Reihe bzw. einer Wikidata-Kennung in die Ausgaben-Kachel
+            with self.db() as c:more=catalog.ended_db_tile_moves(c)+catalog.wikidata_tile_moves(c)
+            for start in range(0,len(more),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,more[start:start+300])
+                if self.stop.is_set():return done
+            tiles=tiles+same+eds+tiny+more
             # 0.6.224 (BEFUND-06223 H1): Gäste mit lange beendeter IMDb-Reihe erst NACH den Kachel-Läufen, die sie zu Gästen machen
             with self.db() as c:stale=catalog.stale_guest_identity_moves(c)
             if self._release_foreign(stale,label) is None:return done
