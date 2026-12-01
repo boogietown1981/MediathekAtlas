@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.229 – Korrektur Mac-Befund 0.6.228 (1. Dezember 2026)
+- Automatisch: tests/test_v06229.py (G1 Die ersten Menschen und G2 Mythos Kongo bleiben getrennt; gleicher Folgentitel bei verschiedener Laufzeit und gleiche Laufzeit ±0,5 % werden eine Kachel), tests/test_v06228.py unverändert grün, gesamte Suite, Node- und Browsertests. Am Mac: probe_06229_kacheln.py, PRUEFLISTE in releases/0.6.229.
+
 ## 0.6.228 – Rubrik-Themen und Kachel-Lauf (1. Dezember 2026)
 - Automatisch: tests/test_v06228.py (Wildes Indochina, Irlands Küsten in beide Richtungen, stabil gegen alle Kachel-Regeln; nicht bei kurzem Namen, zwei echten Themen, zwei Datenbank-Kacheln, familienfremd, manuell; gemeinsame Lesung im Lauf), angepasste Quelltext-Tests 0.6.222/0.6.224/0.6.227, gesamte Suite, Node- und Browsertests. Am Mac: probe_06228_kacheln.py, PRUEFLISTE in releases/0.6.228.
 

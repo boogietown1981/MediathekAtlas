@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.229: Korrektur
+- Gleichnamige, aber verschiedene Dokumentationen (z. B. „Die ersten Menschen“) werden nicht mehr in eine Kachel gelegt.
+
 ## Neu in 0.6.228: weniger doppelte Doku-Kacheln
 - Dokumentationen, die einmal unter einer Rubrik („Natur“, „Reise“, „Dokumentationen“) und einmal unter ihrem Namen standen, erscheinen als eine Kachel.
 

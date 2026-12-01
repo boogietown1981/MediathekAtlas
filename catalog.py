@@ -4183,8 +4183,37 @@ def generic_topic_tile_moves(c,tiles=None):
         if not any(metadata.generic_topic(t) for t in topics if t):continue
         if c.execute("""SELECT COUNT(DISTINCT json_extract(meta,'$.provider')||':'||json_extract(meta,'$.reference_id')) FROM works
                 WHERE kind='series' AND show_key=?""",(d,)).fetchone()[0]!=1:continue
+        if not generic_pair_evidence(c,d,p,k):continue        # 0.6.229 G1/G2: gleicher Name allein reicht nicht
         plan.append((p,d) if tiles[p]['works']<=tiles[d]['works'] else (d,p))
     return _fitting_moves(c,plan)
+
+GENERIC_PAIR_DURATION_SHARE=0.005   # 0.6.229: gleiche Folge = Laufzeit bis auf 0,5 % (≈13 s bei 45 min); G1 lag 64 s daneben
+GENERIC_PART=re.compile(r'\b(?:folge|teil|part|episode|staffel|ep)\b|\b\d+\b')
+
+def _generic_offer_evidence(c,show,name_key):
+    """(Folgentitel-Schlüssel, Laufzeiten) der aktiven Angebote einer Kachel. Folgentitel = Angebotstitel ohne den
+    Kachelnamen und ohne Teil-/Folgenzähler; zu kurze Reste (< 4 Zeichen) zählen nicht."""
+    titles,durations=set(),[]
+    for title,duration in c.execute("""SELECT json_extract(o.payload,'$.title'),CAST(json_extract(o.payload,'$.duration') AS INTEGER)
+            FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1 WHERE w.kind='series' AND w.show_key=? AND json_valid(o.payload)""",(show,)):
+        if duration and duration>0:durations.append(duration)
+        rest=' '.join(GENERIC_PART.sub(' ',key(title).replace(name_key,' ')).split())
+        if len(rest)>=4:titles.add(rest)
+    return titles,durations
+
+def generic_pair_evidence(c,a,b,name_key):
+    """0.6.229 (BEFUND-06228 G1 „Die ersten Menschen“: Phoenix-Folge der Reihe „1491“ ≠ Terra-X-Zweiteiler; G2 „Mythos Kongo“
+    zwei- gegen dreiteilig): zwei gleichnamige Kacheln sind nur dann dieselbe Sendung, wenn mindestens ein Folgentitel gleich ist
+    oder eine Laufzeit bis auf GENERIC_PAIR_DURATION_SHARE übereinstimmt (gleiche Folge, andere Ausstrahlung oder Sprachfassung)."""
+    ta,da=_generic_offer_evidence(c,a,name_key)
+    tb,db=_generic_offer_evidence(c,b,name_key)
+    if ta&tb:return True
+    db=sorted(db)
+    import bisect
+    for x in da:
+        i=bisect.bisect_left(db,x*(1-GENERIC_PAIR_DURATION_SHARE))
+        if i<len(db) and db[i]<=x*(1+GENERIC_PAIR_DURATION_SHARE):return True
+    return False
 
 def _fitting_moves(c,plan):
     if not plan:return []
