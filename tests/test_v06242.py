@@ -1,4 +1,7 @@
 """0.6.242 – Senderbilder lokal zwischenspeichern (sender_images.py, /api/sender-image, window.atlasArtUrl); NFS-Einleitungstext."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import http.client
 import io
 import json

@@ -1,4 +1,7 @@
 """0.6.181 – nach einer Freigabe (Heidi) kein Zwischenstand mit 14 Serien (Mac-Prüfung 0.6.180, ca. 70 s)."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import sys
 import unittest
 from pathlib import Path

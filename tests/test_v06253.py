@@ -1,6 +1,9 @@
 """0.6.253 – Björn 1.12.2026 20:20: „wenn eine Netzwerkfreigabe einmal erkannt ist und erstmal nur ein Ordner drin ist, sollten
 beim erneuten Hinzufügen nicht alles nochmal von vorne losgehen … auch kann man noch einen Ordner nicht tiefer reingehen“.
 Server: Einbinden ohne Eintragen (add=false), Trennen trägt auch Unterordner aus. Oberfläche: tests/browser/netshare_more.cjs."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import sys
 import tempfile
 import unittest

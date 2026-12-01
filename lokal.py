@@ -236,23 +236,43 @@ def apply_folders(root, values, exclude=None):
     ex = ex[:MAX_EXCLUDES]
     db = _connect(root)
     try:
+        # 0.6.257 (Mac-Prüfung 0.6.256, P2): gelöschte Zeilen werden überschrieben, nicht nur als frei markiert
+        db.execute('PRAGMA secure_delete=ON')
         with db:
             _set(db, 'dirs', json.dumps(new))
             _set(db, 'excludes', json.dumps(ex))
             removed = []
-            for iid, kind, path, folder in db.execute('SELECT id, kind, path, folder FROM lokal_items').fetchall():
+            for row in db.execute('SELECT id, kind, path, folder, title, year FROM lokal_items').fetchall():
+                iid, kind, path, folder = row[0], row[1], row[2], row[3]
                 if folder not in new or (kind != 'series' and path and any(_inside(path, e) for e in ex)):
-                    removed.append(iid)
-            for start in range(0, len(removed), 400):
-                part = removed[start:start + 400]
+                    removed.append({'id': iid, 'kind': kind, 'title': row[4], 'year': row[5]})
+            ids = [r['id'] for r in removed]
+            for start in range(0, len(ids), 400):
+                part = ids[start:start + 400]
                 db.execute('DELETE FROM lokal_items WHERE id IN (%s)' % ','.join('?' * len(part)), part)
             # eine Serie ohne verbleibende Folge geht mit
-            empty = [r[0] for r in db.execute("SELECT s.id FROM lokal_items s WHERE s.kind='series' AND NOT EXISTS("
-                                               "SELECT 1 FROM lokal_items e WHERE e.series_id=s.id)")]
-            for iid in empty:
-                db.execute('DELETE FROM lokal_items WHERE id=?', (iid,))
+            empty = [dict(id=r[0], kind='series', title=r[1], year=r[2]) for r in db.execute(
+                "SELECT s.id, s.title, s.year FROM lokal_items s WHERE s.kind='series' AND NOT EXISTS("
+                "SELECT 1 FROM lokal_items e WHERE e.series_id=s.id)")]
+            for r in empty:
+                db.execute('DELETE FROM lokal_items WHERE id=?', (r['id'],))
             removed += empty
+            # P2: Abgleichsberichte und ffprobe-Zwischenspeicher (mit vollem Dateipfad) dieser Titel
+            ids = [r['id'] for r in removed]
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            for table in ('lokal_reference_checks', 'lokal_media'):
+                if table not in tables:
+                    continue
+                column = 'item_id' if table == 'lokal_reference_checks' else 'id'
+                for start in range(0, len(ids), 400):
+                    part = ids[start:start + 400]
+                    db.execute('DELETE FROM %s WHERE %s IN (%s)' % (table, column, ','.join('?' * len(part))), part)
             _set(db, 'next_attempt', 0)
+        if removed:
+            try:
+                db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+            except sqlite3.Error:
+                pass
     finally:
         db.close()
     return new, ex, removed

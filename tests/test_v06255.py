@@ -67,6 +67,15 @@ class Names(unittest.TestCase):
             self.job('aaaaaaaaaaa')
         self.assertTrue(self.job('bbbbbbbbbbb')['target'].endswith('(2).mp4'))     # anderes Video, gleicher Name
 
+    def test_old_name_with_id_counts_as_present(self):
+        # 0.6.257 (Mac-Prüfung 0.6.256): Video nur unter altem Namen „… [Kennung] - 720p …“ und noch „gewünscht“
+        planned = Path(self.job('aaaaaaaaaaa')['target'])
+        planned.parent.mkdir(parents=True, exist_ok=True)
+        (planned.parent / (planned.stem + ' [aaaaaaaaaaa] - 720p - H264 AAC.mp4')).write_bytes(b'x')
+        with self.assertRaises(FileExistsError):
+            self.job('aaaaaaaaaaa')
+        self.assertTrue(self.job('bbbbbbbbbbb')['target'].endswith('Familie Vania.mp4'))     # anderes Video: Name frei
+
     def test_nfo_keeps_id(self):
         meta = core.validate_meta({'kind': 'movie', 'title': 'X', 'provider': 'YouTube', 'state': 'manual'})
         root = ET.fromstring(core.nfo(meta, [], 60, 'Pl130Xci2Ng'))

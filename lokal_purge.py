@@ -6,7 +6,13 @@ aus allem, was Kennungen lokaler Titel aufbewahrt:
 
 * Verlauf, Weiterschauen, Merkliste und Anheften (watch.sqlite3, Schlüssel ``lokal:<id>``, auch je Kinderprofil ``kp<n>:lokal:<id>``);
 * Freigaben/Sperren einzelner lokaler Kacheln der Kinderecke (kids_choices ``tile:lokal:<id>``);
-* das Personenverzeichnis (people.sqlite, catalog_refs mit Quelle „lokal“).
+* das Personenverzeichnis (people.sqlite, catalog_refs mit Quelle „lokal“);
+* 0.6.257 (Mac-Prüfung 0.6.256, P1–P3): die geteilten Abgleichsantworten, die der Abgleich lokaler Titel gespeichert hat
+  (reference_share.sqlite3, Quelle „Lokales Archiv“, Schlüssel aus Art/Titel/Jahr); die fertige Kinderecke-Liste
+  (sofort, nicht erst nach ihrem Neuaufbau). Gelöscht wird mit secure_delete (überschrieben, nicht nur freigegeben),
+  danach wird das WAL geleert. Abgleichsberichte und ffprobe-Zwischenspeicher löscht lokal.apply_folders.
+  reference_share geht nicht in den Verbund (nur lokale Datei). Der Negativ-Zwischenspeicher (negative_cache) enthält
+  nur Prüfsummen der Suchanfragen und verfällt nach höchstens 7 Tagen.
 
 Katalog, Kacheln und Kinderecke lesen den gemeinsamen Index; der wird vom Aufrufer neu aufgebaut. Es wird keine Datei
 gelöscht. Jeder Teil läuft für sich: ein Fehler in einem kostet die anderen nicht.
@@ -23,26 +29,44 @@ def _chunks(ids, size=400):
         yield ids[start:start + size]
 
 
-def purge(root, ids, catalog_db=None):
-    """Gibt die Zahl der entfernten Einträge je Bereich zurück."""
-    ids = sorted({str(i) for i in ids or () if ID.match(str(i))})
-    out = {'items': len(ids), 'watch': 0, 'kids': 0, 'people': 0, 'errors': 0}
+def _checkpoint(c):
+    try:
+        c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    except Exception:
+        pass
+
+
+def purge(root, removed, catalog_db=None):
+    """``removed``: Kennungen oder {'id','kind','title','year'} (lokal.apply_folders). Gibt die Zahl der entfernten
+    Einträge je Bereich zurück."""
+    rows = [r if isinstance(r, dict) else {'id': r} for r in removed or ()]
+    ids = sorted({str(r.get('id')) for r in rows if ID.match(str(r.get('id')))})
+    out = {'items': len(ids), 'watch': 0, 'kids': 0, 'kids_tiles': 0, 'people': 0, 'shared': 0, 'errors': 0}
     if not ids:
         return out
     try:
+        import kids_catalog
+        out['kids_tiles'] = kids_catalog.drop_local(ids)
+    except Exception:
+        out['errors'] += 1
+    try:
         import watch_state
         with watch_state._db(root) as c:
+            c.execute('PRAGMA secure_delete=ON')
             for part in _chunks(ids):
                 keys = ['lokal:' + i for i in part]
                 out['watch'] += c.execute('DELETE FROM entries WHERE key IN (%s)' % ','.join('?' * len(keys)), keys).rowcount
                 for i in part:
                     out['watch'] += c.execute("DELETE FROM entries WHERE key LIKE 'kp%' AND substr(key,-?)=?",
                                               (len(':lokal:' + i), ':lokal:' + i)).rowcount
+        with watch_state._db(root) as c:
+            _checkpoint(c)
     except Exception:
         out['errors'] += 1
     if catalog_db is not None:
         try:
             with catalog_db() as c:
+                c.execute('PRAGMA secure_delete=ON')
                 if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='kids_choices'").fetchone():
                     for part in _chunks(ids):
                         keys = ['tile:lokal:' + i for i in part]
@@ -54,10 +78,31 @@ def purge(root, ids, catalog_db=None):
         with people._LOCK:
             db = people._db(root)
             try:
+                db.execute('PRAGMA secure_delete=ON')
                 with db:
                     for part in _chunks(ids):
                         out['people'] += db.execute("DELETE FROM catalog_refs WHERE source='lokal' AND id IN (%s)"
                                                     % ','.join('?' * len(part)), part).rowcount
+                _checkpoint(db)
+            finally:
+                db.close()
+    except Exception:
+        out['errors'] += 1
+    try:
+        import lokal
+        import portal_enrichment
+        import reference_share
+        keys = {reference_share.key(portal_enrichment.identity(r)) for r in rows if r.get('kind') and r.get('title')}
+        keys.discard('')
+        if keys:
+            db = reference_share._connect(root)
+            try:
+                db.execute('PRAGMA secure_delete=ON')
+                with db:
+                    for k in keys:
+                        out['shared'] += db.execute('DELETE FROM shared_lookups WHERE key=? AND source=?',
+                                                    (k, lokal.NAME)).rowcount
+                _checkpoint(db)
             finally:
                 db.close()
     except Exception:

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.256
+# MediathekAtlas · 0.6.257
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.257: Ausgetragene Privatvideos hinterlassen keine Spuren
+Wird ein Ordner ausgetragen oder ausgeschlossen, verschwinden auch gespeicherte Abgleichsergebnisse, Spurdaten mit Dateipfad und die Kachel in der Kinderecke sofort; gelöschte Einträge werden in den Datenbanken überschrieben.
 
 ## Neu in 0.6.256: Ordner einer Netzfreigabe ankreuzen
 Nach der Wahl einer Freigabe erscheint ihr Ordnerbaum: mehrere Ordner auf einmal ankreuzen, Unterordner (z. B. private Videos) dauerhaft ausschließen, die ganze Freigabe nur bewusst über das oberste Feld. Eingelesen wird erst nach einer Zusammenfassung mit „Bestätigen und einlesen“. Ausgetragene Titel verschwinden sofort auch aus Verlauf, Merkliste, Kinderecke-Freigaben und Personenseite; Dateien bleiben unberührt.

@@ -7,6 +7,9 @@ a contribution under its Sendung; they are kept and "Erneut prüfen" restores th
 Sendungen; works named after a section are checked again under their own title. TVDB search hits whose record is
 gone are no provider error. The recognition per channel survives a restart and lists why works stay open.
 """
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import sys
 import tempfile

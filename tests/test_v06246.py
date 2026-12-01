@@ -1,6 +1,9 @@
 """0.6.246 – probe_06245_erkennung: DW-Beiträge „Deutschland“ (7–17 min) standen als IMDb tt4445154 „Deutschland 83“ (Folgen
 42 min), weil das Archiv „Deutschland“ als Kurznamen führt. Ein Sendername, der nur der Anfang des IMDb-Titels ist, gilt nur bei
 passender Laufzeit; vorhandene Fehlzuordnungen werden einmal neu erkannt."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import sqlite3
 import sys

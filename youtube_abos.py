@@ -542,6 +542,18 @@ def _sidecar_video(path):
         return ''
 
 
+def _old_name_file(folder, vid):
+    """Fertige Datei mit „[Kennung]“ im Namen (Abo-Namen bis 0.6.254) im Kanalordner, sonst None."""
+    mark = '[%s]' % vid
+    try:
+        for p in Path(folder).iterdir():
+            if mark in p.name and p.suffix.lower() in ('.mp4', '.mkv', '.webm') and p.is_file():
+                return p
+    except OSError:
+        pass
+    return None
+
+
 def free_target(c, job):
     """0.6.255: Abo-Namen tragen keine Kennung mehr. Hat ein anderes Video schon denselben Namen (Datei oder Auftrag),
     bekommt dieses „(2)“, „(3)“ …; liegt dasselbe Video schon da (metadata.json), bleibt es bei FileExistsError wie bisher."""
@@ -552,6 +564,10 @@ def free_target(c, job):
         "SELECT payload FROM jobs WHERE state IN ('queued','downloading','tagging','done')")]
     if any(r.get('origin') == job['origin'] and r.get('youtube_id') == job['youtube_id'] for r in rows):
         return job                                  # dasselbe Video läuft schon: portal_duplicate meldet den Auftrag
+    # 0.6.257 (Mac-Prüfung 0.6.256): dasselbe Video unter dem Namen vor 0.6.255 („… [Kennung] - 720p ….mp4“), ohne Auftrag
+    old = _old_name_file(planned.parent, vid)
+    if old:
+        raise FileExistsError(str(old))
     for n in range(1, 100):
         cand = planned if n == 1 else planned.with_name('%s (%d)%s' % (planned.stem, n, planned.suffix))
         if any(r.get('target') == str(cand) and r.get('youtube_id') != job['youtube_id'] for r in rows):

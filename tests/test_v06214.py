@@ -3,6 +3,9 @@
 Die Mac-Befehle (dns-sd, security, smbutil, mount_smbfs, umount) werden hier nachgestellt; geprüft wird, was
 MediathekAtlas aufruft, dass das Passwort nie in einer Befehlszeile, Datei oder Antwort steht, und dass ein nicht
 erreichbarer Server nichts löscht."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import subprocess
 import sys

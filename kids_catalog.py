@@ -1351,6 +1351,40 @@ _REMOVED = {}   # 0.6.184: {Datenordner: {Sperrziel: herausgenommene Kacheln}} b
 _REASON = ['']   # 0.6.188: Anlass des letzten invalidate() für changed in kids_shelf_refreshed
 
 
+def drop_local(ids):
+    """0.6.257 (Mac-Prüfung 0.6.256, P3: ein freigegebener Privattitel stand nach dem Ausschluss noch ~3 min in /api/kids):
+    Kacheln ausgetragener lokaler Titel sofort aus jeder fertigen Liste nehmen; der nächste Abruf baut im Hintergrund neu.
+    Anders als ``narrow`` merkt sich das nichts – wird derselbe Ordner wieder eingetragen, erscheinen die Titel normal."""
+    drop = {'lokal:%s' % i for i in ids or ()}
+    if not drop:
+        return 0
+
+    def keep(t):
+        ref = t.get('ref') if isinstance(t.get('ref'), dict) else {}
+        return t.get('id') not in drop and not (t.get('source') == 'lokal' and 'lokal:%s' % ref.get('id') in drop)
+
+    def cut(value):
+        if not isinstance(value, dict):
+            return value, 0
+        out, n = dict(value), 0
+        for view in ('movies', 'series'):
+            rows = value.get(view) or []
+            out[view] = [t for t in rows if keep(t)]
+            n += len(rows) - len(out[view])
+        return out, n
+    removed = 0
+    with _LOCK:
+        for root, last in list(_LAST.items()):
+            _LAST[root], n = cut(last)
+            removed += n
+        for root, (_, shelf) in list(_CACHE.items()):
+            shelf, n = cut(shelf)
+            _CACHE[root] = (float('-inf'), shelf)        # sofort ohne die Titel, gilt als veraltet
+            removed += n
+        _GEN[0] += 1
+    return removed
+
+
 def invalidate(widen=False, narrow=None, restore=None, reason=''):
     """Liste verwerfen (der nächste Aufruf baut neu). ``widen``: die Änderung fügt nur Titel hinzu – bis die neue Liste
     fertig ist, gilt die bisherige fertige weiter (kein Zwischenstand). ``narrow`` (0.6.183, Mac-Prüfung 0.6.181: nach

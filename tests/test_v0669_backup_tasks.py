@@ -1,4 +1,7 @@
 """0.6.69: Mac check of 0.6.61 (21.11.2026) – database backup from „Aufgaben“ and while recognising."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import sqlite3,tempfile,threading,time,unittest
 from pathlib import Path
 from unittest.mock import patch

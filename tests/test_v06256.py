@@ -71,7 +71,7 @@ class Folders(unittest.TestCase):
         db.close()
         dirs, ex, removed = lokal.apply_folders(str(self.root), [str(self.share)], [str(self.share / 'Privat')])
         self.assertEqual(ex, [str(self.share / 'Privat')])
-        self.assertEqual(sorted(removed), sorted(private))
+        self.assertEqual(sorted(r['id'] for r in removed), sorted(private))
         got = lokal_purge.purge(str(self.root), removed, self.cat)
         self.assertEqual((got['watch'], got['kids'], got['people'], got['errors']), (2, 1, 1, 0))
         with watch_state._db(str(self.root)) as c:
@@ -105,7 +105,7 @@ class Folders(unittest.TestCase):
             db.execute('INSERT INTO catalog_refs VALUES(?,?,?,?,?,?,?)', ('tt0000001', 'lokal', private[0], 'movie', 'Strand', 2019, ''))
         db.close()
         _, _, removed = lokal.apply_folders(str(self.root), [str(self.share / 'Kinder')])
-        self.assertEqual(sorted(removed), sorted(private))
+        self.assertEqual(sorted(r['id'] for r in removed), sorted(private))
         # auch ohne Bereinigung zeigt die Personenseite den ausgetragenen Titel nicht mehr
         self.assertEqual(people.catalog_titles_for(str(self.root), self.cat, ['tt0000001']), {})
 

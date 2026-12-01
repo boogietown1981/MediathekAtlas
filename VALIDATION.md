@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.257 – Datenschutz beim Austragen (1. Dezember 2026)
+- Cloud: test_v06257 (geteilte Antworten nur der Privattitel weg, fremde Quelle bleibt; Berichte und ffprobe-Daten weg; Pfadtext nicht mehr in den Datenbankdateien; Kinderecke-Liste sofort ohne Kachel; reference_share nicht im Verbund), test_v06255 (Altname mit Kennung), test_0000_isolated_home, volle Suite, Node-, Klicktests.
+- Mac: Ausschluss-Szenario aus BEFUND-06256 wiederholen: reference_share.sqlite3 ohne Privattitel, lokal_media/lokal_reference_checks ohne sie, `strings` der Datenbanken ohne Privatpfad, /api/kids sofort ohne den Titel; Testlauf legt ~/Library/Application Support/MediathekAtlas nicht an.
+
 ## 0.6.256 – Netzfreigabe-Ordnerbaum (1. Dezember 2026)
 - Cloud: test_v06256 (Ausschluss: Einträge weg, Ordner beim Einlesen nicht betreten, Verlauf/Kinderprofil/Kinderecke/Personen bereinigt, Ausschlüsse nur innerhalb, Spurenlauf meidet sie), netshare_more.cjs mit Bildschirmfoto, volle Suite, Node-, Klicktests.
 - Mac (Björns NAS): „Weitere …“ → „Filme“ → „Weiter: Ordner wählen …“ → zwei Ordner ankreuzen, einen Unterordner ausschließen → Zusammenfassung → bestätigen; Privatvideos tauchen nirgends auf; „Ordner wählen …“ an der ganz eingetragenen Freigabe → Unterordner abhaken → Titel weg aus Katalog, Weiterschauen, Kinderecke, Personenseite.

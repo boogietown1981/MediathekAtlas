@@ -1,5 +1,8 @@
 """0.6.215 – Nachbesserung nach BEFUND-06211-06213 (Mac-Prüfung 1.12.2026): Netzkino N1 ohne extensions.code, Brokenwood
 (IMDb Offline/OMDb dieselbe Kennung), „NFO berichtigen“ ohne Zuordnung kein ERROR, Doppel-Rest (Zürich-Krimi, Vogelperspektiven)."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import sqlite3
 import sys

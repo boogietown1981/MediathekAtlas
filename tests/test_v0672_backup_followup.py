@@ -1,4 +1,7 @@
 """0.6.72: Mac check of 0.6.69 (21.11.2026) – double start of the backup, version in the start log, Samsung next load."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import os,shutil,subprocess,sys,tempfile,threading,time,unittest
 from pathlib import Path
 from unittest.mock import patch

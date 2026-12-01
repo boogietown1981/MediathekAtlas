@@ -1,5 +1,8 @@
 """0.5.66: playback (A/V offset, quality levels), resolution and provider before a download,
 more generous merging of "title" and "title: subtitle", Live-TV tab hardened."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import sqlite3
 import tempfile

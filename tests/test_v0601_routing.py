@@ -1,4 +1,7 @@
 """0.6.1: the route table (routing.py) replaces the if-chains in server.py's Handler.get/post."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import os
 import re
