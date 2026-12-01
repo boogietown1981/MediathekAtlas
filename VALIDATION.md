@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.211 – Netzkino-Wiederholung, Kinderecke-Gedächtnis über Neustart (1. Dezember 2026)
+- Automatisch: tests/test_v06211.py (Netzkino-Wiederholung, Kategorie bei Teilabgleich, „geändert“), tests/test_v06211_kinder.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.211.
+
 ## 0.6.210 – Ausgaben-Kacheln mit Senderfamilien (1. Dezember 2026)
 - Automatisch: tests/test_v06210.py (Rundschau gesperrt, Familien MDR Garten/Sesamstraße/Kurzstrecke/funk/DW, Serienregeln ohne Senderprüfung: Schloss Einstein, Robin Hood; Sportschau; keine Reparatur), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.210.
 

@@ -24,10 +24,12 @@ im Profil „Kinder“. Dieses Modul ergänzt Filme und Serien aus dem gemeinsam
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import threading
 import time
+from pathlib import Path
 
 REF_KEYS = ('offer', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'toggo', 'plex', 'servustv', 'job',
             'samsung', 'redbulltv', 'lokal')   # 0.6.99: Live-Sender (Samsung TV Plus, Red Bull TV); 0.6.182: Lokale Medien
@@ -678,7 +680,7 @@ def _finish(db, root, out, pending, timings=None):
         now = time.monotonic()
         timings[name] = round(timings.get(name, 0) + now - clock[0], 2)
         clock[0] = now
-    out['series'] = _kids_shows(db, out['series'], timings)
+    out['series'] = _kids_shows(db, out['series'], timings, root=root)
     lap('kids_shows')
     _fill_pictures(db, out)
     lap('pictures')
@@ -1394,7 +1396,12 @@ def invalidate(widen=False, narrow=None, restore=None, reason=''):
             _CACHE.clear()
         _FOLLOW.clear()
         _INPUTS.clear()
-        _SHOW_MEMO.clear()
+        if reason != 'lokal_neu':
+            # 0.6.211 (Air-Diagnose 1.12., K6: der einmalige Lokal-Nachlauf löste einen zweiten vollen Aufbau aus, 16,6 s):
+            # neue lokale Dateien ändern keine Mediatheken-Reihe – deren Ergebnisse bleiben gemerkt
+            _SHOW_MEMO.clear()
+            _MEMO_GEN[0] += 1
+            _drop_memo_files()
 
 
 def _listed(data, source, kind, field, value):
@@ -2025,7 +2032,7 @@ def show_is_kids(c, show_key, title='', query=None):
     return show_basis(c, show_key, title, query) is not None
 
 
-def _kids_shows(db, tiles, timings=None):
+def _kids_shows(db, tiles, timings=None, root=None):
     """Nur Reihen der Mediatheken behalten, die selbst Kinderprogramm sind (eine Verbindung für alle)."""
     shows = [t for t in tiles if t.get('source') == 'mediatheken' and (t.get('series') or {}).get('show')]
     if not shows or db is None:
@@ -2043,6 +2050,12 @@ def _kids_shows(db, tiles, timings=None):
             query = _work_query(c)
             parts['query'] = time.monotonic() - began
             memo = _show_memo(db)
+            # 0.6.211 (BEFUND-06210: Aufbau nach Neustart 10–14 s, reused 0): Ergebnis je Reihe überlebt den Neustart, solange
+            # Regeln, Altersgrenze, Wahl der Eltern und die Reihe selbst gleich sind
+            signature = _memo_signature(c, query) if root else None
+            if root and not memo['shows'] and not memo.get('loaded'):
+                memo['shows'].update(_load_memo(root, signature))
+            memo['loaded'] = True
             began = time.monotonic()
             prints = _show_prints(c, [t['series']['show'] for t in shows])
             printing = time.monotonic() - began
@@ -2081,6 +2094,8 @@ def _kids_shows(db, tiles, timings=None):
             for k, v in query[2].items():
                 if isinstance(k, tuple) and k and k[0] == 'curated_shows':
                     memo['curated'][k] = v
+            if root and reused < len(shows):
+                _save_memo(root, signature, memo['shows'])
     finally:
         _PARTS[0] = None
     if timings is not None:
@@ -2105,15 +2120,73 @@ SHOW_MEMO_TTL = 60 * 60.0
 _SHOW_MEMO = {}   # db -> {'at', 'gen', 'shows': {show_key: (marke, basis, ok)}, 'curated': {...}}
 
 
+_MEMO_GEN = [0]   # 0.6.211: wie _GEN, aber ohne „lokal_neu“ (lokale Dateien ändern keine Mediatheken-Reihe)
+MEMO_FILE = 'kids_show_memo.json'
+MEMO_FILE_MAX_AGE = 24 * 3600.0
+
+
 def _show_memo(db):
     now = time.monotonic()
     with _LOCK:
         memo = _SHOW_MEMO.get(db)
-        if not memo or memo['gen'] != _GEN[0] or now - memo['at'] > SHOW_MEMO_TTL:
-            memo = _SHOW_MEMO[db] = {'at': now, 'gen': _GEN[0], 'shows': {}, 'curated': {}}
+        if not memo or memo['gen'] != _MEMO_GEN[0] or now - memo['at'] > SHOW_MEMO_TTL:
+            memo = _SHOW_MEMO[db] = {'at': now, 'gen': _MEMO_GEN[0], 'shows': {}, 'curated': {},
+                                     'loaded': bool(memo)}   # nach Ablauf/Regeländerung nicht erneut von der Platte
             while len(_SHOW_MEMO) > 4:
                 _SHOW_MEMO.pop(next(iter(_SHOW_MEMO)))
         return memo
+
+
+def _memo_signature(c, query):
+    """Alles außer der Reihe selbst, wovon das Ergebnis je Reihe abhängt: Programmstand, Abfrage (Kategorien, Kinder-Signale,
+    Ausschlüsse), Altersgrenze, Live-Schalter, Wahl der Eltern, Altersangaben, leere/unspielbare Reihen, Kinder-Themen."""
+    import hashlib
+    import catalog
+    import kids_rules
+    import version
+    parts = [version.VERSION, query[0], json.dumps(query[1], default=str)]
+    try:
+        parts.append(json.dumps([kids_rules.max_age(c), kids_rules.live_enabled(c)]))
+        for sql in ("SELECT key,choice FROM kids_choices ORDER BY key",
+                    "SELECT COUNT(*),TOTAL(age),TOTAL(checked>0),MAX(rowid) FROM reference_ages",
+                    "SELECT COUNT(*),TOTAL(checked),MAX(rowid) FROM kids_empty_series",
+                    "SELECT COUNT(*),TOTAL(checked),MAX(rowid) FROM kids_unplayable"):
+            parts.append(json.dumps([tuple(r) for r in c.execute(sql).fetchall()], default=str))   # Row-Objekte nie per str()
+        parts.append(json.dumps(sorted(catalog.kids_topics(c))))
+    except Exception:
+        return None
+    return hashlib.sha1('\x1f'.join(parts).encode('utf-8')).hexdigest()
+
+
+def _load_memo(root, signature):
+    _MEMO_ROOTS.add(str(root))   # auch eine nur gelesene Datei verwirft invalidate()
+    if not signature:
+        return {}
+    try:
+        path = Path(root) / MEMO_FILE
+        if time.time() - path.stat().st_mtime > MEMO_FILE_MAX_AGE:
+            return {}
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if data.get('signature') != signature:
+            return {}
+        return {show: ((tuple(mark[0]) if isinstance(mark[0], list) else mark[0], mark[1]), basis, bool(ok))
+                for show, (mark, basis, ok) in data.get('shows', {}).items()}
+    except Exception:
+        return {}
+
+
+def _save_memo(root, signature, shows):
+    if not signature:
+        return
+    _MEMO_ROOTS.add(str(root))
+    try:
+        path = Path(root) / MEMO_FILE
+        tmp = path.with_name(path.name + '.tmp')
+        tmp.write_text(json.dumps({'signature': signature, 'shows': {k: [list(v[0]), v[1], v[2]] for k, v in shows.items()}},
+                                  default=list), encoding='utf-8')
+        os.replace(tmp, path)
+    except Exception:
+        pass
 
 
 def _show_prints(c, shows):
@@ -2130,6 +2203,17 @@ def _show_prints(c, shows):
             (json.dumps(sorted(set(shows))),))}
     except Exception:
         return {}
+
+
+_MEMO_ROOTS = set()
+
+
+def _drop_memo_files():
+    for root in list(_MEMO_ROOTS):
+        try:
+            (Path(root) / MEMO_FILE).unlink()
+        except OSError:
+            pass
 
 
 _PARTS = [None]   # 0.6.168: Teilzeiten des laufenden _kids_shows (None = nicht messen)

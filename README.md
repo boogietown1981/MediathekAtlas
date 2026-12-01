@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.210
+# MediathekAtlas · 0.6.211
+
+## Neu in 0.6.211: Netzkino stabiler, Kinderecke nach Neustart schneller
+- Netzkino: kurzzeitige Fehler des Anbieters („PersistedQueryNotFound“) werden nach einer kurzen Pause wiederholt. Bricht ein Abgleich teilweise ab, behalten Filme ihre Kategorie, und „geändert“ zählt nur echte Änderungen.
+- Kinderecke: Das Ergebnis je Reihe wird im Datenordner gemerkt und nach einem Neustart weiterverwendet, solange Regeln, Altersgrenze und Freigaben gleich sind. Neue lokale Dateien lösen keinen zweiten vollen Aufbau mehr aus.
 
 ## Neu in 0.6.210 (mit 0.6.208): Sendungsausgaben in der Kachel ihrer Sendung
 - Magazine und Nachrichtensendungen wie „Landesschau Baden-Württemberg“, „NDR Info“, „Hamburg Journal“, „Kulturzeit“, „WDR aktuell“ oder „Sportschau“ zeigen ihre einzelnen Ausgaben jetzt in derselben Kachel wie die Sendung, statt in einer zweiten Kachel daneben.
