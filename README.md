@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.264
+# MediathekAtlas · 0.6.265
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.265: Reihen-Genre von fernsehserien.de, „Episode V“ in einer Kachel
+Reihen, deren Folgen kein Genre haben, werden schonend auf fernsehserien.de nachgeschlagen (höchstens ein Abruf alle 3 Sekunden, Stundenlimit, eigener Zwischenspeicher, Pause bei Fehlern). Nur wenn Name, Sender und Jahre passen, gilt das Genre der Reihe für alle Folgen; Folgen mit eindeutig gleichem Titel bekommen Staffel, Folge und Erstausstrahlung. Übernommen werden nur Fakten, keine Texte oder Bilder; abschaltbar unter „Erkennung & Worker“, nur für den privaten Gebrauch. Lokale Filme mit Reihennamen vor dem Titel („Star Wars Episode V - Das Imperium schlägt zurück“) liegen jetzt in derselben Kachel wie „Das Imperium schlägt zurück“.
 
 ## Neu in 0.6.264: Genauere Genres statt mehr Genres
 Reihen mit nur ein oder zwei Folgen mit Genre übertragen es nur noch, wenn es aus einer Datenbank-Kennung stammt; Sammelthemen wie „Trailer“ bleiben außen vor. Das ARD-Kinderkennzeichen einer einzelnen Folge gilt nur für diese Folge, für die ganze Reihe zählt nur das Kennzeichen der Sendung. Der Filter „Ohne Genre“ zeigt nach einem Nachtrag sofort die neue Zahl.

@@ -1,0 +1,319 @@
+"""Reihen-Genre und Folgenliste von fernsehserien.de (0.6.265).
+
+Freigabe: Björn 1.12.2026 22:44 („ja … das Ganze wird nur für mich privat genutzt, nicht gewerblich“); robots.txt verbietet
+für „*“ nichts, das Impressum erlaubt den Inhalt zum privaten Gebrauch. Gemessener Seitenaufbau (BEFUND-06263, 32 Seiten):
+schema.org-Microdata – Reihe itemtype TVSeries mit <meta itemprop="genre" content="…"> (mehrfach), startDate, endDate,
+numberOfEpisodes; Episodenführer /<reihe>/episodenguide mit TVSeason/TVEpisode (episodeNumber, Folgentitel, Erstausstrahlung
+als Text). Die Grobgattung („Dokuserien“, „Show-/Talk-/Musikserien“) ist grob, die Feingenres sind brauchbar.
+
+Regeln:
+* schonend: höchstens ein Abruf je PAUSE s, höchstens HOURLY Seiten je Stunde; nach 403/429/Netzfehler eine Stunde Pause;
+  jede Seite dauerhaft zwischengespeichert (fernsehserien.sqlite3 im Datenordner), gefunden 90 Tage, nicht gefunden 30 Tage;
+* nur Fakten: Genres, Start-/Endjahr, Zahl der Folgen, je Folge Staffel/Nummer/Titel/Erstausstrahlung – keine Texte, keine Bilder;
+* Treffer nur bei gleichem Namen UND einem Sender der Reihe im Bereich der Reihe auf der Seite UND Startjahr nicht nach unseren
+  Sendungen; sonst „prüfen“ (keine Übernahme). Namensgleichheit („Flohmarkt“ als Kinderserie) fällt so heraus;
+* die Daten bleiben auf Björns Geräten: eigener Zwischenspeicher, Quelle SOURCE an den Werken (Verbund nur eigene Geräte),
+  nicht im Diagnose-Export (nur Zahlen und Sendungsnamen); für die Kinderecke zählt das Genre wie ein abgeleitetes.
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import sqlite3
+import threading
+import time
+import unicodedata
+from pathlib import Path
+
+BASE = 'https://www.fernsehserien.de'
+SOURCE = 'fernsehserien.de'
+PAUSE = 3.0
+HOURLY = 200
+FOUND_DAYS = 90
+MISSING_DAYS = 30
+ERROR_PAUSE = 3600
+MAX_PAGE = 3_000_000
+_LOCK = threading.Lock()
+_STATE = {'last': 0.0, 'hour': 0.0, 'used': 0, 'paused_until': 0.0}
+
+# Feingenres → Genre der App. Grobgattungen (enden auf „serien“) zählen nur, wenn kein Feingenre passt.
+GENRES = {
+    'dokumentation': 'Dokumentation', 'dokureihe': 'Dokumentation', 'dokumentarfilm': 'Dokumentation',
+    'reportage': 'Reportage', 'reportagen': 'Reportage',
+    'kunst & kultur': 'Kultur', 'kultur': 'Kultur', 'kunst': 'Kultur',
+    'gespräch & diskussion': 'Talk', 'talkshow': 'Talk', 'talk': 'Talk', 'interview': 'Talk',
+    'show': 'Show', 'unterhaltungsshow': 'Show', 'samstagabendshow': 'Show',
+    'magazin': 'Magazin', 'boulevardmagazin': 'Magazin', 'verbrauchermagazin': 'Magazin', 'regionalmagazin': 'Magazin',
+    'politik': 'Politik', 'politikmagazin': 'Politik',
+    'nachrichten & information': 'Nachrichten', 'nachrichten': 'Nachrichten', 'nachrichtenmagazin': 'Nachrichten',
+    'wetter': 'Nachrichten',
+    'familienserie': 'Familie', 'familie': 'Familie', 'kinderserie': 'Kinder', 'kindersendung': 'Kinder',
+    'krimi': 'Krimi', 'krimiserie': 'Krimi', 'polizeiserie': 'Krimi', 'comedy': 'Komödie', 'sitcom': 'Komödie',
+    'comedyserie': 'Komödie', 'drama': 'Drama', 'dramaserie': 'Drama', 'thriller': 'Thriller',
+    'science-fiction': 'Science-Fiction', 'fantasy': 'Fantasy', 'mystery': 'Mystery', 'horror': 'Horror',
+    'western': 'Western', 'abenteuer': 'Abenteuer', 'action': 'Action', 'zeichentrick': 'Animation',
+    'animation': 'Animation', 'anime': 'Animation', 'daily soap': 'Seifenoper', 'soap': 'Seifenoper',
+    'telenovela': 'Seifenoper', 'doku-soap': 'Reality-TV', 'reality': 'Reality-TV', 'castingshow': 'Reality-TV',
+    'quizshow': 'Spielshow', 'spielshow': 'Spielshow', 'gameshow': 'Spielshow', 'sport': 'Sport',
+    'musik': 'Musik', 'musiksendung': 'Musik', 'konzert': 'Musik', 'kabarett': 'Kabarett', 'satire': 'Satire',
+    'reise': 'Reise', 'reisemagazin': 'Reise', 'kochshow': 'Kochen', 'kochen': 'Kochen', 'natur': 'Natur',
+    'tiere': 'Natur', 'wissenschaft': 'Wissenschaft', 'wissen': 'Wissenschaft', 'wissensmagazin': 'Wissenschaft',
+    'geschichte': 'Historie', 'historie': 'Historie', 'religion': 'Religion', 'heimat': 'Heimat',
+}
+COARSE = {'dokuserien': 'Dokumentation', 'kinderserien': 'Kinder', 'krimiserien': 'Krimi', 'comedyserien': 'Komödie',
+          'dramaserien': 'Drama', 'animationsserien': 'Animation', 'zeichentrickserien': 'Animation'}
+
+# Sender der Filmliste → Schreibweisen auf fernsehserien.de
+CHANNELS = {'ard': ('Das Erste', 'ARD'), 'das erste': ('Das Erste', 'ARD'), 'zdf': ('ZDF',), 'zdfinfo': ('ZDFinfo', 'ZDF'),
+            'zdfneo': ('ZDFneo', 'ZDF'), '3sat': ('3sat',), 'arte.de': ('arte',), 'arte.fr': ('arte',), 'arte': ('arte',),
+            'br': ('BR', 'BR Fernsehen'), 'swr': ('SWR',), 'sr': ('SR', 'SR Fernsehen'), 'ndr': ('NDR',), 'wdr': ('WDR',),
+            'mdr': ('MDR',), 'hr': ('hr', 'hr-fernsehen'), 'rbb': ('rbb',), 'radio bremen tv': ('Radio Bremen',),
+            'phoenix': ('phoenix',), 'kika': ('KiKA', 'Kinderkanal'), 'one': ('ONE', 'One'), 'tagesschau24': ('tagesschau24',),
+            'orf': ('ORF',), 'srf': ('SRF',), 'dw': ('DW', 'Deutsche Welle'), 'alpha': ('ARD alpha', 'BR alpha')}
+
+
+def norm(text):
+    t = unicodedata.normalize('NFKC', html.unescape(str(text or ''))).casefold().replace('–', '-').replace('—', '-')
+    return ' '.join(re.findall(r'\w+', t))
+
+
+def slugs(title):
+    """Adressen für einen Sendungsnamen: „Celebrate Culture - Black SHEroes“ → celebrate-culture-black-sheroes; „&“/„+“ auch als „und“."""
+    out = []
+    for variant in (str(title or ''), re.sub(r'\s*[&+]\s*', ' und ', str(title or ''))):
+        t = variant.lower().replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue').replace('ß', 'ss')
+        t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode()
+        s = re.sub(r'[^a-z0-9]+', '-', t).strip('-')
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+# ------------------------------------------------------------------ Seiten lesen (nur Fakten)
+
+def _attr(tag, name):
+    m = re.search(r'\b%s\s*=\s*"([^"]*)"' % name, tag) or re.search(r"\b%s\s*=\s*'([^']*)'" % name, tag)
+    return html.unescape(m.group(1)).strip() if m else ''
+
+
+def _props(chunk, prop):
+    """Werte eines itemprop: content-Attribut (meta/time) oder Text des Elements."""
+    out = []
+    for m in re.finditer(r'<(\w+)\b([^>]*\bitemprop\s*=\s*"(?:[^"]*\s)?%s(?:\s[^"]*)?"[^>]*)>' % re.escape(prop), chunk):
+        tag = m.group(2)
+        value = _attr(tag, 'content') or _attr(tag, 'datetime')
+        if not value and m.group(1).lower() not in ('meta', 'link'):
+            end = chunk.find('</%s' % m.group(1), m.end())
+            inner = chunk[m.end():end if 0 < end < m.end() + 600 else m.end() + 300]
+            value = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', inner)).split())
+        if value:
+            out.append(value)
+    return out
+
+
+def _year(text):
+    m = re.search(r'\b(19\d\d|20\d\d)\b', str(text or ''))
+    return int(m.group(1)) if m else None
+
+
+def parse_series(page):
+    """{name, genres_raw, genres, start, end, episodes, region, guide} aus einer Reihenseite; None ohne TVSeries."""
+    m = re.search(r'itemtype\s*=\s*"https?://schema\.org/TVSeries"', page)
+    if not m:
+        return None
+    region = page[m.start():m.start() + 40000]
+    region = re.sub(r'(?is)<script.*?</script>|<style.*?</style>', ' ', region)
+    names = _props(region, 'name')
+    title = re.search(r'(?is)<title>(.*?)</title>', page)
+    name = names[0] if names else (html.unescape(title.group(1)).split(' – fernsehserien.de')[0].strip() if title else '')
+    raw = []
+    for g in _props(region, 'genre'):
+        for part in re.split(r'\s*,\s*', g):
+            if part and part not in raw:
+                raw.append(part)
+    start = _year((_props(region, 'startDate') or [''])[0])
+    end = _year((_props(region, 'endDate') or [''])[0])
+    try:
+        episodes = int(re.sub(r'\D', '', (_props(region, 'numberOfEpisodes') or [''])[0]) or 0) or None
+    except ValueError:
+        episodes = None
+    text = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', region)).split())
+    return {'name': name, 'genres_raw': raw[:12], 'genres': genres(raw), 'start': start, 'end': end, 'episodes': episodes,
+            'channels_text': text[:20000], 'guide': '/episodenguide' in page}
+
+
+def genres(raw):
+    fine, coarse = [], []
+    for label in raw or []:
+        k = ' '.join(str(label).casefold().split())
+        if k in GENRES:
+            fine.append(GENRES[k])
+        elif k in COARSE:
+            coarse.append(COARSE[k])
+    return sorted(set(fine or coarse))
+
+
+def parse_guide(page):
+    """[{season, episode, title, date}] aus dem Episodenführer (TVEpisode-Blöcke; Staffel aus dem vorangehenden TVSeason)."""
+    out = []
+    marks = [(m.start(), 'season') for m in re.finditer(r'itemtype\s*=\s*"https?://schema\.org/TVSeason"', page)]
+    marks += [(m.start(), 'episode') for m in re.finditer(r'itemtype\s*=\s*"https?://schema\.org/TVEpisode"', page)]
+    marks.sort()
+    season = None
+    for i, (pos, kind) in enumerate(marks):
+        chunk = page[pos:marks[i + 1][0] if i + 1 < len(marks) else pos + 4000]
+        if kind == 'season':
+            num = (_props(chunk, 'seasonNumber') or [''])[0]
+            season = int(num) if num.isdigit() else season
+            continue
+        num = (_props(chunk, 'episodeNumber') or [''])[0]
+        name = (_props(chunk, 'name') or [''])[0]
+        date = re.search(r'\b(\d{2}\.\d{2}\.\d{4})\b', re.sub(r'<[^>]+>', ' ', chunk))
+        if not name:
+            continue
+        out.append({'season': season, 'episode': int(num) if num.isdigit() else None, 'title': name[:200],
+                    'date': date.group(1) if date else ''})
+    return out[:2000]
+
+
+# ------------------------------------------------------------------ Zwischenspeicher und Abruf
+
+def _connect(root):
+    db = sqlite3.connect(Path(root) / 'fernsehserien.sqlite3', timeout=30)
+    db.execute('CREATE TABLE IF NOT EXISTS pages(path TEXT PRIMARY KEY, status INTEGER NOT NULL, fetched REAL NOT NULL, data TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS shows(show_key TEXT PRIMARY KEY, path TEXT, outcome TEXT NOT NULL, checked REAL NOT NULL, '
+               'data TEXT)')
+    return db
+
+
+def cached(root, path, now=None):
+    now = time.time() if now is None else now
+    db = _connect(root)
+    try:
+        row = db.execute('SELECT status,fetched,data FROM pages WHERE path=?', (path,)).fetchone()
+    finally:
+        db.close()
+    if not row:
+        return None
+    days = FOUND_DAYS if row[0] == 200 else MISSING_DAYS
+    if now - row[1] > days * 86400:
+        return None
+    return row[0], (json.loads(row[2]) if row[2] else None)
+
+
+def store(root, path, status, data, now=None):
+    db = _connect(root)
+    try:
+        with db:
+            db.execute('INSERT OR REPLACE INTO pages VALUES(?,?,?,?)', (path, status, time.time() if now is None else now,
+                                                                       json.dumps(data, ensure_ascii=False) if data else None))
+    finally:
+        db.close()
+
+
+class Paused(RuntimeError):
+    """Pause (Stundenlimit, Sperre oder Netzfehler) – später weiter, nichts gemerkt."""
+
+
+def fetch(path, opener=None, stop=None):
+    """Eine Seite (Text) oder None bei 404; gedrosselt, Pause nach Fehlern. opener(url) → (status, text) für Tests."""
+    now = time.time()
+    with _LOCK:
+        if now < _STATE['paused_until']:
+            raise Paused('fernsehserien.de pausiert')
+        if now - _STATE['hour'] >= 3600:
+            _STATE['hour'], _STATE['used'] = now, 0
+        if _STATE['used'] >= HOURLY:
+            raise Paused('Stundenlimit')
+        wait = _STATE['last'] + PAUSE - time.monotonic()
+        _STATE['used'] += 1
+    if wait > 0:
+        if stop is not None:
+            if stop.wait(wait):
+                raise Paused('beendet')
+        else:
+            time.sleep(wait)
+    with _LOCK:
+        _STATE['last'] = time.monotonic()
+    try:
+        status, text = (opener or _open)(BASE + path)
+    except Exception as exc:
+        with _LOCK:
+            _STATE['paused_until'] = time.time() + ERROR_PAUSE
+        raise Paused('Netzfehler: %s' % str(exc)[:80]) from None
+    if status == 404 or status == 410:
+        return None
+    if status in (403, 429) or status >= 500 or status != 200:
+        with _LOCK:
+            _STATE['paused_until'] = time.time() + ERROR_PAUSE
+        raise Paused('HTTP %d' % status)
+    if re.search(r'(?i)captcha|cf-challenge|are you a robot', text[:20000]):
+        with _LOCK:
+            _STATE['paused_until'] = time.time() + ERROR_PAUSE
+        raise Paused('Abfrage verlangt eine Bestätigung')
+    return text
+
+
+def _open(url):
+    import core
+    import urllib.error
+    try:
+        with core.open_url(url, None, {'Accept': 'text/html'}, timeout=30) as r:
+            return r.status, r.read(MAX_PAGE).decode('utf-8', 'replace')
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return exc.code, ''
+
+
+def series_page(root, title, opener=None, stop=None, now=None):
+    """(Pfad, Angaben) der Reihenseite zu einem Sendungsnamen – aus dem Zwischenspeicher oder abgerufen; (None, None) ohne Seite."""
+    for slug in slugs(title):
+        path = '/' + slug
+        hit = cached(root, path, now)
+        if hit is None:
+            text = fetch(path, opener, stop)
+            data = parse_series(text) if text else None
+            store(root, path, 200 if data else 404, data, now)
+            hit = (200 if data else 404, data)
+        if hit[0] == 200 and hit[1]:
+            return path, hit[1]
+    return None, None
+
+
+def guide(root, path, opener=None, stop=None, now=None):
+    gpath = path + '/episodenguide'
+    hit = cached(root, gpath, now)
+    if hit is None:
+        text = fetch(gpath, opener, stop)
+        episodes = parse_guide(text) if text else []
+        store(root, gpath, 200 if text else 404, {'episodes': episodes} if text else None, now)
+        return episodes
+    return (hit[1] or {}).get('episodes') or []
+
+
+# ------------------------------------------------------------------ Abgleich
+
+def judge(info, title, channels, years):
+    """(angenommen, Grund). Name gleich, Sender der Reihe im Bereich der Reihe genannt, Start nicht nach unseren Sendungen."""
+    if not info:
+        return False, 'keine Seite'
+    if norm(info.get('name')) != norm(title):
+        return False, 'anderer Name: ' + str(info.get('name') or '')[:80]
+    text = info.get('channels_text') or ''
+    names = set()
+    for ch in channels:
+        names.update(CHANNELS.get(str(ch or '').strip().lower(), (str(ch or '').strip(),)))
+    names = {n for n in names if n}
+    if not names or not any(re.search(r'(?<![\w-])%s(?![\w-])' % re.escape(n), text) for n in names):
+        return False, 'Sender nicht auf der Seite (%s)' % ', '.join(sorted(names))[:80]
+    newest = max((y for y in years if y), default=None)
+    if info.get('start') and newest and info['start'] > newest + 1:
+        return False, 'Reihe beginnt erst %d' % info['start']
+    if not info.get('genres'):
+        return False, 'kein verwertbares Genre (%s)' % ', '.join(info.get('genres_raw') or [])[:80]
+    return True, 'Name, Sender und Jahre passen'
+
+
+def episode_key(text):
+    return norm(re.sub(r'\(\s*\d+\s*\)\s*$', '', str(text or '')))

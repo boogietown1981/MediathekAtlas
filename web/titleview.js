@@ -209,8 +209,11 @@ function creditInfo(credits){return [['Regie',(credits.directors||[]).join(', ')
 // 0.6.262 (Björn 1.12.: „Rückfall auf Wiki … gibt es direkt bei ARD“): Filmreihe, Zielgruppe des Senders und der deutsche
 // Wikipedia-Artikel als Beleg (genre_sources.py); nur, was eine Quelle wirklich nennt
 function sourceInfo(m){const rows=[['Filmreihe',m.film_series||''],['Zielgruppe',m.sender_audience||'']];
+ // 0.6.265: Folgenangabe und Reihenseite von fernsehserien.de (Björn 1.12.: freigegeben, rein privat)
+ const fe=m.fs_episode;if(fe&&fe.title)rows.push(['Folge laut fernsehserien.de',[fe.season!=null?'Staffel '+fe.season:'',fe.episode!=null?'Folge '+fe.episode:'',fe.title,fe.date].filter(Boolean).join(' · ')]);
+ if(/^\/[a-z0-9-]+$/.test(m.fs_path||'')){const a=el('a','Reihe öffnen');a.href='https://www.fernsehserien.de'+m.fs_path;a.target='_blank';a.rel='noopener noreferrer';rows.push(['fernsehserien.de',a]);}
  if(/^https:\/\/de\.wikipedia\.org\//.test(m.wikipedia_de||'')){const a=el('a','Artikel öffnen');a.href=m.wikipedia_de;a.target='_blank';a.rel='noopener noreferrer';rows.push(['Wikipedia',a]);}
- if(m.genre_source==='Wikidata (nachgetragen)'||m.genre_source==='ARD (Kinderinhalt)')rows.push(['Genre-Quelle',m.genre_source.replace(' (nachgetragen)','')]);
+ if(['Wikidata (nachgetragen)','ARD (Kinderinhalt)','fernsehserien.de','IMDb Offline (Reihe)','Reihe (einhellig, nachgetragen)'].includes(m.genre_source))rows.push(['Genre-Quelle',m.genre_source.replace(' (nachgetragen)','')]);
  return rows;}
 
 async function openShow(show,focusWork){

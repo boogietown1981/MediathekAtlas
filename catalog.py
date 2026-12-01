@@ -674,7 +674,7 @@ def alternatives(c,wid):
     return out
 
 SHOW_FIELDS=('title','year','kind','provider','reference_id','imdb_id','poster','fanart','genres','genre_source','rating','votes','rating_source','ratings','networks','studios','show_credits','artwork_provider','show_description',
-           'sender_audience','film_series','wikipedia_de','wikidata_qid')   # 0.6.262: genre_sources
+           'sender_audience','film_series','wikipedia_de','wikidata_qid','fs_path')   # 0.6.262: genre_sources
 STATE_ORDER={'manual':0,'matched':1,'identified':2,'review':3,'retry':4,'pending':5,'format':6}
 
 def series_credits_from_works(metas,limit=40):
@@ -6158,6 +6158,72 @@ def undo_few_sibling(c):
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
     return len(ids)
+
+
+# 0.6.265: fernsehserien.de (Modul fernsehserien) – Kandidaten und Übernahme
+FS_REPLACEABLE=('Sender (abgeleitet)','Reihe (nachgetragen)','Reihe (einhellig, nachgetragen)','Unbekannt')
+
+def fs_candidates(c,limit,found_days,missing_days,now=None):
+    """Reihen mit aktiven Folgen ohne Genre, größte zuerst, ohne die in der Frist schon geprüften (catalog_state
+    fs_checked). [{show_key,title,channels,years}]"""
+    import datetime
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_checked',{}) or {}
+    out=[]
+    for show,title,n in c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n FROM works w WHERE w.kind='series'
+            AND COALESCE(w.show_key,'')!='' AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""):
+        seen=checked.get(show)
+        if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
+        channels=set();years=set()
+        for payload, in c.execute("""SELECT o.payload FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=?
+                AND w.kind='series' AND o.active=1 LIMIT 200""",(show,)):
+            try:p=json.loads(payload or '{}')
+            except ValueError:continue
+            if p.get('channel'):channels.add(str(p['channel']))
+            try:years.add(datetime.datetime.fromtimestamp(int(p.get('timestamp') or 0)).year if int(p.get('timestamp') or 0)>0 else None)
+            except (TypeError,ValueError,OverflowError,OSError):pass
+        out.append({'show_key':show,'title':title,'channels':sorted(channels),'years':sorted(y for y in years if y)})
+        if len(out)>=limit:break
+    return out
+
+def fs_apply(c,results,source,now=None):
+    """results: [(Kandidat, Pfad, Angaben oder None, Grund, Folgen)]. Returns (Werke mit Genre, Folgen zugeordnet, Beispiele)."""
+    import metadata
+    import fernsehserien as fs
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_checked',{}) or {}
+    changed=matched=replaced=0;samples=[]
+    for cand,path,info,why,episodes in results:
+        show=cand['show_key']
+        checked[show]=[now,'ok' if info else why[:60]]
+        if len(samples)<15:samples.append({'reihe':str(cand['title'])[:80],'genres':(info or {}).get('genres') or [],
+                                           'grund':why[:100],'folgen':len(episodes)})
+        if not info:continue
+        by_title={}
+        for e in episodes:by_title.setdefault(fs.episode_key(e['title']),[]).append(e)
+        for wid,meta,title in c.execute("""SELECT w.id,w.meta,(SELECT json_extract(o.payload,'$.title') FROM offers o
+                WHERE o.work_id=w.id ORDER BY o.active DESC LIMIT 1) FROM works w WHERE w.show_key=? AND w.kind='series'
+                AND w.state!='manual'""",(show,)).fetchall():
+            m=json.loads(meta or '{}');dirty=False
+            m['fs_path']=path;dirty=True
+            has=c.execute('SELECT 1 FROM work_genres WHERE work_id=? LIMIT 1',(wid,)).fetchone()
+            # Björns Regel: das Genre der eindeutig erkannten Reihe gilt für alle Folgen – es ersetzt auch aus Namen
+            # abgeleitete oder von Geschwistern übertragene Genres, nie Kennungs-Genres oder eigene Zuordnungen
+            weak=has and m.get('genre_source') in FS_REPLACEABLE
+            if not has or weak:
+                if weak:c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,));replaced+=1
+                m['genres']=info['genres'];m['genre_source']=source
+                for g in info['genres']:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+                changed+=1
+            hits=by_title.get(fs.episode_key(metadata.episode_title(str(title or ''),str(cand['title'] or ''))) or '\0') or []
+            if len(hits)==1 and not m.get('fs_episode'):
+                e=hits[0];m['fs_episode']={k:e.get(k) for k in ('season','episode','title','date')};matched+=1
+            if dirty:c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+    if len(checked)>20000:checked=dict(sorted(checked.items(),key=lambda kv:-float(kv[1][0]))[:20000])
+    set_state(c,'fs_checked',checked)
+    if samples:samples[0]['ersetzt_gesamt']=replaced
+    return changed,matched,samples
 
 
 def heal_header_canon(c):

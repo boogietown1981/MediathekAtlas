@@ -1126,29 +1126,54 @@ def _title_words(text):
 
 
 def _same_version_group(a, b):
+    return not _version_conflict(a, b)
+
+
+def _ordered_title_words(text):
+    return [w for w in _norm_words(text) if len(w) > 2 and w not in _STOP]
+
+
+def _franchise_prefix(longer, shorter, known):
+    """0.6.265 (Björn 1.12.: „Das Imperium schlägt zurück“ ×3, zwei Kacheln): „Star Wars Episode V - Das Imperium schlägt zurück“
+    ist derselbe Film wie „Das Imperium schlägt zurück“ – der Zusatz steht als Reihenname VOR dem vollständigen Titel der
+    Kennung. Ein Zusatz HINTER dem Titel („Barbie Dreamtopia - Chelsea im Traumland“) bleibt ein anderer Film."""
+    if not shorter or len(longer) <= len(shorter) or longer[-len(shorter):] != shorter:
+        return False
+    return set(shorter) <= known
+
+
+def _version_conflict(a, b):
+    """Grund, warum zwei Dateien derselben Kennung KEINE Fassungen voneinander sind ('' = Fassungen)."""
     fa, fb = a['_facts'], b['_facts']
     ta, tb = _title_words(a.get('title')), _title_words(b.get('title'))
     if ta and tb and not ta & tb:            # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
-        return False
+        return 'Titel ohne gemeinsames Wort'
     # 0.6.195: eine andere Schnittfassung (Director's Cut, Kinofassung …) ist eine Fassung desselben Films (Björn 30.11.)
-    if fa['part'] != fb['part'] or fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
-        return False
+    if fa['part'] != fb['part']:
+        return 'Teilnummer verschieden'
+    if fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
+        return 'Endnummer verschieden'
     if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
-        return False
+        return 'Jahr im Dateinamen verschieden'
     # 0.6.183 (Mac-Prüfung 0.6.182: „Barbie Dreamtopia - Chelsea im Traumland“ unter „Barbie: Dreamtopia“): trägt nur eine
     # Datei einen Zusatz von mindestens zwei Wörtern, der im Titel der Kennung nicht vorkommt, ist es ein anderer Film
     na, nb = _title_words(' '.join(fa.get('name_words') or ())), _title_words(' '.join(fb.get('name_words') or ()))
     known = _title_words((a.get('reference') or {}).get('title')) | _title_words(a.get('title')) | _title_words(b.get('title'))
+    prefixed = False
     if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2:
-        return False
+        oa, ob = _ordered_title_words(' '.join(fa.get('name_words') or ())), _ordered_title_words(' '.join(fb.get('name_words') or ()))
+        longer, shorter = (oa, ob) if len(oa) > len(ob) else (ob, oa)
+        if not _franchise_prefix(longer, shorter, known):
+            return 'Zusatztitel in einer Datei'
+        prefixed = True
     # 0.6.261: verschiedene Teilnamen bzw. -nummern im Dateinamen selbst („Splendid Spring 1“/„… 2“ unter einem Ordnertitel)
     pa, pb = ' '.join(_norm_words(_part_name(a))), ' '.join(_norm_words(_part_name(b)))
-    if pa and pb and pa != pb:
-        return False
+    if pa and pb and pa != pb and not prefixed:
+        return 'Teilname verschieden'
     da, db_ = a.get('duration') or 0, b.get('duration') or 0
     if da and db_ and max(da, db_) / min(da, db_) - 1 > VERSION_SPREAD:
-        return False
-    return True
+        return 'Laufzeit mehr als 35 %% verschieden (%d/%d min)' % (round(da / 60), round(db_ / 60))
+    return ''
 
 
 def _name_key(row):
@@ -1397,7 +1422,7 @@ def _merge_versions(root):
         return True
 
 
-def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='title', collection='', versions=None):
+def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='title', collection='', versions=None, keep_facts=False):
     kind = 'series' if view == 'series' else 'movie'
     offset = max(0, min(_int(offset, 0) or 0, 1000000))
     limit = 1000000 if limit == 'all' else max(1, min(_int(limit, 60) or 60, 200))
@@ -1434,7 +1459,8 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
             rows = group_versions(rows)
         for r in rows:
             r.setdefault('version_label', version_label(r))
-            r.pop('_facts', None)
+            if not keep_facts:
+                r.pop('_facts', None)
     counts = portal_reference.facets(rows)
     if collection == NFO_COLLECTION:
         # 0.6.212 (Björn 1.12.: falsche NFO erkennen und korrigieren): NFO eines anderen Films oder gar keine NFO
@@ -1476,7 +1502,8 @@ def duplicate_candidates(root, limit=80):
     Fassungs-Gruppierung denselben Titel tragen – je Kachel Titel, Jahr, Kennungen, Laufzeit, Ordnernummer, Abgleich, Fassungen.
     Ohne Dateipfade; für den Diagnose-Abschnitt „lokal“."""
     folders = dirs(root)
-    items = listing(root, 'movies', limit='all')['items']
+    items = listing(root, 'movies', limit='all', keep_facts=True)['items']
+    canon = _canonical_keys(items)
     groups = {}
     for r in items:
         words = ' '.join(_norm_words(r.get('title')))
@@ -1489,10 +1516,39 @@ def duplicate_candidates(root, limit=80):
         out.append([{'title': str(r.get('title') or '')[:90], 'year': r.get('year'), 'keys': _ref_keys(r),
                      'reference_year': (r.get('reference') or {}).get('year'), 'min': round((r.get('duration') or 0) / 60),
                      'folder': (folders.index(r.get('folder')) + 1) if r.get('folder') in folders else None,
-                     'status': r.get('reference_status'), 'versions': len(r.get('versions') or []) or 1} for r in members])
+                     'status': r.get('reference_status'), 'versions': len(r.get('versions') or []) or 1,
+                     # 0.6.265: warum diese Kachel nicht mit der ersten der Gruppe zusammengelegt ist (Regelname, ohne Dateinamen)
+                     'why': split_reason(members[0], r, canon) if i else ''} for i, r in enumerate(members)])
+        for r in members:
+            r.pop('_facts', None)
         if len(out) >= limit:
             break
     return {'tiles': len(items), 'same_title_groups': sum(1 for m in groups.values() if len(m) > 1), 'examples': out}
+
+
+def split_reason(a, b, canon=None):
+    """0.6.265: Regel, die zwei Kacheln gleichen Titels getrennt hält – für die Diagnose („Das Imperium schlägt zurück“ ×2)."""
+    fa, fb = a.get('_facts'), b.get('_facts')
+    if not fa or not fb:
+        return 'ohne Dateimerkmale'
+    if fa.get('episode') or fb.get('episode'):
+        return 'als Folge erkannt'
+    canon = canon if canon is not None else _canonical_keys([a, b])
+    ka, kb = canon.get(a['id'], ''), canon.get(b['id'], '')
+    if ka != kb:
+        if ka and kb:
+            same_db = ka.split(':', 1)[0] == kb.split(':', 1)[0]
+            return 'verschiedene Kennungen derselben Datenbank' if same_db else 'verschiedene Kennungen (%s/%s)' % (
+                ka.split(':', 1)[0], kb.split(':', 1)[0])
+        return 'eine Datei ohne Kennung, Titel oder Jahr weichen ab'
+    for row in (a, b):
+        if not _fits_reference(row):
+            f = row['_facts']
+            year = _ref_year(row)
+            if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
+                return 'Jahr im Dateinamen passt nicht zur Kennung (%s/%s)' % (f['name_year'], year)
+            return 'Dateiname ohne gemeinsames Wort mit dem Titel der Kennung'
+    return _version_conflict(a, b) or ('eigene Teile' if a.get('parts') or b.get('parts') else 'keine Regel trennt (Gruppierung aus oder über dritte Datei)')
 
 
 def _row(db, item_id):

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.265 – fernsehserien.de, lokale Fassungen mit Reihennamen (1. Dezember 2026)
+- Cloud: test_v06265 (Seitenleser Reihe/Episodenführer an nachgebauten Seiten, Annahme nur mit Name+Sender+Jahren, Ersatz abgeleiteter Genres, Folgenangabe, Zwischenspeicher ohne zweiten Abruf, Sperre → Pause ohne Merker, Schalter; Reihenname vor dem Titel = eine Kachel, Barbie-Zusatz bleibt getrennt, Trenngrund für die Diagnose), volle Suite, Node-, Klicktests. fernsehserien.de ist aus der Cloud gesperrt – echte Abrufe nicht geprüft.
+- Mac: echte Abrufe an Kopie (Celebrate Culture – Black SHEroes Genre + Folgen, Flohmarkt „prüfen“, Abstand ≥3 s, Zwischenspeicher, Schalter aus), Ereignis catalog_genres_fernsehserien (Zahlen, ersetzt, Stichproben); Imperium-Kachel am echten Archiv bzw. „why“ in der Doppel-Diagnose.
+
 ## 0.6.264 – Korrekturen Mac-Befund 0.6.263 (1. Dezember 2026)
 - Cloud: test_v06264 (abgeleitetes Genre breitet sich nicht aus, Widerspruch Kennung/abgeleitet, Sammelthemen, eigene Quelle + Rücknahme; Folgen-Kennzeichen bleibt an der Folge, Sendungs-Kennzeichen für die Reihe; Vorrang ohne Wortliste; Filter-Listen verworfen), volle Suite, Node-, Klicktests.
 - Mac: reihe_wenige_einhellig (Zahl, Stichproben; erwartet deutlich weniger als 2.002), Klassik ohne Kinder, Anna in den ersten Stunden, Filter = Baum direkt nach Nachtrag.

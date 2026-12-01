@@ -2126,6 +2126,7 @@ class Service:
             self.unify_show_spelling()
             self.backfill_genres()
             self.ard_kids_hourly()
+            self.fernsehserien_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2271,6 +2272,48 @@ class Service:
         return n
     # 0.6.262: ARD-Kinderkennzeichen – je Lauf höchstens 60 Seiten im Stundenlimit von broadcaster (Zweck „genres“)
     ARD_KIDS_LIMIT=60
+    # 0.6.265 (Björn 1.12. 22:44: fernsehserien.de freigegeben, rein privat): Reihen-Genre und Folgenliste, stündlich höchstens
+    # FS_SHOWS Reihen (je 1–3 Seiten, 3 s Abstand, Stundenlimit im Modul), abschaltbar (Einstellung „fernsehserien“)
+    FS_EVERY=3600;FS_SHOWS=50
+    def fernsehserien_hourly(self,force=False):
+        if not force and time.monotonic()-getattr(self,'fs_at',-1e9)<self.FS_EVERY:return None
+        self.fs_at=time.monotonic()
+        if (self.settings() or {}).get('fernsehserien',True) is False:return None
+        try:n=self.backfill_fernsehserien()
+        except Exception as e:
+            diagnostics.error('fernsehserien_failed',e);return None
+        if n:
+            catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+            for hook in list(AFTER_GENRES):
+                try:hook()
+                except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+        return n
+    def backfill_fernsehserien(self,opener=None,limit=None):
+        """Reihen mit Folgen ohne Genre: Seite auf fernsehserien.de (Zwischenspeicher), Abgleich über Name, Sender und Jahre;
+        angenommen → Genre für alle genrelosen Folgen, Folgen mit eindeutig gleichem Titel bekommen die Folgenangabe.
+        Keine Datenbankverbindung während der Abrufe. Returns Zahl der Werke mit neuem Genre."""
+        import fernsehserien as fs
+        with self.db() as c:todo=catalog.fs_candidates(c,limit or self.FS_SHOWS,fs.FOUND_DAYS,fs.MISSING_DAYS)
+        if not todo:return 0
+        results=[];outcomes={};started=time.monotonic();paused=''
+        for cand in todo:
+            if self.stop.is_set():break
+            try:
+                path,info=fs.series_page(self.root,cand['title'],opener,self.stop)
+                ok,why=fs.judge(info,cand['title'],cand['channels'],cand['years'])
+                episodes=fs.guide(self.root,path,opener,self.stop) if ok and info.get('guide') else []
+            except fs.Paused as e:
+                paused=str(e);break
+            outcome='ok' if ok else ('keine Seite' if not info else 'prüfen')
+            outcomes[outcome]=outcomes.get(outcome,0)+1
+            results.append((cand,path,info if ok else None,why,episodes))
+        if not results:
+            if paused:diagnostics.event('fernsehserien_paused','WARNING',reason=paused[:120])
+            return 0
+        with self.db() as c:n,matched,samples=catalog.fs_apply(c,results,fs.SOURCE)
+        diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,
+                          paused=paused[:120],samples=samples[:15],seconds=round(time.monotonic()-started,1))
+        return n
     # 0.6.264 (BEFUND-06263 K1: 1.250 Reihen/Filme, im Stundenlimit je Lauf ~40–60 Seiten – alle 6 h hätte über eine Woche
     # gedauert): zwischen den Genre-Nachträgen stündlich ein Durchgang
     ARD_KIDS_EVERY=3600
