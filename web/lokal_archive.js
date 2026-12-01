@@ -11,7 +11,19 @@ let timer=0,current=[];
 const visible=()=>$('portals')?.dataset.platform==='lokal'&&!$('portals').hidden;
 const num=n=>Number(n||0).toLocaleString('de-DE');
 const when=ts=>ts?new Date(ts*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nie';
+let last=null;
+// 0.6.249: Fortschritt des Spurenlaufs (lokal_tracks.py): Dateien gelesen, NFO ergänzt, letzte Datei, Fehler
+function tracksText(t){
+ if(!t||!t.total)return '';
+ const parts=['Ton- und Untertitelspuren: '+num(t.read)+' von '+num(t.total)+' Dateien gelesen'];
+ if(t.nfo_added)parts.push(num(t.nfo_added)+' NFO ergänzt');
+ if(t.nfo_skipped)parts.push(num(t.nfo_skipped)+' NFO nicht beschreibbar');
+ if(t.errors)parts.push(num(t.errors)+' nicht lesbar');
+ if(t.running&&t.last_file)parts.push('zuletzt: '+t.last_file);
+ else if(!t.running&&t.finished)parts.push('Stand '+when(t.finished));
+ return (t.running?'⏳ ':'')+parts.join(' · ')+(t.last_error?' · Hinweis: '+t.last_error:'');}
 function render(d){
+ last=d;
  current=d.dirs||[];
  const box=$('lokal-archive-dirs');
  if(box&&document.activeElement!==box&&!box.dataset.dirty)box.value=(d.dirs||[]).join('\n');
@@ -24,18 +36,27 @@ function render(d){
   (total.length?total.join(' · '):'Noch keine Videodateien gefunden.')+' · zuletzt eingelesen '+when(d.last_attempt)+
   (d.rhythm_label?' · Rhythmus '+d.rhythm_label+(d.auto&&d.next_attempt?', nächstes Einlesen '+when(d.next_attempt):'')+' (Verwaltung → Aufgaben)':'')+
   (d.last_error?' · Hinweis: '+d.last_error:'');
+ let tracks=$('lokal-archive-tracks');
+ if(!tracks){tracks=el('p',undefined,'muted');tracks.id='lokal-archive-tracks';tracks.setAttribute('role','status');status.after(tracks);}
+ tracks.textContent=tracksText(d.tracks);tracks.hidden=!tracks.textContent;
+ tracks.title='Liest die Spuren jeder Datei einmal (ffprobe). Fehlen sie in einer vorhandenen NFO, werden sie dort ergänzt; die alte NFO bleibt als ….nfo.bak daneben. Ohne NFO wird nichts angelegt.';
  const list=$('lokal-archive-folders');list.replaceChildren();
  for(const f of (d.folders||[]).filter(f=>current.includes(f.folder))){
   const li=el('li',undefined,'lokal-folder'+(f.reachable?'':' lokal-folder-offline'));
-  li.append(el('strong',f.folder));
-  const rm=el('button','Entfernen','lokal-folder-remove');rm.type='button';rm.title='Ordner nicht mehr einlesen (Dateien bleiben unberührt)';
-  rm.onclick=()=>{if(!confirm('„'+f.folder+'“ nicht mehr einlesen? Seine Titel verschwinden aus dem Katalog, die Dateien bleiben unberührt.'))return;
-   busy(rm,()=>save(current.filter(x=>x!==f.folder),'Ordner entfernt.'));};
+  // 0.6.249: eine eingebundene Netzfreigabe steht als eine Zeile „Server / Freigabe“, der interne Einhängepfad nur als Hinweis
+  const share=window.AtlasShares?.byMount?.(f.folder);
+  const name=el('strong',share?window.AtlasShares.label(share):f.folder);if(share)name.title=f.folder;li.append(name);
+  if(share)li.append(el('span',' · '+window.AtlasShares.status(share),'muted'));
+  const rm=share?window.AtlasShares.removeButton(share):el('button','Entfernen','lokal-folder-remove');
+  if(!share){rm.type='button';rm.title='Ordner nicht mehr einlesen (Dateien bleiben unberührt)';
+   rm.onclick=()=>{if(!confirm('„'+f.folder+'“ nicht mehr einlesen? Seine Titel verschwinden aus dem Katalog, die Dateien bleiben unberührt.'))return;
+    busy(rm,()=>save(current.filter(x=>x!==f.folder),'Ordner entfernt.'));};}
   li.append(el('span',' · '+(f.pending?(f.waiting||d.running?'wartet – wird direkt danach eingelesen':'noch nicht eingelesen – startet gleich'):f.reachable?[num(f.files)+' Videos',f.new?num(f.new)+' neu':'',f.changed?num(f.changed)+' geändert':'',
    f.gone?num(f.gone)+' entfernt':'',f.small?(f.small===1?'1 kleines Video':num(f.small)+' kleine Videos')+' unter 20 MB übergangen (Vorschauen/Beispiele)':'',f.incomplete?'nicht fertig (Zeitbudget), wird fortgesetzt':''].filter(Boolean).join(' · '):
    'nicht erreichbar – Titel bleiben erhalten und sind als offline markiert'),'muted'));
   li.append(rm);list.append(li);}
- clearTimeout(timer);if(d.running&&visible())timer=setTimeout(load,3000);}
+ window.AtlasShares?.list?.();
+ clearTimeout(timer);if((d.running||d.tracks?.running)&&visible())timer=setTimeout(load,d.running?3000:10000);}
 async function load(){try{render(await api('lokal'));}catch(e){$('lokal-archive-status').textContent=e.message;}}
 $('lokal-archive-dirs')?.addEventListener('input',e=>{e.target.dataset.dirty='1';});
 async function save(dirs,text){
@@ -50,7 +71,7 @@ $('lokal-archive-pick')?.addEventListener('click',()=>{
    await save([...current,chosen],'„'+chosen+'“ hinzugefügt, Einlesen läuft im Hintergrund.');}});});
 $('lokal-archive-goto')?.addEventListener('click',()=>{window.atlasShowView?.('portals');document.querySelector('.platform-tab[data-platform="lokal"]')?.click();});
 $('lokal-archive-scan')?.addEventListener('click',e=>busy(e.currentTarget,async()=>{render(await api('lokal-scan',{}));notice('Einlesen gestartet.');}));
-window.AtlasLokal={reload:load};
+window.AtlasLokal={reload:load,rerender:()=>last&&render(last),folders:()=>current};
 })();
 // 0.6.214 (Björn 1.12.2026): Netzfreigaben direkt einbinden (netshares.py) – Server per Bonjour suchen oder Namen
 // eintippen (Rückfall), anmelden (Passwort geht einmal an den Server und in den Schlüsselbund) oder als Gast, Freigabe
@@ -61,17 +82,25 @@ if(!btn)return;
 let dialog=null,info={available:true,shares:[]};
 // 0.6.246: Liste/Einbinden warten bis 4 min (macOS-Abfrage zum Schlüsselbund bis 3 min, danach smbutil/mount_smbfs)
 const apiWait=async(path,data)=>{const r=await request(path,data,240000);const d=await r.json();if(!r.ok)throw Error(d.error||'Anfrage fehlgeschlagen');return d;};
-function renderShares(d){
- info=d||info;if(!list)return;list.replaceChildren();
+const label=s=>'🖧 '+s.host+(s.protocol==='nfs'?':'+s.share+' (NFS)':' / '+s.share);
+const shareStatus=s=>(s.mounted?'verbunden':s.hanging?'Verbindung hängt – Server antwortet nicht':'nicht verbunden – wird in wenigen Minuten erneut verbunden')+' · '+(s.protocol==='nfs'?'ohne Anmeldung':s.guest?'als Gast':'Benutzer '+(s.user||''));
+function removeButton(s){
+ const nfs=s.protocol==='nfs';
+ const rm=el('button','Trennen','lokal-folder-remove');rm.type='button';rm.title='Freigabe trennen und nicht mehr einlesen (Dateien bleiben unberührt)';
+ rm.onclick=()=>{if(!confirm('„'+s.host+(nfs?':':' / ')+s.share+'“ trennen und nicht mehr einlesen? Die Dateien auf dem Server bleiben unberührt.'))return;
+  busy(rm,async()=>{const r=await api('netshares-remove',{id:s.id});renderShares(r.netshares);window.AtlasLokal?.reload?.();notice('Freigabe getrennt.');});};
+ return rm;}
+// 0.6.249: Freigaben, die als Archivordner eingetragen sind, stehen dort als eine Zeile (lokal-archive-folders); hier nur die übrigen
+function listShares(){
+ if(!list)return;list.replaceChildren();
+ const folders=window.AtlasLokal?.folders?.()||[];
  for(const s of info.shares||[]){
+  if(folders.includes(s.mountpoint))continue;
   const li=el('li',undefined,'lokal-folder'+(s.mounted?'':' lokal-folder-offline'));
-  const nfs=s.protocol==='nfs';
-  li.append(el('strong','🖧 '+s.host+(nfs?':'+s.share+' (NFS)':' / '+s.share)));
-  li.append(el('span',' · '+(s.mounted?'verbunden':s.hanging?'Verbindung hängt – Server antwortet nicht':'nicht verbunden – wird in wenigen Minuten erneut verbunden')+' · '+(nfs?'ohne Anmeldung':s.guest?'als Gast':'Benutzer '+(s.user||'')),'muted'));
-  const rm=el('button','Trennen','lokal-folder-remove');rm.type='button';rm.title='Freigabe trennen und nicht mehr einlesen (Dateien bleiben unberührt)';
-  rm.onclick=()=>{if(!confirm('„'+s.host+(nfs?':':' / ')+s.share+'“ trennen und nicht mehr einlesen? Die Dateien auf dem Server bleiben unberührt.'))return;
-   busy(rm,async()=>{const r=await api('netshares-remove',{id:s.id});renderShares(r.netshares);window.AtlasLokal?.reload?.();notice('Freigabe getrennt.');});};
-  li.append(rm);list.append(li);}}
+  li.append(el('strong',label(s)),el('span',' · '+shareStatus(s),'muted'),removeButton(s));list.append(li);}}
+window.AtlasShares={byMount:m=>(info.shares||[]).find(s=>s.mountpoint===m),label,status:shareStatus,removeButton,list:listShares};
+function renderShares(d){
+ info=d||info;listShares();window.AtlasLokal?.rerender?.();}
 async function load(){try{renderShares(await api('netshares'));}catch(e){/* ältere Server */}}
 function build(){
  dialog=el('dialog',undefined,'picker netshare-dialog');dialog.id='netshare-dialog';dialog.setAttribute('aria-label','Netzfreigabe einbinden');

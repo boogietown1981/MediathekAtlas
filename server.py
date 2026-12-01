@@ -3263,6 +3263,10 @@ if __name__=='__main__':
         # 0.6.219: Personenindex (Mitwirkende der Katalogtitel) für die Personenseite, inkrementell im Hintergrund
         import people
         threading.Thread(target=people.index_loop,args=(ROOT,db,STOP),daemon=True,name='people_index').start()
+        # 0.6.249 (Björn 1.12. 19:37): Ton-/Untertitelspuren des lokalen Archivs lesen, fehlende Spurangaben in vorhandene NFO
+        import lokal_tracks
+        threading.Thread(target=lokal_tracks.loop,args=(ROOT,STOP,diagnostics.event,diagnostics.error),
+                         kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='lokal_tracks').start()
         # 0.6.219: NFO fertiger Film-Downloads anlegen bzw. um die heutige Erkennung ergänzen (download_nfo.py), täglich
         import download_nfo
         threading.Thread(target=download_nfo.loop,args=(db,STOP,download_nfo_roots,diagnostics.event,diagnostics.error),

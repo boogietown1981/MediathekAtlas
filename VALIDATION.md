@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.249 – Spurenlauf Archiv (1. Dezember 2026)
+- Cloud: test_v06249 (nur fehlende Spuren, Felder und Kommentare bleiben, vorhandene nie überschrieben, Sonderfälle unberührt, Lauf zählt und schreibt .nfo.bak, ohne NFO nichts, fremde NFO nichts, Merker nachgezogen, nicht beschreibbar gezählt, ausgehängt übersprungen, Fehler/ffprobe fehlt, nur ein Lauf), volle Suite, Node-, Klicktests.
+- Mac (an Kopie eines Archivordners, nie am Original ohne Björns Ja): Fortschritt unter „Lokale Medien“, NFO ergänzt mit .nfo.bak, Einlesen danach ohne „geändert“; Freigabe als eine Zeile; Plakat oben bündig.
+
 ## 0.6.248 – SMB-Schlüsselbund, NFO-Spuren, DW-Vorlage (1. Dezember 2026)
 - Cloud: test_v06248 (Spuren schreiben/lesen, Rückfall auf NFO, fremde NFO nicht, write_nfo mit Spuren, Download-NFO ergänzen einmal, ffprobe-Grenze, Archiv unberührt, Vorlage mit Kurzname verworfen, „zu groß“ und ein Ereignis), test_v06246 KeychainPrompt (zustandsbehaftet, „quit: returned 1“ = gespeichert, Auflisten trotz Speicherfehler), volle Suite, Node-, Klicktests.
 - Mac SMB (nur mit Björns Ja): „Freigaben anzeigen“ mit Passwort an 192.168.1.14 – keine Fehlermeldung, Freigaben erscheinen, netshare_listed mit keychain saved true.

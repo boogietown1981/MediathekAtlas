@@ -1398,9 +1398,18 @@ def state(root):
                 'next_attempt': float(_get(db, 'next_attempt', '0') or 0), 'last_result': _get(db, 'last_result', 'never'),
                 'last_error': _get(db, 'last_error'), 'folders': summary,
                 'movies': counts.get('movie', 0), 'series': counts.get('series', 0), 'episodes': counts.get('episode', 0),
-                'with_nfo': nfo, 'offline': offline}
+                'with_nfo': nfo, 'offline': offline, 'tracks': _tracks_state()}
     finally:
         db.close()
+
+
+def _tracks_state():
+    """0.6.249: Fortschritt des Spurenlaufs (lokal_tracks) für „Lokale Medien“."""
+    try:
+        import lokal_tracks
+        return lokal_tracks.state()
+    except Exception:
+        return {}
 
 
 def should_sync(root, now=None):
@@ -1466,6 +1475,12 @@ def _run(root):
             local_titles.invalidate();unified_index.invalidate(soft=True)
         except Exception:
             pass
+        if changed:
+            try:
+                import lokal_tracks
+                lokal_tracks.wake()          # 0.6.249: Spuren neuer Dateien bald lesen
+            except Exception:
+                pass
         try:
             import task_control
             task_control.note('catalog:lokal', '')

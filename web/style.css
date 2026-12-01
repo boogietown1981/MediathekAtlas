@@ -96,8 +96,8 @@ body.title-open main>header{display:none}.clickable{cursor:pointer}.card h3.clic
 .tv-backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0c111a33 0%,#0c111a99 45%,#0c111a 100%),linear-gradient(90deg,#0c111ae6 0%,#0c111a80 45%,#0c111a10 100%)}
 .tv-topbar{position:relative;z-index:1;padding:22px 0}
 .tv-back{background:#0c111a99;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-color:#ffffff22}
-.tv-herobody{position:relative;z-index:1;display:grid;grid-template-columns:230px minmax(0,1fr);gap:34px;align-items:end;padding-top:70px}
-.tv-poster{width:230px;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:#1d2a39;box-shadow:0 18px 40px #000a;display:flex;align-items:center;justify-content:center;border:1px solid #ffffff1a}
+.tv-herobody{position:relative;z-index:1;display:grid;grid-template-columns:330px minmax(0,1fr);gap:38px;align-items:start;padding-top:70px}
+.tv-poster{width:330px;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:#1d2a39;box-shadow:0 18px 40px #000a;display:flex;align-items:center;justify-content:center;border:1px solid #ffffff1a}
 .tv-poster img{width:100%;height:100%;object-fit:cover}.tv-poster span{font-size:22px;letter-spacing:2px;color:#7f97a8}
 .tv-herotext h1{font-size:40px;line-height:1.1;margin:6px 0 12px;letter-spacing:-1px;text-shadow:0 2px 14px #0008}
 .tv-facts{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:#c9d6e2;font-size:13px}
@@ -154,6 +154,8 @@ body.title-open main>header{display:none}.clickable{cursor:pointer}.card h3.clic
 .tv-versionlist{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
 .tv-version{border:1px solid #2b3948;border-radius:10px;padding:14px;background:#131d2a;display:flex;flex-direction:column;gap:6px}
 .tv-loading{padding:42px}
+/* 0.6.249 (Björn 1.12.: Poster oben bündig mit „Film · Lokales Archiv“ und größer, Seitenverhältnis bleibt) */
+@media (max-width:1280px){.tv-herobody{grid-template-columns:270px minmax(0,1fr)}.tv-poster{width:270px}}
 @media (max-width:900px){.title-view{margin:-20px -16px 0}.tv-hero{padding:0 16px 20px}.tv-herobody{grid-template-columns:1fr;padding-top:20px}.tv-poster{width:150px}.tv-herotext h1{font-size:28px}.tv-section{padding:8px 16px}.tv-episode{grid-template-columns:1fr}}
 .tv-version.selected{border-color:#59d7b4;background:#13221f}.tv-selected{color:#8af1d1;font-weight:600}
 /* 0.5.16: Wiedergabe im Browser */
