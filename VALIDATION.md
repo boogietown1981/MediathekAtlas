@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.208 – Sendungsausgaben in der Kachel ihrer Sendung (1. Dezember 2026)
+- Automatisch: tests/test_v06208.py (Ausgaben-Kachel zur Datenbank-Kachel, kleine Datenbank-Kachel als Gastgeber, größte Datenbank-Kachel bei mehreren, Gegenproben, zweiter Lauf still, Gäste behalten Kennung, Namen nur für gezeigte Kacheln), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.208.
+
 ## 0.6.207 – Kachel-Lauf wieder in Sekunden (1. Dezember 2026)
 - Automatisch: tests/test_v06207.py (Abfrageplan work_topic, 4.800 Kachel-Züge in Sekunden ohne Doppelte, Leerlauf nur bei Änderung, abgebrochener Lauf ohne Abdruck), gesamte Suite, Node- und Browsertests. Zeitmessung an synthetischer Groß-DB (CHANGELOG). Am Mac: PRUEFLISTE in releases/0.6.207.
 

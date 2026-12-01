@@ -3533,26 +3533,36 @@ def reseed_placeholder_works(c,ids):
     return done
 
 IDENTITY_TILE_KEEP=re.compile(r'(?i)\b(?:staffel|season|teil|part)\s*\d')
-_TILE_NAMES={'gen':None,'at':0.0,'names':{}}
-def tile_names(c):
+_TILE_NAMES={'gen':None,'at':0.0,'titles':{}}
+def tile_names(c,ids=None):
     """0.6.205: {work id: [titles]} for every work of a series tile (show_key) that holds works under more than one title
-    (Kachel-Züge: „Robin Hood“ / „Robin Hood – Schlitzohr von Sherwood“) – unified_index merges with every name. Cached until
-    the listings change (invalidate_listings) or 60 s."""
+    (Kachel-Züge: „Robin Hood“ / „Robin Hood – Schlitzohr von Sherwood“) – unified_index merges with every name. The titles per
+    tile are cached until the listings change (invalidate_listings) or 60 s.
+    0.6.208 (BEFUND-06207: Kinderecke-Erstaufbau 6,1 s statt 3,9 s): with ids only those works are looked up (primary key) instead
+    of mapping every work of every such tile."""
     now=time.monotonic()
     cached=LISTING_DB is not None
-    if cached and _TILE_NAMES['gen']==_LISTING_GEN[0] and now-_TILE_NAMES['at']<60:return _TILE_NAMES['names']
-    titles={}
-    for show,title in c.execute("""SELECT show_key,title FROM works WHERE kind='series' AND show_key IN (SELECT show_key FROM works
-            WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key HAVING COUNT(DISTINCT title)>1) GROUP BY show_key,title"""):
-        if title:titles.setdefault(show,[]).append(title)
+    if cached and _TILE_NAMES['gen']==_LISTING_GEN[0] and now-_TILE_NAMES['at']<60:titles=_TILE_NAMES['titles']
+    else:
+        titles={}
+        for show,title in c.execute("""SELECT show_key,title FROM works WHERE kind='series' AND show_key IN (SELECT show_key FROM works
+                WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key HAVING COUNT(DISTINCT title)>1) GROUP BY show_key,title"""):
+            if title:titles.setdefault(show,[]).append(title)
+        if cached:_TILE_NAMES.update(gen=_LISTING_GEN[0],at=now,titles=titles)
     names={}
-    if titles:
+    if not titles:return names
+    if ids is None:
         marks=list(titles)
         for start in range(0,len(marks),500):
             part=marks[start:start+500]
             for wid,show in c.execute("SELECT id,show_key FROM works WHERE kind='series' AND show_key IN (%s)"%','.join('?'*len(part)),part):
                 names[wid]=titles[show]
-    if cached:_TILE_NAMES.update(gen=_LISTING_GEN[0],at=now,names=names)
+        return names
+    ids=list(ids)
+    for start in range(0,len(ids),500):
+        part=ids[start:start+500]
+        for wid,show in c.execute("SELECT id,show_key FROM works WHERE id IN (%s)"%','.join('?'*len(part)),part):
+            if show in titles:names[wid]=titles[show]
     return names
 
 def ui_double_tiles(c):
@@ -3598,6 +3608,57 @@ def identity_tile_moves(c):
                     AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",(show,p,r)):
                 out.append((wid,host))
     return out
+
+EDITION_STATES=('format','review','retry','pending')
+
+def edition_tile_moves(c):
+    """0.6.208 (Probe 06207 nach 0.6.207: 539 Doppelkacheln, davon ~375 eine Kachel nur aus Sendungsausgaben – Landesschau
+    Baden-Württemberg 76 neben IMDb 9.104, NDR Info, Hamburg Journal, Kulturzeit, WDR aktuell, Sportschau …): eine Kachel, die nur
+    Sendungseinträge ohne Datenbank-Kennung hält (Zustand format/offen, Kennung Sender/„Sendung“/MediathekViewWeb/keine), alle unter
+    einem Thema und einem Namen, steht in der Kachel der größten Datenbank-Reihe desselben Themas und Namens. Kennungen bleiben.
+    Nicht: Kacheln mit erkannten oder bestätigten Werken (phoenix runde, Volle Kanne, Nordreportage), anderes Thema (Nordmagazin –
+    Land und Leute), Gastgeber unter 5 Werken, IMDb-Gastgeber unbekannt oder seit über 5 Jahren beendet. [(work id, show_key)]."""
+    tiles={}
+    for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,
+            CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END,
+            COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
+        t=tiles.setdefault(show,{'groups':{},'states':set(),'db':0,'works':0})
+        g=(topic or '',key(title))
+        t['groups'][g]=t['groups'].get(g,0)+n;t['states'].add(state);t['works']+=n
+        if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
+    hosts={}
+    for show,t in tiles.items():
+        if not t['db']:continue
+        for g,n in t['groups'].items():
+            if g[0] and g[1] and n>hosts.get(g,(0,None))[0]:hosts[g]=(n,show)
+    out=[];checked={}
+    for show,t in tiles.items():
+        if t['db'] or len(t['groups'])!=1 or not t['states']<=set(EDITION_STATES):continue
+        g=next(iter(t['groups']))
+        n,host=hosts.get(g,(0,None))
+        if not host or host==show or n<TOPIC_MAJORITY_MIN:continue
+        if host not in checked:checked[host]=_edition_host_ok(c,host,g[0])
+        if not checked[host]:continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
+
+def _edition_host_ok(c,host,topic):
+    """Datenbank-Kennung der Gastgeber-Kachel (häufigste unter dem Thema); IMDb: im Archiv bekannt und nicht seit über
+    TILE_HOST_ENDED_YEARS Jahren beendet (Heureka)."""
+    row=c.execute("""SELECT json_extract(meta,'$.provider') p,CAST(json_extract(meta,'$.reference_id') AS TEXT) r,COUNT(*) n FROM works
+        WHERE kind='series' AND show_key=? AND topic=? AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+        GROUP BY p,r ORDER BY n DESC LIMIT 1"""%','.join('?'*len(DATABASE_SERIES_PROVIDERS)),(host,topic)+tuple(DATABASE_SERIES_PROVIDERS)).fetchone()
+    if not row:return False
+    if row[0]!='IMDb Offline':return True
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    try:
+        if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return False
+        info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(row[1],),('series_years',row[1]))
+    except Exception:return False
+    if not info:return False
+    ended=info[0]['endYear']
+    return not (ended and ended<time.gmtime().tm_year-TILE_HOST_ENDED_YEARS)
 
 def tile_inputs_signature(c):
     """0.6.207 (BEFUND-06206: der Leerlauf-Lauf „eine Sendung – eine Kennung“ + Kacheln wiederholte alle 6 h die volle Arbeit):

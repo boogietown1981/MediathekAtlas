@@ -361,7 +361,12 @@ class Service:
             for start in range(0,len(same),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,same[start:start+300])
                 if self.stop.is_set():return done
-            tiles=tiles+same
+            # 0.6.208 (Probe 06207): Kacheln nur aus Sendungsausgaben in die Kachel der Datenbank-Reihe derselben Sendung
+            with self.db() as c:eds=catalog.edition_tile_moves(c)
+            for start in range(0,len(eds),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,eds[start:start+300])
+                if self.stop.is_set():return done
+            tiles=tiles+same+eds
             if tiled:
                 tnames={}
                 with self.db() as c:

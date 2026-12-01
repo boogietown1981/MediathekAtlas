@@ -269,7 +269,7 @@ def build(root, db, kind='movies', query='', genre='', sort='title', collection=
             # 0.6.205 (Mac-Prüfung 0.6.204: „Robin Hood“ 495 + „Robin Hood – Schlitzohr von Sherwood“ 237 in einer Kachel, TOGGO
             # führt den langen Namen → unter „Alle“ zwei Kacheln): alle Namen einer Kachel zählen fürs Zusammenführen
             with db() as c:
-                names = catalog.tile_names(c)
+                names = catalog.tile_names(c, [f['id'] for f in found])
             for f in found:
                 alt = names.get(f['id'])
                 if alt:
