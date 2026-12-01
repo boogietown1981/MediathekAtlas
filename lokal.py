@@ -1412,6 +1412,11 @@ def should_sync(root, now=None):
 
 def _scan_once(root):
     try:
+        import netshares      # 0.6.214: eigene Netzfreigaben vor dem Einlesen wieder einbinden (nach Ruhezustand)
+        netshares.ensure(root)
+    except Exception:
+        pass
+    try:
         return scan(root)
     except Exception as exc:
         try:

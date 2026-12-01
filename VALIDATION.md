@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.214 – Netzfreigaben einbinden, macOS (1. Dezember 2026)
+- Automatisch: tests/test_v06214.py (Mac-Befehle nachgestellt), gesamte Suite, Node- und Browsertests. Echte SMB-Anmeldung und mount_smbfs nur am Mac prüfbar: PRUEFLISTE in releases/0.6.214 (Björn meldet sich selbst an).
+
 ## 0.6.213 – Mediathek-Filme: Doppel, Folgen, Senderbilder (1. Dezember 2026)
 - Automatisch: tests/test_v06213.py (Fälle der M4-Probe: zusammen 3 ½ Stunden, 12 heißt, Seitensprung, Alles Schwindel, Deep thought, Weihnachtsschnitzel-crid, Rikkis Hörfassung, beim Erkennen sofort; getrennt Zwei im falschen Film, Aschenputtel, Medicus, Todesengel mit anderem Jahr, Politik, Schlips zeigt, Tatort Matterhorn, zwei IMDb-Nummern, zwei manuelle; „NN. Titel“ unter Sendung kein Film, unter „Filme“ schon; Senderbild nur ARD/ZDF, Datenbank-Poster hat Vorrang, Stundenlimit), Probe-Nachbau aller 85 Titel (76 zusammen, 11 getrennt), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.213.
 

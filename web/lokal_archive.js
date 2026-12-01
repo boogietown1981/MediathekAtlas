@@ -52,3 +52,69 @@ $('lokal-archive-goto')?.addEventListener('click',()=>{window.atlasShowView?.('p
 $('lokal-archive-scan')?.addEventListener('click',e=>busy(e.currentTarget,async()=>{render(await api('lokal-scan',{}));notice('Einlesen gestartet.');}));
 window.AtlasLokal={reload:load};
 })();
+// 0.6.214 (Björn 1.12.2026): Netzfreigaben direkt einbinden (netshares.py) – Server per Bonjour suchen oder Namen
+// eintippen (Rückfall), anmelden (Passwort geht einmal an den Server und in den Schlüsselbund) oder als Gast, Freigabe
+// wählen, einbinden. Die Freigabe wird als Archivordner eingetragen und vor jedem Einlesen wieder verbunden.
+(function(){
+const btn=$('lokal-archive-share'),list=$('lokal-netshares');
+if(!btn)return;
+let dialog=null,info={available:true,shares:[]};
+function renderShares(d){
+ info=d||info;if(!list)return;list.replaceChildren();
+ for(const s of info.shares||[]){
+  const li=el('li',undefined,'lokal-folder'+(s.mounted?'':' lokal-folder-offline'));
+  li.append(el('strong','🖧 '+s.host+' / '+s.share));
+  li.append(el('span',' · '+(s.mounted?'verbunden':'nicht verbunden – wird vor dem nächsten Einlesen erneut verbunden')+' · '+(s.guest?'als Gast':'Benutzer '+(s.user||'')),'muted'));
+  const rm=el('button','Trennen','lokal-folder-remove');rm.type='button';rm.title='Freigabe trennen und nicht mehr einlesen (Dateien bleiben unberührt)';
+  rm.onclick=()=>{if(!confirm('„'+s.host+' / '+s.share+'“ trennen und nicht mehr einlesen? Die Dateien auf dem Server bleiben unberührt.'))return;
+   busy(rm,async()=>{const r=await api('netshares-remove',{id:s.id});renderShares(r.netshares);window.AtlasLokal?.reload?.();notice('Freigabe getrennt.');});};
+  li.append(rm);list.append(li);}}
+async function load(){try{renderShares(await api('netshares'));}catch(e){/* ältere Server */}}
+function build(){
+ dialog=el('dialog',undefined,'picker netshare-dialog');dialog.id='netshare-dialog';dialog.setAttribute('aria-label','Netzfreigabe einbinden');
+ dialog.innerHTML='<div class="modalhead"><h2>Netzfreigabe einbinden</h2><button type="button" data-close aria-label="Schließen">✕</button></div>'+
+  '<div class="netshare-body"><p class="muted" id="ns-intro">Server im Netz suchen, anmelden, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk (SMB) und hält sie verbunden.</p>'+
+  '<div class="netshare-row"><button type="button" id="ns-search">Server suchen</button><span id="ns-servers" class="netshare-servers"></span></div>'+
+  '<label>Server<input id="ns-host" autocomplete="off" spellcheck="false" placeholder="z. B. nas.local oder 192.168.1.10"></label>'+
+  '<label class="netshare-check"><input type="checkbox" id="ns-guest"> Als Gast (ohne Anmeldung)</label>'+
+  '<div id="ns-login"><label>Benutzer<input id="ns-user" autocomplete="username" spellcheck="false"></label>'+
+  '<label>Passwort<input id="ns-pass" type="password" autocomplete="current-password"></label>'+
+  '<p class="muted">Das Passwort wird im Schlüsselbund des Macs gespeichert, nicht in MediathekAtlas.</p></div>'+
+  '<div class="netshare-row"><button type="button" id="ns-list" class="primary">Freigaben anzeigen</button></div>'+
+  '<div id="ns-shares" class="picker-list" role="listbox" aria-label="Freigaben"></div><p id="ns-status" class="muted" role="status"></p></div>'+
+  '<div class="picker-foot"><button type="button" data-close>Abbrechen</button><button type="button" id="ns-mount" class="primary" disabled>Einbinden</button></div>';
+ document.body.append(dialog);
+ const q=id=>dialog.querySelector('#'+id),status=t=>{q('ns-status').textContent=t;};
+ let chosen='';
+ for(const b of dialog.querySelectorAll('[data-close]'))b.onclick=()=>dialog.close();
+ q('ns-guest').onchange=()=>{q('ns-login').hidden=q('ns-guest').checked;};
+ q('ns-search').onclick=()=>busy(q('ns-search'),async()=>{
+  status('Suche im Netz …');const r=await api('netshares-discover',{});const box=q('ns-servers');box.replaceChildren();
+  for(const s of r.servers||[]){const b=el('button','🖧 '+s.name,'picker-root');b.type='button';b.title=s.host;b.onclick=()=>{q('ns-host').value=s.host;q('ns-user').focus();};box.append(b);}
+  status((r.servers||[]).length?'Server anklicken oder Namen eintippen.':'Kein Server gefunden – Namen oder IP-Adresse eintippen.');});
+ q('ns-list').onclick=()=>busy(q('ns-list'),async()=>{
+  chosen='';q('ns-mount').disabled=true;const box=q('ns-shares');box.replaceChildren();status('Frage den Server …');
+  const guest=q('ns-guest').checked;
+  try{const r=await api('netshares-list',{host:q('ns-host').value,user:q('ns-user').value,password:guest?'':q('ns-pass').value,guest});
+   q('ns-pass').value='';   // nur einmal senden, danach liegt es im Schlüsselbund
+   for(const name of r.shares||[]){const b=el('button','📁 '+name,'picker-item picker-dir');b.type='button';b.setAttribute('role','option');
+    b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=false;status('Freigabe: '+name);};
+    b.ondblclick=()=>q('ns-mount').click();box.append(b);}
+   status((r.shares||[]).length?'Freigabe anklicken, dann „Einbinden“.':'Keine Freigaben sichtbar.');}
+  catch(e){status(e.message);}});
+ q('ns-mount').onclick=()=>busy(q('ns-mount'),async()=>{
+  if(!chosen)return;status('Wird eingebunden …');const guest=q('ns-guest').checked;
+  try{const r=await api('netshares-mount',{host:q('ns-host').value,share:chosen,user:q('ns-user').value,guest});
+   renderShares(r.netshares);dialog.close();window.AtlasLokal?.reload?.();window.AtlasUnified?.refresh?.();
+   notice('„'+chosen+'“ eingebunden, Einlesen läuft im Hintergrund.');}
+  catch(e){status(e.message);}});
+ dialog.q=q;}
+btn.addEventListener('click',async()=>{
+ await load();
+ if(info.available===false){notice(info.reason||'Auf diesem System noch nicht möglich.');return;}
+ if(!dialog)build();dialog.q('ns-status').textContent='';dialog.q('ns-shares').replaceChildren();dialog.q('ns-mount').disabled=true;
+ dialog.showModal();});
+const panel=$('lokal-archive-panel');
+if(panel)new MutationObserver(()=>{if(!$('portals')?.hidden)load();}).observe($('portals')||panel,{attributes:true,attributeFilter:['hidden','data-platform']});
+load();
+})();

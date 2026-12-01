@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.214: Netzfreigaben direkt einbinden (Mac)
+- Plattformen → Lokale Medien → „Netzfreigabe einbinden …“: Server im Netz suchen (oder Namen eintippen), anmelden oder als Gast, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk, liest sie als Archivordner ein und verbindet sie nach dem Ruhezustand von selbst wieder. Das Passwort liegt im Schlüsselbund des Macs, nicht in MediathekAtlas. „Trennen“ nimmt sie wieder heraus (Dateien bleiben unberührt).
+- Windows und Linux folgen; auf einem NAS liegen die Freigaben ohnehin lokal und werden wie bisher per Ordnerauswahl eingetragen.
+
 ## Neu in 0.6.213: Mediathek-Filme ohne Doppel, Folgen nicht mehr unter Filme, mehr Cover
 - Derselbe Film erscheint nur noch einmal, auch wenn Sender ihn verschieden schreiben („3 ½ Stunden“/„3 1/2 Stunden“), die Datenbanken ein Jahr auseinanderliegen („12 heißt: Ich liebe dich“ 2007/2008) oder eine Fassung (Audiodeskription, Hörfassung) noch nicht erkannt ist. Verbunden wird nur bei passender Laufzeit; im Zweifel bleiben zwei Kacheln.
 - Nummerierte Folgen einer Sendung („22. Rikkis Geheimnis“ aus „H2O – Plötzlich Meerjungfrau“) stehen nicht mehr unter Filme.
