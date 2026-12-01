@@ -1470,3 +1470,21 @@ dialog.person-dialog{width:min(980px,94vw);max-height:90vh;overflow:auto}
 .person-known{display:flex;flex-wrap:wrap;gap:8px}.person-known a{text-decoration:none;color:#c9d6e4}.person-known .person-here{border-color:#59d7b4;color:#8af1d1}
 @media(max-width:650px){.person-top{grid-template-columns:1fr}.person-top .person-photo{width:120px;height:120px}}
 .download-nfo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}.download-nfo .muted{font-size:12px}
+
+/* 0.6.256: Ordnerbaum einer Netzfreigabe mit Ankreuzfeldern */
+.ns-tree,.ns-tree .ns-sub{list-style:none;margin:0;padding:0}
+.ns-tree .ns-sub{padding-left:1.4rem}
+.ns-tree .ns-row{display:flex;align-items:center;gap:.4rem;padding:3px 4px;border-radius:6px}
+.ns-tree .ns-row:hover{background:rgba(127,127,127,.12)}
+.ns-tree .ns-open{width:1.8rem;min-width:1.8rem;padding:2px 0;background:none;border:0;cursor:pointer;color:inherit}
+.ns-tree input[type=checkbox]{width:1.05rem;height:1.05rem;margin:0}
+.ns-tree label{cursor:pointer;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-tree .ns-covered>.ns-row label{opacity:.6}
+.ns-tree .ns-empty{padding:4px 8px}
+.netshare-tree-dialog .picker-list{max-height:52vh;min-height:220px}
+.ns-tree .ns-top>.ns-row{font-weight:600;border-bottom:1px solid rgba(127,127,127,.2);margin-bottom:2px}
+.ns-tree .ns-excluded>.ns-row label{text-decoration:line-through;opacity:.6}
+.ns-tree .ns-note{white-space:nowrap}
+.ns-summary{margin:.5rem 0;padding:.5rem .75rem;border:1px solid rgba(127,127,127,.35);border-radius:8px;max-height:20vh;overflow:auto}
+.ns-summary p{margin:.2rem 0}
+.ns-summary .ns-warn{color:#b45309}

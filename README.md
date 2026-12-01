@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.255
+# MediathekAtlas · 0.6.256
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.256: Ordner einer Netzfreigabe ankreuzen
+Nach der Wahl einer Freigabe erscheint ihr Ordnerbaum: mehrere Ordner auf einmal ankreuzen, Unterordner (z. B. private Videos) dauerhaft ausschließen, die ganze Freigabe nur bewusst über das oberste Feld. Eingelesen wird erst nach einer Zusammenfassung mit „Bestätigen und einlesen“. Ausgetragene Titel verschwinden sofort auch aus Verlauf, Merkliste, Kinderecke-Freigaben und Personenseite; Dateien bleiben unberührt.
 
 ## Neu in 0.6.255: YouTube-Dateinamen ohne Kennung
 Neue YouTube-Abo-Downloads heißen wie die übrigen Downloads „Datum - Titel - Qualität“, ohne Emoji und ohne [Kennung]; die Kennung steht in der NFO. Zwei Videos mit gleichem Namen bekommen „(2)“.

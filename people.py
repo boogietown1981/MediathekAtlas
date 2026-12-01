@@ -133,6 +133,25 @@ def local_titles(root):
     return out
 
 
+def _lokal_present(root, ids):
+    path = Path(root) / 'lokal.sqlite3'
+    if not path.exists():
+        return set()
+    out = set()
+    try:
+        db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+        try:
+            for start in range(0, len(ids), 500):
+                part = ids[start:start + 500]
+                out |= {r[0] for r in db.execute("SELECT id FROM lokal_items WHERE id IN (%s) AND state IN ('ok','offline')"
+                                                  % ','.join('?' * len(part)), part)}
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return set()
+    return out
+
+
 def index_titles(root, archive, tconsts, now=None):
     """Besetzung und Stab der genannten Titel aus dem IMDb-Archiv in person_credits übernehmen. Gibt die Zahl zurück."""
     now = time.time() if now is None else now
@@ -457,7 +476,12 @@ def catalog_titles_for(root, catalog_db, tconsts):
                     except ValueError:
                         m = {}
                     current[wid] = (m.get('title') or title, m.get('year') or year, m.get('poster') or '')
+    # 0.6.256: lokale Titel nur, solange sie in den lokalen Medien stehen (ein ausgetragener Ordner fällt sofort weg)
+    lokal_ids = [r[2] for r in rows if r[1] == 'lokal']
+    present = _lokal_present(root, lokal_ids) if lokal_ids else set()
     for tt, src, ident, kind, title, year, poster in rows:
+        if src == 'lokal' and ident not in present:
+            continue
         if src == 'work':
             if ident not in current:
                 continue

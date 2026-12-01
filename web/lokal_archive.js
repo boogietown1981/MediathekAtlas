@@ -7,7 +7,7 @@
 (function(){
 const card=$('lokal-archive-panel');
 if(!card)return;
-let timer=0,current=[];
+let timer=0,current=[],currentEx=[];
 const visible=()=>$('portals')?.dataset.platform==='lokal'&&!$('portals').hidden;
 const num=n=>Number(n||0).toLocaleString('de-DE');
 const when=ts=>ts?new Date(ts*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nie';
@@ -24,7 +24,7 @@ function tracksText(t){
  return (t.running?'⏳ ':'')+parts.join(' · ')+(t.last_error?' · Hinweis: '+t.last_error:'');}
 function render(d){
  last=d;
- current=d.dirs||[];
+ current=d.dirs||[];currentEx=d.excludes||[];
  const box=$('lokal-archive-dirs');
  if(box&&document.activeElement!==box&&!box.dataset.dirty)box.value=(d.dirs||[]).join('\n');
  const status=$('lokal-archive-status');
@@ -55,14 +55,16 @@ function render(d){
   li.append(el('span',' · '+(f.pending?(f.waiting||d.running?'wartet – wird direkt danach eingelesen':'noch nicht eingelesen – startet gleich'):f.reachable?[num(f.files)+' Videos',f.new?num(f.new)+' neu':'',f.changed?num(f.changed)+' geändert':'',
    f.gone?num(f.gone)+' entfernt':'',f.small?(f.small===1?'1 kleines Video':num(f.small)+' kleine Videos')+' unter 20 MB übergangen (Vorschauen/Beispiele)':'',f.incomplete?'nicht fertig (Zeitbudget), wird fortgesetzt':''].filter(Boolean).join(' · '):
    'nicht erreichbar – Titel bleiben erhalten und sind als offline markiert'),'muted'));
+  if(share&&window.AtlasShares.foldersButton&&!list.querySelector('[data-share-pick="'+CSS.escape(share.id)+'"]')){
+   const pick=window.AtlasShares.foldersButton(share);pick.dataset.sharePick=share.id;li.append(pick);}
   if(share)li.append(window.AtlasShares.moreButton(share));
   li.append(rm);list.append(li);}
  window.AtlasShares?.list?.();
  clearTimeout(timer);if((d.running||d.tracks?.running)&&visible())timer=setTimeout(load,d.running?3000:10000);}
 async function load(){try{render(await api('lokal'));}catch(e){$('lokal-archive-status').textContent=e.message;}}
 $('lokal-archive-dirs')?.addEventListener('input',e=>{e.target.dataset.dirty='1';});
-async function save(dirs,text){
- const box=$('lokal-archive-dirs');const d=await api('lokal-dirs',{dirs:Array.isArray(dirs)?dirs.join('\n'):dirs});if(box)delete box.dataset.dirty;render(d);
+async function save(dirs,text,ex){
+ const box=$('lokal-archive-dirs');const d=await api('lokal-dirs',{dirs:Array.isArray(dirs)?dirs.join('\n'):dirs,...(ex?{excludes:ex}:{})});if(box)delete box.dataset.dirty;render(d);
  notice(text||(d.dirs.length?'Archivordner gespeichert, Einlesen läuft im Hintergrund.':'Keine Archivordner mehr eingetragen.'));
  window.AtlasUnified?.refresh?.();}
 $('lokal-archive-save')?.addEventListener('click',e=>busy(e.currentTarget,()=>save($('lokal-archive-dirs').value)));
@@ -73,7 +75,7 @@ $('lokal-archive-pick')?.addEventListener('click',()=>{
    await save([...current,chosen],'„'+chosen+'“ hinzugefügt, Einlesen läuft im Hintergrund.');}});});
 $('lokal-archive-goto')?.addEventListener('click',()=>{window.atlasShowView?.('portals');document.querySelector('.platform-tab[data-platform="lokal"]')?.click();});
 $('lokal-archive-scan')?.addEventListener('click',e=>busy(e.currentTarget,async()=>{render(await api('lokal-scan',{}));notice('Einlesen gestartet.');}));
-window.AtlasLokal={reload:load,rerender:()=>last&&render(last),folders:()=>current,
+window.AtlasLokal={reload:load,rerender:()=>last&&render(last),folders:()=>current,excludes:()=>currentEx,set:(dirs,text,ex)=>save(dirs,text,ex),
  add:folder=>{if(current.includes(folder))throw new Error('Dieser Ordner ist schon eingetragen.');return save([...current,folder],'„'+folder+'“ hinzugefügt, Einlesen läuft im Hintergrund.');}};
 })();
 // 0.6.214 (Björn 1.12.2026): Netzfreigaben direkt einbinden (netshares.py) – Server per Bonjour suchen oder Namen
@@ -102,6 +104,12 @@ function moreButton(s){
  const b=el('button','Weitere …','lokal-folder-more');b.type='button';
  b.title='Weitere Freigabe dieses Servers oder einen Unterordner einbinden – ohne neue Anmeldung';
  b.onclick=()=>openDialog(s);return b;}
+// 0.6.256: „Ordner wählen …“ an einer Freigabe mit Unterordnern öffnet gleich den Ordnerbaum (mehrere ankreuzen)
+function foldersButton(s){
+ const b=el('button','Ordner wählen …','lokal-folder-pick');b.type='button';
+ b.title='Mehrere Ordner dieser Freigabe ankreuzen oder austragen';
+ b.disabled=!s.mounted;if(!s.mounted)b.title='Freigabe ist gerade nicht verbunden';
+ b.onclick=()=>pickInside(s.mountpoint,s.share);return b;}
 // 0.6.249: Freigaben, die als Archivordner eingetragen sind, stehen dort als eine Zeile (lokal-archive-folders); hier nur die übrigen
 function listShares(){
  if(!list)return;list.replaceChildren();
@@ -110,8 +118,8 @@ function listShares(){
   if(folders.includes(s.mountpoint))continue;
   const used=folders.filter(f=>inside(f,s)).length;
   const li=el('li',undefined,'lokal-folder'+(s.mounted?'':' lokal-folder-offline'));
-  li.append(el('strong',label(s)),el('span',' · '+shareStatus(s)+(used?' · '+used+(used===1?' Unterordner':' Unterordner')+' eingetragen':' · kein Ordner daraus eingetragen'),'muted'),moreButton(s),removeButton(s));list.append(li);}}
-window.AtlasShares={byMount:m=>(info.shares||[]).find(s=>inside(m,s)),label,status:shareStatus,removeButton,moreButton,list:listShares};
+  li.append(el('strong',label(s)),el('span',' · '+shareStatus(s)+(used?' · '+used+(used===1?' Unterordner':' Unterordner')+' eingetragen':' · kein Ordner daraus eingetragen'),'muted'),foldersButton(s),moreButton(s),removeButton(s));list.append(li);}}
+window.AtlasShares={byMount:m=>(info.shares||[]).find(s=>inside(m,s)),label,status:shareStatus,removeButton,moreButton,foldersButton,list:listShares};
 function renderShares(d){
  info=d||info;listShares();window.AtlasLokal?.rerender?.();}
 async function load(){try{renderShares(await api('netshares'));}catch(e){/* ältere Server */}}
@@ -131,7 +139,7 @@ function build(){
   '<p class="muted" id="ns-store"></p></div>'+
   '<div class="netshare-row"><button type="button" id="ns-list" class="primary">Freigaben anzeigen</button></div>'+
   '<div id="ns-shares" class="picker-list" role="listbox" aria-label="Freigaben"></div><p id="ns-status" class="muted" role="status"></p></div>'+
-  '<div class="picker-foot"><button type="button" data-close>Abbrechen</button><button type="button" id="ns-sub" disabled title="Freigabe verbinden und darin einen Unterordner als Archivordner auswählen">Unterordner wählen …</button><button type="button" id="ns-mount" class="primary" disabled>Ganze Freigabe einbinden</button></div>';
+  '<div class="picker-foot"><button type="button" data-close>Abbrechen</button><button type="button" id="ns-sub" class="primary" disabled title="Freigabe verbinden (ohne etwas einzulesen) und die Ordner darin ankreuzen">Weiter: Ordner wählen …</button></div>';
  document.body.append(dialog);
  const q=id=>dialog.querySelector('#'+id),status=t=>{q('ns-status').textContent=t;};
  let chosen='';
@@ -140,15 +148,15 @@ function build(){
  const mode=()=>{status('');   // 0.6.243 (BEFUND-06241): keine alte Meldung der anderen Art stehen lassen
  q('ns-login').hidden=nfs()||q('ns-guest').checked;q('ns-guest-label').hidden=nfs();q('ns-export-label').hidden=true;q('ns-export').value='';
   q('ns-list').textContent=nfs()?'Exporte anzeigen':'Freigaben anzeigen';
-  q('ns-intro').textContent=nfs()?'Server im Netz suchen, Export wählen. MediathekAtlas verbindet ihn als Netzlaufwerk (NFS, ohne Anmeldung – der Server muss diesen Rechner zulassen) und hält ihn verbunden.':'Server im Netz suchen, anmelden, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk (SMB) und hält sie verbunden.';chosen='';q('ns-mount').disabled=q('ns-sub').disabled=!(nfs()&&q('ns-export').value.trim());q('ns-shares').replaceChildren();};
+  q('ns-intro').textContent=nfs()?'Server im Netz suchen, Export wählen. MediathekAtlas verbindet ihn als Netzlaufwerk (NFS, ohne Anmeldung – der Server muss diesen Rechner zulassen) und hält ihn verbunden.':'Server im Netz suchen, anmelden, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk (SMB) und hält sie verbunden.';chosen='';q('ns-sub').disabled=!(nfs()&&q('ns-export').value.trim());q('ns-shares').replaceChildren();};
  q('ns-guest').onchange=mode;q('ns-smb').onchange=mode;q('ns-nfs').onchange=mode;
- q('ns-export').oninput=()=>{if(nfs()){chosen=q('ns-export').value.trim();for(const x of q('ns-shares').children)x.classList.remove('active');q('ns-mount').disabled=q('ns-sub').disabled=!chosen;}};
+ q('ns-export').oninput=()=>{if(nfs()){chosen=q('ns-export').value.trim();for(const x of q('ns-shares').children)x.classList.remove('active');q('ns-sub').disabled=!chosen;}};
  q('ns-search').onclick=()=>busy(q('ns-search'),async()=>{
   status('Suche im Netz …');const r=await api('netshares-discover',{});const box=q('ns-servers');box.replaceChildren();
   for(const s of r.servers||[]){const b=el('button','🖧 '+s.name,'picker-root');b.type='button';b.title=s.host;b.onclick=()=>{q('ns-host').value=s.host;q('ns-user').focus();};box.append(b);}
   status((r.servers||[]).length?'Server anklicken oder Namen eintippen.':'Kein Server gefunden – Namen oder IP-Adresse eintippen.');});
  q('ns-list').onclick=()=>busy(q('ns-list'),async()=>{
-  chosen='';q('ns-mount').disabled=q('ns-sub').disabled=true;const box=q('ns-shares');box.replaceChildren();
+  chosen='';q('ns-sub').disabled=true;const box=q('ns-shares');box.replaceChildren();
   const guest=q('ns-guest').checked;
   // 0.6.246: macOS kann beim Speichern im Schlüsselbund nachfragen – die App wartet darauf
   status(!nfs()&&!guest&&q('ns-pass').value&&info.system==='mac'?'Frage den Server … Fragt macOS nach dem Schlüsselbund, bitte mit dem Anmeldepasswort des Macs bestätigen.':'Frage den Server …');
@@ -158,30 +166,126 @@ function build(){
     const known=(info.shares||[]).find(s=>s.host.toLowerCase()===q('ns-host').value.trim().toLowerCase()&&s.share===name&&(s.protocol==='nfs')===nfs());
     const whole=known&&(window.AtlasLokal?.folders?.()||[]).includes(known.mountpoint);
     const b=el('button','📁 '+name+(known?(whole?' · ganz eingetragen':' · verbunden'):''),'picker-item picker-dir');b.type='button';b.setAttribute('role','option');
-    b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=!!whole;q('ns-sub').disabled=!!whole;
-     status(whole?'„'+name+'“ ist schon ganz eingetragen – alle Ordner darin werden eingelesen.':'Freigabe: '+name+' – ganz einbinden oder einen Unterordner wählen.');};
-    b.ondblclick=()=>q('ns-mount').click();box.append(b);}
+    b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-sub').disabled=false;
+     status(whole?'„'+name+'“ ist ganz eingetragen – mit „Weiter“ einzelne Ordner wählen oder ausschließen.':'Freigabe: '+name+' – mit „Weiter“ die Ordner ankreuzen. Vorher wird nichts eingelesen.');};
+    b.ondblclick=()=>q('ns-sub').click();box.append(b);}
    if(nfs())q('ns-export-label').hidden=!!(r.shares||[]).length;   // Eintippen nur als Rückfall (Björns Regel)
-   status(((r.shares||[]).length?(nfs()?'Export anklicken, dann „Einbinden“.':'Freigabe anklicken, dann „Einbinden“.'):(nfs()?'Der Server nennt keine Exporte – nur dann den Pfad oben eintippen.':'Keine Freigaben sichtbar.'))
+   status(((r.shares||[]).length?(nfs()?'Export anklicken, dann „Weiter“.':'Freigabe anklicken, dann „Weiter“.'):(nfs()?'Der Server nennt keine Exporte – nur dann den Pfad oben eintippen.':'Keine Freigaben sichtbar.'))
      +(r.keychain_note?' Hinweis: Das Passwort ließ sich nicht neu im Schlüsselbund speichern; der Server hat die gespeicherte Anmeldung angenommen.':''));}
   catch(e){status(e.message);}});
  const mountChosen=add=>{const guest=q('ns-guest').checked;
   return apiWait('netshares-mount',Object.assign(nfs()?{host:q('ns-host').value,share:chosen,protocol:'nfs'}:{host:q('ns-host').value,share:chosen,user:q('ns-user').value,guest},add?{}:{add:false}));};
- q('ns-mount').onclick=()=>busy(q('ns-mount'),async()=>{
-  if(!chosen)return;status('Wird eingebunden …');
-  try{const r=await mountChosen(true);
-   renderShares(r.netshares);dialog.close();window.AtlasLokal?.reload?.();window.AtlasUnified?.refresh?.();
-   notice('„'+chosen+'“ eingebunden, Einlesen läuft im Hintergrund.');}
-  catch(e){status(e.message);}});
- // 0.6.253: verbinden ohne einzutragen, dann im Auswahlfenster in der Freigabe blättern und einen Unterordner wählen
+ // 0.6.253: verbinden ohne einzutragen; 0.6.256: danach der Ordnerbaum (ganze Freigabe nur als oberstes Ankreuzfeld)
  q('ns-sub').onclick=()=>busy(q('ns-sub'),async()=>{
   if(!chosen)return;status('Wird verbunden …');
   let r;try{r=await mountChosen(false);}catch(e){status(e.message);return;}
   renderShares(r.netshares);const point=r.mounted,name=chosen;dialog.close();
   await pickInside(point,name);});
  dialog.q=q;}
+// 0.6.256 (Björn 1.12. 21:01: „wie wähle ich bei einer Freigabe mehrere unterschiedliche Unterordner … aber nicht alle“):
+// Ordnerbaum der Freigabe mit Ankreuzfeldern – mehrere Unterordner in einem Durchgang, eingetragene vorab angehakt,
+// Abhaken trägt aus. Die Freigabe ist dabei schon verbunden (einmal eingehängt). Einzelwahl im Auswahlfenster bleibt als Rückfall.
+const trim=f=>String(f||'').replace(/[\\/]+$/,'');
+const under=(f,p)=>{f=trim(f);p=trim(p);return f!==p&&(f.startsWith(p+'/')||f.startsWith(p+'\\'));};
+let tree=null,sel=new Set(),exc=new Set(),confirmStep=false;
+// 0.6.256 (Björn 1.12. 21:03: „zu umständlich und fehleranfällig … private Videos in die Filme aufgenommen“):
+// Haken = Ordner wird eingelesen; unter einem angehakten Ordner nimmt ein abgenommener Haken diesen Unterordner dauerhaft
+// aus (er wird nie gelesen, der NFO-Lauf schreibt dort nichts). Die ganze Freigabe ist nur das oberste Ankreuzfeld.
+// Nichts wird eingelesen, bevor die Zusammenfassung bestätigt ist.
+function buildTree(){
+ tree=el('dialog',undefined,'picker netshare-tree-dialog');tree.id='netshare-tree';tree.setAttribute('aria-label','Ordner der Freigabe auswählen');
+ tree.innerHTML='<div class="modalhead"><h2 id="nt-title">Ordner auswählen</h2><button type="button" data-close aria-label="Schließen">✕</button></div>'+
+  '<div class="netshare-body"><p class="muted">Haken setzen: dieser Ordner wird mit allen Ordnern darin eingelesen. ▸ klappt auf, um tiefer zu wählen. Unter einem gewählten Ordner nimmt ein entfernter Haken diesen Unterordner dauerhaft aus (z. B. private Videos). Dateien werden nie verändert oder gelöscht.</p>'+
+  '<ul id="nt-list" class="picker-list ns-tree" role="tree"></ul><div id="nt-summary" class="ns-summary" hidden></div><p class="muted" id="nt-status" role="status"></p></div>'+
+  '<div class="picker-foot"><button type="button" id="nt-single" title="Einen Ordner im normalen Auswahlfenster wählen">Einzeln im Auswahlfenster …</button><button type="button" data-close>Abbrechen</button><button type="button" id="nt-ok" class="primary">Weiter</button></div>';
+ document.body.append(tree);
+ tree.addEventListener('click',e=>{if(e.target.closest('[data-close]'))tree.close();});}
+async function children(path){
+ const d=await api('fs-list?mode=dir&path='+encodeURIComponent(path));return {dirs:d.dirs||[],truncated:!!d.truncated};}
+const minimal=set=>[...set].filter(p=>![...set].some(o=>under(p,o)));
+function chosenAncestor(path){return [...sel].find(p=>under(path,p));}
+function treeState(){
+ confirmStep=false;tree.querySelector('#nt-summary').hidden=true;tree.querySelector('#nt-ok').textContent='Weiter';
+ for(const b of tree.querySelectorAll('#nt-list input[type=checkbox]')){
+  const path=b.dataset.path,anc=chosenAncestor(path),li=b.closest('li');
+  const excludedAbove=[...exc].some(e=>under(path,e));
+  b.checked=sel.has(path)||(!!anc&&!exc.has(path)&&!excludedAbove);b.disabled=!!anc&&excludedAbove;
+  li.classList.toggle('ns-covered',!!anc&&!sel.has(path)&&!exc.has(path));li.classList.toggle('ns-excluded',exc.has(path)||(!!anc&&excludedAbove));
+  const note=li.querySelector(':scope>.ns-row .ns-note');
+  note.textContent=exc.has(path)?' · ausgeschlossen':sel.has(path)?'':anc&&!excludedAbove?' · wird mit eingelesen':'';}
+ const n=minimal(sel).length,x=[...exc].filter(e=>chosenAncestor(e)).length;
+ tree.querySelector('#nt-status').textContent=(n?n+(n===1?' Ordner':' Ordner')+' gewählt':'Kein Ordner gewählt')+(x?', '+x+' ausgeschlossen':'');}
+function toggle(path,on){
+ if(chosenAncestor(path)){if(on)exc.delete(path);else exc.add(path);}
+ else if(on){sel.add(path);for(const p of [...sel])if(under(p,path))sel.delete(p);exc.delete(path);}
+ else{sel.delete(path);for(const e of [...exc])if(under(e,path)&&!chosenAncestor(e))exc.delete(e);}
+ treeState();}
+function node(dir,depth){
+ const li=el('li',undefined,'ns-node');li.setAttribute('role','treeitem');
+ const row=el('div',undefined,'ns-row');
+ const open=el('button','▸','ns-open');open.type='button';open.title='Unterordner zeigen';open.setAttribute('aria-label','„'+dir.name+'“ aufklappen');
+ if(dir.top)open.style.visibility='hidden';
+ const cb=document.createElement('input');cb.type='checkbox';cb.dataset.path=dir.path;cb.id='nt-'+Math.random().toString(36).slice(2);
+ const lab=el('label',(dir.top?'🖧 ':'📁 ')+dir.name);lab.htmlFor=cb.id;
+ row.append(open,cb,lab,el('span','','muted ns-note'));li.append(row);
+ let sub=null;
+ const expand=async()=>{
+  if(sub){sub.hidden=!sub.hidden;open.textContent=sub.hidden?'▸':'▾';return;}
+  open.disabled=true;
+  try{const r=await children(dir.path);sub=el('ul',undefined,'ns-sub');sub.setAttribute('role','group');
+   if(!r.dirs.length)sub.append(el('li','keine Unterordner','muted ns-empty'));
+   for(const d of r.dirs)sub.append(node(d,depth+1));
+   if(r.truncated)sub.append(el('li','… weitere Ordner nicht angezeigt','muted ns-empty'));
+   li.append(sub);open.textContent='▾';treeState();}
+  catch(e){tree.querySelector('#nt-status').textContent=e.message;}
+  finally{open.disabled=false;}};
+ open.onclick=expand;cb.onchange=()=>toggle(dir.path,cb.checked);
+ // gewählte oder ausgeschlossene Ordner tiefer im Baum: aufgeklappt zeigen
+ if(!dir.top&&[...sel,...exc].some(f=>under(f,dir.path)))setTimeout(expand,0);
+ return li;}
+function summary(point,before,beforeEx){
+ const name=f=>trim(f)===trim(point)?'ganze Freigabe':rest(f,{mountpoint:point})||f;
+ const now=minimal(sel),nowEx=[...exc].filter(e=>chosenAncestor(e));
+ const added=now.filter(f=>!before.some(b=>trim(b)===trim(f))),dropped=before.filter(b=>!now.some(f=>trim(f)===trim(b)));
+ const exAdded=nowEx.filter(e=>!beforeEx.includes(e)),exDropped=beforeEx.filter(e=>!nowEx.includes(e));
+ const box=tree.querySelector('#nt-summary');box.replaceChildren();
+ const line=(head,list,cls)=>{if(!list.length)return;const p=el('p',undefined,cls);p.append(el('strong',head+' '),document.createTextNode(list.map(name).join(', ')));box.append(p);};
+ line('Wird eingelesen:',added,'');line('Bleibt eingelesen:',now.filter(f=>!added.includes(f)),'muted');
+ line('Ausgeschlossen (nie eingelesen, schon gelesene Titel daraus verschwinden aus der App):',exAdded,'ns-warn');line('Wieder eingelesen:',exDropped,'');
+ line('Nicht mehr eingelesen – Titel verschwinden aus der App (Dateien bleiben):',dropped,'ns-warn');
+ return {now,nowEx,changed:!!(added.length||dropped.length||exAdded.length||exDropped.length)};}
 async function pickInside(point,name){
  const s=(info.shares||[]).find(x=>x.mountpoint===point);
+ if(!tree)buildTree();
+ tree.querySelector('#nt-title').textContent='Ordner in „'+(s?label(s).replace(/^🖧 /,''):name)+'“ auswählen';
+ const list=tree.querySelector('#nt-list');list.replaceChildren(el('li','Ordner werden gelesen …','muted ns-empty'));
+ const all=window.AtlasLokal?.folders?.()||[];
+ const before=all.filter(f=>trim(f)===trim(point)||under(f,point));
+ const beforeEx=(window.AtlasLokal?.excludes?.()||[]).filter(e=>under(e,point));
+ sel=new Set(before);exc=new Set(beforeEx);
+ tree.querySelector('#nt-single').onclick=()=>{tree.close();pickSingle(point,name,s);};
+ tree.querySelector('#nt-ok').onclick=()=>{
+  const sum=summary(point,before,beforeEx);
+  if(!sum.changed){tree.close();return;}
+  const outer=sum.now.map(f=>all.find(o=>!under(o,point)&&trim(o)!==trim(point)&&under(f,o))).find(Boolean);
+  if(outer){tree.querySelector('#nt-status').textContent='„'+outer+'“ liest diese Ordner schon ein.';return;}
+  if(!confirmStep){confirmStep=true;tree.querySelector('#nt-summary').hidden=false;tree.querySelector('#nt-ok').textContent='Bestätigen und einlesen';
+   tree.querySelector('#nt-status').textContent='Bitte prüfen und bestätigen – vorher wird nichts eingelesen oder ausgetragen.';return;}
+  return busy(tree.querySelector('#nt-ok'),async()=>{
+  const keep=all.filter(f=>trim(f)!==trim(point)&&!under(f,point));
+  const keepEx=(window.AtlasLokal?.excludes?.()||[]).filter(e=>!under(e,point));
+  try{await window.AtlasLokal.set([...keep,...sum.now],sum.now.length?'Auswahl gespeichert – Einlesen läuft im Hintergrund.':'Ordner ausgetragen.',[...keepEx,...sum.nowEx]);
+   tree.close();window.AtlasUnified?.refresh?.();}
+  catch(e){tree.querySelector('#nt-status').textContent=e.message;}});};
+ tree.showModal();
+ try{const r=await children(point);list.replaceChildren();
+  const top=node({name:'Ganze Freigabe „'+name+'“ (alle Ordner)',path:point,top:true},0);top.classList.add('ns-top');list.append(top);
+  if(!r.dirs.length)list.append(el('li','In dieser Freigabe liegen keine Ordner.','muted ns-empty'));
+  for(const d of r.dirs)list.append(node(d,0));
+  if(r.truncated)list.append(el('li','… weitere Ordner nicht angezeigt','muted ns-empty'));
+  treeState();}
+ catch(e){list.replaceChildren();tree.querySelector('#nt-status').textContent=e.message;}}
+function pickSingle(point,name,s){
  if(!window.AtlasFolderPicker){notice('Auswahlfenster nicht verfügbar.');return;}
  window.AtlasFolderPicker.open({mode:'dir',title:'Ordner in „'+name+'“ auswählen',start:point,
   accept:async folder=>{
@@ -205,7 +309,7 @@ function useServer(s,list){
 async function openDialog(server){
  await load();
  if(info.available===false){notice(info.reason||'Auf diesem System noch nicht möglich.');return;}
- if(!dialog)build();dialog.q('ns-status').textContent='';dialog.q('ns-shares').replaceChildren();dialog.q('ns-mount').disabled=dialog.q('ns-sub').disabled=true;
+ if(!dialog)build();dialog.q('ns-status').textContent='';dialog.q('ns-shares').replaceChildren();dialog.q('ns-sub').disabled=true;
  const known=knownServers(),box=dialog.q('ns-known');box.replaceChildren();dialog.q('ns-known-row').hidden=!known.length;
  for(const s of known){const b=el('button','🖧 '+s.host+(s.protocol==='nfs'?' (NFS)':s.guest?' (Gast)':' ('+(s.user||'')+')'),'picker-root');b.type='button';
   b.title='Freigaben dieses Servers mit der gespeicherten Anmeldung anzeigen';b.onclick=()=>useServer(s,true);box.append(b);}

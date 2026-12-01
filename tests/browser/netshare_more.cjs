@@ -79,26 +79,76 @@ async function waitFor(url, seconds) {
     const items = await page.$$eval('#ns-shares .picker-item', n => n.map(b => b.textContent));
     if (!/Serien · ganz eingetragen/.test(items.join('|'))) problems.push('Eingetragene Freigabe nicht gekennzeichnet: ' + items.join('|'));
     await page.locator('#ns-shares .picker-item', { hasText: 'Serien' }).click();
-    if (!await page.isDisabled('#ns-sub') || !await page.isDisabled('#ns-mount')) problems.push('Ganz eingetragene Freigabe lässt sich erneut einbinden');
+    // 0.6.256: kein Knopf „Ganze Freigabe einbinden“ mehr; auch eine ganz eingetragene Freigabe öffnet den Ordnerbaum
+    if (await page.locator('#ns-mount').count()) problems.push('Knopf „Ganze Freigabe einbinden“ noch da');
+    if (await page.isDisabled('#ns-sub')) problems.push('Ganz eingetragene Freigabe: „Weiter“ gesperrt');
     await page.locator('#ns-shares .picker-item', { hasText: 'Filme' }).click();
     if (await page.isDisabled('#ns-sub')) problems.push('„Unterordner wählen …“ bleibt gesperrt');
     if (SHOTS) await page.locator('#netshare-dialog').screenshot({ path: path.join(SHOTS, 'netzfreigabe-weitere.png') });
     await page.click('#ns-sub');
-    await page.waitForSelector('#folder-picker[open]', { timeout: 10000 });
+    // 0.6.256 (Björn 1.12. 21:01/21:03): Ordnerbaum mit Ankreuzfeldern, mehrere Ordner in einem Durchgang, Ausschluss, Bestätigung
+    await page.waitForSelector('#netshare-tree[open]', { timeout: 10000 });
     if (!mountedReq.length || mountedReq[0].add !== false || mountedReq[0].share !== 'Filme') problems.push('Einbinden ohne Eintragen fehlt: ' + JSON.stringify(mountedReq));
+    await page.waitForFunction(() => document.querySelectorAll('#nt-list > .ns-node').length === 3, null, { timeout: 10000 })
+      .catch(async () => problems.push('Ordnerbaum: ' + await page.textContent('#netshare-tree')));
+    const row = name => page.locator('#nt-list .ns-row', { hasText: name }).first();
+    const box = name => row(name).locator('input[type=checkbox]');
+    if (!/Ganze Freigabe „Filme“/.test(await page.textContent('#nt-list .ns-top')) || await box('Ganze Freigabe').isChecked()) problems.push('Oberstes Feld „Ganze Freigabe“ fehlt oder vorab angehakt');
+    await row('Kinder').locator('.ns-open').click();
+    await page.waitForSelector('#nt-list .ns-sub .ns-row:has-text("Ostwind")', { timeout: 10000 });
+    await box('Ostwind').check();
+    await box('Kinder').check();
+    if (!await box('Ostwind').isChecked() || !/wird mit eingelesen/.test(await row('Ostwind').textContent())) problems.push('Ordner im angehakten Ordner nicht als mit eingelesen gezeigt');
+    await box('Erwachsene').check();
+    await row('Erwachsene').locator('.ns-open').click();
+    await page.waitForSelector('#nt-list .ns-sub .ns-row:has-text("Das Boot")', { timeout: 10000 });
+    await box('Das Boot').uncheck();
+    if (!/ausgeschlossen/.test(await row('Das Boot').textContent())) problems.push('Ausschluss nicht gezeigt');
+    if (!/2 Ordner gewählt, 1 ausgeschlossen/.test(await page.textContent('#nt-status'))) problems.push('Zähler: ' + await page.textContent('#nt-status'));
+    await page.click('#nt-ok');
+    // erst Zusammenfassung, noch nichts gespeichert
+    if (await page.isHidden('#nt-summary') || !/Wird eingelesen:.*Kinder.*Erwachsene/.test(await page.textContent('#nt-summary'))
+        || !/Ausgeschlossen.*Das Boot/.test(await page.textContent('#nt-summary'))) problems.push('Zusammenfassung: ' + await page.textContent('#nt-summary'));
+    if ((await page.evaluate(() => window.AtlasLokal.folders())).length !== 1) problems.push('Vor der Bestätigung gespeichert');
+    if (await page.textContent('#nt-ok') !== 'Bestätigen und einlesen') problems.push('Knopf nach Zusammenfassung: ' + await page.textContent('#nt-ok'));
+    if (SHOTS) await page.locator('#netshare-tree').screenshot({ path: path.join(SHOTS, 'netzfreigabe-ordnerbaum.png') });
+    await page.click('#nt-ok');
+    await page.waitForFunction(() => !document.querySelector('#netshare-tree[open]'), null, { timeout: 10000 })
+      .catch(async () => problems.push('Ordnerbaum bleibt offen: ' + await page.textContent('#nt-status')));
+    let dirs = await page.evaluate(() => window.AtlasLokal.folders());
+    if (JSON.stringify([...dirs].sort()) !== JSON.stringify([serien, path.join(filme, 'Kinder'), path.join(filme, 'Erwachsene')].sort())) problems.push('Archivordner: ' + JSON.stringify(dirs));
+    const ex = await page.evaluate(() => window.AtlasLokal.excludes());
+    if (JSON.stringify(ex) !== JSON.stringify([path.join(filme, 'Erwachsene', 'Das Boot (1981)')])) problems.push('Ausschlüsse: ' + JSON.stringify(ex));
+    await page.waitForFunction(() => /nas\.local \/ Filme \/ Kinder/.test(document.getElementById('lokal-archive-folders').textContent)
+      && /nas\.local \/ Filme \/ Erwachsene/.test(document.getElementById('lokal-archive-folders').textContent), null, { timeout: 10000 })
+      .catch(async () => problems.push('Unterordnerzeilen: ' + await page.textContent('#lokal-archive-folders')));
+    // erneut über „Ordner wählen …“ (eine je Freigabe): Auswahl und Ausschluss vorab gesetzt, Abhaken trägt aus
+    const picks = page.locator('#lokal-archive-folders .lokal-folder-pick');
+    if (await picks.count() !== 2) problems.push('„Ordner wählen …“ je Freigabe einmal erwartet: ' + await picks.count());
+    const filmePick = page.locator('#lokal-archive-folders li', { hasText: 'Filme / Kinder' }).locator('.lokal-folder-pick');
+    const filmeRow = await filmePick.count() ? filmePick : page.locator('#lokal-archive-folders li', { hasText: 'Filme' }).locator('.lokal-folder-pick');
+    await filmeRow.first().click();
+    await page.waitForSelector('#netshare-tree[open]', { timeout: 10000 });
+    await page.waitForSelector('#nt-list .ns-sub .ns-row:has-text("Das Boot")', { timeout: 10000 })
+      .catch(() => problems.push('Ausgeschlossener Ordner nicht aufgeklappt gezeigt'));
+    if (!await box('Kinder').isChecked() || !await box('Erwachsene').isChecked() || await box('Das Boot').isChecked()) problems.push('Vorbelegung falsch');
+    await box('Erwachsene').uncheck();
+    await page.click('#nt-ok');
+    if (!/Nicht mehr eingelesen.*Erwachsene/.test(await page.textContent('#nt-summary'))) problems.push('Zusammenfassung Austragen: ' + await page.textContent('#nt-summary'));
+    await page.click('#nt-ok');
+    await page.waitForFunction(() => !document.querySelector('#netshare-tree[open]'), null, { timeout: 10000 }).catch(() => problems.push('Ordnerbaum (2) bleibt offen'));
+    dirs = await page.evaluate(() => window.AtlasLokal.folders());
+    if (JSON.stringify(dirs) !== JSON.stringify([serien, path.join(filme, 'Kinder')])) problems.push('Austragen: ' + JSON.stringify(dirs));
+    if ((await page.evaluate(() => window.AtlasLokal.excludes())).length) problems.push('Ausschluss bleibt nach Austragen');
+    if (mountedReq.length !== 1) problems.push('Freigabe erneut eingebunden: ' + mountedReq.length);
+    // Rückfall: einzeln im Auswahlfenster
+    await filmeRow.first().click();
+    await page.waitForSelector('#netshare-tree[open]', { timeout: 10000 });
+    await page.click('#nt-single');
+    await page.waitForSelector('#folder-picker[open]', { timeout: 10000 });
     await page.waitForFunction(dir => document.getElementById('picker-chosen').textContent === 'Ordner: ' + dir, filme, { timeout: 10000 })
       .catch(async () => problems.push('Auswahlfenster nicht in der Freigabe: ' + await page.textContent('#picker-chosen')));
-    await page.locator('#picker-list .picker-dir', { hasText: 'Kinder' }).click();
-    await page.waitForFunction(dir => document.getElementById('picker-chosen').textContent === 'Ordner: ' + dir, path.join(filme, 'Kinder'), { timeout: 10000 })
-      .catch(async () => problems.push('Unterordner nicht geöffnet: ' + await page.textContent('#picker-chosen')));
-    if (SHOTS) await page.locator('#folder-picker').screenshot({ path: path.join(SHOTS, 'netzfreigabe-unterordner.png') });
-    await page.click('#picker-ok');
-    await page.waitForFunction(() => !document.querySelector('#folder-picker[open]'), null, { timeout: 10000 })
-      .catch(async () => problems.push('Auswahlfenster bleibt offen: ' + await page.textContent('#picker-status')));
-    const dirs = await page.evaluate(() => window.AtlasLokal.folders());
-    if (JSON.stringify(dirs) !== JSON.stringify([serien, path.join(filme, 'Kinder')])) problems.push('Archivordner: ' + JSON.stringify(dirs));
-    await page.waitForFunction(() => /nas\.local \/ Filme \/ Kinder/.test(document.getElementById('lokal-archive-folders').textContent), null, { timeout: 10000 })
-      .catch(async () => problems.push('Unterordnerzeile: ' + await page.textContent('#lokal-archive-folders')));
+    await page.keyboard.press('Escape');
     // bekannte Server im Dialog über „Netzfreigabe einbinden“
     await page.click('#lokal-archive-share');
     await page.waitForSelector('#netshare-dialog[open]', { timeout: 10000 });
@@ -114,5 +164,5 @@ async function waitFor(url, seconds) {
     fs.rmSync(home, { recursive: true, force: true });
   }
   if (problems.length) { console.error('FEHLER\n' + problems.join('\n')); process.exit(1); }
-  console.log('OK Netzfreigabe: „Weitere …“ mit gespeicherter Anmeldung, Unterordner per Auswahlfenster, bekannte Server');
+  console.log('OK Netzfreigabe: „Weitere …“ mit gespeicherter Anmeldung, mehrere Unterordner im Ordnerbaum, Austragen, Auswahlfenster als Rückfall, bekannte Server');
 })();

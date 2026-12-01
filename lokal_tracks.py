@@ -113,6 +113,7 @@ def run_once(root, stop=None, pause=PAUSE, probe=None, event=None):
             STATE['last_error'] = 'ffprobe fehlt – Tonspuren lassen sich nicht lesen (Einstellungen → Werkzeuge)'
             return dict(STATE)
         folders = lokal.dirs(root)
+        skip = lokal.excludes(root)          # 0.6.256: in ausgeschlossenen Unterordnern wird nie etwas geschrieben
         down = set()
         for row in rows:
             if stop is not None and stop.is_set():
@@ -121,7 +122,7 @@ def run_once(root, stop=None, pause=PAUSE, probe=None, event=None):
             if folder in down:
                 continue
             path = row.get('path') or ''
-            if not lokal.allowed(path, folders):
+            if not lokal.allowed(path, folders) or any(lokal._inside(path, e) for e in skip):
                 continue
             try:
                 here = os.path.isfile(path)

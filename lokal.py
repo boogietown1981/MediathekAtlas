@@ -191,18 +191,71 @@ def dirs(root):
 
 def set_dirs(root, values):
     """Ordner speichern; ein entfernter Ordner nimmt seine Titel aus dem Katalog (Dateien bleiben unberührt)."""
+    return apply_folders(root, values)[0]
+
+
+MAX_EXCLUDES = 200
+
+
+def _inside(path, folder):
+    """Liegt ``path`` im Ordner ``folder`` (oder ist es)? Reiner Textvergleich der Pfade, ohne Zugriff aufs Laufwerk."""
+    path, folder = str(path or '').rstrip('/\\'), str(folder or '').rstrip('/\\')
+    return bool(folder) and (path == folder or path.startswith(folder + '/') or path.startswith(folder + '\\'))
+
+
+def excludes(root):
+    """0.6.256 (Björn 1.12.: Privatvideos in einer Freigabe): Unterordner eingetragener Ordner, die nie eingelesen werden."""
+    db = _connect(root)
+    try:
+        try:
+            value = json.loads(_get(db, 'excludes', '[]'))
+        except ValueError:
+            value = []
+        return [str(v) for v in value if isinstance(v, str)]
+    finally:
+        db.close()
+
+
+def apply_folders(root, values, exclude=None):
+    """Archivordner und ausgeschlossene Unterordner speichern. Titel eines entfernten Ordners oder aus einem
+    ausgeschlossenen Unterordner kommen sofort aus der Datenbank (Dateien bleiben unberührt); ohne ``exclude`` bleiben die
+    bisherigen Ausschlüsse, soweit sie noch in einem Ordner liegen. Gibt (Ordner, Ausschlüsse, entfernte Einträge) zurück."""
     new = clean_dirs(values)
+    old_ex = excludes(root) if exclude is None else exclude
+    if isinstance(old_ex, str):
+        old_ex = old_ex.splitlines()
+    ex = []
+    for value in list(old_ex or [])[:MAX_EXCLUDES * 2]:
+        text = str(value or '').strip()
+        if not text or not Path(text).is_absolute():
+            continue
+        text = str(Path(text))
+        # nur echte Unterordner eines eingetragenen Ordners; ein Ordner selbst wird ausgetragen, nicht ausgeschlossen
+        if text not in ex and text not in new and any(_inside(text, f) for f in new):
+            ex.append(text)
+    ex = ex[:MAX_EXCLUDES]
     db = _connect(root)
     try:
         with db:
             _set(db, 'dirs', json.dumps(new))
-            gone = [r[0] for r in db.execute('SELECT DISTINCT folder FROM lokal_items') if r[0] not in new]
-            for folder in gone:
-                db.execute('DELETE FROM lokal_items WHERE folder=?', (folder,))
+            _set(db, 'excludes', json.dumps(ex))
+            removed = []
+            for iid, kind, path, folder in db.execute('SELECT id, kind, path, folder FROM lokal_items').fetchall():
+                if folder not in new or (kind != 'series' and path and any(_inside(path, e) for e in ex)):
+                    removed.append(iid)
+            for start in range(0, len(removed), 400):
+                part = removed[start:start + 400]
+                db.execute('DELETE FROM lokal_items WHERE id IN (%s)' % ','.join('?' * len(part)), part)
+            # eine Serie ohne verbleibende Folge geht mit
+            empty = [r[0] for r in db.execute("SELECT s.id FROM lokal_items s WHERE s.kind='series' AND NOT EXISTS("
+                                               "SELECT 1 FROM lokal_items e WHERE e.series_id=s.id)")]
+            for iid in empty:
+                db.execute('DELETE FROM lokal_items WHERE id=?', (iid,))
+            removed += empty
             _set(db, 'next_attempt', 0)
     finally:
         db.close()
-    return new
+    return new, ex, removed
 
 
 def allowed(path, folders):
@@ -600,10 +653,12 @@ def _people(nfo):
 
 # ------------------------------------------------------------------ Einlesen
 
-def walk(folder, deadline=None, stats=None):
+def walk(folder, deadline=None, stats=None, skip=()):
     """Videodateien unterhalb des Ordners: [(Pfad, Größe, Änderungszeit, Videos im selben Ordner)].
     Folgt keinen symbolisch verknüpften Ordnern, überspringt Papierkörbe, Extras und Beispiele.
-    ``stats['small']``: übergangene Videos unter MIN_SIZE (0.6.153: in der Oberfläche genannt)."""
+    ``stats['small']``: übergangene Videos unter MIN_SIZE (0.6.153: in der Oberfläche genannt).
+    ``skip``: ausgeschlossene Unterordner (0.6.256) – dort wird nicht hineingeschaut."""
+    skip = {str(x).rstrip('/\\') for x in skip or ()}
     out, stack = [], [folder]
     while stack:
         if deadline and time.monotonic() > deadline:
@@ -617,7 +672,7 @@ def walk(folder, deadline=None, stats=None):
         for entry in entries:
             try:
                 if entry.is_dir(follow_symlinks=False):
-                    if not SKIP_DIR.match(entry.name):
+                    if not SKIP_DIR.match(entry.name) and entry.path.rstrip('/\\') not in skip:
                         stack.append(entry.path)
                 elif entry.is_file(follow_symlinks=False) and os.path.splitext(entry.name)[1].lower() in VIDEO \
                         and not SKIP_FILE.search(entry.name):
@@ -656,6 +711,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
     finally:
         db.close()
     folders = dirs(root)
+    skip = excludes(root)
     _PROGRESS.clear()
     _PROGRESS.update(started=now, folders=len(folders), folder_no=0, folder='', files=0, done=0)
     try:
@@ -676,7 +732,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 continue
             try:
                 small = {}
-                files = walk(folder, deadline, small)
+                files = walk(folder, deadline, small, [e for e in skip if _inside(e, folder)])
                 entry['small'] = small.get('small', 0)
             except TimeoutError:
                 entry['incomplete'] = True
@@ -1413,6 +1469,7 @@ def state(root):
                     e['waiting'] = True      # 0.6.193: wird in diesem Lauf oder direkt danach eingelesen
         return {'running': _ACTIVE, 'queued': _AGAIN, 'progress': dict(_PROGRESS) if _ACTIVE else {}, 'auto': bool(hours), 'rhythm': hours, 'rhythm_label': RHYTHM_LABEL[hours],
                 'rhythms': [{'hours': h, 'label': RHYTHM_LABEL[h]} for h in RHYTHMS], 'dirs': configured,
+                'excludes': excludes(root),
                 'last_attempt': float(_get(db, 'last_attempt', '0') or 0), 'last_success': float(_get(db, 'last_success', '0') or 0),
                 'next_attempt': float(_get(db, 'next_attempt', '0') or 0), 'last_result': _get(db, 'last_result', 'never'),
                 'last_error': _get(db, 'last_error'), 'folders': summary,

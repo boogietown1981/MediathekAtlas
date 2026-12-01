@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import download_retry,metadata,provider_stats,imdb_archive,artwork,negative_cache,http_timing,portal_title,job_queue,netcheck,task_control,ui_prefs,unified_index,portal_snapshot,download_quality,categories
 import core, downloads, runtime_tools, catalog, catalog_service, diagnostics, series_download, access, meshjournal, meshpeer, streaming, local_library, subscriptions, netzkino, video_backfill, portal_sources, portal_control, archive_companion, portal_metadata_policy, netzkino_details, yt_dlp_probe, netzkino_enrichment, netzkino_downloads, ytdl_bridge, pluto, pluto_downloads, pluto_enrichment, justwatch, justwatch_downloads, justwatch_enrichment, rakuten, rakuten_downloads, rakuten_enrichment, youtube, youtube_downloads, youtube_enrichment, live_tv, db_backup, archive_downloads, joyn, joyn_enrichment, toggo, toggo_enrichment,crunchyroll,crunchyroll_enrichment,samsung_tvplus, plex, plex_downloads, plex_enrichment, servustv, servustv_enrichment, servustv_downloads, redbulltv, redbulltv_enrichment, redbulltv_downloads, dmax, dmax_enrichment, filmfriend, filmfriend_enrichment, dailyme, dailyme_enrichment, sender_live, rtlplus, rtlplus_enrichment, youtube_abos, youtube_discover, epg
-import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
+import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_purge,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
 from version import VERSION
 from contextlib import contextmanager
 import storage_locations
@@ -1534,12 +1534,14 @@ def get_lokal_platform(self,path):
 @ROUTES.post('/api/lokal-dirs')
 def post_lokal_dirs(self,path,d):
     # 0.6.153: Eingabefehler (relativer Pfad, Laufwerkswurzel) als Antwort, nicht als ERROR im Protokoll
-    try:folders=lokal.set_dirs(ROOT,d.get('dirs') or '')
+    # 0.6.256: optional die ausgeschlossenen Unterordner; Ausgetragenes verschwindet auch aus Verlauf, Kinderecke, Personen
+    try:folders,_,removed=lokal.apply_folders(ROOT,d.get('dirs') or '',d.get('excludes') if 'excludes' in d else None)
     except ValueError as e:return self.send({'error':str(e)},400)
+    purged=lokal_purge.purge(ROOT,removed,db) if removed else {}
     local_titles.invalidate();unified_index.invalidate(soft=True)
     started=lokal.start_sync(ROOT) if folders else False
     diagnostics.event('lokal_dirs_saved',folders=len(folders),started=started)
-    return self.send({**lokal.state(ROOT),'started':started})
+    return self.send({**lokal.state(ROOT),'started':started,'removed':len(removed),'purged':purged})
 
 # 0.6.214 (Björn 1.12.2026, Entscheidung Schlüsselbund): Netzfreigaben durchsuchen und einbinden (netshares.py, macOS)
 @ROUTES.get('/api/netshares')
@@ -1601,7 +1603,8 @@ def post_netshares_remove(self,path,d):
     try:point=netshares.remove(ROOT,str(d.get('id') or ''))
     except ValueError as e:return self.send({'error':str(e)},400)
     # 0.6.253: auch Unterordner der Freigabe austragen (sonst blieben sie als „nicht erreichbar“ stehen)
-    lokal.set_dirs(ROOT,[x for x in lokal.dirs(ROOT) if not netshares.inside(x,point)])
+    removed=lokal.apply_folders(ROOT,[x for x in lokal.dirs(ROOT) if not netshares.inside(x,point)])[2]
+    if removed:lokal_purge.purge(ROOT,removed,db)
     local_titles.invalidate();unified_index.invalidate(soft=True)
     return self.send({**lokal.state(ROOT),'netshares':netshares.state(ROOT)})
 

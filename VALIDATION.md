@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.256 – Netzfreigabe-Ordnerbaum (1. Dezember 2026)
+- Cloud: test_v06256 (Ausschluss: Einträge weg, Ordner beim Einlesen nicht betreten, Verlauf/Kinderprofil/Kinderecke/Personen bereinigt, Ausschlüsse nur innerhalb, Spurenlauf meidet sie), netshare_more.cjs mit Bildschirmfoto, volle Suite, Node-, Klicktests.
+- Mac (Björns NAS): „Weitere …“ → „Filme“ → „Weiter: Ordner wählen …“ → zwei Ordner ankreuzen, einen Unterordner ausschließen → Zusammenfassung → bestätigen; Privatvideos tauchen nirgends auf; „Ordner wählen …“ an der ganz eingetragenen Freigabe → Unterordner abhaken → Titel weg aus Katalog, Weiterschauen, Kinderecke, Personenseite.
+
 ## 0.6.255 – YouTube-Dateinamen (1. Dezember 2026)
 - Cloud: test_v06255 (Björns Titel → „2026-11-19 - LIVE Kinder lernen Schwimmen & Spielen im Pool - Wasserspaß, Lernvideo, Familie Vania.mp4“, gleicher Name anderes Video „(2)“/„(3)“, dasselbe Video bleibt erkannt, NFO-Kennung, Vorhanden-Prüfung „Teil 2“), volle Suite, Node-, Klicktests.
 - Mac: ein Abo-Video laden → Name ohne [Kennung], NFO mit <uniqueid type="youtube">; vorhandene Abo-Dateien unverändert und weiter als geladen erkannt. Download-NFO mit Ton ohne Untertitel → Untertitel ergänzt; Personenseite bei ausgehängter Freigabe zeigt Archivfilme; Avengers-Filmreihe: 2012 vorhanden.
