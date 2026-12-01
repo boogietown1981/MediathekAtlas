@@ -388,7 +388,11 @@ class Service:
             with self.db() as c:foreign=catalog.foreign_identity_moves(c)
             if self._release_foreign(foreign,label) is None:return done
             # 0.6.216 (Brokenwood): verwaiste Gäste zuerst zurück zu ihrer Kennung; die Läufe unten setzen sie neu zu
-            with self.db() as c:released=catalog.release_guests(c,catalog.orphan_guests(c))
+            # 0.6.232 (BEFUND-06231 Z1): zuerst direkt zu den umgezogenen Gastgebern (gleicher Titel, gleiches Thema, eine Kachel)
+            with self.db() as c:
+                rehomed,orphans=catalog.rehome_orphans(c,catalog.orphan_guests(c))
+                released=catalog.release_guests(c,orphans)
+            if rehomed:diagnostics.event('catalog_orphan_guests_rehomed',works=rehomed,run=label)
             if released:diagnostics.event('catalog_orphan_guests_released',works=released,run=label)
             # 0.6.202: danach bestätigte Folgen weichender Kennungen in die Kachel der führenden (Kennung bleibt)
             with self.db() as c:tiles=catalog.topic_tile_moves(c)
@@ -407,7 +411,7 @@ class Service:
             more=[];fresh=None;seconds={}
             for rule in (catalog.edition_tile_moves,catalog.small_db_tile_moves,catalog.ended_db_tile_moves,
                          catalog.wikidata_tile_moves,catalog.generic_topic_tile_moves,catalog.sender_db_tile_moves,
-                         catalog.db_pair_tile_moves):
+                         catalog.db_pair_tile_moves,catalog.tiny_beside_tile_moves):
                 started=time.monotonic()
                 with self.db() as c:
                     if fresh is None:fresh=catalog._series_tiles(c)

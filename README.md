@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.232: weniger Einzelkacheln
+- Einzelne Folgen, die unter einer abweichenden Datenbank-Angabe neben ihrer Sendung standen (z. B. „ZDF.reportage“, „NETZ NATUR“), erscheinen in der Kachel der Sendung.
+
 ## Neu in 0.6.231: weniger doppelte Kacheln bei Archivsendungen
 - Alte Sendungen aus dem Archiv (z. B. SRF „Schauplatz“, „Netto“, „Antenne“) und Reihen, die unter zwei Datenbanken geführt werden, erscheinen als eine Kachel.
 

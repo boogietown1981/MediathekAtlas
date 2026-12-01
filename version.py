@@ -1,2 +1,2 @@
 """Single source for the application version used by server, packages and builds."""
-VERSION='0.6.231'
+VERSION='0.6.232'

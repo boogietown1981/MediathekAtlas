@@ -1722,6 +1722,33 @@ def release_guests(c,wids):
         done+=c.execute('UPDATE works SET show_key=?,meta=? WHERE id=?',(own or row[1],json.dumps(m),wid)).rowcount
     return done
 
+def rehome_orphans(c,wids):
+    """0.6.232 (BEFUND-06231 Z1, „Vanished – Vertraust du ihm“: die Gastgeber wechselten durch die Erkennung die Kachel, ohne dass
+    der Gast mitzog; der Lauf löste ihn als verwaist und ended_db_tile_moves setzte ihn gleich wieder zu – Pendeln): ein verwaister
+    Gast zieht direkt (als Gast) in die Kachel seiner Gastgeber, wenn es genau eine andere Kachel mit Nicht-Gästen gleichen Titels und
+    gleichen führenden Themas gibt und die Sender passen (channel_fits). Sonst bleibt er für release_guests. → (umgezogen, Rest)."""
+    by_show={}
+    for wid in wids:
+        row=c.execute('SELECT show_key,title,topic FROM works WHERE id=?',(wid,)).fetchone()
+        if row:by_show.setdefault(row[0],[]).append((wid,row[1],row[2]))
+    moved=0;rest=[]
+    for old,items in by_show.items():
+        titles=sorted({t for _,t,_ in items if t})
+        topics={topic_key(tp) for _,_,tp in items}
+        target=None
+        if titles and len(topics)==1:
+            cands={show for show,topic in c.execute("""SELECT show_key,topic FROM works WHERE kind='series' AND show_key!=?
+                    AND COALESCE(show_key,'')!='' AND (NOT json_valid(meta) OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+                    AND title IN (%s)"""%','.join('?'*len(titles)),(old,*titles)) if topic_key(topic) in topics}
+            if len(cands)==1:
+                target=cands.pop()
+                channels=_tile_channels(c,{old,target})
+                if not channel_fits(channels.get(old),channels.get(target)):target=None
+        if not target:
+            rest+=[w for w,_,_ in items];continue
+        for wid,_,_ in items:moved+=c.execute('UPDATE works SET show_key=? WHERE id=?',(target,wid)).rowcount
+    return moved,rest
+
 def orphan_guests(c):
     """0.6.216: Gäste in Kacheln ohne einen einzigen Gastgeber (Brokenwood seit 0.6.207). [work id]."""
     out=[]
@@ -4317,6 +4344,43 @@ def db_pair_tile_moves(c,tiles=None):
         if info[0][1] and info[1][1] and abs(info[0][1]-info[1][1])>DB_PAIR_YEARS:continue
         if not generic_pair_evidence(c,a,b,k):continue
         plan.append((a,b) if tiles[a]['works']<tiles[b]['works'] or tiles[a]['works']==tiles[b]['works'] and a<b else (b,a))
+    return _fitting_moves(c,plan)
+
+TINY_BESIDE_HOST_MIN=20   # Werke der großen Kachel
+TINY_BESIDE_FACTOR=5      # die große Kachel hat mindestens so viel mal mehr Werke
+
+def tiny_beside_tile_moves(c,tiles=None):
+    """0.6.232 (probe_06231_rest „jahre_db“/„themen“: „ZDF.reportage“ TMDB 176 + TVDB 1 (1994), „NETZ NATUR“ TVDB 103 + IMDb 1 unter
+    „3sat“, „Hessenreporter“, „Land der Berge“, „Literaturclub“ TMDB 176 + IMDb 4, „ARTE Reportage“ TVDB 299 + TMDB 2 …): eine winzige
+    reine Datenbank-Kachel (< TINY_DB_TILE Werke, eine Kennung, nichts manuell) neben genau einer großen Kachel desselben Namens
+    (≥ TINY_BESIDE_HOST_MIN und ≥ TINY_BESIDE_FACTOR-mal so viele Werke) – anders als small_db_tile_moves darf die große eine
+    Datenbank-Kennung tragen. Gleiches führendes Thema genügt; trägt die kleine nur ein Rubrik-Thema („3sat“, „Dokumentationen“),
+    braucht es den Beleg wie generic (Folgentitel/Laufzeit). Andere echte Themen bleiben getrennt (Nordmagazin – Land und Leute,
+    Wir im Saarland – Service, Frontal 21, My Move 3). Name ≥ SENDER_DB_MIN_KEY Zeichen, familiengleich. Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    import metadata
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1:continue
+        k=next(iter(t['keys']))
+        if len(k)>=SENDER_DB_MIN_KEY:by_key.setdefault(k,[]).append(show)
+    plan=[]
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        small,big=sorted(shows,key=lambda s:(tiles[s]['works'],s))
+        ts,tb=tiles[small],tiles[big]
+        if ts['db']!=ts['works'] or ts['works']>=TINY_DB_TILE or 'manual' in ts['states']:continue
+        if tb['works']<max(TINY_BESIDE_HOST_MIN,TINY_BESIDE_FACTOR*ts['works']):continue
+        gs,lead=max(ts['groups'].items(),key=lambda x:x[1])
+        if lead!=ts['works']:continue
+        gb,_=max(tb['groups'].items(),key=lambda x:x[1])
+        if gs[0]!=gb[0]:
+            topic=sorted(ts['raw'].get(gs[0],{''}))[0]
+            if not topic or not metadata.generic_topic(topic) or not generic_pair_evidence(c,small,big,k):continue
+        if c.execute("""SELECT COUNT(DISTINCT json_extract(meta,'$.provider')||':'||json_extract(meta,'$.reference_id')) FROM works
+                WHERE kind='series' AND show_key=?""",(small,)).fetchone()[0]!=1:continue
+        plan.append((small,big))
     return _fitting_moves(c,plan)
 
 def _fitting_moves(c,plan):
