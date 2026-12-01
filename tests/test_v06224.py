@@ -59,7 +59,7 @@ class Order(unittest.TestCase):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
         start = src.index('def _topic_majority_pass')
         body = src[start:src.index('def requeue_sender_majority')]
-        self.assertLess(body.index('catalog.small_db_tile_moves(c)'), body.index('catalog.stale_guest_identity_moves(c)'))
+        self.assertLess(body.index('catalog.small_db_tile_moves'), body.index('catalog.stale_guest_identity_moves(c)'))
         self.assertLess(body.index('catalog.foreign_identity_moves(c)'), body.index('catalog.orphan_guests(c)'))
         self.assertIn('names=[[f,i,n]', src)
         cleaned = diagnostics.clean({'names': [['PULS', 'TMDB:206710', 31], ['Rundschau', 'TVDB:323197', 8]]})

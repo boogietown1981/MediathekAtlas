@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.228 – Rubrik-Themen und Kachel-Lauf (1. Dezember 2026)
+- Automatisch: tests/test_v06228.py (Wildes Indochina, Irlands Küsten in beide Richtungen, stabil gegen alle Kachel-Regeln; nicht bei kurzem Namen, zwei echten Themen, zwei Datenbank-Kacheln, familienfremd, manuell; gemeinsame Lesung im Lauf), angepasste Quelltext-Tests 0.6.222/0.6.224/0.6.227, gesamte Suite, Node- und Browsertests. Am Mac: probe_06228_kacheln.py, PRUEFLISTE in releases/0.6.228.
+
 ## 0.6.227 – Korrektur Mac-Befund 0.6.226 (1. Dezember 2026)
 - Automatisch: tests/test_v06227.py (ganze Reihe nach ended_db_tile_moves behält Kennung; identified-Gäste neben bestätigten Folgen behalten sie; Helix weiter gelöst; Tagesgespräch BR ← SRF abgewiesen), test_v06226 angepasst, gesamte Suite, Node- und Browsertests; Laufzeit foreign_identity_moves an synthetischer DB (322k Serienwerke) 3,4 s. Am Mac: probe_06227_kacheln.py, PRUEFLISTE in releases/0.6.227.
 

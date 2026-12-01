@@ -401,24 +401,24 @@ class Service:
             for start in range(0,len(same),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,same[start:start+300])
                 if self.stop.is_set():return done
-            # 0.6.208 (Probe 06207): Kacheln nur aus Sendungsausgaben in die Kachel der Datenbank-Reihe derselben Sendung
-            with self.db() as c:eds=catalog.edition_tile_moves(c)
-            for start in range(0,len(eds),300):
-                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,eds[start:start+300])
-                if self.stop.is_set():return done
-            # 0.6.222 (probe_06221_rest): winzige Datenbank-Kacheln (< 5 Folgen) in die große Ausgaben-Kachel derselben Sendung
-            with self.db() as c:tiny=catalog.small_db_tile_moves(c)
-            for start in range(0,len(tiny),300):
-                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiny[start:start+300])
-                if self.stop.is_set():return done
-            # 0.6.226 (probe_06225_rest): Kachel einer lange beendeten IMDb-Reihe bzw. einer Wikidata-Kennung in die Ausgaben-Kachel
-            with self.db() as c:
-                fresh=catalog._series_tiles(c)        # 0.6.227: eine Lesung für beide Regeln (Kachel-Lauf 63 s)
-                more=catalog.ended_db_tile_moves(c,fresh)+catalog.wikidata_tile_moves(c,fresh)
-            for start in range(0,len(more),300):
-                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,more[start:start+300])
-                if self.stop.is_set():return done
-            tiles=tiles+same+eds+tiny+more
+            # 0.6.208 edition, 0.6.222 tiny, 0.6.226 ended/wikidata, 0.6.228 generic: Kachel-Regeln auf Sendungsebene.
+            # 0.6.228 (BEFUND-06227: jede Regel las den Bestand einzeln, 7–11 s je Regel): eine gemeinsame Lesung der Serienkacheln,
+            # neu gelesen nur, nachdem eine Regel etwas umgehängt hat; Dauer je Regel im Ereignis catalog_tile_rules_seconds
+            more=[];fresh=None;seconds={}
+            for rule in (catalog.edition_tile_moves,catalog.small_db_tile_moves,catalog.ended_db_tile_moves,
+                         catalog.wikidata_tile_moves,catalog.generic_topic_tile_moves):
+                started=time.monotonic()
+                with self.db() as c:
+                    if fresh is None:fresh=catalog._series_tiles(c)
+                    found=rule(c,fresh)
+                for start in range(0,len(found),300):
+                    with self.db() as c:tiled+=catalog.apply_topic_tiles(c,found[start:start+300])
+                    if self.stop.is_set():return done
+                if found:fresh=None
+                more+=found
+                seconds[rule.__name__.replace('_tile_moves','')]=round(time.monotonic()-started,1)
+            diagnostics.event('catalog_tile_rules_seconds',run=label,seconds=seconds,moves=len(more))
+            tiles=tiles+same+more
             # 0.6.224 (BEFUND-06223 H1): Gäste mit lange beendeter IMDb-Reihe erst NACH den Kachel-Läufen, die sie zu Gästen machen
             with self.db() as c:stale=catalog.stale_guest_identity_moves(c)
             if self._release_foreign(stale,label) is None:return done

@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.228: weniger doppelte Doku-Kacheln
+- Dokumentationen, die einmal unter einer Rubrik („Natur“, „Reise“, „Dokumentationen“) und einmal unter ihrem Namen standen, erscheinen als eine Kachel.
+
 ## Neu in 0.6.227: Korrektur
 - Wiederholte Serien behalten ihre Serieninformationen, wenn ihre Kachel mit der Sendung zusammengelegt wird.
 

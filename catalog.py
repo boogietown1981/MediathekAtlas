@@ -3989,7 +3989,7 @@ def sibling_tile_moves(c,limit=2000):
 
 EDITION_STATES=('format','review','retry','pending')
 
-def edition_tile_moves(c):
+def edition_tile_moves(c,tiles=None):
     """0.6.208 (Probe 06207 nach 0.6.207: 539 Doppelkacheln, davon ~375 eine Kachel nur aus Sendungsausgaben – Landesschau
     Baden-Württemberg 76 neben IMDb 9.104, NDR Info, Hamburg Journal, Kulturzeit, WDR aktuell …): eine Kachel, die nur
     Sendungseinträge ohne Datenbank-Kennung hält (Zustand format/offen, Kennung Sender/„Sendung“/MediathekViewWeb/keine), alle unter
@@ -3999,7 +3999,7 @@ def edition_tile_moves(c):
     0.6.209 (Mac-Vorschau 0.6.208): der Sender der Einträge muss unter den Sendern der Gastgeber-Kachel sein („Rundschau“ BR ≠
     TVDB-Kachel der SRF-Rundschau); ein Thema führt mit ≥ 90 % der Einträge (Sportschau: 1 Eintrag unter „Sportschau Olympia 2026“).
     0.6.210 (Mac-Vorschau 0.6.209): gesperrt nur familienfremd (channel_families) – MDR Garten ARD/MDR, Sesamstraße NDR/KiKA ziehen."""
-    tiles=_series_tiles(c)
+    tiles=_series_tiles(c) if tiles is None else tiles
     hosts={}
     for show,t in tiles.items():
         if not t['db']:continue
@@ -4148,6 +4148,42 @@ def wikidata_tile_moves(c,tiles=None):
         n,other=plain.get(g,(0,None))
         if not other or other==show:continue
         plan.append((other,show) if t['works']>=n else (show,other))
+    return _fitting_moves(c,plan)
+
+GENERIC_PAIR_MIN_KEY=10   # Zeichen des Titelschlüssels; kürzere Namen („Indien“, „Vietnam“, „Psycho“) sind zu mehrdeutig
+
+def generic_topic_tile_moves(c,tiles=None):
+    """0.6.228 (probe_06227_rest, „themen“: 3sat „Wildes Indochina“ IMDb 6 unter „Filme, Dokus, Kabarett“ + Sendung 3 unter „Natur“,
+    „Big Pacific“ TVDB 4 (ZDFinfo) + Sendung 4 (3sat, „Natur“), „Techno House Deutschland“, „Mobutu“, „Aufschneider“ … – rund 30
+    Fälle): zwei Kacheln desselben Namens, von denen mindestens eine nur ein Rubrik-Thema trägt („Natur“, „Reise“, „Dokumentationen“,
+    „Film“, ARTE-Rubriken), werden eine, wenn es zu dem Namen genau eine Datenbank-Kachel (eine Kennung) und genau eine Kachel ohne
+    Datenbank-Kennung gibt, der Name eindeutig genug ist (≥ GENERIC_PAIR_MIN_KEY Zeichen), die Sender familiengleich sind und nichts
+    manuell bestätigt ist. Die kleinere steht in der größeren (gleich groß: in der Datenbank-Kachel). Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    import metadata
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1 or 'manual' in t['states']:continue
+        k=next(iter(t['keys']))
+        if len(k)<GENERIC_PAIR_MIN_KEY:continue
+        by_key.setdefault(k,[]).append(show)
+    plan=[]
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        db=[s for s in shows if tiles[s]['db'] and tiles[s]['db']==tiles[s]['works']]
+        plain=[s for s in shows if not tiles[s]['db'] and not tiles[s].get('wikidata')]
+        if len(db)!=1 or len(plain)!=1:continue
+        d,p=db[0],plain[0]
+        topics=[]
+        for s in (d,p):
+            raw=tiles[s]['raw'];g,_=max(tiles[s]['groups'].items(),key=lambda x:x[1])
+            topics.append(sorted(raw.get(g[0],{''}))[0])
+        if topics[0] and topics[1] and topic_key(topics[0])==topic_key(topics[1]):continue     # gleiches Thema: andere Regeln
+        if not any(metadata.generic_topic(t) for t in topics if t):continue
+        if c.execute("""SELECT COUNT(DISTINCT json_extract(meta,'$.provider')||':'||json_extract(meta,'$.reference_id')) FROM works
+                WHERE kind='series' AND show_key=?""",(d,)).fetchone()[0]!=1:continue
+        plan.append((p,d) if tiles[p]['works']<=tiles[d]['works'] else (d,p))
     return _fitting_moves(c,plan)
 
 def _fitting_moves(c,plan):

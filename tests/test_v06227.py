@@ -58,7 +58,7 @@ class V2Reverted(base.Base):
 class Speed(unittest.TestCase):
     def test_one_tile_read(self):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn('catalog.ended_db_tile_moves(c,fresh)+catalog.wikidata_tile_moves(c,fresh)', src)
+        self.assertIn('found=rule(c,fresh)', src)
 
 
 if __name__ == '__main__':

@@ -128,7 +128,7 @@ class SiblingThrottle(unittest.TestCase):
     def test_signature_gate(self):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("if sig==getattr(self,'_sibling_sig',None):return 0", src)
-        self.assertIn('catalog.small_db_tile_moves(c)', src)
+        self.assertIn('catalog.small_db_tile_moves', src)
 
 
 if __name__ == '__main__':

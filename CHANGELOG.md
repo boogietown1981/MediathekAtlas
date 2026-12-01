@@ -1,3 +1,8 @@
+## 0.6.228 – Doppelkacheln mit Rubrik-Thema, schnellerer Kachel-Lauf (BEFUND-06227); auf 0.6.227
+- Neue Kachel-Regel `catalog.generic_topic_tile_moves`: zwei Kacheln desselben Namens, von denen mindestens eine nur ein Rubrik-Thema trägt („Natur“, „Reise“, „Dokumentationen“, „Film“, ARTE-Rubriken), werden eine – nur bei genau einer Datenbank-Kachel (eine Kennung) und einer Kachel ohne Datenbank-Kennung, Name ≥ 10 Zeichen (nicht „Indien“, „Vietnam“), familiengleich, nichts manuell. Die kleinere steht in der größeren. Anlass: probe_06227_rest „themen“ (Wildes Indochina, Big Pacific, Techno House Deutschland, Mobutu, Aufschneider, Irlands Küsten … ~30).
+- Kachel-Lauf: edition, tiny, ended, wikidata und generic teilen eine Lesung der Serienkacheln (neu gelesen nur nach einer Änderung); Dauer je Regel im Ereignis `catalog_tile_rules_seconds`.
+- Vorschau-Probe werkzeuge/probe_06228_kacheln.py mit Abschnitt „gruende“ (je verbleibender Doppelkachel: Kennungen, IMDb-Jahre/-Art, Gastgeber-Prüfung). tests/test_v06228.py.
+
 ## 0.6.227 – Korrektur BEFUND-06226 (K1); auf 0.6.226
 - K1: `stale_guest_identity_moves` (Helix-Regel) nimmt nur noch winzigen IMDb-Kennungen (< 5 Werke insgesamt) ohne jede bestätigte Folge die Kennung (Helix, Märchen). „Reihe beendet, später gesendet“ allein ist kein Beleg – Wiederholungen sind normal. In 0.6.226 verloren so nach ended_db_tile_moves 192 Werke die Kennung, darunter echte Serien („Die langen großen Ferien“ 21, „Karen in Action“ 7). ended_db_tile_moves legt die Kacheln weiter zusammen, die Kennungen bleiben.
 - V2 aus 0.6.226 zurückgenommen: Senderkennungen (ARD/ZDF Mediathek) als Vorlage wieder nur für Sender ihrer Familie (die Minderheits-Ausnahme übernahm den alten Fehler Tagesgespräch BR ← SRF und half Kafka nicht).
