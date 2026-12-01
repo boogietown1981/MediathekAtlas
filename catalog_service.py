@@ -397,17 +397,24 @@ class Service:
         return freed
     def _topic_majority_pass(self,label):
         self._topic_pass_complete=False
+        # 0.6.243 (Laufzeit je Schritt, Koordinator 1.12.: Kachel-Lauf 46–50 s, die Regeln nur ~16 s): Dauer jedes Abschnitts
+        phase={};mark=[time.monotonic()]
+        def lap(name):
+            now=time.monotonic();phase[name]=round(phase.get(name,0)+now-mark[0],1);mark[0]=now
         try:
             with self.db() as c:
                 moves=catalog.topic_majority_moves(c)
+            lap('majority_read')
             done=0
             for start in range(0,len(moves),300):
                 with self.db() as c:done+=catalog.apply_topic_majority(c,moves[start:start+300])
                 if self.stop.is_set():return done
+            lap('majority_write')
             # 0.6.223 (BEFUND-06222 R1/R2/Helix): fremde Kennungen lösen – familienfremde Werke unter einer Datenbank-Kennung und
             # Gäste mit lange beendeter IMDb-Reihe werden Beitrag ihrer gleichnamigen Sendung
             with self.db() as c:foreign=catalog.foreign_identity_moves(c)
             if self._release_foreign(foreign,label) is None:return done
+            lap('foreign')
             # 0.6.216 (Brokenwood): verwaiste Gäste zuerst zurück zu ihrer Kennung; die Läufe unten setzen sie neu zu
             # 0.6.232 (BEFUND-06231 Z1): zuerst direkt zu den umgezogenen Gastgebern (gleicher Titel, gleiches Thema, eine Kachel)
             with self.db() as c:
@@ -415,12 +422,15 @@ class Service:
                 released=catalog.release_guests(c,orphans)
             if rehomed:diagnostics.event('catalog_orphan_guests_rehomed',works=rehomed,run=label)
             if released:diagnostics.event('catalog_orphan_guests_released',works=released,run=label)
+            lap('orphans')
             # 0.6.202: danach bestätigte Folgen weichender Kennungen in die Kachel der führenden (Kennung bleibt)
             with self.db() as c:tiles=catalog.topic_tile_moves(c)
+            lap('topic_tiles_read')
             tiled=0
             for start in range(0,len(tiles),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiles[start:start+300])
                 if self.stop.is_set():return done
+            lap('topic_tiles_write')
             # 0.6.204 (BEFUND-06203, Brokenwood): danach eine Kachel je Datenbank-Serienkennung
             with self.db() as c:same=catalog.identity_tile_moves(c)
             for start in range(0,len(same),300):
@@ -429,6 +439,7 @@ class Service:
             # 0.6.208 edition, 0.6.222 tiny, 0.6.226 ended/wikidata, 0.6.228 generic: Kachel-Regeln auf Sendungsebene.
             # 0.6.228 (BEFUND-06227: jede Regel las den Bestand einzeln, 7–11 s je Regel): eine gemeinsame Lesung der Serienkacheln,
             # neu gelesen nur, nachdem eine Regel etwas umgehängt hat; Dauer je Regel im Ereignis catalog_tile_rules_seconds
+            lap('identity')
             more=[];fresh=None;seconds={}
             for rule in (catalog.edition_tile_moves,catalog.small_db_tile_moves,catalog.ended_db_tile_moves,
                          catalog.wikidata_tile_moves,catalog.generic_topic_tile_moves,catalog.sender_db_tile_moves,
@@ -447,10 +458,14 @@ class Service:
                 more+=found
                 seconds[rule.__name__.replace('_tile_moves','')]=round(time.monotonic()-started,1)
             diagnostics.event('catalog_tile_rules_seconds',run=label,seconds=seconds,moves=len(more))
+            lap('rules')
             tiles=tiles+same+more
             # 0.6.224 (BEFUND-06223 H1): Gäste mit lange beendeter IMDb-Reihe erst NACH den Kachel-Läufen, die sie zu Gästen machen
             with self.db() as c:stale=catalog.stale_guest_identity_moves(c)
             if self._release_foreign(stale,label) is None:return done
+            lap('stale')
+            diagnostics.event('catalog_tile_pass_seconds',run=label,seconds=phase,total=round(sum(phase.values()),1),
+                              majority=len(moves),foreign=len(foreign),tiles=len(tiles),same=len(same),rules=len(more))
             if tiled:
                 tnames={}
                 with self.db() as c:
