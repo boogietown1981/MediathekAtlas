@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.266 – Startseite zwischenspeicherbar (1. Dezember 2026)
+- Cloud: test_v06266 (gzip gleich Klartext, Seite no-store mit Sitzungszeichen und eingebetteten Skripten, einmal zusammengesetzt, nach Dateiänderung neu; Dateien ETag/304), volle Suite, Node-, Klicktests (Chromium lädt die komprimierte Seite).
+- Mac: Chrome-Entwicklerwerkzeuge Netzwerk: „/“ übertragen ~240 KB, zweiter Aufruf style.css 304; Ladezeit Startseite vorher/nachher; Safari einmal öffnen; Kinderecke lädt.
+
 ## 0.6.265 – fernsehserien.de, lokale Fassungen mit Reihennamen (1. Dezember 2026)
 - Cloud: test_v06265 (Seitenleser Reihe/Episodenführer an nachgebauten Seiten, Annahme nur mit Name+Sender+Jahren, Ersatz abgeleiteter Genres, Folgenangabe, Zwischenspeicher ohne zweiten Abruf, Sperre → Pause ohne Merker, Schalter; Reihenname vor dem Titel = eine Kachel, Barbie-Zusatz bleibt getrennt, Trenngrund für die Diagnose), volle Suite, Node-, Klicktests. fernsehserien.de ist aus der Cloud gesperrt – echte Abrufe nicht geprüft.
 - Mac: echte Abrufe an Kopie (Celebrate Culture – Black SHEroes Genre + Folgen, Flohmarkt „prüfen“, Abstand ≥3 s, Zwischenspeicher, Schalter aus), Ereignis catalog_genres_fernsehserien (Zahlen, ersetzt, Stichproben); Imperium-Kachel am echten Archiv bzw. „why“ in der Doppel-Diagnose.

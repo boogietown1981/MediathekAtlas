@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.265
+# MediathekAtlas · 0.6.266
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.266: Startseite lädt schneller
+Die Oberfläche wird komprimiert übertragen (rund 240 statt 810 KB) und nur noch neu zusammengesetzt, wenn sich eine Datei geändert hat. Stil und Skripte, die der Browser schon kennt, werden nicht erneut geschickt. Spürbar vor allem auf dem MacBook Air mit 8 GB, iPad und NAS.
 
 ## Neu in 0.6.265: Reihen-Genre von fernsehserien.de, „Episode V“ in einer Kachel
 Reihen, deren Folgen kein Genre haben, werden schonend auf fernsehserien.de nachgeschlagen (höchstens ein Abruf alle 3 Sekunden, Stundenlimit, eigener Zwischenspeicher, Pause bei Fehlern). Nur wenn Name, Sender und Jahre passen, gilt das Genre der Reihe für alle Folgen; Folgen mit eindeutig gleichem Titel bekommen Staffel, Folge und Erstausstrahlung. Übernommen werden nur Fakten, keine Texte oder Bilder; abschaltbar unter „Erkennung & Worker“, nur für den privaten Gebrauch. Lokale Filme mit Reihennamen vor dem Titel („Star Wars Episode V - Das Imperium schlägt zurück“) liegen jetzt in derselben Kachel wie „Das Imperium schlägt zurück“.

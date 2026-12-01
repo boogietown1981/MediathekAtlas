@@ -737,6 +737,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Referrer-Policy','no-referrer')
         for header in cookies:self.send_header('Set-Cookie',header)
         self.end_headers();self.wfile.write(body)
+    def send_asset(self,data,ctype,store=False):
+        """0.6.266 (Code-Review L1): Seite und Dateien gzip-komprimiert; Dateien mit ETag (304 ohne Inhalt), die Seite selbst
+        bleibt no-store (sie trägt das Sitzungszeichen)."""
+        raw=data if isinstance(data,bytes) else data.encode('utf-8')
+        body,tag,coding=page_scripts.packed(raw,ctype,self.headers.get('Accept-Encoding'))
+        if not store and tag in [t.strip() for t in str(self.headers.get('If-None-Match') or '').split(',')]:
+            self.send_response(304);self.send_header('ETag',tag);self.send_header('Cache-Control','no-cache');self.send_header('Content-Length','0');self.end_headers();return
+        self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)))
+        if coding:self.send_header('Content-Encoding',coding)
+        self.send_header('Vary','Accept-Encoding')
+        if store:self.send_header('Cache-Control','no-store')
+        else:self.send_header('Cache-Control','no-cache');self.send_header('ETag',tag)
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Referrer-Policy','no-referrer')
+        self.end_headers();self.wfile.write(body)
+    def send_web(self,name,ctype):return self.send_asset((Path(__file__).parent/'web'/name).read_bytes(),ctype)
     # Desktop mode trusts only its loopback Host (DNS-rebinding guard). Network mode
     # accepts any NAS name or address but requires a session cookie instead.
     def valid_host(self):return NETWORK or self.headers.get('Host')==f'127.0.0.1:{self.server.server_port}'
@@ -784,12 +799,12 @@ class Handler(BaseHTTPRequestHandler):
         # 0.6.1: routes with a fixed address live in the route table below (routing.py); stage 'signed'
         handler=ROUTES.find('GET',path,'signed')
         if handler:return handler(self,path)
-        if path in SCRIPTS:return self.send((Path(__file__).parent/'web'/path[1:]).read_bytes(),ctype='text/javascript')
+        if path in SCRIPTS:return self.send_web(path[1:],'text/javascript')
         # 0.5.73: second address for the page's own scripts; app.js reloads a script here when its first request failed
         if path.startswith('/code/'):
             # '~' + the name backwards: an address without the file's name, for filters that block by name
             name=path[7:][::-1] if path[6:7]=='~' else path[6:]
-            if '/'+name+'.js' in SCRIPTS:return self.send((Path(__file__).parent/'web'/(name+'.js')).read_bytes(),ctype='text/javascript')
+            if '/'+name+'.js' in SCRIPTS:return self.send_web(name+'.js','text/javascript')
         if self.headers.get('X-Atlas-Token')!=TOKEN:return self.send({'error':'Sitzung abgelaufen'},403)
         # 0.6.1: routes with a fixed address live in the route table below (routing.py); stage 'api'
         handler=ROUTES.find('GET',path,'api')
@@ -1177,16 +1192,16 @@ def post_api_key_revoke(self,path,d):
 
 @ROUTES.get('/icon.svg',stage='open')
 def get_icon_svg(self,path):
-    return self.send((Path(__file__).parent/'assets'/'icon.svg').read_bytes(),ctype='image/svg+xml')
+    return self.send_asset((Path(__file__).parent/'assets'/'icon.svg').read_bytes(),'image/svg+xml')
 
 @ROUTES.get('/theme-light.css',stage='open')
 def get_theme_light_css(self,path):
     # 0.5.99: the light design, computed from style.css (light_theme.py); applies only with data-theme="light"
-    return self.send(light_theme.sheet(Path(__file__).parent/'web'/'style.css'),ctype='text/css')
+    return self.send_asset(light_theme.sheet(Path(__file__).parent/'web'/'style.css'),'text/css')
 
 @ROUTES.get('/style.css','/login.js',stage='open')
 def get_style_css(self,path):
-    return self.send((Path(__file__).parent/'web'/path[1:]).read_bytes(),ctype='text/javascript' if path.endswith('js') else 'text/css')
+    return self.send_web(path[1:],'text/javascript' if path.endswith('js') else 'text/css')
 
 @ROUTES.get('/api/login-state',stage='open')
 def get_login_state(self,path):
@@ -1195,17 +1210,18 @@ def get_login_state(self,path):
 
 @ROUTES.get('/',stage='signed')
 def get_index(self,path):
-    body=page_scripts.inline_scripts((Path(__file__).parent/'web'/'index.html').read_text(encoding='utf-8'),Path(__file__).parent/'web',SCRIPTS).replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION)
-    return self.send(body.encode(),ctype='text/html; charset=utf-8')
+    # 0.6.266: einmal je Dateistand zusammengesetzt, gzip; no-store wegen des Sitzungszeichens
+    body=page_scripts.page(Path(__file__).parent/'web'/'index.html',Path(__file__).parent/'web',SCRIPTS).replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION)
+    return self.send_asset(body,'text/html; charset=utf-8',store=True)
 
 # 0.5.68: hls.js (Apache-2.0, web/hls.LICENSE.txt) plays HLS in the browser the way the providers' own sites do
 @ROUTES.get('/hls.min.js',stage='signed')
 def get_hls_min_js(self,path):
-    return self.send((Path(__file__).parent/'web'/'hls.min.js').read_bytes(),ctype='text/javascript')
+    return self.send_web('hls.min.js','text/javascript')
 
 @ROUTES.get('/titleview.js',stage='signed')
 def get_titleview_js(self,path):
-    return self.send((Path(__file__).parent/'web'/'titleview.js').read_bytes(),ctype='text/javascript')
+    return self.send_web('titleview.js','text/javascript')
 
 @ROUTES.get('/api/download-file',stage='signed')
 def get_download_file(self,path):
@@ -1331,15 +1347,15 @@ def post_youtube_discover(self,path,d):
 @ROUTES.get('/kinder',stage='signed')
 def get_kinder(self,path):
     page=page_scripts.inline_scripts((Path(__file__).parent/'web'/'kids.html').read_text(encoding='utf-8'),Path(__file__).parent/'web',('/kids.js',))
-    return self.send(page.replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION).encode(),ctype='text/html; charset=utf-8')
+    return self.send_asset(page.replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION),'text/html; charset=utf-8',store=True)
 
 @ROUTES.get('/kids.css',stage='signed')
 def get_kids_css(self,path):
-    return self.send((Path(__file__).parent/'web'/'kids.css').read_bytes(),ctype='text/css')
+    return self.send_web('kids.css','text/css')
 
 @ROUTES.get('/kids.js',stage='signed')
 def get_kids_js(self,path):
-    return self.send((Path(__file__).parent/'web'/'kids.js').read_bytes(),ctype='text/javascript')
+    return self.send_web('kids.js','text/javascript')
 
 def _kids_profile(self):
     """0.6.170: gewähltes Kinderprofil aus ?profile= (bei genau einem Profil dieses); (Profil, alle Profile)."""
