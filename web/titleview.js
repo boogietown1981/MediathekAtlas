@@ -43,23 +43,40 @@ function castPeople(cast,crew){
 function castNote(sec,text,settingsLink){sec.querySelector('.tv-cast-note')?.remove();const note=el('p',text,'muted tv-cast-note');if(settingsLink){const b=el('button','Einstellungen öffnen','tv-more');b.onclick=()=>{closeTitleView();document.querySelector('[data-view="settings"]')?.click();};note.append(' ',b);}sec.append(note);}
 // 0.6.57: one card builder for the given people and for further people from TMDB ("Alle anzeigen", pages without own cast).
 const CAST_VISIBLE=14;
+// 0.6.251 (Björn 1.12.2026: „die Liste zum Scrollen ist nicht so schön … aufteilen zwischen Crew und Schauspielern“):
+// Rollen deutsch, Crew (Regie, Drehbuch, Produktion …) und Besetzung getrennt, umbrechend statt waagerecht zu scrollen
+const CREW_ROLES={'director':'Regie','co-director':'Co-Regie','producer':'Produktion','executive producer':'Ausführende Produktion','co-producer':'Co-Produktion',
+ 'associate producer':'Produktion','line producer':'Produktion','writer':'Drehbuch','screenplay':'Drehbuch','story':'Idee','novel':'Romanvorlage','characters':'Figuren',
+ 'original music composer':'Musik','composer':'Musik','music':'Musik','editor':'Schnitt','director of photography':'Kamera','cinematography':'Kamera',
+ 'casting':'Casting','production design':'Szenenbild','costume design':'Kostüm','creator':'Idee','regie':'Regie','drehbuch':'Drehbuch','produzent':'Produktion','produktion':'Produktion'};
+function crewRole(role){const parts=String(role||'').split(/\s*[·,\/]\s*/).filter(Boolean);if(!parts.length)return '';
+ const de=parts.map(x=>CREW_ROLES[x.trim().toLowerCase()]);return de.every(Boolean)?[...new Set(de)].join(' · '):'';}
+function roleText(role){return String(role||'').replace(/\s*\(voice\)/gi,' (Stimme)').replace(/\s*\(uncredited\)/gi,' (ungenannt)').replace(/\s*\(archive footage\)/gi,' (Archivaufnahmen)');}
+function isCrew(p){return p.crew===true||!!crewRole(p.role);}
 function castCard(p){const c=el('div',undefined,'tv-person'),ini=(p.name||'?').split(/\s+/).map(x=>x[0]).slice(0,2).join('');c.dataset.name=p.name||'';c.dataset.initials=ini;
+ if(isCrew(p)){c.dataset.crew='1';p={...p,role:crewRole(p.role)||p.role};}else p={...p,role:roleText(p.role)};
  // 0.6.219: Klick öffnet die Personenseite (openPerson)
  if(/^nm\d+$/.test(p.imdb_id||''))c.dataset.nm=p.imdb_id;c.tabIndex=0;c.setAttribute('role','button');c.title=(p.name||'')+' – Personenseite öffnen';
  const img=p.file?el('img',undefined,'tv-avatar tv-photo'):null;
  if(img){img.alt=p.name;img.loading='lazy';img.decoding='async';img.src=castPhotoUrl(p.file);img.onerror=()=>img.replaceWith(el('span',ini,'tv-avatar'));}
  c.append(img||el('span',ini,'tv-avatar'),el('strong',p.name),p.role?el('small',p.role):'');return c;}
-function castHeading(sec){const boxes=[...sec.querySelectorAll('.tv-person')],crew=boxes.filter(b=>b.dataset.crew==='1').length;sec.querySelector('h2').textContent=crew?(crew<boxes.length?'Besetzung & Regie':'Regie'):'Besetzung';}
+function castHeading(sec){const boxes=[...sec.querySelectorAll('.tv-person')],crew=boxes.filter(b=>b.dataset.crew==='1').length;sec.querySelector('h2').textContent=crew?(crew<boxes.length?'Besetzung & Crew':'Crew'):'Besetzung';
+ for(const g of sec.querySelectorAll('.tv-cast-group'))g.hidden=!g.querySelector('.tv-person');
+ // Untertitel nur, wenn beide Gruppen da sind
+ const both=crew&&crew<boxes.length;for(const h of sec.querySelectorAll('.tv-cast-group h3'))h.hidden=!both;}
+function castPlace(sec,card){const g=sec.querySelector('.tv-cast-group[data-group="'+(card.dataset.crew==='1'?'crew':'cast')+'"] .tv-cast');(g||sec.querySelector('.tv-cast')).append(card);}
+function castGroups(sec,tt){const out={};for(const [key,label] of [['cast','Besetzung'],['crew','Crew']]){const g=el('div',undefined,'tv-cast-group');g.dataset.group=key;
+ const row=el('div',undefined,'tv-cast');if(tt)row.dataset.tt=tt;g.append(el('h3',label),row);sec.append(g);out[key]=row;}return out;}
 function castMore(sec,row,more){
  sec.querySelector('.tv-cast-more')?.remove();if(!more?.length)return;
- const add=list=>{for(const p of list){const c=castCard(p);if(p.crew)c.dataset.crew='1';row.append(c);}castHeading(sec);};
+ const add=list=>{for(const p of list){const c=castCard(p);if(p.crew)c.dataset.crew='1';castPlace(sec,c);}castHeading(sec);};
  // 0.6.212 (Björn 1.12.: Abschnitt „Regie“ mit einer Person und „Weitere 40 anzeigen“ darüber): sind nur Regie-Karten da,
  // erscheinen die ersten Schauspieler gleich; nur der Rest bleibt hinter dem Knopf
  const before=row.querySelectorAll('.tv-person').length,shown=row.querySelectorAll('.tv-person:not([data-crew="1"])').length;
  if(!shown){add(more.slice(0,CAST_VISIBLE));more=more.slice(CAST_VISIBLE);}
  if(!more.length)return;
  const b=el('button',(before?'Weitere ':'Alle ')+more.length+' anzeigen','tv-more tv-cast-more');b.title='Vollständige Besetzung laut TMDB';
- b.onclick=()=>{b.remove();add(more);};row.after(b);
+ b.onclick=()=>{b.remove();add(more);};(sec.querySelector('.tv-cast-group[data-group="cast"]')||row).after(b);
 }
 async function castPhotos(row,cast,context){
  const sec=row.closest('.tv-section-cast');
@@ -68,12 +85,13 @@ async function castPhotos(row,cast,context){
  const seq=titleSequence;let d;
  try{d=await api('cast-photos',{people:(cast||[]).slice(0,24).map(p=>({name:p.name,imdb_id:p.imdb_id||''})),context,more:true});}catch{if(sec&&row.isConnected&&cast?.length)castNote(sec,'Fotos sind gerade nicht abrufbar. Es werden die Namen angezeigt.');return;}
  if(seq!==titleSequence||!row.isConnected)return;
- for(const box of row.querySelectorAll('.tv-person')){const name=box.dataset.name,file=d.files?.[name],url=d.photos?.[name];
+ for(const box of (sec||row).querySelectorAll('.tv-person')){const name=box.dataset.name,file=d.files?.[name],url=d.photos?.[name];
   const src=file?castPhotoUrl(file):(url&&safeArt(url)?url:'');
   if(src){const img=el('img',undefined,'tv-avatar tv-photo');img.alt=name;img.loading='lazy';img.decoding='async';img.src=src;img.onerror=()=>img.replaceWith(el('span',box.dataset.initials,'tv-avatar'));box.querySelector('.tv-avatar')?.replaceWith(img);}
-  const role=d.roles?.[name];if(role&&!box.querySelector('small'))box.append(el('small',role));}
- if(sec){castMore(sec,row,d.more);if(row.childElementCount)sec.hidden=false;}
- if(sec&&d.error&&!Object.keys(d.photos||{}).length&&row.childElementCount)castNote(sec,'TMDB ist gerade nicht erreichbar. Fotos folgen beim nächsten Öffnen.');
+  const role=d.roles?.[name];if(role&&!box.querySelector('small'))box.append(el('small',box.dataset.crew==='1'?(crewRole(role)||role):roleText(role)));}
+ const any=()=>!!(sec||row).querySelector('.tv-person');
+ if(sec){castMore(sec,row,d.more);if(any())sec.hidden=false;}
+ if(sec&&d.error&&!Object.keys(d.photos||{}).length&&any())castNote(sec,'TMDB ist gerade nicht erreichbar. Fotos folgen beim nächsten Öffnen.');
 }
 // 0.6.219 (Björn 1.12.2026: „mehr Infos zu Schauspielern/Regie nach Vorbild Infuse/Jellyfin“): Personenseite als
 // Fenster über der Titelseite – Foto, Lebensdaten, Biografie (TMDB), Titel mit dieser Person hier im Katalog und im
@@ -157,7 +175,7 @@ function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,cr
  const out=[wrap];
  const people=castPeople(cast,crew),ctx=castRef===undefined?castContext(meta):castRef;
  // 0.6.57: a page without own cast (Plex, series without credits) gets a hidden section that TMDB may fill.
- if(people.length||(ctx&&latestSettings?.tmdb_set)){const sec=el('section',undefined,'tv-section tv-section-cast');sec.append(el('h2','Besetzung'));const row=el('div',undefined,'tv-cast');const tt=personTitleRef(ctx);if(tt)row.dataset.tt=tt;for(const p of people){const c=castCard(p);if(p.crew)c.dataset.crew='1';row.append(c);}sec.append(row);castHeading(sec);sec.hidden=!people.length;out.push(sec);castPhotos(row,people,ctx);}
+ if(people.length||(ctx&&latestSettings?.tmdb_set)){const sec=el('section',undefined,'tv-section tv-section-cast');sec.append(el('h2','Besetzung'));const tt=personTitleRef(ctx);const rows=castGroups(sec,tt);for(const p of people){const c=castCard(p);if(p.crew)c.dataset.crew='1';castPlace(sec,c);}castHeading(sec);sec.hidden=!people.length;out.push(sec);castPhotos(rows.cast,people,ctx);}
  return out;
 }
 function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r)||r<=0)return null;const s=el('span','★ '+r.toLocaleString('de-DE',{maximumFractionDigits:1}),'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}

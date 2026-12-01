@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.251: Besetzung und Crew getrennt
+Auf der Filmseite stehen Schauspielerinnen und Schauspieler und die Crew (Regie, Drehbuch, Produktion …) in zwei eigenen Gruppen, umbrechend statt in einer langen Scroll-Leiste; Rollen wie „(voice)“ heißen jetzt „(Stimme)“.
+
 ## Neu in 0.6.250: Bewertungen mehrerer Quellen und Filmreihen
 Die Filmseite zeigt neben IMDb auch TMDB, Rotten Tomatoes und Metacritic, soweit bekannt (aus der NFO-Datei und aus Wikidata). Gehört ein Film zu einer Filmreihe, stehen alle Teile in Reihenfolge darunter: vorhandene öffnen sich mit einem Klick, fehlende lassen sich im Katalog suchen.
 

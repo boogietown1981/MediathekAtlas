@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.251 – Besetzung/Crew (1. Dezember 2026)
+- Cloud: cast_photos.cjs (Gruppen, Reihenfolge, Fotos, „Weitere“), lokal_filmseite.cjs, Bildschirmfoto geprüft (umbrechend, zwei Gruppen), volle Suite, Node-, Klicktests.
+- Mac: Toy Story 4 bzw. Avengers aus dem Archiv – Producer stehen unter Crew als „Produktion“, „(Stimme)“, kein Scrollbalken.
+
 ## 0.6.250 – Bewertungen, Filmreihen (1. Dezember 2026)
 - Cloud: test_v06250 (NFO-Bewertungen und set_id, Unsinn/ohne Quelle weg, Vorrang beim Zusammenführen, Wikidata-Auswertung mit Tomatometer/Publikum/Metascore, Zwischenspeicher und Pause, Teile aus dem Archiv, TMDB-Sammlung mit Archiv zusammengeführt, ohne Schlüssel/ohne Netz, eindeutige Suche), volle Suite, Node-, Klicktests. Wikidata selbst ist aus der Cloud nicht erreichbar – die SPARQL-Abfrage ist ungeprüft.
 - Mac (echtes Netz): Filmseite Avengers: Endgame (Archiv) – Bewertungszeile mit RT/Metacritic nach ~1 s; Filmreihe mit 4 Teilen (Archiv vorhanden/fehlt), Klick öffnet; Mediathek-Film mit IMDb-Kennung ebenso; einmaliges Neulesen der NFO ohne Fehler, Dauer.
