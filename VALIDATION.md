@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.253 – NFO bytegenau, DW über TVDB, Netzfreigabe Weitere/Unterordner, Untertitel (1. Dezember 2026)
+- Cloud: Spurentest-Dateien des Mac-Threads (vorher) durch add_tracks: alle außer „Kaputt“/„Mit Spuren“ ergänzt, Rest bytegleich, Latin-1-Umlaute erhalten, CRLF+Tabs fortgeführt. test_v06253 (dieselben Fälle synthetisch, falsche Kodierung unberührt, mehrdeutige Stelle unberührt; Kurzname-Sperre gegen TVDB 294801; Filmreihe nach Jahr; Sperre mit Rechner; add=false, Trennen trägt Unterordner aus), netshare_more.cjs (Freigabe-Endpunkte nachgebildet, Archivordner und Auswahlfenster echt; Bildschirmfotos geprüft), volle Suite, Node-, Klicktests.
+- Mac: Spurentest wiederholen (nachher bytegleich bis auf den Block); frische Kopie: DW „Deutschland“ nach dem Start nicht unter TVDB 294801; Filmreihe Avengers 2012 vorhanden; an Björns NAS „Weitere …“ auf „Serien“ → Freigaben ohne Passwort; „Filme“ → „Unterordner wählen …“ → Unterordner einlesen; Seitenleiste mit neuem Untertitel.
+
 ## 0.6.252 – CI-Fix dns-sd, Download-Sperre (1. Dezember 2026)
 - Cloud: test_v06252 (dns-sd als echter Prozess nachgebildet: Tippfehler < 2 s, Zeitüberschreitung in der Grenze, Antwort von dns-sd genutzt; Sperre leer/alt, toter Prozess, laufender Download, uralte Sperre), test_v06217/v06246/v06216, volle Suite, Node-, Klicktests.
 - Mac/CI: macos-15-Lauf von PR #110 muss grün werden; am Mac ein abgebrochener Download (App während des Ladens beenden) lädt nach dem Neustart.

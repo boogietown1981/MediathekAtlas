@@ -108,9 +108,10 @@ def catalog_titles(c):
 
 
 def local_titles(root):
-    """{tconst: [('lokal', id, kind, title, year, poster)]} aus lokal.sqlite (Kennung aus der NFO)."""
+    """{tconst: [('lokal', id, kind, title, year, poster)]} aus der Datenbank der lokalen Medien (Kennung aus der NFO).
+    0.6.253 (Code-Review 0.6.252 F1): die Datei heißt lokal.sqlite3 (lokal._connect) – vorher wurde nie ein lokaler Film gefunden."""
     out = {}
-    path = Path(root) / 'lokal.sqlite'
+    path = Path(root) / 'lokal.sqlite3'
     if not path.exists():
         return out
     try:

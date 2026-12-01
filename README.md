@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.212
+# MediathekAtlas · 0.6.253
+
+**Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.253: Netzfreigaben ohne Neuanfang, Unterordner wählbar
+Bei einer schon eingebundenen Freigabe zeigt „Weitere …“ die übrigen Freigaben desselben Servers mit der gespeicherten Anmeldung; mit „Unterordner wählen …“ wird nur ein Ordner der Freigabe eingelesen.
 
 ## Neu in 0.6.252: Downloads hängen nicht mehr an alten Sperren
 Ein Download, der nach einem Absturz oder Beenden der App liegen geblieben war, lässt sich wieder laden; die Namenssuche für Netzfreigaben bleibt in ihrer Zeitgrenze.

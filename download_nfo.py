@@ -27,6 +27,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import core
+import nfo_streams
 
 PROVIDER_TYPE = {'TMDB': 'tmdb', 'TVDB': 'tvdb', 'OMDb': 'imdb', 'IMDb Offline': 'imdb'}
 TT = re.compile(r'^tt\d{5,10}$')
@@ -95,24 +96,19 @@ def _probe_streams(video, probe=None):
 def add_streams(nfo, streams, duration=None):
     """0.6.248 (Björn 1.12.: „bestehende NFO erkennen … diese Informationen neben anderen Informationen dort mit aufnehmen“):
     fehlende Ton-/Untertitel-/Bildangaben in eine vorhandene NFO eintragen; alles andere bleibt. Gibt die neuen Bytes zurück
-    oder None (nichts zu ergänzen, unlesbar)."""
+    oder None (nichts zu ergänzen, unlesbar). 0.6.253: derselbe bytegenaue Weg wie das Archiv (nfo_streams)."""
     try:
-        root = ET.fromstring(Path(nfo).read_bytes())
-    except (OSError, ET.ParseError):
+        raw = Path(nfo).read_bytes()
+    except OSError:
         return None
-    sd = root.find('fileinfo/streamdetails')
-    have = {item.tag for item in (list(sd) if sd is not None else [])}
-    types = tuple(t for t in ('video', 'audio', 'subtitle') if t not in have and any(s.get('type') == t for s in streams))
-    if 'audio' not in types and 'subtitle' not in types:
-        return None                   # Tonspuren stehen schon drin (oder die Datei hat keine): nichts anfassen
-    if sd is None:
-        info = root.find('fileinfo')
-        if info is None:
-            info = ET.SubElement(root, 'fileinfo')
-        sd = ET.SubElement(info, 'streamdetails')
-    core.stream_items(sd, streams, duration, types)
-    ET.indent(root)
-    return ET.tostring(root, encoding='utf-8', xml_declaration=True)
+
+    def build(missing):
+        types = tuple(t for t in missing if any(s.get('type') == t for s in streams))
+        sd = ET.Element('streamdetails')
+        if types:
+            core.stream_items(sd, streams, duration, types)
+        return list(sd)
+    return nfo_streams.complete(raw, build)
 
 
 def _sidecar(video):

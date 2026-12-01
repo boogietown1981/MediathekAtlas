@@ -204,11 +204,19 @@ def _pid_alive(pid):
     return True
 
 
+def _host():
+    import socket
+    try:name=socket.gethostname()
+    except OSError:name=''
+    return (name or 'rechner').split('.')[0][:60]
+
+
 def take_lock(lock,now=None):
     """0.6.252 (Diagnose Pro 1.12. 19:10, 7× seit 23.11.): eine Sperrdatei, die ein beendeter Lauf (App beendet, Absturz,
-    Rechner schlief) liegen ließ, blockierte den Download für immer mit „FileExistsError“. Die Sperre trägt jetzt die
-    Prozessnummer; gehört sie keinem laufenden Prozess mehr oder ist sie älter als 12 h, wird sie ersetzt. Läuft der
-    Download wirklich gerade, kommt eine verständliche Meldung."""
+    Rechner schlief) liegen ließ, blockierte den Download für immer mit „FileExistsError“. Die Sperre trägt jetzt
+    „Prozessnummer@Rechner“ (0.6.253, Mac-Prüfung: geteilter Download-Ordner zweier Macs). Auf diesem Rechner wird eine Sperre
+    ohne laufenden Prozess ersetzt; die eines anderen Rechners (oder ohne Angabe) erst nach 12 h bzw. 1 min für eine leere."""
+    me=_host()
     for attempt in (0,1):
         try:
             fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
@@ -219,13 +227,17 @@ def take_lock(lock,now=None):
                 age=(now or time.time())-os.path.getmtime(lock)
             except OSError:
                 continue
-            pid=int(text) if text.isdigit() else 0
-            if (pid and _pid_alive(pid)) and age<LOCK_STALE_SECONDS:break
-            if not pid and age<60:break          # gerade erst angelegt, Nummer noch nicht geschrieben
+            pid_text,_,host=text.partition('@')
+            pid=int(pid_text) if pid_text.isdigit() else 0
+            if age<LOCK_STALE_SECONDS:
+                if host and host!=me:
+                    raise ValueError('Dieser Titel wird gerade auf einem anderen Rechner (%s) heruntergeladen'%host)
+                if pid and _pid_alive(pid):break
+                if not pid and age<60:break      # gerade erst angelegt, Nummer noch nicht geschrieben
             try:Path(lock).unlink()
             except FileNotFoundError:pass
             continue
-        try:os.write(fd,str(os.getpid()).encode())
+        try:os.write(fd,('%d@%s'%(os.getpid(),me)).encode())
         finally:os.close(fd)
         return
     raise ValueError('Dieser Titel wird gerade schon heruntergeladen (Sperrdatei %s)'%Path(lock).name)

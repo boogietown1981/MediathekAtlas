@@ -109,6 +109,16 @@ def collection(root, name, tmdb_id='', api_key='', fetch=None):
         if hit:
             used.add(hit['local_id'])
             p.update(local_id=hit['local_id'], playable=hit['playable'], local_poster=hit['local_poster'])
+    # 0.6.253 (Mac-Prüfung 0.6.251 F1: „Marvel's The Avengers“ 2012 stand als „fehlt“, obwohl im Archiv – NFO nur mit IMDb-Kennung,
+    # TMDB nennt den Teil anders): ein Archivfilm dieser Filmreihe (laut eigener NFO) passt zu dem einzigen noch offenen TMDB-Teil
+    # desselben Jahres
+    for l in local:
+        if l['local_id'] in used or not l['year']:
+            continue
+        same = [p for p in parts if not p.get('local_id') and p['year'] == l['year']]
+        if len(same) == 1:
+            used.add(l['local_id'])
+            same[0].update(local_id=l['local_id'], playable=l['playable'], local_poster=l['local_poster'])
     extra = [l for l in local if l['local_id'] not in used]      # im Archiv, aber nicht in der TMDB-Liste
     return {'name': title or name, 'source': 'TMDB', 'tmdb_id': tmdb_id,
             'parts': sorted(parts + extra, key=lambda p: (p['year'] or 9999, p['title'] or ''))}

@@ -94,9 +94,11 @@ class PersonPage(unittest.TestCase):
             c.execute('INSERT INTO works(id,title,kind,year,show_key,meta,state,updated) VALUES(?,?,?,?,?,?,?,0)',
                       (wid, m['title'], kind, m.get('year'), show, json.dumps(m), state))
         c.commit();c.close()
-        lk = sqlite3.connect(self.root / 'lokal.sqlite')
-        lk.execute("CREATE TABLE lokal_items(id TEXT PRIMARY KEY, kind TEXT, title TEXT, year INTEGER, poster TEXT, imdb_id TEXT, "
-                   "local_poster TEXT DEFAULT '', online_poster TEXT DEFAULT '', state TEXT DEFAULT 'ok')")
+        # 0.6.253 (Code-Review F1): echte Datenbank der lokalen Medien (lokal._connect), nicht eine selbst angelegte Datei
+        import lokal
+        lk = lokal._connect(str(self.root))
+        cols = {r[1] for r in lk.execute('PRAGMA table_info(lokal_items)')}
+        self.assertIn('local_poster', cols)
         lk.execute("INSERT INTO lokal_items(id,kind,title,year,poster,imdb_id,local_poster) VALUES('f0123456789abcdef0123','movie','Lokaler Film',1999,'','tt0000012','x.jpg')")
         lk.commit();lk.close()
 

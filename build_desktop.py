@@ -154,9 +154,9 @@ def build_deb(out_dir):
     size = sum(p.stat().st_size for p in stage.rglob('*') if p.is_file()) // 1024 + 1
     control = ('Package: mediathekatlas\nVersion: %s\nArchitecture: all\nMaintainer: MediathekAtlas <noreply@mediathekatlas.invalid>\n'
                'Installed-Size: %d\nDepends: python3 (>= 3.9)\nRecommends: ffmpeg, xdg-utils\nSection: video\nPriority: optional\n'
-               'Description: Katalog der Mediatheken und freien Film-Plattformen\n'
+               'Description: Mediatheken, Live-TV und eigenes Archiv. Geordnet.\n'
                ' Lokaler Server mit Web-Oberfläche: ARD, ZDF & Co., Netzkino, Pluto TV, Rakuten TV, Joyn,\n'
-               ' YouTube und Archive.org durchsuchen, abspielen und geordnet herunterladen.\n') % (VERSION, size)
+               ' YouTube und Archive.org durchsuchen, abspielen und geordnet herunterladen; Live-TV mit\n Programmführer und eigene Film- und Serienordner (auch Netzfreigaben) im selben Katalog.\n') % (VERSION, size)
     _write(stage / 'DEBIAN/control', control)
     # Byte code of an older version is never left behind (the launcher copies a runtime anyway).
     _write(stage / 'DEBIAN/prerm', '#!/bin/sh\nset -e\nfind /usr/lib/mediathekatlas -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true\n', 0o755)

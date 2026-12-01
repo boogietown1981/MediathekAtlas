@@ -28,12 +28,21 @@ def fake_dns_sd(delay, text):
 class DnsSdInTime(unittest.TestCase):
     def setUp(self):
         p = mock.patch.object(netshares, 'PLATFORM', 'darwin');p.start();self.addCleanup(p.stop)
+        self.addCleanup(self.no_threads_left)
+
+    def no_threads_left(self):
+        # CI ubuntu 1.12.: ein nachlaufender dns-sd-Faden (Popen.wait mit time.sleep) störte einen späteren Test, der time.sleep
+        # ersetzt – nach jedem Test muss die dns-sd-Abfrage beendet sein
+        for t in threading.enumerate():
+            if t.name.startswith('netshares_dns_sd'):
+                t.join(3)
+                self.assertFalse(t.is_alive(), 'dns-sd-Abfrage läuft nach')
 
     def run_with(self, getaddrinfo, delay, text, **patch):
         fake = fake_dns_sd(delay, text)
         real = netshares._dns_sd_addr
         with mock.patch('socket.getaddrinfo', side_effect=getaddrinfo), \
-                mock.patch.object(netshares, '_dns_sd_addr', side_effect=lambda h, seconds=None: real(h, fake, seconds)), \
+                mock.patch.object(netshares, '_dns_sd_addr', side_effect=lambda h, seconds=None, done=None: real(h, fake, seconds, done)), \
                 mock.patch.multiple(netshares, **patch) if patch else mock.patch.object(netshares, 'TRACE', {}):
             started = time.monotonic()
             got = netshares.resolve_addr('itso-hom.local')
@@ -70,14 +79,14 @@ class StaleDownloadLock(unittest.TestCase):
         import os
         os.utime(self.lock, (os_time, os_time))
         downloads.take_lock(self.lock)
-        self.assertEqual(self.lock.read_text(), str(os.getpid()))
+        self.assertEqual(self.lock.read_text(), '%d@%s' % (os.getpid(), downloads._host()))
 
     def test_dead_process_lock_replaced(self):
         import os
         proc = subprocess.Popen([sys.executable, '-c', 'pass']);proc.wait()
         self.lock.write_text(str(proc.pid))
         downloads.take_lock(self.lock)
-        self.assertEqual(self.lock.read_text(), str(os.getpid()))
+        self.assertEqual(self.lock.read_text(), '%d@%s' % (os.getpid(), downloads._host()))
 
     def test_running_download_kept(self):
         import os

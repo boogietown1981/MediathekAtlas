@@ -54,7 +54,7 @@ function crewRole(role){const parts=String(role||'').split(/\s*[·,\/]\s*/).filt
 function roleText(role){return String(role||'').replace(/\s*\(voice\)/gi,' (Stimme)').replace(/\s*\(uncredited\)/gi,' (ungenannt)').replace(/\s*\(archive footage\)/gi,' (Archivaufnahmen)');}
 function isCrew(p){return p.crew===true||!!crewRole(p.role);}
 function castCard(p){const c=el('div',undefined,'tv-person'),ini=(p.name||'?').split(/\s+/).map(x=>x[0]).slice(0,2).join('');c.dataset.name=p.name||'';c.dataset.initials=ini;
- if(isCrew(p)){c.dataset.crew='1';p={...p,role:crewRole(p.role)||p.role};}else p={...p,role:roleText(p.role)};
+ if(isCrew(p)){c.dataset.crew='1';p={...p,role:roleText(crewRole(p.role)||p.role)};}else p={...p,role:roleText(p.role)};
  // 0.6.219: Klick öffnet die Personenseite (openPerson)
  if(/^nm\d+$/.test(p.imdb_id||''))c.dataset.nm=p.imdb_id;c.tabIndex=0;c.setAttribute('role','button');c.title=(p.name||'')+' – Personenseite öffnen';
  const img=p.file?el('img',undefined,'tv-avatar tv-photo'):null;

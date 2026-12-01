@@ -1584,20 +1584,24 @@ def post_netshares_mount(self,path,d):
         netshares.trace_reset()
         entry=netshares.mount(ROOT,d.get('host'),d.get('share'),'' if guest else d.get('user'),guest,protocol='nfs' if d.get('protocol')=='nfs' else 'smb')
         current=lokal.dirs(ROOT)
-        folders=lokal.set_dirs(ROOT,current+([entry['mountpoint']] if entry['mountpoint'] not in current else []))
+        # 0.6.253 (Björn 1.12. 20:20: „kann man noch einen Ordner noch tiefer reingehen“): add=false bindet nur ein; den
+        # Unterordner wählt danach das Auswahlfenster innerhalb der Freigabe und trägt ihn als Archivordner ein
+        if d.get('add') is not False:
+            lokal.set_dirs(ROOT,current+([entry['mountpoint']] if entry['mountpoint'] not in current else []))
     except ValueError as e:
         diagnostics.event('netshare_mount_failed',reason=str(e)[:200],guest=guest,protocol=d.get('protocol') or 'smb',
                           host=str(d.get('host') or '')[:80],system=netshares._os(),steps=netshares.trace())
         return self.send({'error':str(e)},400)
     local_titles.invalidate();unified_index.invalidate(soft=True)
-    started=lokal.start_sync(ROOT)
+    started=lokal.start_sync(ROOT) if d.get('add') is not False else False
     return self.send({**lokal.state(ROOT),'netshares':netshares.state(ROOT),'mounted':entry['mountpoint'],'started':started})
 
 @ROUTES.post('/api/netshares-remove')
 def post_netshares_remove(self,path,d):
     try:point=netshares.remove(ROOT,str(d.get('id') or ''))
     except ValueError as e:return self.send({'error':str(e)},400)
-    lokal.set_dirs(ROOT,[x for x in lokal.dirs(ROOT) if x!=point])
+    # 0.6.253: auch Unterordner der Freigabe austragen (sonst blieben sie als „nicht erreichbar“ stehen)
+    lokal.set_dirs(ROOT,[x for x in lokal.dirs(ROOT) if not netshares.inside(x,point)])
     local_titles.invalidate();unified_index.invalidate(soft=True)
     return self.send({**lokal.state(ROOT),'netshares':netshares.state(ROOT)})
 

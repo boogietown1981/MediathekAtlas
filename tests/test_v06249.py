@@ -43,10 +43,16 @@ class AddTracks(unittest.TestCase):
         self.assertEqual(sd.find('audio/language').text, 'ger')
 
     def test_existing_tracks_never_overwritten(self):
+        # 0.6.253 (Code-Review 0.6.252 F2): vorhandene Angaben bleiben, jeder fehlende Typ wird einzeln ergänzt (wie bei Downloads)
         self.nfo.write_bytes(b'<movie><fileinfo><streamdetails><audio><language>eng</language></audio></streamdetails></fileinfo></movie>')
-        self.assertIsNone(lokal_tracks.add_tracks(self.nfo, MEDIA))
+        sd = ET.fromstring(lokal_tracks.add_tracks(self.nfo, MEDIA)).find('fileinfo/streamdetails')
+        self.assertEqual([e.tag for e in sd], ['audio', 'video', 'subtitle'])
+        self.assertEqual(sd.find('audio/language').text, 'eng')               # nicht überschrieben, keine zweite Tonspurliste
         self.nfo.write_bytes(b'<movie><fileinfo><streamdetails><subtitle><language>ger</language></subtitle></streamdetails></fileinfo></movie>')
-        self.assertIsNone(lokal_tracks.add_tracks(self.nfo, MEDIA))
+        sd = ET.fromstring(lokal_tracks.add_tracks(self.nfo, MEDIA)).find('fileinfo/streamdetails')
+        self.assertEqual([e.tag for e in sd], ['subtitle', 'video', 'audio', 'audio'])
+        self.nfo.write_bytes(b'<movie><fileinfo><streamdetails><audio/><subtitle/></streamdetails></fileinfo></movie>')
+        self.assertIsNone(lokal_tracks.add_tracks(self.nfo, MEDIA))           # beides da: nichts zu tun
 
     def test_odd_files_untouched(self):
         for raw in (b'https://www.imdb.com/title/tt0000010/', b'<movie><title>', b'<tvshow><title>x</title></tvshow>',
@@ -92,12 +98,14 @@ class Run(unittest.TestCase):
         self.scan()
         stamp_before = {r['id']: r['nfo_mtime'] for r in self._rows()}
         out = lokal_tracks.run_once(str(self.root), threading.Event(), pause=0, probe=self.probe)
-        self.assertEqual((out['total'], out['nfo_added'], out['errors']), (4, 1, 0))
+        self.assertEqual((out['total'], out['nfo_added'], out['errors']), (4, 2, 0))   # 0.6.253: „Fertig“ bekommt die Untertitel
         self.assertEqual(len(self.calls), 4)
         self.assertEqual(ET.parse(a.with_suffix('.nfo')).getroot().find('fileinfo/streamdetails/audio/channels').text, '6')
         self.assertEqual(a.with_name(a.stem + '.nfo.bak').read_bytes(), OWN)
         self.assertFalse(b.with_suffix('.nfo').exists())                       # ohne NFO: im Archiv nichts anlegen
-        self.assertNotIn(b'<subtitle>', c.with_suffix('.nfo').read_bytes())     # schon Spuren: unberührt
+        done = c.with_suffix('.nfo').read_bytes()                                  # Ton schon da: nur Untertitel ergänzt (F2)
+        self.assertIn(b'<subtitle>', done)
+        self.assertEqual(done.count(b'<audio>'), 1)
         self.assertNotIn(b'streamdetails', d.with_suffix('.nfo').read_bytes())  # fremde NFO: unberührt
         # der NFO-Merker ist nachgezogen: das nächste Einlesen zählt die Datei nicht als geändert
         rows = {r['id']: r['nfo_mtime'] for r in self._rows()}

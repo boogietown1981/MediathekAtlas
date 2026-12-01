@@ -470,20 +470,22 @@ def _dns_sd_wanted(host):
     return _os() == 'mac' and (host or '').casefold().rstrip('.').endswith('.local')
 
 
-def _dns_sd_addr(host, popen=subprocess.Popen, seconds=None):
+def _dns_sd_addr(host, popen=subprocess.Popen, seconds=None, done=None):
     if not _dns_sd_wanted(host):
         return ''
-    return _first_addr(['dns-sd', '-G', 'v4v6', host], host, DNS_SD_ADDR_SECONDS if seconds is None else seconds, popen)
+    return _first_addr(['dns-sd', '-G', 'v4v6', host], host, DNS_SD_ADDR_SECONDS if seconds is None else seconds, popen, done)
 
 
-def _first_addr(args, host, seconds, popen=subprocess.Popen):
-    """dns-sd endet nie von selbst: Zeilen lesen, bis eine Adresse kommt oder die Zeit um ist (dann beenden)."""
+def _first_addr(args, host, seconds, popen=subprocess.Popen, done=None):
+    """dns-sd endet nie von selbst: Zeilen lesen, bis eine Adresse kommt, die Zeit um ist oder ``done`` von außen gesetzt
+    wird (Aufrufer braucht die Antwort nicht mehr) – dann beenden."""
     import threading
     try:
         proc = popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     except (FileNotFoundError, PermissionError):
         return ''
-    found, done = {'addr': ''}, threading.Event()
+    found = {'addr': ''}
+    done = done or threading.Event()
 
     def read():
         try:
@@ -517,15 +519,22 @@ def resolve_addr(host, timeout=None):
     import threading
     budget = RESOLVE_SECONDS if timeout is None else timeout
     started = time.monotonic()
-    side, helper = {}, None
+    side, helper, finished = {}, None, threading.Event()
     if _dns_sd_wanted(host) and not re.fullmatch(r'[0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:]*', host or ''):
         def ask_dns_sd():
             try:
-                side['addr'] = _dns_sd_addr(host, seconds=max(.1, min(budget, DNS_SD_ADDR_SECONDS + 3)))
+                side['addr'] = _dns_sd_addr(host, seconds=max(.1, min(budget, DNS_SD_ADDR_SECONDS + 3)), done=finished)
             except (OSError, ValueError):
                 side['addr'] = ''
         helper = threading.Thread(target=ask_dns_sd, name='netshares_dns_sd', daemon=True)
         helper.start()
+    try:
+        return _resolve_with(host, timeout, budget, started, side, helper)
+    finally:
+        finished.set()          # dns-sd beenden, sobald die Antwort feststeht (kein Prozess läuft nach)
+
+
+def _resolve_with(host, timeout, budget, started, side, helper):
     addr = _resolve_addr(host, timeout)
     TRACE['resolve'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if addr else ('timeout' if addr is None else 'unknown')}
     if not addr and helper is not None:
@@ -800,6 +809,16 @@ def unmount(entry, runner=None):
     if r.returncode != 0:
         r = _run(['diskutil', 'unmount', str(point)], runner)
     return r.returncode == 0
+
+
+def inside(folder, point):
+    """0.6.253: liegt der Archivordner in der eingebundenen Freigabe (die Freigabe selbst oder ein Unterordner)?"""
+    folder, point = str(folder or ''), str(point or '').rstrip('/\\')
+    if not point:
+        return False
+    if folder == point:
+        return True
+    return folder.startswith(point + '/') or folder.startswith(point + '\\')
 
 
 def remove(root, share_id, runner=None):

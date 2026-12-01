@@ -21,6 +21,7 @@ from xml.etree import ElementTree as ET
 
 import lokal
 import lokal_details
+import nfo_streams
 
 PAUSE = 0.5                 # Sekunden zwischen zwei Dateien (schont Freigaben und ältere Geräte)
 EVERY = 6 * 3600            # danach alle 6 h (neue Dateien), oder direkt nach einem Einlesen
@@ -41,14 +42,12 @@ def wake():
 
 
 def _parse(raw):
-    """XML mit Kommentaren und Verarbeitungsanweisungen (bleiben beim Zurückschreiben erhalten)."""
-    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
-    parser.feed(raw)
-    return parser.close()
+    return nfo_streams.parse(raw)
 
 
 def add_tracks(nfo_path, media):
-    """Neue Bytes der NFO mit den fehlenden Ton-/Untertitelangaben oder None (nichts zu tun, unlesbar, fremdes Format)."""
+    """Neue Bytes der NFO mit den fehlenden Bild-/Ton-/Untertitelangaben oder None (nichts zu tun, unlesbar, fremdes Format,
+    nicht sicher einzufügen). 0.6.253: ein Weg mit den Downloads (nfo_streams); jeder fehlende Typ einzeln (Code-Review F2)."""
     if not media or not (media.get('audio') or media.get('subtitles')):
         return None
     try:
@@ -57,40 +56,16 @@ def add_tracks(nfo_path, media):
         raw = Path(nfo_path).read_bytes()
     except OSError:
         return None
-    text = raw.decode('utf-8', 'replace')
-    start = text.find('<')
-    if start < 0 or '<!DOCTYPE' in text.upper() or '<!ENTITY' in text.upper():
-        return None
-    try:
-        root = _parse(text[start:].strip())
-    except ET.ParseError:
-        return None
-    if root.tag not in ('movie', 'episodedetails'):
-        return None
-    sd = root.find('fileinfo/streamdetails')
-    have = {e.tag for e in (list(sd) if sd is not None else [])}
-    if 'audio' in have or 'subtitle' in have:
-        return None                 # Spurangaben stehen schon drin: nie überschreiben
-    new = ET.Element('x')
-    lokal_details.streamdetails(new, {'video': None if 'video' in have else media.get('video'),
-                                      'audio': media.get('audio'), 'subtitles': media.get('subtitles')},
-                                0 if 'video' in have else media.get('duration'))
-    items = list(new.find('fileinfo/streamdetails'))
-    if sd is None:
-        info = root.find('fileinfo')
-        if info is None:
-            info = ET.SubElement(root, 'fileinfo')
-        sd = ET.SubElement(info, 'streamdetails')
-    sd.extend(items)
-    ET.indent(root)
-    # Kommentare vor dem Wurzelelement (gehören nicht zum Baum) bleiben ebenfalls stehen
-    body = text[start:].strip()
-    head = body[:body.find('<' + root.tag)] if ('<' + root.tag) in body else ''
-    if head.startswith('<?xml'):
-        head = head[head.find('?>') + 2:] if '?>' in head else ''
-    head = head.strip()
-    return (b"<?xml version='1.0' encoding='utf-8'?>\n" + (head.encode('utf-8') + b'\n' if head else b'')
-            + ET.tostring(root, encoding='utf-8'))
+
+    def build(missing):
+        holder = ET.Element('x')
+        lokal_details.streamdetails(holder, {'video': media.get('video') if 'video' in missing else None,
+                                             'audio': media.get('audio') if 'audio' in missing else [],
+                                             'subtitles': media.get('subtitles') if 'subtitle' in missing else []},
+                                    media.get('duration') if 'video' in missing else 0)
+        sd = holder.find('fileinfo/streamdetails')
+        return list(sd) if sd is not None else []
+    return nfo_streams.complete(raw, build)
 
 
 def _write(nfo, data):

@@ -1,5 +1,20 @@
 """Shared conservative evidence gates for provider fallback and catalogue writes."""
 ORDER=('IMDb Offline','TVDB','TMDB','OMDb','Wikidata')
+
+def _norm(s):
+    import re,unicodedata
+    return ' '.join(re.sub(r'[^\w]+',' ',unicodedata.normalize('NFKC',str(s or '')).casefold().replace('&',' und ')).split())
+
+def short_name_blocked(meta,c):
+    """0.6.253 (BEFUND-06251-06252 D1): ein Werk, dem der Kurzname-Lauf die IMDb-Reihe abgesprochen hat (catalog.
+    reseed_short_name_series, meta.short_name_block), bekommt dieselbe Reihe auch nicht über einen anderen Anbieter: gleiche
+    Kennung, oder gleicher Name und gleiches Startjahr. Eine bestätigte Folge hebt das auf."""
+    blk=(meta or {}).get('short_name_block')
+    if not isinstance(blk,dict) or c.get('kind')!='series' or c.get('episode_verified'):return False
+    if blk.get('ref') and str(c.get('reference_id') or '')==str(blk['ref']):return True
+    try:year=int(c.get('year') or 0)
+    except (TypeError,ValueError):year=0
+    return bool(blk.get('year')) and year==blk['year'] and _norm(c.get('title')) in set(blk.get('names') or [])
 def issues(meta,c,work_only=False):
     errors=[]
     if meta.get('kind') in ('movie','series') and c.get('kind')!=meta['kind']:errors.append('Medienart widerspricht der Quelle')
@@ -11,6 +26,7 @@ def issues(meta,c,work_only=False):
     suspicious=bool(c.get('video_role_needs_review'))
     if suspicious and not work_only:errors.append('Video ist vermutlich Trailer/Ausschnitt, nicht vollständige Folge')
     if c.get('identity_contradicted'):errors.append('Gleichnamige alte Miniserie, keine bestätigte Folge')
+    if short_name_blocked(meta,c):errors.append('Dieselbe Reihe wie die widerlegte IMDb-Kennung (nur Kurzname, Laufzeit passt nicht)')
     if c.get('runtime_mismatch') and not (work_only and suspicious and c.get('kind')=='series'):
         errors.append('Laufzeit widersprüchlich')
     elif clip_as_film(c):errors.append('Kurzer Ausschnitt, kein vollständiger Film')

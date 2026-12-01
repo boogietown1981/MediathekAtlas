@@ -2375,6 +2375,13 @@ def reseed_short_name_series(c,after='',limit=500):
                 AND (state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) LIMIT 1""",(ref,)).fetchone() is not None
         if confirmed[ref]:continue
         fresh=seed(source);fresh['reason']=SHORT_NAME_REASON
+        # 0.6.253 (BEFUND-06251-06252 D1: danach fand die Neu-Erkennung TVDB 294801 „Deutschland“ (2015) = dieselbe Reihe
+        # „Deutschland 83“): Name und Startjahr der widerlegten Reihe bleiben am Werk; matching.issues lässt keinen Kandidaten
+        # dieser Reihe (gleicher Name, gleiches Startjahr) aus TVDB/TMDB/Wikidata ohne bestätigte Folge mehr zu
+        b=basics[0]
+        try:start=int(b['startYear']) if b['startYear'] not in (None,'','\\N') else None
+        except (TypeError,ValueError,IndexError,KeyError):start=None
+        fresh['short_name_block']={'ref':ref,'year':start,'names':sorted({imdb_archive.norm(name),imdb_archive.norm(b['primaryTitle']),imdb_archive.norm(b['originalTitle'])}-{''})}
         if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=0
                 WHERE id=? AND state='identified'""",(fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
             c.execute('DELETE FROM episode_queue WHERE work_id=?',(row['id'],))
