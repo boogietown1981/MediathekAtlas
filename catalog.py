@@ -3790,6 +3790,19 @@ def channel_fits(guest,host):
 WORK_CHANNEL_SQL="""(SELECT lower(trim(json_extract(o.payload,'$.channel'))) FROM offers o WHERE o.work_id=works.id AND o.active=1
     AND json_valid(o.payload) GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1)"""
 
+def work_channels(c,wids,chunk=500):
+    """{work id: führender Sender} wie WORK_CHANNEL_SQL (häufigster Sender der aktiven Angebote, kleingeschrieben), für viele Werke
+    in wenigen Abfragen. Bei Gleichstand der alphabetisch erste. 0.6.245."""
+    out={};wids=list(wids)
+    for start in range(0,len(wids),chunk):
+        part=wids[start:start+chunk];best={}
+        for wid,ch,n in c.execute("""SELECT work_id,lower(trim(json_extract(payload,'$.channel'))),COUNT(*) FROM offers
+                WHERE work_id IN (%s) AND active=1 AND json_valid(payload) GROUP BY 1,2"""%','.join('?'*len(part)),part):
+            b=best.get(wid)
+            if b is None or n>b[1] or n==b[1] and (ch or '')<(b[0] or ''):best[wid]=(ch,n)
+        for wid,(ch,_) in best.items():out[wid]=ch
+    return out
+
 def host_families(channels):
     """{sender: Zahl} → Familien des führenden Senders und der Sender mit ≥ CHANNEL_SHARE (wie channel_fits); ein unbekannter
     darunter oder keine Angaben → leer (dann gilt nichts als fremd)."""
@@ -4794,24 +4807,32 @@ def foreign_identity_moves(c):
     sonst bleibt alles (Koproduktionen, Fiktion über ARD/ZDF/ORF/SRF). Bestätigte, manuelle und abgeglichene Werke bleiben.
     [(work id, Sendungsname, show_key der Schwester, 'Anbieter:Kennung')]. Read only."""
     marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    # 0.6.245 (BEFUND-06244: „foreign“ 8,5 s je Lauf auch ohne Zug): der Sender je Werk (WORK_CHANNEL_SQL, eine Unterabfrage mit
+    # zwei Sortierungen je Werk) kostete fast die ganze Zeit. Erst die Kennungen ohne Sender lesen und die senderunabhängigen
+    # Ausschlüsse anwenden (zu klein, zu viele bestätigte Folgen), dann die Sender nur für die übrigen Werke in einem Durchgang
+    # über die Angebote (work_channels). Ergebnis unverändert.
     ids={}
-    for wid,title,state,verified,prov,ref,ch in c.execute(("""SELECT id,title,state,COALESCE(json_extract(meta,'$.episode_verified'),0),
-            json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT),"""+WORK_CHANNEL_SQL+""" FROM works
+    for wid,title,state,verified,prov,ref in c.execute(("""SELECT id,title,state,COALESCE(json_extract(meta,'$.episode_verified'),0),
+            json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT) FROM works
             WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
             AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''""")%marks,DATABASE_SERIES_PROVIDERS):
         e=ids.setdefault((prov,ref),{'channels':{},'works':[],'titles':{}})
-        if ch:e['channels'][ch]=e['channels'].get(ch,0)+1
-        e['works'].append((wid,state,verified,ch));e['titles'][key(title)]=e['titles'].get(key(title),0)+1
+        e['works'].append((wid,state,verified));e['titles'][key(title)]=e['titles'].get(key(title),0)+1
+    # nur Kennungen von Magazinen/Sendungen: kaum bestätigte Folgen (Tatort, SOKO … mit vielen abgeglichenen Folgen bleiben)
+    ids={k:e for k,e in ids.items() if len(e['works'])>=TOPIC_MAJORITY_MIN
+         and sum(1 for w in e['works'] if w[1] in ('matched','manual') or w[2])<FOREIGN_CONFIRMED_SHARE*len(e['works'])}
+    chan=work_channels(c,[w[0] for e in ids.values() for w in e['works']])
+    for e in ids.values():
+        e['works']=[(wid,state,verified,chan.get(wid)) for wid,state,verified in e['works']]
+        for w in e['works']:
+            if w[3]:e['channels'][w[3]]=e['channels'].get(w[3],0)+1
     plan=[]
     for (prov,ref),e in ids.items():
         total=len(e['works'])
-        if total<TOPIC_MAJORITY_MIN:continue
         fams=host_families(e['channels'])
         if not fams:continue
         foreign=[w for w in e['works'] if family_foreign(w[3],fams)]
         if not foreign or len(foreign)>=CHANNEL_SHARE*total:continue
-        # nur Kennungen von Magazinen/Sendungen: kaum bestätigte Folgen (Tatort, SOKO … mit vielen abgeglichenen Folgen bleiben)
-        if sum(1 for w in e['works'] if w[1] in ('matched','manual') or w[2])>=FOREIGN_CONFIRMED_SHARE*total:continue
         k=max(e['titles'].items(),key=lambda x:x[1])[0]
         todo=[w for w in foreign if w[1]=='identified' and not w[2]]
         if k and todo:plan.append(((prov,ref),k,fams,todo))

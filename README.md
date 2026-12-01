@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.245: Kachel-Lauf noch schneller
+Ein weiterer Schritt des regelmäßigen Kachel-Abgleichs liest die Sender nur noch dort, wo sie gebraucht werden.
+
 ## Neu in 0.6.244: schnellerer Kachel-Lauf
 Der regelmäßige Abgleich der Serienkacheln braucht deutlich weniger Zeit; dafür legt MediathekAtlas nach dem Start einmalig einen zusätzlichen Datenbank-Index an.
 

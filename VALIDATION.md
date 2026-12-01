@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.245 – „foreign“-Tempo (1. Dezember 2026)
+- Cloud: test_v06245 (work_channels gleich der Unterabfrage inkl. inaktiver Angebote und Werke ohne Angebot, bestätigte Kennungen lesen keine Angebote, Rundschau unverändert), volle Suite, Node-, Klicktests; synthetisch foreign 3,2 → 2,0 s, gleiche Züge.
+- Mac: catalog_tile_pass_seconds zweimal, „foreign“ deutlich unter 8,5 s bei gleichen 40 Zügen (PULS 31, Rundschau 8, Operation Autsch! 1).
+
 ## 0.6.244 – Kachel-Lauf-Tempo (1. Dezember 2026)
 - Cloud: test_v06244 (Gastgeber-Abfragen über work_listing, keine Zählung ohne Kandidat, Kachel-Lesung mit/ohne work_tile gleich und ohne Sortierung, Index erst nach dem Serverstart, kaputte Metadaten brechen kein Schreiben ab, Ferien-Werk mit Jahr kehrt zurück), volle Suite, Node-, Klicktests; synthetische 620k-DB: Lesung 1,1 → 0,3 s, gleiche Kacheln.
 - Mac: catalog_tile_pass_seconds zweimal (nach Update und nach Neustart), Ereignis catalog_index_build bzw. Index work_tile vorhanden; Doppelkacheln/Reihenfilme unverändert.
