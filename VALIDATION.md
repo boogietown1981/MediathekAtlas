@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.213 – Mediathek-Filme: Doppel, Folgen, Senderbilder (1. Dezember 2026)
+- Automatisch: tests/test_v06213.py (Fälle der M4-Probe: zusammen 3 ½ Stunden, 12 heißt, Seitensprung, Alles Schwindel, Deep thought, Weihnachtsschnitzel-crid, Rikkis Hörfassung, beim Erkennen sofort; getrennt Zwei im falschen Film, Aschenputtel, Medicus, Todesengel mit anderem Jahr, Politik, Schlips zeigt, Tatort Matterhorn, zwei IMDb-Nummern, zwei manuelle; „NN. Titel“ unter Sendung kein Film, unter „Filme“ schon; Senderbild nur ARD/ZDF, Datenbank-Poster hat Vorrang, Stundenlimit), Probe-Nachbau aller 85 Titel (76 zusammen, 11 getrennt), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.213.
+
 ## 0.6.212 – Filmseite lokal, falsche NFO (1. Dezember 2026)
 - Automatisch: tests/test_v06212.py (drei NFO-Fälle vom M4, alter Abgleich verworfen, „NFO prüfen“, Dateiangaben/Erreichbarkeit, Spuren aus ffprobe echt und zwischengespeichert, NFO schreiben mit Sicherung, nur im Archivordner), tests/browser/lokal_filmseite.cjs (echter Server, Filmseite, Cover-Klick, Routen), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.212.
 

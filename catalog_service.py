@@ -179,6 +179,16 @@ class Service:
         state={'works':done[0],'restored':restored[0] if old_ran else 0,'at':time.time()}
         with self.db() as c:catalog.set_state(c,'film_seed_v06125',state);catalog.set_state(c,'film_seed_v06128',state);catalog.set_state(c,'film_seed_v06132',state)
         return done[0]
+    def reseed_numbered_episodes(self):
+        """0.6.213, once: „NN. Titel“ unter einer Sendung (catalog.NUMBERED_EPISODE, Björn 1.12.: „22. Rikkis Geheimnis“) –
+        offene Film-Werke, die film_shaped jetzt ablehnt, bekommen ihren Sender-Seed neu (wie 0.6.123/0.6.132)."""
+        with self.db() as c:
+            if catalog.get_state(c,'film_seed_v06213',False):return None
+        done=self.batched(catalog.reseed_non_films,'film_seed_v06213')
+        if done is None:return None
+        if done[0]:diagnostics.event('catalog_non_films_reseeded',works=done[0],samples=done[1],rule='numbered_episode_v06213');catalog.invalidate_listings()
+        with self.db() as c:catalog.set_state(c,'film_seed_v06213',{'works':done[0],'at':time.time()})
+        return done[0]
     def batched(self,fn,label):
         """Runs fn(c,after) -> (n, samples, last id) in short transactions until done; (total, samples) or None on stop."""
         after='';total=0;samples=[]
@@ -436,7 +446,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -575,8 +585,20 @@ class Service:
                 return
             except Exception as e:diagnostics.error('background_worker_failed',e,worker=fn.__name__)
             if self.stop.wait(5):return
+    def merge_movie_twins(self,reason):
+        """0.6.213: doppelte Film-Werke (catalog.merge_movie_twins) – nach dem Start und nach jedem Import."""
+        started=time.monotonic()
+        try:
+            with self.db() as c:n,samples=catalog.merge_movie_twins(c)
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('movie_twins');return None
+        diagnostics.event('movie_twins_merged',merged=n,samples=samples,reason=reason,seconds=round(time.monotonic()-started,2))
+        return n
     def movie_dedup_loop(self):
         """Reconcile historical confirmed movie duplicates in small persisted batches."""
+        if self.stop.wait(20):return     # nach den Start-Heilungen, nicht gleichzeitig mit ihnen
+        self.merge_movie_twins('start')
         scanned=0;merged=0
         while not self.stop.is_set():
             with self.db() as c:
@@ -648,6 +670,7 @@ class Service:
             catalog.set_state(c,'last_complete',time.time())
             return done
         changes=self.write_retry('sync_finish',finish)
+        self.merge_movie_twins('import')
         catalog.invalidate_listings()
         self.format_wake.set();self.subscription_wake.set()
         diagnostics.event('catalog_snapshot_diff',**changes,processed=count,import_seconds=round(time.monotonic()-import_started,2))

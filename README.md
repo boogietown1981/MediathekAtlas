@@ -1,5 +1,10 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.213: Mediathek-Filme ohne Doppel, Folgen nicht mehr unter Filme, mehr Cover
+- Derselbe Film erscheint nur noch einmal, auch wenn Sender ihn verschieden schreiben („3 ½ Stunden“/„3 1/2 Stunden“), die Datenbanken ein Jahr auseinanderliegen („12 heißt: Ich liebe dich“ 2007/2008) oder eine Fassung (Audiodeskription, Hörfassung) noch nicht erkannt ist. Verbunden wird nur bei passender Laufzeit; im Zweifel bleiben zwei Kacheln.
+- Nummerierte Folgen einer Sendung („22. Rikkis Geheimnis“ aus „H2O – Plötzlich Meerjungfrau“) stehen nicht mehr unter Filme.
+- Filme ohne Poster in den Filmdatenbanken bekommen das Bild der ARD- bzw. ZDF-Mediathek.
+
 ## Neu in 0.6.212: Filmseite für lokale Filme, falsche NFO-Dateien erkennen und berichtigen
 - Beschreibt eine NFO-Datei einen anderen Film (z. B. „Marvel's The Avengers (2012).mp4“ mit der NFO von „Age of Ultron“ 2015), wird sie nicht mehr übernommen: Der Film erscheint unter dem Namen und Jahr der Datei und wird neu zugeordnet. Unter Lokales Archiv → Entdecken → „NFO prüfen“ stehen solche Filme und Filme ohne NFO; auf der Filmseite schreibt „NFO berichtigen“ bzw. „NFO anlegen“ eine neue NFO mit den erkannten Angaben (die alte bleibt als Sicherung daneben).
 - Filmseite: jede Angabe nur einmal; Dateiname, Ort und Format stehen oben; Bild, Ton- und Untertitelspuren (Sprache, Format, Kanäle) werden aus der Datei gelesen; ein Klick aufs Cover startet den Film; ist die Freigabe nicht eingehängt, steht das da (statt „Nur beim Anbieter abspielbar“).

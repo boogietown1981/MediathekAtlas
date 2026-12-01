@@ -236,6 +236,7 @@ def portal_reseed(c,limit=500,after=''):
 SHORT_FILM=re.compile(r'(?i)\b(?:kurzfilm\w*|short|animationsfilm\w*|trickfilm\w*)\b')
 FILM_SHORTEST=1200
 FILM_FEATURE=60*60   # 0.6.125: Spielfilmlänge
+NUMBERED_EPISODE=re.compile(r'^\s*\d{1,3}\.\s+(?!(?:Jänner|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)\S',re.I)
 SERIES_PARTS=re.compile(r'\(\s*(\d{1,3})\s*/\s*(\d{1,3})\s*\)')
 def film_shaped(row,title,topic,desc):
     """0.6.123 (Björn 23.11.2026, Bildschirmfoto „Filme > Unbekannt“): a film word in the broadcaster's text made
@@ -255,6 +256,12 @@ def film_shaped(row,title,topic,desc):
     parts=SERIES_PARTS.search(title)
     if parts and int(parts.group(2))>=3:return False
     if duration>=FILM_FEATURE:return True
+    # 0.6.213 (Björn 1.12.2026, „ARD, ZDF & Co. → Filme“: „22. Rikkis Geheimnis“ aus „H2O - Plötzlich Meerjungfrau“, 23 min):
+    # „NN. Titel“ unter dem Namen einer Sendung ist eine Folge dieser Sendung, kein Film. Unter Film-Rubriken
+    # („Filme“, „Fernsehfilm“, „Filme in der ARD“) bleibt es ein Film (KiKA „1. Der Aufbruch“ …).
+    if NUMBERED_EPISODE.match(title) and topic and key(topic)!=key(title) and not metadata.generic_topic(topic):
+        import broadcaster
+        if not broadcaster.CONTAINER.search(topic):return False
     if EDITION_NUMBERING.search(title) or metadata.PART.search(title):return False
     if 0<duration<FILM_SHORTEST and not SHORT_FILM.search(' '.join((title,topic,desc[:200]))):return False
     return True
@@ -1420,27 +1427,139 @@ def _merge_confirmed_movie(c,a,b):
     c.execute('DELETE FROM works WHERE id=?',(old,))
     return target
 
+# 0.6.213 (Björn 1.12.2026, Bildschirmfoto „ARD, ZDF & Co. → Filme“: „3 1/2 Stunden“ und „12 heißt: Ich liebe dich“ doppelt;
+# Probe vom M4, 85 Titel mit mehreren Film-Werken): dieselbe Fernsehfassung lag in zwei Werken, weil
+#  - die Titel nur in Satzzeichen abweichen („3 ½ Stunden“/„3 1/2 Stunden“, „Zielfahnder: …“/„Zielfahnder - …“) – gesucht
+#    wurde nur nach genau gleichem Titel,
+#  - IMDb und TMDB ein Jahr auseinanderliegen (12 heißt … 2007/2008, Der Waldmacher 2021/2022) – bei gleicher Laufzeit auf
+#    wenige Sekunden,
+#  - ein Werk noch „prüfen“ ist (3sat-Angebot ohne Treffer) und das andere schon erkannt (ARD), bei sekundengleicher Laufzeit,
+#  - zwei Werke denselben Eintrag tragen (Wikidata Q…, TMDB-Nummer, ARD-crid mit „/audiodeskription“) oder
+#  - eine Hör-/Audiodeskriptionsfassung desselben Senders und derselben Sendung eine andere Beschreibung hat.
+# Lieber offen lassen als falsch verbinden: immer gleicher Titelschlüssel, nie zwei verschiedene Einträge desselben
+# Anbieters oder zwei IMDb-Nummern, Laufzeiten müssen passen (je unsicherer die Werke, desto enger).
+TWIN_STATES=('matched','manual','identified','review','retry','pending')
+TWIN_NEAR_YEAR_SECONDS=10      # Jahr ±1 zwischen zwei erkannten Werken
+TWIN_OPEN_SECONDS=6            # ein Werk noch ohne bestätigten Eintrag
+TWIN_OPEN_MIN=40*60            # … nur bei Filmlänge
+TWIN_SPECIAL_SECONDS=3         # Hörfassung/Audiodeskription desselben Senders und derselben Sendung
+TWIN_GROUP_MAX=12
+ARD_VERSION_SUFFIX=re.compile(r'/(?:audiodeskription|gebaerdensprache|gebärdensprache|originalversion|untertitel)$',re.I)
+
+def twin_reference(provider,ref):
+    """ARD-crids der Fassungen tragen die crid des Films plus „/audiodeskription“ (base64) – gleiche Kennung des Films."""
+    ref=str(ref or '')
+    if provider!='ARD Mediathek' or not ref:return ref
+    import base64,binascii
+    try:raw=base64.urlsafe_b64decode(ref+'='*(-len(ref)%4)).decode('utf-8')
+    except (binascii.Error,UnicodeDecodeError,ValueError):return ref
+    if not raw.startswith('crid://'):return ref
+    return ARD_VERSION_SUFFIX.sub('',raw)
+
+def _twin_evidence(c,w):
+    if not w or w['kind']!='movie' or w['state'] not in TWIN_STATES:return None
+    try:m=json.loads(w['meta'] or '{}')
+    except (TypeError,ValueError):return None
+    if m.get('kind')!='movie' or m.get('video_role') or m.get('live'):return None
+    offers=[]
+    for payload,special_kind in c.execute('SELECT payload,special FROM offers WHERE work_id=? AND active=1',(w['id'],)):
+        try:offers.append((json.loads(payload),special_kind or ''))
+        except (TypeError,ValueError):continue
+    if not offers:return None
+    durations=sorted({int(r.get('duration')) for r,_ in offers if isinstance(r.get('duration'),(int,float)) and r.get('duration')>=300})
+    provider=str(m.get('provider') or '')
+    ref=str(m.get('reference_id') or '') if provider not in ('MediathekViewWeb','') else ''
+    imdb=str(m.get('imdb_id') or (ref if provider in ('IMDb Offline','OMDb') else '') or '').strip()
+    year=w['year'] if isinstance(w['year'],int) else None
+    return {'row':w,'meta':m,'title_key':key(w['title']),'durations':durations,'imdb_id':imdb,'year':year,
+            'ref':twin_reference(provider,ref),'provider':provider,
+            'verified':w['state'] in ('matched','manual') and bool(ref),
+            'all_special':all(sp for _,sp in offers),
+            'senders':{(key(r.get('channel')),key(r.get('topic'))) for r,_ in offers}}
+
+def _close(a,b,limit):
+    return any(abs(x-y)<=(limit(x,y) if callable(limit) else limit) for x in a['durations'] for y in b['durations'])
+def _usual(x,y):return min(300,max(x,y)*.05)
+
+def same_movie_twin(a,b):
+    """Gleiche Fernsehfassung eines Films in zwei Werken? Regeln siehe oben; im Zweifel False."""
+    if not a or not b or a['row']['id']==b['row']['id'] or a['title_key']!=b['title_key'] or not a['title_key']:return False
+    if a['row']['state']=='manual' and b['row']['state']=='manual':return False
+    if a['provider']==b['provider'] and a['ref'] and b['ref'] and a['ref']!=b['ref']:return False
+    if a['imdb_id'] and b['imdb_id'] and a['imdb_id']!=b['imdb_id']:return False
+    ya,yb=a['year'],b['year']
+    if ya and yb and abs(ya-yb)>1:return False
+    if not a['durations'] or not b['durations']:
+        # ohne Laufzeit nur bei derselben Kennung und demselben Jahr
+        return bool(ya and ya==yb and ((a['imdb_id'] and a['imdb_id']==b['imdb_id']) or
+                                       (a['provider']==b['provider'] and a['ref'] and a['ref']==b['ref'])))
+    if (a['imdb_id'] and a['imdb_id']==b['imdb_id']) or (a['provider']==b['provider'] and a['ref'] and a['ref']==b['ref']):
+        return _close(a,b,_usual) if not (ya and ya==yb) else True
+    if a['verified'] and b['verified']:
+        if ya and ya==yb:return _close(a,b,_usual)
+        return bool(ya and yb) and _close(a,b,TWIN_NEAR_YEAR_SECONDS)
+    if ya and yb and ya!=yb:return False
+    if (a['all_special'] or b['all_special']) and a['senders']&b['senders'] and _close(a,b,TWIN_SPECIAL_SECONDS):
+        return True
+    return (min(a['durations'])>=TWIN_OPEN_MIN and min(b['durations'])>=TWIN_OPEN_MIN
+            and _close(a,b,TWIN_OPEN_SECONDS))
+
+def _merge_twin_group(c,rows):
+    """Werke einer Titelgruppe paarweise zusammenführen, bis nichts mehr passt. Gibt [(behalten, Titel)] zurück."""
+    merged=[];ev=[_twin_evidence(c,r) for r in rows];ev=[e for e in ev if e]
+    changed=True
+    while changed and len(ev)>1:
+        changed=False
+        for i in range(len(ev)):
+            for j in range(i+1,len(ev)):
+                if same_movie_twin(ev[i],ev[j]):
+                    target=_merge_confirmed_movie(c,ev[i],ev[j])
+                    merged.append((target,ev[i]['row']['title']))
+                    gone={ev[i]['row']['id'],ev[j]['row']['id']}-{target}
+                    keep=c.execute('SELECT * FROM works WHERE id=?',(target,)).fetchone()
+                    ev=[e for k,e in enumerate(ev) if k not in (i,j) and e['row']['id'] not in gone]
+                    fresh=_twin_evidence(c,keep)
+                    if fresh:ev.append(fresh)
+                    changed=True;break
+            if changed:break
+    return merged
+
 def reconcile_movie_duplicates(c,wid,max_candidates=40):
     """Merge conservative, independently verified duplicates of one movie.
 
     Ambiguous films (missing year/runtime, different years, mismatched provider
-    references) remain separate. Small indexed candidate lookup, no full scan.
+    references) remain separate. 0.6.213: candidates by title key (Satzzeichen) and year ±1 over the movie index;
+    open works without year are left to merge_movie_twins after the import.
     """
     w=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
-    a=_movie_evidence(c,w)
-    if not a:return wid
-    rows=c.execute("""SELECT * FROM works
-        WHERE kind='movie' AND year=? AND title=? COLLATE NOCASE
-          AND state IN ('matched','manual','identified') AND id<>?
-        LIMIT ?""",(w['year'],w['title'],wid,max_candidates+1)).fetchall()
-    if len(rows)>max_candidates:return wid  # too ambiguous, leave intact
-    for other in rows:
-        b=_movie_evidence(c,other)
-        if _same_confirmed_movie(a,b):
-            wid=_merge_confirmed_movie(c,a,b)
-            w=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
-            a=_movie_evidence(c,w)
-    return wid
+    if not w or w['kind']!='movie' or not w['year']:return wid
+    k=key(w['title'])
+    ids=[r[0] for r in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND year BETWEEN ? AND ?
+          AND state IN ('matched','manual','identified','review','retry','pending') AND id<>?""",
+          (w['year']-1,w['year']+1,wid)) if key(r[1])==k]
+    if not ids or len(ids)>max_candidates:return wid  # too ambiguous, leave intact
+    rows=[w]+[c.execute('SELECT * FROM works WHERE id=?',(i,)).fetchone() for i in ids]
+    done=_merge_twin_group(c,rows)
+    if not done:return wid
+    # the work that holds the original offers now
+    alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(wid,)).fetchone()
+    return alias[0] if alias and not c.execute('SELECT 1 FROM works WHERE id=?',(wid,)).fetchone() else wid
+
+def merge_movie_twins(c,limit_groups=None):
+    """0.6.213: one pass over all film works, grouped by title key (no network, ~0.2 s for 20,000 works).
+    Returns (merged, samples)."""
+    groups={}
+    for wid,title in c.execute("SELECT id,title FROM works WHERE kind='movie' AND state IN ('matched','manual','identified','review','retry','pending')"):
+        groups.setdefault(key(title),[]).append(wid)
+    merged=[];checked=0
+    for k,ids in groups.items():
+        if len(ids)<2 or len(ids)>TWIN_GROUP_MAX or not k:continue
+        checked+=1
+        if limit_groups and checked>limit_groups:break
+        rows=[r for r in (c.execute('SELECT * FROM works WHERE id=?',(i,)).fetchone() for i in ids) if r]
+        merged+=_merge_twin_group(c,rows)
+    if merged:invalidate_listings()
+    return len(merged),[t for _,t in merged[:20]]
 
 def deduplicate_movie_batch(c,limit=200):
     """Incremental one-time upgrade of older catalogues, bounded per transaction."""

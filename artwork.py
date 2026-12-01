@@ -194,20 +194,48 @@ def run_once(service):
         if not errors:
             with service.db() as c:c.execute('INSERT OR REPLACE INTO artwork_cache VALUES(?,?,?)',(key,json.dumps(found),time.time()))
     shared=0
+    sender=None;sender_stopped=False
+    if m.get('kind')=='movie' and not m.get('poster') and not found.get('poster') and not errors:
+        sender,sender_stopped=sender_picture(service,row['id'])
     with service.db() as c:
         current=c.execute('SELECT meta FROM works WHERE id=?',(row['id'],)).fetchone()
         if current and current[0]==original:
             apply(m,found)
+            if sender and not m.get('poster'):m.update(poster=sender,poster_source='Sender')
             c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
             if not errors:shared=share_series(c,row,m,found)
     with service.db() as c:
         c.execute('UPDATE artwork_checks SET next_try=? WHERE work_id=?',
-                  (time.time()+(3600 if errors else NOT_FOUND_RETRY if found.get('not_found') else 86400),row['id']))
+                  (time.time()+(3600 if errors or sender_stopped else NOT_FOUND_RETRY if found.get('not_found') else 86400),row['id']))
     service.artwork_checked+=1+shared
     # Cache hits repeat a known result; logging each of them crowded real events out of the rotating log.
     if (not cache or errors) and (shared or log_due(m['title'],errors)):
         diagnostics.event('artwork_checked',title=m['title'],poster=bool(m.get('poster')),fanart=bool(m.get('fanart')),errors=errors,shared=shared,not_found=missing)
     return True
+
+# 0.6.213 (Björn 1.12.2026: „im Bereich der öffentlich-rechtlichen Mediathek sind immer noch viele Filme ohne Titel[bild]“;
+# Probe M4: 1.609 von 5.633 Filmen ohne Cover, 938 davon erkannt – TMDB/fanart.tv haben für viele Fernsehfilme kein
+# Poster, die Filmliste liefert keine Bilder): dann das Bild der eigenen Sendung von der ARD- bzw. ZDF-Mediathek, über
+# dieselbe gedrosselte Abfrage wie die Kinderecke-Bilder (broadcaster.lookup_limited, purpose 'pictures'). 3sat, arte,
+# ORF, SRF und KiKA haben keine freigegebene Schnittstelle und bleiben ohne Abfrage.
+SENDER_PICTURE_OFFERS=3
+def sender_picture(service,wid):
+    """(Bildadresse oder '', angehalten) für einen Film aus seinen ARD-/ZDF-Angeboten; angehalten = Sender pausiert oder
+    Stundenlimit erreicht (später erneut)."""
+    import broadcaster
+    try:
+        with service.db() as c:
+            rows=[json.loads(p) for (p,) in c.execute(
+                'SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY special IS NOT NULL AND special<>\'\',rank DESC LIMIT 12',(wid,))]
+    except Exception:return '',False
+    rows=[r for r in rows if isinstance(r,dict) and broadcaster.reference(r)][:SENDER_PICTURE_OFFERS]
+    for r in rows:
+        try:info=broadcaster.lookup_limited(r,purpose='pictures') or {}
+        except broadcaster.Unavailable:return '',True
+        except Exception:continue
+        url=str(info.get('image') or '')
+        if valid(url):return url,False
+    return '',False
 
 # 0.6.121 (Langzeitdiagnose Air 23.11.2026, N-F): artwork_checked filled 73 % of the protocol, so 8 × 4 MB covered only
 # 44 hours. A failing title is logged once a day, a success that shared images always, other successes as every
