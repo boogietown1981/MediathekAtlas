@@ -155,6 +155,11 @@ def _portal(root, source, item_id):
         m['versions'] = [{'id': _text(v.get('id'), 40), 'label': _text(v.get('label'), 120), 'file': _text(v.get('file'), 200),
                           'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0}
                          for v in it.get('versions') or [] if isinstance(v, dict) and v.get('id')]
+        # 0.6.261 (Björn 1.12.2026: Blu-ray-Rip „The Four Seasons“ in vier Teilen): Teile eines Titels in Reihenfolge
+        m['parts'] = [{'id': _text(p.get('id'), 40), 'number': int(p.get('number') or 0), 'name': _text(p.get('name'), 80),
+                       'file': _text(p.get('file'), 200), 'playable': bool(p.get('playable')), 'duration': p.get('duration') or 0,
+                       'versions': [{'id': _text(v.get('id'), 40)} for v in p.get('versions') or [] if isinstance(v, dict) and v.get('id')]}
+                      for p in it.get('parts') or [] if isinstance(p, dict) and p.get('id')]
         if it.get('version_label'):
             m['provider_facts'].append(['Datei', _text(it['version_label'], 120)])
         # 0.6.212 (Björn 1.12.: Dateiangaben „gleich dort“ in den Kopfdaten, Dateiname immer sichtbar, Tonspuren per ffprobe,

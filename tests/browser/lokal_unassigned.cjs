@@ -2,7 +2,7 @@
    Legt ein Archiv mit einem Film mit NFO-Kennung und zwei Privatvideos an, lässt den Abgleich ohne IMDb-Archiv laufen
    (die Regel braucht dafür kein Netz) und prüft in Chromium unter Plattformen → Lokale Medien: Gruppe „Nicht
    zugeordnet“ mit beiden Dateien und Grund, „Online suchen“ an einer Datei gibt sie frei (verschwindet aus der Liste),
-   „Online suchen (ganzer Ordner)“ den Rest; keine Seitenfehler.
+   „Online suchen (N Dateien)“ den Rest der Gruppe; keine Seitenfehler.
    Aufruf: node tests/browser/lokal_unassigned.cjs [Ordner für Bildschirmfotos] */
 'use strict';
 const { spawn, execFileSync } = require('child_process');
@@ -73,14 +73,14 @@ async function waitFor(url, seconds) {
       .catch(() => problems.push('keine Gruppe „Nicht zugeordnet“'));
     await page.locator('#lokal-unassigned > summary').click();
     const text = await page.locator('#lokal-unassigned').innerText();
-    for (const want of ['Nicht zugeordnet', '2 Dateien', 'Urlaub Mallorca (2019).mp4', 'IMG_0042.mov', 'Kamera- oder Datumsname', 'Online suchen (ganzer Ordner)'])
+    for (const want of ['Nicht zugeordnet', '2 Dateien', 'Urlaub Mallorca (2019).mp4', 'IMG_0042.mov', 'Kamera- oder Datumsname', 'Online suchen (2 Dateien)'])
       if (!text.includes(want)) problems.push('fehlt: ' + want + ' in ' + text.slice(0, 400));
     if (text.includes('Ostwind')) problems.push('Film mit NFO-Kennung steht unter „Nicht zugeordnet“');
     if (SHOTS) await page.locator('#lokal-unassigned').screenshot({ path: path.join(SHOTS, 'nicht-zugeordnet.png') });
     await page.locator('#lokal-unassigned li', { hasText: 'IMG_0042' }).locator('button').click();
     await page.waitForFunction(() => !/IMG_0042/.test(document.getElementById('lokal-unassigned').innerText), null, { timeout: 10000 })
       .catch(() => problems.push('Datei nach „Online suchen“ noch in der Liste'));
-    await page.locator('#lokal-unassigned button', { hasText: 'ganzer Ordner' }).click();
+    await page.locator('#lokal-unassigned button', { hasText: 'Online suchen (1 Datei)' }).click();
     await page.waitForFunction(() => document.getElementById('lokal-unassigned').hidden, null, { timeout: 10000 })
       .catch(() => problems.push('Ordner-Klick leert die Liste nicht'));
     if (posted.length !== 2 || !/"ids"/.test(posted[0]) || !/"folder"/.test(posted[1])) problems.push('Anfragen: ' + JSON.stringify(posted));

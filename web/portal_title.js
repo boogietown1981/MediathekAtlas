@@ -138,6 +138,25 @@
     }
     sec.append(list); host.append(sec);
   }
+  // 0.6.261 (Björn 1.12.2026: „Four Seasons“ = Blu-ray in vier Teilen): Teile eines Titels in Reihenfolge, je mit Abspielen
+  function lokalParts(m, label, host) {
+    const total = m.parts.reduce((s, p) => s + (p.duration || 0), 0);
+    const sec = section('Teile · ' + m.parts.length + (total ? ' · zusammen ' + mins(total) : ''), 'portal-title-lokal-parts'), list = make('div', undefined, 'portal-title-jobs');
+    m.parts.forEach((p, i) => {
+      const own = p.id === m.id || (p.versions || []).some(v => v.id === m.id);
+      const row = make('div', undefined, 'portal-title-job lokal-part' + (own ? ' current' : ''));
+      const text = make('span', 'Teil ' + p.number + (p.name ? ' · ' + p.name : '') + (p.duration ? ' · ' + mins(p.duration) : '')); text.title = p.file || '';
+      if (p.file) text.append(make('small', p.file + ((p.versions || []).length > 1 ? ' · ' + p.versions.length + ' Fassungen' : ''), 'muted lokal-file'));
+      const b = button('▶ Ab Teil ' + p.number, i === 0 ? 'primary' : '', () => playParts(m, label, i));
+      b.disabled = !p.playable; if (!p.playable) b.title = 'Freigabe gerade nicht erreichbar';
+      row.append(text, b); list.append(row);
+    });
+    sec.append(list); host.append(sec);
+  }
+  function playParts(m, label, start) {
+    if (typeof window.playLokalParts !== 'function') return play({...m, id: m.parts[start].id}, label);
+    window.playLokalParts(m.parts, start, label || m.title);
+  }
   async function offlineSection(m, host) {
     const src = SOURCES[m.source], sec = section('Offline ansehen · ' + m.offline.days + ' Tage');
     // 0.6.54: ServusTV and Red Bull TV offer no downloads themselves; the copy is a private one.
@@ -345,7 +364,8 @@
     const src = SOURCES[source], label = m.kind === 'episode' && m.series ? m.series.title + ' · ' + (epCode(m.season, m.episode) ? epCode(m.season, m.episode) + ' · ' : '') + m.title : m.title;
     const actions = [];
     if (m.kind === 'series') actions.push(button('Folgen anzeigen', 'primary', () => host.querySelector('.portal-title-episodes')?.scrollIntoView({behavior: 'smooth'})));
-    else if (m.playable) actions.push(button(m.kind === 'channel' ? '▶ Live ansehen' : '▶ Abspielen', 'primary play-button', () => play(m, label)));
+    else if (m.playable) actions.push(button(m.kind === 'channel' ? '▶ Live ansehen' : (m.parts || []).length > 1 ? '▶ Abspielen (Teil 1 von ' + m.parts.length + ')' : '▶ Abspielen',
+      'primary play-button', () => ((m.parts || []).length > 1 ? playParts(m, label, 0) : play(m, label))));
     if (m.offline?.allowed) {
       const save = window.AtlasOffline?.control(m.source, m.id, m.title, {night: !!m.offline.night});
       if (save) actions.push(save);
@@ -373,12 +393,13 @@
       ...(langRows.some(r => r[0] === 'Originalsprache') || !m.language ? [] : [['Originalsprache', m.language]]),
       ['NFO', lokal ? (m.nfo_note || (m.nfo ? '' : 'keine NFO-Datei')) : ''], ['Cover', m.cover_note],
       ...(lokal ? [] : (m.age_rating && !facts.includes(m.age_rating) ? [['Altersfreigabe', m.age_rating]] : []))];
-    if (lokal && (m.versions || []).length > 1) info.push(['Dateien', m.versions.length + ' Fassungen – siehe unten']);
+    if (lokal && (m.parts || []).length > 1) info.push(['Teile', m.parts.length + ' Dateien – siehe unten']);
+    else if (lokal && (m.versions || []).length > 1) info.push(['Dateien', m.versions.length + ' Fassungen – siehe unten']);
     const roles = m.cast_roles || {};
     const startable = m.kind !== 'series' && m.kind !== 'channel' && m.playable && SOURCES[source].play() !== null;
     host.replaceChildren(...hero({meta: {title: label, poster: m.poster || localArt(m.local_poster), fanart: m.fanart}, type: m.kind_label + ' · ' + m.provider, facts,
       overview: m.description, overviewHint: 'Keine Inhaltsangabe veröffentlicht.', actions, info,
-      onPoster: startable ? () => play(m, label) : null, posterTitle: 'Abspielen',
+      onPoster: startable ? () => ((m.parts || []).length > 1 ? playParts(m, label, 0) : play(m, label)) : null, posterTitle: 'Abspielen',
       cast: (m.cast || []).map(name => ({name, role: roles[name] || ''})), crew: m.directors || [], image,
       castRef: m.cast_ref && m.kind !== 'channel' ? {...m.cast_ref, kind: m.kind === 'episode' ? 'series' : m.kind, title: m.kind === 'episode' && m.series ? m.series.title : m.title, year: m.year} : null}));
     if (lokal) host.querySelector('.tv-info')?.classList.add('tv-filefacts');
@@ -386,6 +407,7 @@
     if (m.collection?.name && m.kind === 'movie') collectionSection(m, host, token);
     if (lokal && m.kind !== 'series' && !m.media && m.file?.reachable) loadMedia(m, host, token);
     if (m.kind === 'series') episodesSection(m, host);
+    if (m.source === 'lokal' && (m.parts || []).length > 1) lokalParts(m, label, host);
     if (m.source === 'lokal' && (m.versions || []).length > 1) lokalVersions(m, label, host);
     if (m.offline?.allowed && m.kind !== 'series' && !m.offline.night) versionSection(m, host);
     if (m.offline?.allowed) offlineSection(m, host).catch(() => {});

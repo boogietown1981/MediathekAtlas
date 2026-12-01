@@ -60,7 +60,15 @@ function castCard(p){const c=el('div',undefined,'tv-person'),ini=(p.name||'?').s
  const img=p.file?el('img',undefined,'tv-avatar tv-photo'):null;
  if(img){img.alt=p.name;img.loading='lazy';img.decoding='async';img.src=castPhotoUrl(p.file);img.onerror=()=>img.replaceWith(el('span',ini,'tv-avatar'));}
  c.append(img||el('span',ini,'tv-avatar'),el('strong',p.name),p.role?el('small',p.role):'');return c;}
-function castHeading(sec){const boxes=[...sec.querySelectorAll('.tv-person')],crew=boxes.filter(b=>b.dataset.crew==='1').length;sec.querySelector('h2').textContent=crew?(crew<boxes.length?'Besetzung & Crew':'Crew'):'Besetzung';
+// 0.6.261 (Björn 1.12.: „Billy Kuckuck“ – Regie stand nur unter „Crew“, nicht in den Kopfdaten wie auf der lokalen Filmseite):
+// fehlen die Zeilen Regie/Drehbuch, kommen sie aus den nachgeladenen Crew-Karten
+function crewInfo(sec){const host=sec.closest('#title-view')||document,dl0=host.querySelector('.tv-hero .tv-info'),text=host.querySelector('.tv-herotext');if(!text)return;
+ const have=new Set([...(dl0?.querySelectorAll('dt')||[])].map(d=>d.textContent));let dl=dl0;
+ for(const role of ['Regie','Drehbuch']){if(have.has(role))continue;
+  const names=[...sec.querySelectorAll('.tv-person[data-crew="1"]')].filter(c=>String(c.querySelector('small')?.textContent||'').split(' · ').includes(role)).map(c=>c.dataset.name).filter(Boolean);
+  if(!names.length)continue;if(!dl){dl=el('dl',undefined,'tv-info');text.append(dl);}
+  const dt=el('dt',role);dt.dataset.fromCrew='1';dl.append(dt,el('dd',[...new Set(names)].join(', ')));}}
+function castHeading(sec){crewInfo(sec);const boxes=[...sec.querySelectorAll('.tv-person')],crew=boxes.filter(b=>b.dataset.crew==='1').length;sec.querySelector('h2').textContent=crew?(crew<boxes.length?'Besetzung & Crew':'Crew'):'Besetzung';
  for(const g of sec.querySelectorAll('.tv-cast-group'))g.hidden=!g.querySelector('.tv-person');
  // Untertitel nur, wenn beide Gruppen da sind
  const both=crew&&crew<boxes.length;for(const h of sec.querySelectorAll('.tv-cast-group h3'))h.hidden=!both;}
@@ -90,7 +98,7 @@ async function castPhotos(row,cast,context){
   if(src){const img=el('img',undefined,'tv-avatar tv-photo');img.alt=name;img.loading='lazy';img.decoding='async';img.src=src;img.onerror=()=>img.replaceWith(el('span',box.dataset.initials,'tv-avatar'));box.querySelector('.tv-avatar')?.replaceWith(img);}
   const role=d.roles?.[name];if(role&&!box.querySelector('small'))box.append(el('small',box.dataset.crew==='1'?(crewRole(role)||role):roleText(role)));}
  const any=()=>!!(sec||row).querySelector('.tv-person');
- if(sec){castMore(sec,row,d.more);if(any())sec.hidden=false;}
+ if(sec){castMore(sec,row,d.more);crewInfo(sec);if(any())sec.hidden=false;}
  if(sec&&d.error&&!Object.keys(d.photos||{}).length&&any())castNote(sec,'TMDB ist gerade nicht erreichbar. Fotos folgen beim nächsten Öffnen.');
 }
 // 0.6.219 (Björn 1.12.2026: „mehr Infos zu Schauspielern/Regie nach Vorbild Infuse/Jellyfin“): Personenseite als

@@ -81,7 +81,7 @@ async function unassigned(){
   const base=items[0].folder||'',share=window.AtlasShares?.byMount?.(base),rel=folder.startsWith(base)?folder.slice(base.length).replace(/^[\\/]+/,''):'';
   const label=(share?window.AtlasShares.label(share,base):base)+(rel?' / '+rel.replace(/[\\/]+/g,' / '):'');
   const name=el('strong',label);name.title=folder;head.append(name,el('span',' · '+num(items.length),'muted'));
-  const all=el('button','Online suchen (ganzer Ordner)');all.type='button';all.title='Alle nicht zugeordneten Dateien dieses Ordners für den Abgleich freigeben';
+  const all=el('button','Online suchen ('+num(items.length)+(items.length===1?' Datei':' Dateien')+')');all.type='button';all.title='Nur die hier gezeigten Dateien dieser Gruppe für den Abgleich freigeben – Unterordner haben eine eigene Gruppe';
   all.onclick=()=>busy(all,async()=>{const r=await api('lokal-online',{folder});notice(num(r.allowed)+' zum Abgleich freigegeben – sie werden jetzt nacheinander gesucht.');unassigned();});
   head.append(all);sec.append(head);
   const ul=el('ul',undefined,'lokal-unassigned-list');

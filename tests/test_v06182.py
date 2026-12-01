@@ -67,9 +67,10 @@ class VersionRules(unittest.TestCase):
         # gleiche Teilnummer = Dublette (Breaking Dawn Teil 2), verschiedene Endnummern = Teile (Four Seasons Spring 1–4)
         self.assertEqual(len(tiles([row(1, 'Breaking Dawn - Teil 2 - (2012) - 1080p - H264 E-AC-3.mp4', ref_title='Breaking Dawn - Teil 2', ref_year=2012, minutes=116),
                                     row(2, 'Breaking Dawn - Teil 2 - (2012) - 1080p - H264 AAC.mp4', ref_title='Breaking Dawn - Teil 2', ref_year=2012, minutes=116)])), 1)
+        # 0.6.261 (Björn 1.12.: Blu-ray-Rip mit vier Teilen): eine Kachel mit Teil 1–4 statt vier Kacheln (test_v06261)
         self.assertEqual(len(tiles([row(i, 'The Four Seasons - Splendid Spring %d - (2002) - 1080p.mp4' % i, ref_title='The Four Seasons', ref_year=2002, minutes=58)
-                                    for i in (1, 2, 3, 4)])), 4)
-        self.assertEqual(len(tiles([row(1, 'Teil.CD1.mkv', ref_title='Teil'), row(2, 'Teil.CD2.mkv', ref_title='Teil')])), 2)
+                                    for i in (1, 2, 3, 4)])), 1)
+        self.assertEqual(len(tiles([row(1, 'Teil.CD1.mkv', ref_title='Teil'), row(2, 'Teil.CD2.mkv', ref_title='Teil')])), 1)
         self.assertEqual(len(tiles([row(1, 'Snow White and the Huntsman - (2012) - 1080p.mp4', ref_title='Snow White and the Huntsman', ref_year=2012, minutes=132),
                                     row(2, 'SNOW_WHITE_AND_THE_HUNTSMAN.theatrical.mp4', ref_title='Snow White and the Huntsman', ref_year=2012, minutes=127)])), 1)
         # 0.6.195 (Björn 30.11.: Fassungen innerhalb eines Films): Kinofassung = wählbare Fassung derselben Kachel (vorher eigene Kachel)

@@ -374,6 +374,9 @@ def parse_name(path):
     if season_dir and _words(p.parent.parent.name):
         return loose_episode(path, int(season_dir.group(1) or season_dir.group(2)))
     for name in (stem, p.parent.name):
+        # 0.6.261 (BEFUND-06260 H1: „Kopflos … (1997) - 2026-10-08T…“ bekam 2026): ein Datum mit Monat und Tag (Aufnahme-
+        # oder Download-Zeitpunkt) ist kein Erscheinungsjahr
+        name = DATE_STAMP.sub(' ', name)
         cut = TAGS.search(name)
         head = name[:cut.start()] if cut else name
         year = None
@@ -381,8 +384,13 @@ def parse_name(path):
             year = y
         if year and year.start() > 0:
             return {'kind': 'movie', 'title': _words(head[:year.start()]), 'year': int(year.group(1))}
+    stem = DATE_STAMP.sub(' ', stem)
     cut = TAGS.search(stem)
     return {'kind': 'movie', 'title': _words(stem[:cut.start()] if cut else stem), 'year': None}
+
+
+DATE_STAMP = re.compile(r'(?<!\d)(?:19|20)\d\d[-._](?:0[1-9]|1[0-2])[-._](?:0[1-9]|[12]\d|3[01])'
+                        r'(?:[T _-]?[0-2]\d[-:.h]?[0-5]\d(?:[-:.m]?[0-5]\d)?(?:[.,]\d+)?Z?)?(?!\d)')
 
 
 def _text(node, tag):
@@ -760,7 +768,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 summary.append(entry)
                 continue
             known = {r['path']: dict(r) for r in db.execute(
-                "SELECT id,kind,path,size,mtime,state,nfo_mtime,title FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
+                "SELECT id,kind,path,size,mtime,state,nfo_mtime,title,year,nfo FROM lokal_items WHERE folder=? AND kind IN ('movie','episode') "
                 "AND state!='gone'", (folder,))}
             if not files and any(r['state'] != 'gone' for r in known.values()):
                 # Leerer Einhängepunkt (Freigabe auf Linux/NAS nicht eingehängt): nichts als gelöscht werten, nur offline
@@ -787,7 +795,10 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             old = known.pop(path, None)
             if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
                     old['kind'] == 'movie' and _episode_name(path)) and _nfo_stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0) and not (
-                    old['kind'] == 'episode' and re.fullmatch(r'\(?(?:19|20)\d\d\)?', old.get('title') or '')):
+                    old['kind'] == 'episode' and re.fullmatch(r'\(?(?:19|20)\d\d\)?', old.get('title') or '')) and not (
+                    # 0.6.261 (H1): Filme mit Datumsanhang im Namen, deren Jahr vorher aus dem Datum kam, einmal neu lesen
+                    old['kind'] == 'movie' and not old.get('nfo') and DATE_STAMP.search(os.path.basename(path)) and
+                    parse_name(path).get('year') != old.get('year')):
                 # 0.6.197 (Mac-Prüfung 0.6.196): Folgen, die vor 0.6.196 „2010“ hießen, einmal neu lesen
                 touched.append(old['id'])
                 continue
@@ -1026,6 +1037,7 @@ def _file_facts(path):
             'edition': re.sub(r'[ ._-]', '', first(_EDITION)).replace("'", ''),
             'part': (part.group(1) or part.group(2)).lstrip('0') if part else '',
             'name_year': guess.get('year'), 'name_words': words, 'episode': guess.get('kind') == 'episode',
+            'dir': os.path.dirname(str(path or '')), 'name_title': str(guess.get('title') or ''),
             'tail': words[-1] if words and words[-1].isdigit() and len(words) > 1 else ''}
 
 
@@ -1129,6 +1141,10 @@ def _same_version_group(a, b):
     known = _title_words((a.get('reference') or {}).get('title')) | _title_words(a.get('title')) | _title_words(b.get('title'))
     if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2:
         return False
+    # 0.6.261: verschiedene Teilnamen bzw. -nummern im Dateinamen selbst („Splendid Spring 1“/„… 2“ unter einem Ordnertitel)
+    pa, pb = ' '.join(_norm_words(_part_name(a))), ' '.join(_norm_words(_part_name(b)))
+    if pa and pb and pa != pb:
+        return False
     da, db_ = a.get('duration') or 0, b.get('duration') or 0
     if da and db_ and max(da, db_) / min(da, db_) - 1 > VERSION_SPREAD:
         return False
@@ -1198,9 +1214,16 @@ def group_versions(rows):
         keys = {k for k in keys if k in buckets} or keys
         if yearless and len(keys) == 1:
             buckets.setdefault(next(iter(keys)), []).extend(yearless)
+    in_dir = {}
+    for r in rows:
+        if r.get('_facts') and r['_facts'].get('dir'):
+            in_dir.setdefault(r['_facts']['dir'], set()).add(rk(r))
     drop = set()
-    for members in buckets.values():
+    for bkey, members in buckets.items():
         if len(members) < 2:
+            continue
+        # 0.6.261: Teile mit eigenem Namen im eigenen Ordner („Splendid Spring“, „… Summer“) sind keine Fassungen
+        if _named_parts(members, in_dir, bkey):
             continue
         clusters = []
         # 0.6.196 (Mac-Prüfung 0.6.195: 160 / 178 Extended / 240 min → „240+178“ und „160“ allein, weil die größte Datei
@@ -1250,6 +1273,119 @@ def group_versions(rows):
                 if donor:
                     main['poster'], main['local_poster'] = donor.get('poster') or '', donor.get('local_poster') or ''
             drop |= {r['id'] for r in cluster[1:]}
+    return group_parts([r for r in rows if r['id'] not in drop], rows)
+
+
+# ------------------------------------------------------------------ Teile eines Titels (0.6.261)
+# Björn 1.12.2026 22:33: „The Four Seasons“ 4× (54/62 min, eine Kennung) ist der Rip einer Blu-ray mit vier Teilen
+# (Frühling … Winter) – eine Kachel mit Teil 1–4, nicht vier Kacheln und nicht vier Fassungen. Teile sind Dateien derselben
+# Kennung im selben Ordner, die keine Fassungen voneinander sind, und zwar nur, wenn es eindeutig ist:
+#  a) jede trägt eine eigene Teil- oder Endnummer („CD1“/„CD2“, „Part 2“, „Splendid Spring 1“ … „4“), oder
+#  b) der Ordner gehört ganz diesem Titel (keine Datei einer anderen oder gar keiner Kennung) und jede Datei hat einen eigenen
+#     Teilnamen aus Wörtern (≥3 Buchstaben), der nicht im Titel steht („Splendid Spring.mkv“ … in „The Four Seasons (2002)/“).
+# Ein Jahr im Dateinamen, das nicht zur Kennung passt, schließt aus (Ostwind 2013/2017). Im Zweifel bleiben es eigene Kacheln.
+SEASON_ORDER = {'fruehling': 1, 'fruehjahr': 1, 'spring': 1, 'sommer': 2, 'summer': 2, 'herbst': 3, 'autumn': 3, 'fall': 3,
+                'winter': 4}
+
+
+def _part_name(row):
+    """Teilname aus dem Dateinamen ohne die Wörter des Titels: „Splendid Spring 1“."""
+    f = row['_facts']
+    title = _norm_words(row.get('title')) + _norm_words((row.get('reference') or {}).get('title'))
+    known = set(title)
+    # Dateiname selbst (der erkannte Titel kann aus dem Ordnernamen stammen: „The Four Seasons (2002)/Splendid Spring.mkv“)
+    stem = unicodedata.normalize('NFKC', os.path.splitext(f.get('file') or '')[0])
+    stem = re.sub(r'\[[^\]]*\]|\((?:19|20)\d\d\)|(?<!\d)(?:19|20)\d\d(?!\d)', ' ', stem)
+    for rx in (_RES, _CODEC, _AUDIO):
+        stem = rx.sub(' ', stem)
+    words = [w for w in re.split(r'[\s._\-–—:()\[\],]+', stem) if w]
+    rest = [w for w in words if not (_norm_words(w) and set(_norm_words(w)) <= known | _RELEASE_WORDS)]
+    return ' '.join(rest).strip()[:80]
+
+
+# Wörter, die eine Fassung beschreiben, keinen Teil (Sprache, Schnitt, Bearbeitung)
+_RELEASE_WORDS = frozenset('german deutsch english englisch dl ger eng multi dubbed subbed ov omu omdu untertitel sub subs dual '
+                           'theatrical kinofassung extended uncut unrated directors cut final special edition imax 3d remastered '
+                           'restored remux bluray blu ray bdrip brrip webrip web dl hdtv dvdrip dvd'.split())
+
+
+def _part_marker(row):
+    """Teil- oder Endnummer; eine Endnummer, die zum Titel gehört („Rio 2“), zählt nicht."""
+    f = row['_facts']
+    if str(f.get('part') or '').isdigit():
+        return int(f['part'])
+    # Endnummer aus dem Dateinamen selbst (der erkannte Titel kann vom Ordner stammen)
+    own = _norm_words(_part_name(row))
+    tail = own[-1] if own and own[-1].isdigit() else str(f.get('tail') or '')
+    title = set(_norm_words(row.get('title'))) | set(_norm_words((row.get('reference') or {}).get('title')))
+    return int(tail) if tail.isdigit() and tail not in title else None
+
+
+def _named_parts(members, in_dir, key):
+    """Alle Dateien im selben, nur diesem Titel gehörenden Ordner, jede mit eigenem Teilnamen aus Wörtern."""
+    dirs_ = {r['_facts'].get('dir') for r in members}
+    if len(members) < 2 or len(dirs_) != 1 or not next(iter(dirs_)) or in_dir.get(next(iter(dirs_))) != {key}:
+        return False
+    names = [' '.join(_norm_words(_part_name(r))) for r in members]
+    return all(any(len(w) >= 3 and w.isalpha() for w in n.split()) for n in names) and len(set(names)) == len(names)
+
+
+def _part_order(row):
+    f = row['_facts']
+    marker = _part_marker(row)
+    season = next((SEASON_ORDER[w] for w in _norm_words(_part_name(row)) if w in SEASON_ORDER), 9)
+    return (marker if marker is not None else 99, season, (f.get('file') or '').casefold())
+
+
+def group_parts(rows, all_rows=None):
+    """Kacheln (nach der Fassungs-Gruppierung) derselben Kennung im selben Ordner als Teile einer Kachel: Teil 1 führt die
+    Kachel mit ``parts`` (alle Teile in Reihenfolge, je mit ihren Fassungen); die übrigen Teile entfallen aus der Liste."""
+    all_rows = rows if all_rows is None else all_rows
+    canon = _canonical_keys(all_rows)
+    rk = lambda r: canon.get(r['id'], '')
+    # welche Kennungen in einem Ordner vorkommen ('' = Datei ohne Kennung)
+    in_dir = {}
+    for r in all_rows:
+        f = r.get('_facts')
+        if f and f.get('dir'):
+            in_dir.setdefault(f['dir'], set()).add(rk(r))
+    groups = {}
+    for r in rows:
+        f = r.get('_facts')
+        if not f or f.get('episode') or not f.get('dir') or not rk(r):
+            continue
+        year = _ref_year(r)
+        if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
+            continue
+        groups.setdefault((rk(r), f['dir']), []).append(r)
+    drop = set()
+    for (key, folder), members in groups.items():
+        if len(members) < 2:
+            continue
+        markers = [_part_marker(r) for r in members]
+        numbered = None not in markers and len(set(markers)) == len(markers)
+        named = _named_parts(members, in_dir, key)
+        if not numbered and not named:
+            continue
+        # zwei Dateien gleicher Laufzeit und gleichen Teilnamens wären Fassungen – das hat group_versions schon entschieden
+        members = sorted(members, key=_part_order)
+        main = members[0]
+        total = sum(r.get('duration') or 0 for r in members)
+        main['parts'] = [{'id': r['id'], 'number': i, 'name': _part_name(r), 'file': r['_facts']['file'],
+                          'duration': r.get('duration'), 'playable': r.get('playable', 0),
+                          'offline_share': r.get('offline_share', False),
+                          'versions': r.get('versions') or []} for i, r in enumerate(members, 1)]
+        main['parts_duration'] = total or None
+        if not main.get('poster') and not main.get('local_poster'):
+            donor = next((r for r in members[1:] if r.get('poster') or r.get('local_poster')), None)
+            if donor:
+                main['poster'], main['local_poster'] = donor.get('poster') or '', donor.get('local_poster') or ''
+        if main.get('fsk') is None:
+            aged = [r for r in members[1:] if isinstance(r.get('fsk'), int)]
+            if aged:
+                best = max(aged, key=lambda r: r['fsk'])
+                main['fsk'], main['age_source'] = best['fsk'], best.get('age_source') or ''
+        drop |= {r['id'] for r in members[1:]}
     return [r for r in rows if r['id'] not in drop]
 
 
@@ -1325,7 +1461,8 @@ def version_groups(root, seconds=30.0):
     out = {}
     try:
         for r in listing(root, 'movies', limit='all')['items']:
-            for v in r.get('versions') or []:
+            for v in (r.get('versions') or []) + [p for p in r.get('parts') or []] + \
+                    [v for p in r.get('parts') or [] for v in p.get('versions') or []]:
                 if v.get('id') and v['id'] != r['id']:
                     out[v['id']] = r['id']
     except Exception:
@@ -1376,15 +1513,18 @@ def item(root, item_id):
     finally:
         db.close()
     report = lokal_enrichment.cached(root, item_id)
-    versions = []
+    versions, parts = [], []
     if row['kind'] == 'movie':
-        try:     # 0.6.182: Fassungen derselben Kachel (gleiche Regeln wie die Liste)
+        try:     # 0.6.182: Fassungen derselben Kachel (gleiche Regeln wie die Liste); 0.6.261: Teile eines Titels
             for other in listing(root, 'movies', limit='all')['items']:
-                if any(v['id'] == item_id for v in other.get('versions') or ()):
-                    versions = other['versions']
+                for part in other.get('parts') or [{'id': other['id'], 'versions': other.get('versions') or []}]:
+                    if part['id'] == item_id or any(v['id'] == item_id for v in part.get('versions') or ()):
+                        versions, parts = part.get('versions') or [], other.get('parts') or []
+                        break
+                if versions or parts:
                     break
         except Exception:
-            versions = []
+            versions, parts = [], []
     base = parent if row['kind'] == 'episode' and parent else row
     base_public = _public(base)
     summary = _summary(root, base_public, {base['id']: report})
@@ -1408,7 +1548,7 @@ def item(root, item_id):
         public['people'] = json.loads(row.get('nfo_people') or '{}') if row['kind'] == 'movie' else {}
     except ValueError:
         public['people'] = {}
-    return {'item': {**public, **summary, 'poster': public['poster'] or base_public['poster'] or summary.get('poster') or '', 'versions': versions,
+    return {'item': {**public, **summary, 'poster': public['poster'] or base_public['poster'] or summary.get('poster') or '', 'versions': versions, 'parts': parts,
                      'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
             'series': _public(parent) if parent else None, 'reference': report}
 

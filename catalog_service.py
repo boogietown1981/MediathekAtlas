@@ -54,6 +54,7 @@ REFILE_RETRY=120   # 0.6.114: seconds until an undecided B2 refiling (sendung_re
 
 # 0.6.181: Aufrufe nach jedem fertigen Filmlisten-Import (der Server zählt dann die Senderstatistik neu)
 AFTER_IMPORT=[]
+AFTER_GENRES=[]   # 0.6.261: z. B. Genre-Zählung des Werkkatalogs sofort neu (Björn 1.12.: „Unbekannt“ blieb 10 min alt)
 
 class _Skip(Exception):
     """Durchlauf auslassen (kein Fehler)."""
@@ -2186,17 +2187,30 @@ class Service:
         import imdb_archive
         archive=imdb_archive.ACTIVE
         lookup=archive.genres if archive is not None and getattr(archive,'updated',None) and hasattr(archive,'genres') else None
-        if self.heal_derived_genres() is None:return None
-        if self.undo_genre_backfill() is None:return None
-        cache={};stats={};started=time.monotonic()
-        done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
-        seconds=round(time.monotonic()-started,1)
-        tmdb=self.backfill_tmdb_genres()
-        if done and done[0]:
-            diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
-        if (done and done[0]) or tmdb:
-            catalog.invalidate_listings();catalog.kids_signal_invalidate()
-        return done
+        # 0.6.261 (Björn 1.12.: „warum hat sich … nichts geändert“): Stand des Nachtrags für die Oberfläche
+        self.genre_status={**getattr(self,'genre_status',{}),'running':True,'started':time.time()}
+        try:
+            if self.heal_derived_genres() is None:return None
+            if self.undo_genre_backfill() is None:return None
+            with self.db() as c:healed=catalog.heal_header_canon(c)
+            if healed:diagnostics.event('catalog_header_genres_healed',works=healed)
+            cache={};stats={};started=time.monotonic()
+            done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
+            seconds=round(time.monotonic()-started,1)
+            tmdb=self.backfill_tmdb_genres()
+            if done and done[0]:
+                diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
+            if (done and done[0]) or tmdb:
+                catalog.invalidate_listings();catalog.kids_signal_invalidate()
+                for hook in list(AFTER_GENRES):
+                    try:hook()
+                    except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+            if done is not None:
+                self.genre_status.update(at=time.time(),works=done[0],tmdb=tmdb or 0,seconds=seconds,
+                                         next=time.time()+self.GENRES_EVERY)
+            return done
+        finally:
+            self.genre_status['running']=False
     # 0.6.260 (BEFUND-06259: 143 offene Kennungen hätten ~4 Läufe à 6 h gebraucht): 200 je Lauf, 0,3 s Abstand (~1 min)
     TMDB_GENRE_BATCH=200
     def backfill_tmdb_genres(self,fetch=None,pause=0.3):

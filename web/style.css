@@ -1493,3 +1493,7 @@ dialog.person-dialog{width:min(980px,94vw);max-height:90vh;overflow:auto}
 
 /* 0.6.260: Lokale Medien – nicht zugeordnet */
 .lokal-unassigned{margin:12px 0;border:1px solid #ffffff22;border-radius:8px;padding:6px 10px}.lokal-unassigned summary{cursor:pointer;padding:4px 0}.lokal-unassigned-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 4px}.lokal-unassigned-list{list-style:none;margin:0;padding:0}.lokal-unassigned-list li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;border-top:1px solid #ffffff10}.lokal-unassigned-list li button{margin-left:auto}
+/* 0.6.261: Teile eines Titels (lokales Archiv) – Dateiname unter dem Teilnamen, gerade geöffneter Teil hervorgehoben */
+.lokal-part{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:760px;padding:6px 10px;border-radius:10px}
+.lokal-part .lokal-file{display:block;font-size:12px;word-break:break-all}
+.lokal-part.current{background:rgba(99,230,190,.08);box-shadow:inset 3px 0 0 #63e6be}

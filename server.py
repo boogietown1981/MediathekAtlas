@@ -590,6 +590,7 @@ def catalog_tree():
         # 0.5.83: 'categories' = fixed German categories for the shared catalogue; 'tree' = raw genres
         # for Verwaltung → Werkkatalog (classic tree in the fold-out area).
         return {'tree':_TREE_CACHE[1],'categories':_TREE_CACHE[2],'loading':_TREE_BUSY,'error':_TREE_ERROR,
+                'genre_backfill':dict(getattr(globals().get('SERVICE'),'genre_status',None) or {}),
                 **categories.describe()}
 def refresh_tree():
     global _TREE_CACHE,_TREE_BUSY,_TREE_ERROR,_TREE_TTL
@@ -640,6 +641,10 @@ def recount_recognition():
     threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
     return True
 catalog_service.AFTER_IMPORT.append(lambda:recount_recognition())
+def _tree_stale():
+    global _TREE_CACHE
+    with _TREE_LOCK:_TREE_CACHE=(float('-inf'),_TREE_CACHE[1],_TREE_CACHE[2])
+catalog_service.AFTER_GENRES.append(_tree_stale)   # 0.6.261: neue Genres sofort im Werkkatalog zählen
 def refresh_recognition():
     try:
         with db() as c:rows=catalog.recognition(c)

@@ -276,8 +276,8 @@ function gate(need){if(S.gate||!S.info||S.info.origin!=='online'||S.mode==='embe
   say('Puffer wird gefüllt … '+Math.floor(have)+' von '+need+' s');};
  g.pausing=true;video.pause();g.pausing=false;g.timer=setInterval(tick,250);tick();return true;}
 function stopVideo(){gateOff();stopHls();embedHelp.hidden=true;if(S.mode==='embed'){embed.removeAttribute('src');embed.hidden=true;stage.classList.remove('embed');S.mode='';}clearTimeout(S.seekTimer);video.pause();video.removeAttribute('src');video.load();}
-function renderNext(){const b=$('player-next'),n=S.list[S.index+1];b.hidden=!n;if(n&&n.youtube){b.textContent='Nächstes Video ▸ '+String(n.label||'').slice(0,40);return;}if(n){const m=n.metadata||{};b.textContent='Nächste Folge ▸ '+(Number.isInteger(m.season)&&Number.isInteger(m.episode)?'S'+String(m.season).padStart(2,'0')+'E'+String(m.episode).padStart(2,'0'):'');}}
-function playIndex(i){S.index=i;const item=S.list[i];if(item.youtube)return open(S.direct?{youtube:item.youtube,direct:'1'}:{youtube:item.youtube},item.label||'YouTube','youtube:'+item.youtube);return open({offer:item.id},episodeLabel(item),episodeKey(item));}
+function renderNext(){const b=$('player-next'),n=S.list[S.index+1];b.hidden=!n;if(n&&n.youtube){b.textContent='Nächstes Video ▸ '+String(n.label||'').slice(0,40);return;}if(n&&n.lokal){b.textContent='Nächster Teil ▸ '+String(n.part||'').slice(0,40);return;}if(n){const m=n.metadata||{};b.textContent='Nächste Folge ▸ '+(Number.isInteger(m.season)&&Number.isInteger(m.episode)?'S'+String(m.season).padStart(2,'0')+'E'+String(m.episode).padStart(2,'0'):'');}}
+function playIndex(i){S.index=i;const item=S.list[i];if(item.lokal)return open({lokal:item.lokal},item.label||'Lokales Archiv','lokal:'+item.lokal);if(item.youtube)return open(S.direct?{youtube:item.youtube,direct:'1'}:{youtube:item.youtube},item.label||'YouTube','youtube:'+item.youtube);return open({offer:item.id},episodeLabel(item),episodeKey(item));}
 function episodeLabel(item){const m=item.metadata||{};return (m.title||item.source?.title||'Video')+(Number.isInteger(m.season)&&Number.isInteger(m.episode)?' · S'+String(m.season).padStart(2,'0')+'E'+String(m.episode).padStart(2,'0'):'')+(m.episode_title?' · '+m.episode_title:'');}
 async function episodes(show){const d=await api('catalog?'+new URLSearchParams({kind:'series',show,downloaded:'all',archive:'0'}));return d.items.filter(x=>!x.series_parent);}
 window.playMedia=async function(item,list){
@@ -307,6 +307,8 @@ window.playToggo=function(id,label){S.list=[];S.index=-1;return open({toggo:id},
 window.playPlex=function(id,label){S.list=[];S.index=-1;return open({plex:id},label||'Plex','plex:'+id);};
 // 0.6.151: Datei eines lokalen Filmarchivs (Ordner/Freigabe), über den vorhandenen Datei-Weg mit Umwandlung
 window.playLokal=function(id,label){S.list=[];S.index=-1;return open({lokal:id},label||'Lokales Archiv','lokal:'+id);};
+// 0.6.261 (Björn 1.12.2026: Blu-ray-Rip „Four Seasons“ in vier Teilen): Teile eines Titels nacheinander, „Nächster Teil“
+window.playLokalParts=function(parts,start,label){S.direct=false;S.list=(parts||[]).filter(p=>p&&p.id).map(p=>({lokal:p.id,part:'Teil '+p.number+(p.name?' · '+p.name:''),label:(label||'Lokales Archiv')+' · Teil '+p.number+(p.name?' · '+p.name:'')}));if(!S.list.length)return;return playIndex(Math.min(Math.max(0,start|0),S.list.length-1));};
 // 0.5.101: ServusTV video or live channel (plain HLS)
 window.playServusTV=function(id,label){S.list=[];S.index=-1;return open({servustv:id},label||'ServusTV','servustv:'+id);};
 // 0.6.47: Red Bull TV video or live channel (same platform as ServusTV)

@@ -417,7 +417,9 @@
     if (PORTALS[item.source] && item.kind!=='series' && item.playable) {
       const watch=el('button','▶ Ansehen','atlas-uc-play');watch.type='button';
       // 0.6.45: null = only the provider's own player (Joyn, RTL+, Crunchyroll), not a missing player
-      watch.onclick=()=>{const fn=PLAY[item.source]?.();if(typeof fn==='function')fn(item.id,item.title);else if(fn===null)window.notice?.(window.atlasProviderOnly?.(PORTALS[item.source],item.web_url)||'Nur beim Anbieter abspielbar.');else window.notice?.(window.atlasPlayerMissing?.('unified:'+item.source)||'Der Player ist nicht geladen; Seite neu laden.','error');};
+      // 0.6.261: Teile eines lokalen Titels nacheinander abspielen
+      const lparts=item.source==='lokal'?(item.raw?.parts||item.parts||[]):[];
+      watch.onclick=()=>{const fn=PLAY[item.source]?.();if(lparts.length>1&&typeof window.playLokalParts==='function')window.playLokalParts(lparts,0,item.title);else if(typeof fn==='function')fn(item.id,item.title);else if(fn===null)window.notice?.(window.atlasProviderOnly?.(PORTALS[item.source],item.web_url)||'Nur beim Anbieter abspielbar.');else window.notice?.(window.atlasPlayerMissing?.('unified:'+item.source)||'Der Player ist nicht geladen; Seite neu laden.','error');};
       nodes.push(watch);
     }
     if (PORTALS[item.source] && item.kind!=='series' && !item.playable && hrefOkay(item.web_url)) {
@@ -457,7 +459,8 @@
     }
     if (item.local||offers.some(o=>o.source==='lokal')){
       // 0.6.182: derselbe Film in mehreren Dateien – eine Kachel, Fassungen auf der Titelseite
-      const n=(offers.find(o=>o.source==='lokal')?.raw?.versions||[]).length;
+      const n=(offers.find(o=>o.source==='lokal')?.raw?.versions||[]).length,np=(offers.find(o=>o.source==='lokal')?.raw?.parts||[]).length;
+      if (np>1) return {text:'✓ Geladen · dauerhaft · '+np+' Teile',tone:'ok',title:'Lokale Kopie in '+np+' Teilen – spielt auch ohne Internet, Teil für Teil nacheinander'};
       return {text:'✓ Geladen · dauerhaft'+(n>1?' · '+n+' Fassungen':''),tone:'ok',title:'Lokale Kopie vorhanden – spielt auch ohne Internet'+(n>1?'. Fassung auf der Titelseite wählen.':'')};
     }
     const med=offers.find(o=>o.source==='mediatheken'&&o.raw);
@@ -545,7 +548,14 @@
     }
     // 0.6.199 (Björn 30.11.: „Filme mit mehr als einer Datei kennzeichnen“): Abzeichen am Cover, Fassungen im Tooltip
     const files=(offers.find(o=>o.source==='lokal')?.raw?.versions)||[];
-    if (files.length>1) {
+    // 0.6.261: Teile eines Titels (Blu-ray in mehreren Dateien) – Abzeichen „◫ 4 Teile“
+    const lparts=(offers.find(o=>o.source==='lokal')?.raw?.parts)||[];
+    if (lparts.length>1) {
+      const chip=el('span','◫ '+lparts.length+' Teile','atlas-uc-files atlas-uc-parts');
+      chip.title=lparts.length+' Teile dieses Titels:\n'+lparts.map(p=>'• Teil '+p.number+(p.name?' · '+p.name:'')).join('\n')+'\nAbspielen beginnt mit Teil 1, danach geht es mit dem nächsten Teil weiter.';
+      chip.setAttribute('aria-label',lparts.length+' Teile dieses Titels');
+      art.append(chip);
+    } else if (files.length>1) {
       const chip=el('span','⧉ '+files.length+' Dateien','atlas-uc-files');
       chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')).join('\n')+'\nFassung auf der Titelseite wählen.';
       chip.setAttribute('aria-label',files.length+' Dateien dieses Films');

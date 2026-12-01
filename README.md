@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.260
+# MediathekAtlas · 0.6.261
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.261: Teile eines Titels, „Ohne Genre“ statt „Unbekannt“
+Mehrere Dateien eines Titels (Blu-ray-Rip in Teilen, CD1/CD2) erscheinen als eine Kachel mit „◫ 4 Teile“; die Titelseite zeigt die Teile in Reihenfolge, Abspielen beginnt mit Teil 1 und geht mit dem nächsten Teil weiter. Der Werkkatalog nennt Titel ohne Genre „Ohne Genre“ und zählt eine Reihe nur dann, wenn keine Folge ein Genre hat; der Stand des Genre-Nachtrags steht unter dem Baum.
 
 ## Neu in 0.6.260: Privatvideos werden nicht mehr von selbst gesucht
 Lokale Dateien werden nur noch von selbst im Internet gesucht, wenn sie eindeutig ein Film oder eine Serie sind: IMDb-/TMDB-Kennung in der NFO, oder das lokale IMDb-Archiv kennt genau einen Film zu Titel und Jahr bzw. genau eine Serie zum Namen. Kamera- und Datumsnamen (IMG_…, 2019-07-14 …) gelten nie als eindeutig. Alles andere steht unter „Lokale Medien“ → „Nicht zugeordnet“ und wird erst mit „Online suchen“ (je Datei oder ganzer Ordner) abgefragt. Schon zugeordnete Titel behalten ihre Zuordnung. Eine NFO legt MediathekAtlas nur noch für erkannte Titel an (auch bei Downloads); YouTube-Downloads behalten ihre NFO mit Video-ID.

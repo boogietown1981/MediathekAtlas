@@ -199,7 +199,9 @@ def _mark_unassigned(root, row, reason, now):
 
 
 def unassigned(root, folder=None):
-    """Titel „nicht zugeordnet“ (Filme und Serien), optional nur unter einem Ordner."""
+    """Titel „nicht zugeordnet“ (Filme und Serien), optional nur die Gruppe eines Ordners.
+    0.6.261 (BEFUND-06260 H2: der Ordnerknopf an „Privat · 2“ gab 3 Dateien frei – der Unterordner „Sommer“ mit eigener
+    Gruppe war eingeschlossen): ``folder`` ist genau die gezeigte Gruppe (``dir``), Unterordner gehören nicht dazu."""
     import json
     db = engine._conn(SPEC, root)
     try:
@@ -217,11 +219,11 @@ def unassigned(root, folder=None):
         if payload.get('status') != UNASSIGNED:
             continue
         place = str(r[4] or '')
-        if folder and not (lokal._inside(place, folder) or str(r[5] or '') == folder):
+        group = os.path.dirname(place) if place and r[1] != 'series' else (place or r[5])
+        if folder and group != folder:
             continue
         out.append({'id': r[0], 'kind': r[1], 'title': r[2], 'year': r[3], 'file': os.path.basename(place),
-                    'folder': r[5], 'dir': os.path.dirname(place) if place and r[1] != 'series' else (place or r[5]),
-                    'reason': payload.get('reason') or ''})
+                    'folder': r[5], 'dir': group, 'reason': payload.get('reason') or ''})
     return out
 
 

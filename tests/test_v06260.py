@@ -110,7 +110,7 @@ class Gate(unittest.TestCase):
         # die Warteschlange legt sie nicht ständig wieder vor
         self.assertEqual([i for i in lokal_enrichment.pending(str(self.root), 10) if i in (self.item('Urlaub'), self.item('IMG'))], [])
         # Klick „Online suchen“ am Ordner: freigegeben, vorn in der Warteschlange, dann gesucht
-        folder = lokal_enrichment.unassigned(str(self.root))[0]['folder']
+        folder = lokal_enrichment.unassigned(str(self.root))[0]['dir']      # 0.6.261 (H2): genau die gezeigte Gruppe
         ids = [x['id'] for x in lokal_enrichment.unassigned(str(self.root), folder)]
         lokal_enrichment.requeue(str(self.root), lokal_enrichment.allow(str(self.root), ids))
         self.assertTrue(set(ids) <= set(lokal_enrichment.pending(str(self.root), 10)))

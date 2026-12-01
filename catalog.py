@@ -1260,8 +1260,14 @@ def category_clause(c,genre):
     Verwaltung → Werkkatalog) one raw genre exactly as stored."""
     import categories
     text=str(genre).strip()
-    if text==categories.LEGACY_UNKNOWN:
-        return 'NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)',[]
+    if text==categories.LEGACY_UNKNOWN or text==NO_GENRE:
+        # 0.6.261 (Björn 1.12.: „Unbekannt“ bei Reihen änderte sich nach dem Genre-Nachtrag kaum): eine Reihe ist nur
+        # unbekannt, wenn keine ihrer Folgen ein Genre trägt – wie tree() zählt
+        return ("NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND (w.kind!='series' OR COALESCE(w.show_key,'')='' OR "
+                "NOT EXISTS(SELECT 1 FROM works s INDEXED BY work_show JOIN work_genres g ON g.work_id=s.id WHERE s.show_key=w.show_key AND s.kind='series'))"),[]
+    if text==UNKNOWN_EPISODES:
+        return ("NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND w.kind='series' AND COALESCE(w.show_key,'')!='' AND "
+                "EXISTS(SELECT 1 FROM works s INDEXED BY work_show JOIN work_genres g ON g.work_id=s.id WHERE s.show_key=w.show_key AND s.kind='series')"),[]
     if text==categories.UNCLASSIFIED:
         return 'NOT '+CLASSIFIED_SQL,[]
     labels=category_labels(c)
@@ -1320,8 +1326,26 @@ def category_tree(c):
     out.sort(key=lambda r:(r['kind'],categories.sort_key(r['genre'])))
     return out
 
+NO_GENRE='Ohne Genre'   # 0.6.261 (Björn 1.12.: ein erkannter Titel ohne Genre ist nicht „Unbekannt“)
+UNKNOWN_EPISODES='Ohne Genre (einzelne Folgen)'
+
 def tree(c):
-    return [dict(r) for r in c.execute("SELECT w.kind,COALESCE(g.genre,'Unbekannt') genre,COUNT(DISTINCT CASE WHEN w.kind='series' THEN w.show_key ELSE w.id END) n FROM works w LEFT JOIN work_genres g ON g.work_id=w.id WHERE EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.kind,g.genre")]
+    """[{kind, genre, n}] der Rohgenres (Verwaltung → Werkkatalog), Reihen einmal je Kachel (show_key).
+    0.6.261 (Björn 1.12.2026: „warum hat sich an den unbekannten Serien nichts geändert“ – 3.586 Reihen „Unbekannt“, weil
+    jede Reihe mit auch nur einer Folge ohne Genre zählte): eine Reihe ist „Ohne Genre“, wenn keine ihrer Folgen ein Genre
+    trägt; Reihen mit Genre, aber einzelnen Folgen ohne, stehen getrennt unter „Ohne Genre (einzelne Folgen)“. Der Name
+    „Unbekannt“ entfällt (ein erkannter Titel ohne Genre ist nicht unbekannt); alte Links mit „Unbekannt“ gehen weiter."""
+    rows=[dict(r) for r in c.execute("SELECT w.kind,COALESCE(g.genre,'"+NO_GENRE+"') genre,COUNT(DISTINCT CASE WHEN w.kind='series' THEN w.show_key ELSE w.id END) n FROM works w LEFT JOIN work_genres g ON g.work_id=w.id WHERE EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.kind,g.genre")]
+    series_unknown=next((r for r in rows if r['kind']=='series' and r['genre']==NO_GENRE),None)
+    if series_unknown:
+        known={k for (k,) in c.execute("SELECT DISTINCT w.show_key FROM works w JOIN work_genres g ON g.work_id=w.id WHERE w.kind='series' AND COALESCE(w.show_key,'')!=''")}
+        open_shows={k for (k,) in c.execute("""SELECT DISTINCT COALESCE(w.show_key,'') FROM works w WHERE w.kind='series'
+            AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)""")}
+        partial=sum(1 for k in open_shows if k and k in known)
+        series_unknown['n']=len(open_shows)-partial
+        if not series_unknown['n']:rows.remove(series_unknown)
+        if partial:rows.append({'kind':'series','genre':UNKNOWN_EPISODES,'n':partial})
+    return rows
 
 def queue_blockers(c,now=None):
     """0.6.113 (Mac-Prüfung 0.6.108: Arbeiter „waiting“ bei 4.854 pending): open works (pending/retry) per kind and the
@@ -6027,9 +6051,23 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
                 with_genre=c.execute('SELECT COUNT(DISTINCT g.work_id) '+own,(row['show_key'],BACKFILL_SOURCE)).fetchone()[0]
                 common=c.execute('SELECT g.genre,COUNT(*) n '+own+' GROUP BY g.genre ORDER BY n DESC,g.genre LIMIT 3',
                     (row['show_key'],BACKFILL_SOURCE)).fetchall()
-                siblings[row['show_key']]=([g for g,n in common if n*3>=with_genre*2]
-                    if with_genre>=BACKFILL_MIN_SIBLINGS else [])
-            found=siblings[row['show_key']];source=BACKFILL_SOURCE
+                picked=[g for g,n in common if n*3>=with_genre*2] if with_genre>=BACKFILL_MIN_SIBLINGS else []
+                # 0.6.261 (Diagnose 0.6.259: DW-Beiträge von 7 min unter der Reihe „Deutschland“ bekamen Drama/Thriller):
+                # typische Länge der Geschwister mit eigenem Genre, um kurze fremde Beiträge zu erkennen
+                typical=0
+                if picked and set(picked)<=BACKFILL_FICTION:
+                    lengths=sorted(float(d or 0) for (d,) in c.execute("""SELECT MAX(COALESCE(json_extract(o.payload,'$.duration'),0))
+                        FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+                        AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'')!=? GROUP BY w.id LIMIT 60""",
+                        (row['show_key'],BACKFILL_SOURCE)) if d)
+                    typical=lengths[len(lengths)//2] if lengths else 0
+                siblings[row['show_key']]=(picked,typical)
+            found,typical=siblings[row['show_key']];source=BACKFILL_SOURCE
+            if found and typical:
+                own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(row['id'],)).fetchone()[0] or 0
+                if own_len and own_len<BACKFILL_SHORT_SECONDS and own_len<typical*0.4:
+                    found=[]
+                    if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
         if not found:continue
         m['genres']=found;m['genre_source']=source
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
@@ -6037,6 +6075,32 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
         changed+=1
         if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'genres':found,'source':source})
     return changed,samples,(rows[-1]['id'] if rows else None)
+
+# 0.6.261: Erzählgenres einer Reihe gehen nicht auf kurze Beiträge über, die viel kürzer als ihre Folgen sind
+# (Nachrichtenbeiträge, Ausschnitte unter einer gleichnamigen Fiktionsreihe) – lieber ohne Genre als falsch
+BACKFILL_FICTION=frozenset({'Drama','Thriller','Krimi','Romantik','Komödie','Horror','Action','Science-Fiction','Fantasy',
+                            'Seifenoper','Abenteuer','Mystery','Western','Krieg','Erotik','Historie'})
+BACKFILL_SHORT_SECONDS=20*60
+
+def heal_header_canon(c):
+    """0.6.261 (BEFUND-06260 H3): vor 0.6.260 gespeicherte Kopfzeilen-Genres in der Schreibweise von HEADER_CANON
+    („Langzeitdokumentation“ → „Dokumentation“, „Reportagen“ → „Reportage“). Einmal (Merker header_canon_v06261).
+    Returns die Zahl geänderter Werke."""
+    if get_state(c,'header_canon_v06261',False):return 0
+    changed=0
+    for old,new in HEADER_CANON.items():
+        for (wid,) in c.execute('SELECT work_id FROM work_genres WHERE lower(genre)=?',(old,)).fetchall():
+            c.execute('DELETE FROM work_genres WHERE work_id=? AND lower(genre)=?',(wid,old))
+            c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,new))
+            row=c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()
+            if row:
+                try:m=json.loads(row[0] or '{}')
+                except ValueError:m={}
+                m['genres']=list(dict.fromkeys(new if str(g).lower()==old else g for g in m.get('genres') or []))
+                c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            changed+=1
+    set_state(c,'header_canon_v06261',True)
+    return changed
 
 def normalized_genres(values):
     from metadata import genres
