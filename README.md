@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.242: Senderbilder schneller
+Cover von ARD- und ZDF-Filmen werden einmal auf dem eigenen Rechner abgelegt und erscheinen danach sofort.
+
 ## Neu in 0.6.241: weniger doppelte Reihenfilme
 Unter „Filme“ steht jede Brokenwood-Folge nur noch einmal, auch wenn der Sender die Reihe verschieden lang benennt. Neue Folgen aus Koproduktionen (z. B. Der Bergdoktor bei SRF) werden direkt der richtigen Serie zugeordnet.
 

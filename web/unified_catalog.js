@@ -529,7 +529,7 @@
     const card=el('article',undefined,'atlas-uc-card atlas-uc-card-a'+(offers.length>1?' atlas-uc-multi':''));
     const art=el('div',undefined,'atlas-uc-poster');
     if (hrefOkay(poster)||/^\/api\/kids-image\?lokal=/.test(poster||'')) {
-      const img=el('img');img.src=poster;img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
+      const img=el('img');img.src=(window.atlasArtUrl||(u=>u))(poster);img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
       art.append(img);
     } else art.append(el('span','Kein Cover','atlas-uc-empty-art'));
     // 0.6.150: Mehrteiler öffnet seine Teile (Suche nach dem Grundtitel), Filmreihe ihre Filme (wie eine Serie)
@@ -716,7 +716,7 @@
   function musicCard(item) {
     const card=el('article',undefined,'atlas-uc-card atlas-uc-music');
     const art=el('div',undefined,'atlas-uc-poster clickable');
-    if (hrefOkay(item.poster)) {const img=el('img');img.src=item.poster;img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';art.append(img);}
+    if (hrefOkay(item.poster)) {const img=el('img');img.src=(window.atlasArtUrl||(u=>u))(item.poster);img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';art.append(img);}
     else art.append(el('span','Kein Cover','atlas-uc-empty-art'));
     const album=item.kind==='album';
     const open=()=>album?window.MediathekAtlasYouTube?.openAlbum?.(item):window.playYouTube?.(item.id,item.title);

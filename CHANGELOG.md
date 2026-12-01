@@ -1,3 +1,9 @@
+## 0.6.242 – Senderbilder lokal zwischenspeichern; NFS-Einleitung; auf 0.6.241
+- Neu sender_images.py: ARD-/ZDF-Bilder (nur feste Bild-Server, https, JPEG/PNG/WebP ≤ 4 MB) liegen nach dem ersten Laden in <Datenordner>/cache/sender_images (höchstens 300 MB, älteste zuerst gelöscht). Der Senderbild-Durchgang (alle 10 min) lädt je Lauf bis zu 30 fehlende Bilder von Filmen vor (Ereignis film_sender_pictures_cached).
+- Route /api/sender-image?u=…&token=… (Seitenschlüssel wie /api/kids-image) liefert die Datei vom eigenen Rechner; fehlt sie, einmal holen, sonst Weiterleitung zur Senderadresse (kein offener Weiterleiter: andere Adressen 404). Oberfläche: window.atlasArtUrl in Filmliste, Detail, Titelseite, Gesamtkatalog, Merkliste, Ansehen-Modus, Portal-Titel.
+- NFS-Dialog (BEFUND-06240): Einleitung nennt im NFS-Modus NFS statt SMB.
+- Tests: tests/test_v06242.py.
+
 ## 0.6.241 – Erkennung: Reihenfilm-Doppel, V2 Koproduktions-Vorlagen; NFS beschreibbar; auf 0.6.240
 - Reihenfilme (BEFUND-06237): je Kachel nur ein Film je Film-Name ohne Reihenwörter (series_film_core) – „Brokenwood – Blutiges Pink“ neben „Brokenwood - Mord in Neuseeland – Blutiges Pink“ ist ein Film. Vorschau: werkzeuge/probe_06241_reihenfilme.py.
 - V2 neu (BEFUND-06225): eine Senderkennung (ARD/ZDF Mediathek) nimmt neue Angebote einer fremden Familie auf, wenn diese Familie unter der Kennung schon mit ≥ 3 bestätigten Folgen steht und mindestens die Hälfte ihrer Werke dort bestätigt ist, ohne eigene gleichnamige Sendung (Der Bergdoktor ← SRF, Kafka ← ORF). Alte Erkennungsfehler ohne Bestätigung (Tagesgespräch BR ← SRF) bleiben fremd.

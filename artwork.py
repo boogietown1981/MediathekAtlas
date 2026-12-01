@@ -286,6 +286,14 @@ def sender_pictures(service,now=None,limit=SENDER_BATCH):
             if url:m.update(poster=url,poster_source='Sender');found+=1
             c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
     LAST_SENDER.update(at=now,stopped=stopped)
+    # 0.6.242: Senderbilder lokal zwischenspeichern (sender_images) – neue zuerst, dann ältere ohne Datei
+    try:
+        import sender_images
+        with service.db() as c:urls=sender_images.missing_posters(c,service.root)
+        cached,_=sender_images.prefetch(service.root,urls)
+        if cached:diagnostics.event('film_sender_pictures_cached',files=cached)
+    except Exception:
+        pass
     if ids:
         diagnostics.event('film_sender_pictures',found=found,asked=asked,unasked=unasked,from_page=page,
                           candidates=len(ids),stopped=stopped)

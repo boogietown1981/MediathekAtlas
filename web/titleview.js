@@ -14,7 +14,7 @@ function providerLabel(p){return p==='IMDb Offline'?'IMDb':(p||'');}
 function matchInfo(state,provider,ref){if(['matched','manual','identified'].includes(state))return ['Datenquelle',provider?providerLabel(provider)+(ref?' · '+ref:''):''];return ['Zuordnung',stateLabel(state).replace(/^[^A-Za-zÄÖÜ]+/,'')];}
 function stateLabel(state){return ({identified:'◐ Werk erkannt · Folge offen',matched:'✓ Zugeordnet',manual:'✓ Manuell geprüft',review:'◌ Zuordnung prüfen',pending:'◌ Vorgemerkt',retry:'◌ Wird wiederholt',format:'◇ Sendungsbeitrag'})[state]||'◌ Offen';}
 function playButton(item,label,primary,list){const b=el('button','▶ '+(label||'Abspielen'),(primary?'primary ':'')+'play-button');b.title='Im Browser abspielen';b.onclick=e=>{e.stopPropagation();list?playMedia(item,list):playMedia(item);};return b;}
-function artImage(url,alt,cls){if(!safeArt(url))return null;const img=el('img',undefined,cls);img.src=url;img.alt=alt||'';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();return img;}
+function artImage(url,alt,cls){if(!safeArt(url))return null;const img=el('img',undefined,cls);img.src=(window.atlasArtUrl||(u=>u))(url);img.alt=alt||'';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();return img;}
 
 let titleReturn='discover';
 // Title pages open from the catalogue or from a platform tab (0.5.42) and return there.

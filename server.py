@@ -1686,6 +1686,23 @@ def get_kids_image(self,path):
     ctype='image/png' if data.startswith(b'\x89PNG') else 'image/webp' if data[8:12]==b'WEBP' else 'image/jpeg'
     return self.send(data,ctype=ctype)
 
+@ROUTES.get('/api/sender-image',stage='signed')
+def get_sender_image(self,path):
+    # 0.6.242: Senderbild (ARD/ZDF) vom eigenen Rechner (sender_images); fehlt es, einmal holen, sonst zur Senderadresse
+    import sender_images
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    # <img> trägt den Seitenschlüssel in der Adresse (wie /api/kids-image, /api/cast-photo)
+    if not secrets.compare_digest(q.get('token',[''])[0],TOKEN):return self.send({'error':'Sitzung abgelaufen'},403)
+    url=q.get('u',[''])[0]
+    if not sender_images.allowed(url):return self.send({'error':'Kein Bild'},404)
+    hit=sender_images.cached(ROOT,url) or sender_images.fetch(ROOT,url)
+    if not hit:
+        self.send_response(302);self.send_header('Location',url);self.send_header('Content-Length','0');self.send_header('Cache-Control','no-store');self.end_headers();return
+    data,ctype=hit
+    self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)))
+    self.send_header('Cache-Control','private, max-age=604800');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
+    self.end_headers();self.wfile.write(data)
+
 @ROUTES.get('/api/youtube-sources')
 def get_youtube_sources(self,path):
     return self.send({'sources':youtube.sources(ROOT),'status':youtube.state(ROOT),'offline':youtube_downloads.status(ROOT)})

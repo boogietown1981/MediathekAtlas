@@ -61,7 +61,7 @@
   const image = (url, alt) => {
     if (/^\/api\/kids-image\?lokal=[fse][0-9a-f]{20}&token=/.test(url || '')) url = String(url);
     else if (!https(url)) return null;
-    const img = make('img'); img.src = url; img.alt = alt || ''; img.loading = 'lazy'; img.decoding = 'async';
+    const img = make('img'); img.src = (window.atlasArtUrl||(u=>u))(url); img.alt = alt || ''; img.loading = 'lazy'; img.decoding = 'async';
     img.referrerPolicy = 'no-referrer'; img.onerror = () => img.remove(); return img;
   };
   const epCode = (s, e) => Number.isInteger(s) && Number.isInteger(e) ? 'S' + String(s).padStart(2, '0') + 'E' + String(e).padStart(2, '0') :

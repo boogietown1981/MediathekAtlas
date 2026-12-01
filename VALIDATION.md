@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.242 – Senderbilder-Zwischenspeicher (1. Dezember 2026)
+- Cloud: test_v06242 (erlaubte Server, einmal laden, keine Nicht-Bilder/zu große, Aufräumen, Vorladen fehlender Filmbilder, Route über echten HTTP-Weg: 200 aus Zwischenspeicher, 302 bei Fehlschlag, 404 fremde Adresse; Oberfläche verdrahtet), volle Suite, Node-, Klicktests.
+- Mac: Ansehen-Modus „10 Fakten zum Christentum“ ohne Browser-Zwischenspeicher – Bild aus /api/sender-image; Ereignis film_sender_pictures_cached; Größe des Ordners cache/sender_images.
+
 ## 0.6.241 – Reihenfilm-Doppel, V2, NFS (1. Dezember 2026)
 - Cloud: test_v06241 (Film-Kern, ein Film je Kachel und Kern, andere Kachel bleibt, zweiter Lauf 0; V2 Bergdoktor/Kafka erlaubt, Tagesgespräch/Puls mit eigener Sendung fremd; NFS ohne rdonly, Export-Feld nur als Rückfall), volle Suite, Node-, Klicktests.
 - Mac: probe_06241_reihenfilme.py und probe_06225_vorlagen.py an DB-Kopie (Stand nach 0.6.240-Update).

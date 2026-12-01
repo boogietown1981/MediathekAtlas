@@ -102,7 +102,7 @@
       const img = make('img'); img.alt = ''; img.loading = o.eager ? 'eager' : 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
       // 0.6.219 (BEFUND-06218 Z2: Suchtreffer-Bild 6 s hinter ~170 Startseitenbildern): Suchtreffer laden zuerst
       if (o.eager) img.fetchPriority = 'high';
-      img.src = o.image;
+      img.src = (window.atlasArtUrl||(u=>u))(o.image);
       img.onload = () => fallback.remove();
       // 0.6.217 (BEFUND-06216 B1): ein Bild, das nicht lädt, steht in der Diagnose (Rechner der Adresse), statt still zu verschwinden
       img.onerror = () => { img.remove(); try { window.atlasReportError?.('Ansehen-Modus: Bild nicht geladen (' + new URL(o.image, location.href).host + ')'); } catch (e) { /* ohne Meldung */ } };
@@ -244,7 +244,7 @@
     actions.append(play);
     if (pick.info) { const info = make('button', 'wm-secondary', 'ℹ Mehr Infos'); info.type = 'button'; info.onclick = pick.info; actions.append(info); }
     text.append(actions);
-    if (pick.image) { const art = make('img', 'wm-hero-poster'); art.alt = ''; art.src = pick.image; art.referrerPolicy = 'no-referrer'; art.onerror = () => art.remove(); box.append(art); }
+    if (pick.image) { const art = make('img', 'wm-hero-poster'); art.alt = ''; art.src = (window.atlasArtUrl||(u=>u))(pick.image); art.referrerPolicy = 'no-referrer'; art.onerror = () => art.remove(); box.append(art); }
     box.append(text);
     return box;
   }
