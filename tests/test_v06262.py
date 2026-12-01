@@ -204,7 +204,7 @@ def ard_page(child=True, lo='5', hi='13', fsk='NONE'):
 class Ard(Base):
     def test_audience_fields(self):
         a = genre_sources.ard_audience(ard_page())
-        self.assertEqual(a, {'child': True, 'age_min': 5, 'age_max': 13, 'fsk': ''})
+        self.assertEqual(a, {'child': True, 'show_child': True, 'age_min': 5, 'age_max': 13, 'fsk': ''})
         self.assertEqual(genre_sources.audience_text(a), '5–13 Jahre · Kinderinhalt (ARD)')
         b = genre_sources.ard_audience(ard_page(False, None, None, 'FSK12'))
         self.assertEqual(genre_sources.audience_text(b), 'FSK 12 (ARD)')
@@ -234,7 +234,9 @@ class Ard(Base):
                 self.assertEqual(self.genres_of(c, wid), {'Kinder'})
                 m = self.meta(c, wid)
                 self.assertEqual(m['genre_source'], genre_sources.ARD_SOURCE)
-                self.assertEqual(m['sender_audience'], '5–13 Jahre · Kinderinhalt (ARD)')
+                # 0.6.264: Alter/FSK nur an der gefragten Folge, die übrigen tragen das Kennzeichen der Sendung
+                self.assertIn(m['sender_audience'], ('5–13 Jahre · Kinderinhalt (ARD)', 'Kinderinhalt (ARD-Sendung)'))
+            self.assertEqual(self.meta(c, eps[0])['sender_audience'], '5–13 Jahre · Kinderinhalt (ARD)')
             self.assertEqual(self.genres_of(c, other), set())
             self.assertEqual(genre_sources.ard_candidates(c), [])                  # gemerkt
             show = catalog.show_detail(c, catalog.showkey({'title': 'Anna im Land der tausend Seen', 'kind': 'series'}))['show']

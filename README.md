@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.263
+# MediathekAtlas · 0.6.264
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.264: Genauere Genres statt mehr Genres
+Reihen mit nur ein oder zwei Folgen mit Genre übertragen es nur noch, wenn es aus einer Datenbank-Kennung stammt; Sammelthemen wie „Trailer“ bleiben außen vor. Das ARD-Kinderkennzeichen einer einzelnen Folge gilt nur für diese Folge, für die ganze Reihe zählt nur das Kennzeichen der Sendung. Der Filter „Ohne Genre“ zeigt nach einem Nachtrag sofort die neue Zahl.
 
 ## Neu in 0.6.263: „Ohne Genre“ sofort, Reihengenre auch bei wenigen Folgen
 Der Werkkatalog-Filter „Ohne Genre“ bei Reihen lädt wieder in Sekundenbruchteilen statt Minuten. Trägt eine Reihe nur ein oder zwei Folgen mit Genre und stimmen sie überein, gilt das Genre für alle Folgen (nicht bei Sammelthemen und Riesenreihen). Kinderreihen werden bei der ARD zuerst gefragt. Filme mit Jahr werden keinem IMDb-Eintrag ohne Jahr und Laufzeit mehr zugeordnet.

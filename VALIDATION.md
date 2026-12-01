@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.264 – Korrekturen Mac-Befund 0.6.263 (1. Dezember 2026)
+- Cloud: test_v06264 (abgeleitetes Genre breitet sich nicht aus, Widerspruch Kennung/abgeleitet, Sammelthemen, eigene Quelle + Rücknahme; Folgen-Kennzeichen bleibt an der Folge, Sendungs-Kennzeichen für die Reihe; Vorrang ohne Wortliste; Filter-Listen verworfen), volle Suite, Node-, Klicktests.
+- Mac: reihe_wenige_einhellig (Zahl, Stichproben; erwartet deutlich weniger als 2.002), Klassik ohne Kinder, Anna in den ersten Stunden, Filter = Baum direkt nach Nachtrag.
+
 ## 0.6.263 – Nacharbeit Mac-Befund 0.6.262 (1. Dezember 2026)
 - Cloud: test_v06263 (Filter „Ohne Genre“/„einzelne Folgen“ mit 5.000-Folgen-Reihe < 2 s und gleich wie tree(); Celebrate Culture, widersprüchliche Folgen, Riesenreihe und Sammelthema bleiben offen; ARD-Reihenfolge; jahrloser IMDb-Eintrag), volle Suite, Node-, Klicktests.
 - Mac: Filter „Ohne Genre“ Reihen erster Aufruf (Sekunden), Zahl reihe_wenige_einhellig mit Stichproben, „einzelne Folgen“ vorher/nachher (395), Celebrate Culture, Anna im ersten Lauf, How to Tatort.

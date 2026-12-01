@@ -121,8 +121,8 @@ class ArdOrder(Base):
         rows += [offer('Folge 2', 'Wissen', 'KiKA', 'kika', url=url % 'kika')]
         catalog.ingest(self.c, rows)
         self.as_series()
-        first = [k for k, *_ in genre_sources.ard_candidates(self.c, limit=3)]
-        self.assertEqual(first, ['show:wissen', 'show:sesamstraße', 'show:anna im land der tausend seen'])
+        first = [k for k, *_ in genre_sources.ard_candidates(self.c, limit=2)]
+        self.assertEqual(first, ['show:wissen', 'show:sesamstraße'])   # 0.6.264: Kinderwort im Text zieht nicht mehr vor
 
 
 class YearlessArchive(unittest.TestCase):

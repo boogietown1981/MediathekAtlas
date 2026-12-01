@@ -926,6 +926,14 @@ def invalidate_listings(drop=False):
                 if entry.get('search'):_LISTING.pop(key)
                 else:entry['built']=float('-inf')
 
+def drop_genre_listings():
+    """0.6.264 (BEFUND-06263: Filter „Ohne Genre“ zeigte nach dem Nachtrag noch 414 statt 383 – langsame Listen antworten nach
+    invalidate_listings einmal aus dem Speicher): nach einem Genre-Nachtrag werden die Listen mit Genre-Filter verworfen und
+    beim nächsten Aufruf neu gebaut (wenige Sekunden), alle übrigen bleiben."""
+    with _LISTING_LOCK:
+        for key in [k for k in _LISTING if 'work_genres' in str(k[0])]:
+            _LISTING.pop(key,None)
+
 def listing_cache_stats():
     with _LISTING_LOCK:return {**_LISTING_STATS,'entries':len(_LISTING)}
 
@@ -6069,32 +6077,32 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None)
                 # mit eigenem Genre zählen – nachgetragene Genres früherer Stapel schaukelten sich sonst auf –, mindestens
                 # BACKFILL_MIN_SIBLINGS davon und ein Genre muss zwei Drittel von ihnen tragen.
                 own="""FROM work_genres g JOIN works w ON w.id=g.work_id WHERE w.show_key=?
-                    AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'')!=?"""
-                with_genre=c.execute('SELECT COUNT(DISTINCT g.work_id) '+own,(row['show_key'],BACKFILL_SOURCE)).fetchone()[0]
+                    AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'') NOT IN (?,?)"""
+                with_genre=c.execute('SELECT COUNT(DISTINCT g.work_id) '+own,(row['show_key'],BACKFILL_SOURCE,FEW_SOURCE)).fetchone()[0]
                 common=c.execute('SELECT g.genre,COUNT(*) n '+own+' GROUP BY g.genre ORDER BY n DESC,g.genre LIMIT 3',
-                    (row['show_key'],BACKFILL_SOURCE)).fetchall()
+                    (row['show_key'],BACKFILL_SOURCE,FEW_SOURCE)).fetchall()
                 picked=[g for g,n in common if n*3>=with_genre*2] if with_genre>=BACKFILL_MIN_SIBLINGS else []
                 few=False
                 if not picked and 0<with_genre<BACKFILL_MIN_SIBLINGS:
-                    picked=few_sibling_genres(c,row['show_key'],with_genre,common);few=bool(picked)
+                    picked=few_sibling_genres(c,row['show_key']);few=bool(picked)
                 # 0.6.261 (Diagnose 0.6.259: DW-Beiträge von 7 min unter der Reihe „Deutschland“ bekamen Drama/Thriller):
                 # typische Länge der Geschwister mit eigenem Genre, um kurze fremde Beiträge zu erkennen
                 typical=0
                 if picked and set(picked)<=BACKFILL_FICTION:
                     lengths=sorted(float(d or 0) for (d,) in c.execute("""SELECT MAX(COALESCE(json_extract(o.payload,'$.duration'),0))
                         FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-                        AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'')!=? GROUP BY w.id LIMIT 60""",
-                        (row['show_key'],BACKFILL_SOURCE)) if d)
+                        AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'') NOT IN (?,?) GROUP BY w.id LIMIT 60""",
+                        (row['show_key'],BACKFILL_SOURCE,FEW_SOURCE)) if d)
                     typical=lengths[len(lengths)//2] if lengths else 0
                 siblings[row['show_key']]=(picked,typical,few)
-            found,typical,few=siblings[row['show_key']];source=BACKFILL_SOURCE
+            found,typical,few=siblings[row['show_key']];source=FEW_SOURCE if few else BACKFILL_SOURCE
             if found and typical:
                 own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(row['id'],)).fetchone()[0] or 0
                 if own_len and own_len<BACKFILL_SHORT_SECONDS and own_len<typical*0.4:
                     found=[]
                     if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
         if not found:continue
-        if source==BACKFILL_SOURCE and row['kind']=='series' and siblings.get(row['show_key'],(0,0,False))[2] and stats is not None:
+        if source==FEW_SOURCE and stats is not None:
             stats['reihe_wenige_einhellig']=stats.get('reihe_wenige_einhellig',0)+1
         m['genres']=found;m['genre_source']=source
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
@@ -6110,20 +6118,46 @@ BACKFILL_FICTION=frozenset({'Drama','Thriller','Krimi','Romantik','Komödie','Ho
 BACKFILL_SHORT_SECONDS=20*60
 
 # 0.6.263 (Björn 1.12. 23:10: „wenn eine Serie eindeutig … zu einem Genre gehört, gehören auch alle Folgen dazu“; Mac-Probe
-# 0.6.263: 335 der 426 Reihen mit einzelnen Folgen ohne Genre scheiterten an „mindestens 3 Folgen mit eigenem Genre“):
-# eine Reihe mit nur 1–2 Folgen mit eigenem Genre gilt als eindeutig, wenn diese Folgen dasselbe Genre tragen (Schnittmenge),
-# die Reihe kein Sammelthema ist („Filme im MDR“, „Doku“) und die Folgen mit Genre keine verschwindende Minderheit sind
-# (Reihe höchstens FEW_SIBLINGS_MAX_WORKS Folgen oder mindestens 10 % mit Genre) – eine falsche Einzelzuordnung unter
-# 3.000 Nachrichtenbeiträgen (SR info) breitet sich so nicht aus.
+# 0.6.263: 335 der 426 Reihen mit einzelnen Folgen ohne Genre scheiterten an „mindestens 3 Folgen mit eigenem Genre“).
+# 0.6.264 (BEFUND-06263 M1: 2.002 Werke in 192 Reihen, 11 von 40 geprüften falsch – übertragen wurden fast immer aus Namen
+# abgeleitete Sendergenres: „Fit mit Felix“ → Kultur, „plan b“ → Talk, Sammelthemen „Trailer“/„Beitrag“): mit nur 1–2 Folgen
+# zählt nur ein Genre aus einer Kennung (IMDb/TMDB/TVDB/Wikidata …); jede Folge mit eigenem Genre – auch abgeleitet – muss
+# es tragen (sonst Widerspruch → nichts); Sammel- und Beitragsthemen sind ausgeschlossen; Riesenreihen mit verschwindender
+# Minderheit ebenfalls. Eigene Quelle FEW_SOURCE: zählt nie als Geschwister-Genre und ist mit undo_few_sibling rücknehmbar.
 FEW_SIBLINGS_MAX_WORKS=40
+FEW_SOURCE='Reihe (einhellig, nachgetragen)'
+FEW_REFERENCE_SOURCES=('IMDb Offline','IMDb','TMDB','TVDB','OMDb','Wikidata','IMDb Offline (nachgetragen)','IMDb Offline (Reihe)',
+                       'TMDB (nachgetragen)','Wikidata (nachgetragen)')
+FEW_CONTAINER=re.compile(r'(?i)\b(?:trailer|teaser|beitr[aä]ge?|clips?|ausschnitte?|highlights?|best of|kurzfassung|vorschau|'
+                         r'extras?|bonus|making of|sammlung|mediathek|sendungen|programm(?:tipps?)?|magazin(?:beitr[aä]ge)?)\b')
 
-def few_sibling_genres(c,show_key,with_genre,common):
+def few_sibling_genres(c,show_key):
     import broadcaster
     total,topic=c.execute("""SELECT COUNT(*),MAX(topic) FROM works WHERE show_key=? AND kind='series'
         AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""",(show_key,)).fetchone()
-    if not total or (total>FEW_SIBLINGS_MAX_WORKS and with_genre*10<total):return []
-    if topic and broadcaster.CONTAINER.search(str(topic)):return []
-    return [g for g,n in common if n==with_genre]
+    if not total or (topic and (broadcaster.CONTAINER.search(str(topic)) or FEW_CONTAINER.search(str(topic)))):return []
+    own={}
+    for wid,meta,genre in c.execute("""SELECT w.id,w.meta,g.genre FROM works w JOIN work_genres g ON g.work_id=w.id
+            WHERE w.show_key=? AND w.kind='series'""",(show_key,)):
+        try:src=str(json.loads(meta or '{}').get('genre_source') or '')
+        except ValueError:src=''
+        if src in (BACKFILL_SOURCE,FEW_SOURCE):continue
+        entry=own.setdefault(wid,[src,set()]);entry[1].add(genre)
+    if not own or len(own)>=BACKFILL_MIN_SIBLINGS:return []
+    if total>FEW_SIBLINGS_MAX_WORKS and len(own)*10<total:return []
+    if not all(src in FEW_REFERENCE_SOURCES for src,_ in own.values()):return []
+    common=set.intersection(*[g for _,g in own.values()])
+    return sorted(common)
+
+def undo_few_sibling(c):
+    """Nimmt die Genres der Regel „1–2 einhellige Folgen“ zurück (Quelle FEW_SOURCE). Returns Zahl der Werke."""
+    ids=[r[0] for r in c.execute("SELECT id FROM works WHERE json_valid(meta) AND json_extract(meta,'$.genre_source')=?",(FEW_SOURCE,))]
+    for wid in ids:
+        m=json.loads(c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()[0])
+        m['genres']=[];m['genre_source']='Unbekannt'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+    return len(ids)
 
 
 def heal_header_canon(c):

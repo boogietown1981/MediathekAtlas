@@ -287,7 +287,9 @@ def ard_audience(page):
     fsk = str(page.get('fskRating') or player.get('maturityContentRating') or '').strip().upper()
     fsk = fsk if re.fullmatch(r'FSK\d{1,2}', fsk) else ''
     lo, hi = age(page.get('targetAudienceAgeMin')), age(page.get('targetAudienceAgeMax'))
-    return {'child': child, 'age_min': lo, 'age_max': hi, 'fsk': fsk}
+    # 0.6.264 (BEFUND-06263 M2: die Folge „Happy Birthday, Sesamstraße!“ machte 124 Sinfoniekonzerte der Reihe „Klassik“ zu
+    # Kinderinhalt): das Kennzeichen der Sendung (show.isChildContent) gilt für die Reihe, das der Folge nur für sie selbst
+    return {'child': child, 'show_child': flag(show.get('isChildContent')), 'age_min': lo, 'age_max': hi, 'fsk': fsk}
 
 
 def audience_text(a):
@@ -307,24 +309,18 @@ def audience_text(a):
     return (' · '.join(parts) + ' (ARD)') if parts else ''
 
 
-# 0.6.263 (Mac-Befund 0.6.262 K1: „Anna im Land der tausend Seen“ stand an Stelle 274 von 1.236 – erst nach 5–7 h): Reihenfolge
-# nach Kinderhinweisen, nur zum Vorziehen, nie als Beleg – Kindersender, bekannte Kinderreihe im Namen, Kinderwort im Text
-KIDS_WORDS = re.compile(r'(?i)\b(?:kinder\w*|kika|zeichentrick\w*|trickfilm\w*|märchen\w*|familienfilm\w*|'
-                        r'ab \d{1,2} jahren|für (?:die )?ganze familie|jugendliche\w*|schüler\w*)\b')
-
-
+# 0.6.263/0.6.264 (Mac-Befund K1: „Anna im Land der tausend Seen“ kam spät; eine Wortliste zog Landesschau, BRISANT und
+# Klassik vor): nur echte Hinweise ziehen vor – Kindersender, eine bekannte Kinderreihe im Sendungsnamen (nicht im
+# Folgentitel). Sonst gilt die Reihenfolge des Bestands; die ARD-Abfrage läuft dafür stündlich (catalog_service).
 def ard_priority(row):
-    import broadcaster
     import catalog
+    import categories
     channel = str(row.get('channel') or '').strip().lower()
-    names = ' '.join(str(row.get(k) or '') for k in ('topic', 'title'))
     if channel in catalog.KIDS_CHANNELS:
         return 0
-    if broadcaster.KIDS_HINT.search(names):
+    if re.search(r'(?i)\b(?:' + categories.KNOWN_KIDS_SERIES + r')\b', str(row.get('topic') or '')):
         return 1
-    if KIDS_WORDS.search(names + ' ' + str(row.get('description') or '')):
-        return 2
-    return 3
+    return 2
 
 
 def ard_candidates(c, limit=60, now=None):
@@ -370,19 +366,22 @@ def ard_apply(c, answers, now=None):
         else:
             rows = c.execute("""SELECT id,title,meta FROM works WHERE id=? AND state!='manual'
                 AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=works.id)""", (wid,)).fetchall()
-        note = audience_text(info)
+        whole_show = bool(info.get('show_child'))
         for rid, title, meta in rows:
             m = json.loads(meta or '{}')
+            own = rid == wid
+            child = info.get('child') if own else whole_show
+            note = audience_text(info) if own else ('Kinderinhalt (ARD-Sendung)' if whole_show else '')
             if note:
                 m['sender_audience'] = note
-            if info.get('child'):
+            if child:
                 m['genres'] = ['Kinder']
                 m['genre_source'] = ARD_SOURCE
                 c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)', (rid, 'Kinder'))
                 changed += 1
                 if len(samples) < 20:
                     samples.append({'title': str(title or '')[:80], 'audience': note})
-            if note or info.get('child'):
+            if note or child:
                 c.execute('UPDATE works SET meta=? WHERE id=?', (json.dumps(m), rid))
     tried = {k: t for k, t in tried.items() if now - float(t) < 2 * RETRY}
     catalog.set_state(c, 'ard_kids_tried', tried)

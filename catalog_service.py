@@ -2125,6 +2125,7 @@ class Service:
             self.merge_year_editions()
             self.unify_show_spelling()
             self.backfill_genres()
+            self.ard_kids_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2202,12 +2203,12 @@ class Service:
             wiki=ard=0
             try:wiki=self.backfill_wikidata_genres()
             except Exception as e:diagnostics.error('wikidata_genres_failed',e)
-            try:ard=self.backfill_ard_kids()
+            try:ard=self.backfill_ard_kids();self.ard_kids_at=time.monotonic()
             except Exception as e:diagnostics.error('ard_kids_failed',e)
             if done and done[0]:
                 diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
             if (done and done[0]) or tmdb or wiki or ard:
-                catalog.invalidate_listings();catalog.kids_signal_invalidate()
+                catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
                 for hook in list(AFTER_GENRES):
                     try:hook()
                     except Exception as e:diagnostics.error('after_genres_hook_failed',e)
@@ -2270,6 +2271,21 @@ class Service:
         return n
     # 0.6.262: ARD-Kinderkennzeichen – je Lauf höchstens 60 Seiten im Stundenlimit von broadcaster (Zweck „genres“)
     ARD_KIDS_LIMIT=60
+    # 0.6.264 (BEFUND-06263 K1: 1.250 Reihen/Filme, im Stundenlimit je Lauf ~40–60 Seiten – alle 6 h hätte über eine Woche
+    # gedauert): zwischen den Genre-Nachträgen stündlich ein Durchgang
+    ARD_KIDS_EVERY=3600
+    def ard_kids_hourly(self):
+        if time.monotonic()-getattr(self,'ard_kids_at',-1e9)<self.ARD_KIDS_EVERY:return None
+        self.ard_kids_at=time.monotonic()
+        try:n=self.backfill_ard_kids()
+        except Exception as e:
+            diagnostics.error('ard_kids_failed',e);return None
+        if n:
+            catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+            for hook in list(AFTER_GENRES):
+                try:hook()
+                except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+        return n
     def backfill_ard_kids(self,lookup=None):
         import genre_sources
         with self.db() as c:todo=genre_sources.ard_candidates(c,self.ARD_KIDS_LIMIT)
