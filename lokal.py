@@ -1137,9 +1137,12 @@ def _franchise_prefix(longer, shorter, known):
     """0.6.265 (Björn 1.12.: „Das Imperium schlägt zurück“ ×3, zwei Kacheln): „Star Wars Episode V - Das Imperium schlägt zurück“
     ist derselbe Film wie „Das Imperium schlägt zurück“ – der Zusatz steht als Reihenname VOR dem vollständigen Titel der
     Kennung. Ein Zusatz HINTER dem Titel („Barbie Dreamtopia - Chelsea im Traumland“) bleibt ein anderer Film."""
-    if not shorter or len(longer) <= len(shorter) or longer[-len(shorter):] != shorter:
+    if not shorter or len(longer) <= len(shorter) or longer[-1] != shorter[-1] or not set(shorter) <= known:
         return False
-    return set(shorter) <= known
+    # Diagnose 0.6.259: „Star Wars Episode VII - Das Erwachen der Macht“ neben „Star Wars - Das Erwachen der Macht“ – der Zusatz
+    # darf auch zwischen den Titelwörtern stehen, solange der Titel in Reihenfolge enthalten ist und mit demselben Wort endet
+    rest = iter(longer)
+    return all(word in rest for word in shorter)
 
 
 def _version_conflict(a, b):

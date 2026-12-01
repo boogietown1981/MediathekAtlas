@@ -185,6 +185,15 @@ class LocalFranchisePrefix(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertEqual(len(out[0]['versions']), 3)
 
+    def test_episode_number_between_title_words(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_v06182 import row
+        import lokal
+        t = 'Star Wars: Das Erwachen der Macht'
+        out = lokal.group_versions([row(1, 'Filme/Star Wars - Das Erwachen der Macht (2015).mkv', ref='tt2488496', ref_title=t, ref_year=2015, minutes=138),
+                                    row(2, 'SW/Star Wars Episode VII - Das Erwachen der Macht (2015).mp4', ref='tt2488496', ref_title=t, ref_year=2015, minutes=138)])
+        self.assertEqual(len(out), 1)
+
     def test_suffix_still_other_film(self):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from test_v06182 import row
