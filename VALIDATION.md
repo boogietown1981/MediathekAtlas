@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.233 – Kachel-Lauf (1. Dezember 2026)
+- Automatisch: tests/test_v06233.py (nach jeder der acht Kachel-Regeln ist die eingetragene Lesung gleich einer frischen; leere Kachel fällt weg), test_v06228 angepasst, gesamte Suite, Node- und Browsertests. Synthetische DB (322k Serienwerke): eingetragene Lesung nach allen Regeln gleich der frischen. Am Mac: catalog_tile_rules_seconds und Dauer des Kachel-Laufs gegen 0.6.232 (59 s), PRUEFLISTE in releases/0.6.233.
+
 ## 0.6.232 – Z1 und tiny_beside (1. Dezember 2026)
 - Automatisch: tests/test_v06232.py (verwaister Gast zieht zu den umgezogenen Gastgebern, bleibt Gast, kein Pendeln; mehrdeutig/familienfremd → wie bisher gelöst; winzige Datenbank-Kachel in große Kachel bei gleichem Thema, bei Rubrik-Thema nur mit Beleg, stabil gegen alle Kachel-Regeln; nicht bei anderem echtem Thema, zu kleiner großer Kachel, kurzem Namen, manuell, drei Kacheln, familienfremd), gesamte Suite, Node- und Browsertests. Am Mac: probe_06232_kacheln.py, PRUEFLISTE in releases/0.6.232.
 

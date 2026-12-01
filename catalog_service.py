@@ -416,10 +416,13 @@ class Service:
                 with self.db() as c:
                     if fresh is None:fresh=catalog._series_tiles(c)
                     found=rule(c,fresh)
+                    # 0.6.233 (BEFUND-06232 L1): wenige Züge in die gemeinsame Lesung eintragen statt alles neu zu lesen; bei sehr
+                    # vielen (erster Lauf nach einem Update) ist die neue Lesung schneller
+                    if len(found)>catalog.PATCH_TILES_MAX:fresh=None
+                    elif found:catalog.patch_tiles(c,fresh,found)
                 for start in range(0,len(found),300):
                     with self.db() as c:tiled+=catalog.apply_topic_tiles(c,found[start:start+300])
                     if self.stop.is_set():return done
-                if found:fresh=None
                 more+=found
                 seconds[rule.__name__.replace('_tile_moves','')]=round(time.monotonic()-started,1)
             diagnostics.event('catalog_tile_rules_seconds',run=label,seconds=seconds,moves=len(more))

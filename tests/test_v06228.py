@@ -62,7 +62,7 @@ class Pass(unittest.TestCase):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn('catalog.generic_topic_tile_moves', src)
         self.assertIn("catalog_tile_rules_seconds", src)
-        self.assertIn('if found:fresh=None', src)
+        self.assertIn('catalog.patch_tiles(c,fresh,found)', src)
 
 
 if __name__ == '__main__':

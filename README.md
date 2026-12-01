@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.233: schnellere Kachel-Pflege
+- Das Zusammenfassen doppelter Kacheln im Hintergrund braucht weniger Zeit.
+
 ## Neu in 0.6.232: weniger Einzelkacheln
 - Einzelne Folgen, die unter einer abweichenden Datenbank-Angabe neben ihrer Sendung standen (z. B. „ZDF.reportage“, „NETZ NATUR“), erscheinen in der Kachel der Sendung.
 

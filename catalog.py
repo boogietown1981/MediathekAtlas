@@ -4064,15 +4064,65 @@ def _series_tiles(c):
     """{show_key: {groups: {(Themenschlüssel, Titelschlüssel): Werke}, raw: {Themenschlüssel: {Themen}}, keys, states, db, works,
     manual}} über alle Serienwerke (eine Abfrage)."""
     tiles={}
-    for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,
-            CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END,
+    for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,"""+_TILE_PROVIDER_SQL+""",
             COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
-        t=tiles.setdefault(show,{'groups':{},'raw':{},'keys':set(),'states':set(),'db':0,'works':0})
-        g=(topic_key(topic),key(title))
-        t['groups'][g]=t['groups'].get(g,0)+n;t['keys'].add(g[1]);t['states'].add(state);t['works']+=n
-        t['raw'].setdefault(g[0],set()).add(topic or '')
-        if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
-        elif prov=='Wikidata':t['wikidata']=t.get('wikidata',0)+n
+        _tile_add(tiles,show,topic,title,state,prov,n,False)
+    for show in list(tiles):_tile_derive(tiles,show)
+    return tiles
+
+_TILE_PROVIDER_SQL="""CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END"""
+
+def _tile_add(tiles,show,topic,title,state,prov,n,derive=True):
+    """Zählt n Werke (Thema, Titel, Zustand, Anbieter) in die Kachel show; n < 0 nimmt sie heraus (patch_tiles). Neben den
+    Feldern, die die Regeln lesen (groups, raw, keys, states, db, works, wikidata), führt sie Zähler (_state_n, _raw_n), damit
+    Herausnehmen genau wieder den Stand einer frischen Lesung ergibt. derive=False: keys/states/raw erst später (_tile_derive)."""
+    t=tiles.setdefault(show,{'groups':{},'raw':{},'keys':set(),'states':set(),'db':0,'works':0,'_state_n':{},'_raw_n':{}})
+    g=(topic_key(topic),key(title))
+    t['groups'][g]=t['groups'].get(g,0)+n
+    if t['groups'][g]<=0:del t['groups'][g]
+    t['_state_n'][state]=t['_state_n'].get(state,0)+n
+    if t['_state_n'][state]<=0:del t['_state_n'][state]
+    r=(g[0],topic or '')
+    t['_raw_n'][r]=t['_raw_n'].get(r,0)+n
+    if t['_raw_n'][r]<=0:del t['_raw_n'][r]
+    t['works']+=n
+    if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
+    elif prov=='Wikidata':
+        t['wikidata']=t.get('wikidata',0)+n
+        if t['wikidata']<=0:del t['wikidata']
+    if derive:_tile_derive(tiles,show)
+
+def _tile_derive(tiles,show):
+    t=tiles.get(show)
+    if t is None:return
+    if t['works']<=0:
+        del tiles[show];return
+    t['keys']={x[1] for x in t['groups']}
+    t['states']=set(t['_state_n'])
+    raw={}
+    for (tk,tp) in t['_raw_n']:raw.setdefault(tk,set()).add(tp)
+    t['raw']=raw
+
+PATCH_TILES_MAX=3000   # Züge; darüber liest der Kachel-Lauf neu (patch_tiles ~0,2 ms je Werk, Lesung 1–4 s)
+
+def patch_tiles(c,tiles,moves):
+    """0.6.233 (BEFUND-06232 L1: nach jeder Regel mit Zügen las der Kachel-Lauf alle Serienkacheln neu, je ~4 s): trägt die Züge
+    [(work id, show_key)] VOR dem Schreiben in die gemeinsame Lesung ein – Ergebnis gleich einer frischen _series_tiles-Lesung
+    nach apply_topic_tiles. Liest nur die bewegten Werke, zählt gleiche Werkarten zusammen."""
+    ids=list(dict(moves));target=dict(moves)
+    agg={}
+    for start in range(0,len(ids),400):
+        part=ids[start:start+400]
+        for wid,show,topic,title,state,prov in c.execute("""SELECT id,show_key,topic,title,state,"""+_TILE_PROVIDER_SQL+""" FROM works
+                WHERE kind='series' AND id IN (%s)"""%','.join('?'*len(part)),part):
+            new=target.get(wid)
+            if not new or new==show:continue
+            k=(show,new,topic,title,state,prov);agg[k]=agg.get(k,0)+1
+    touched=set()
+    for (show,new,topic,title,state,prov),n in agg.items():
+        if show:_tile_add(tiles,show,topic,title,state,prov,-n,False);touched.add(show)
+        _tile_add(tiles,new,topic,title,state,prov,n,False);touched.add(new)
+    for show in touched:_tile_derive(tiles,show)
     return tiles
 
 TINY_DB_TILE=TOPIC_MAJORITY_MIN   # Werke; darunter ist eine Datenbank-Kachel „klein“
