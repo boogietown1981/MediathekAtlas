@@ -358,6 +358,7 @@ def person(root, catalog_db, nconst, name='', key='', tmdb=None, tconst=''):
             except ValueError:
                 pass
     archive = _archive()
+    info = None
     if archive is not None:
         try:
             info = imdb_person(archive, nconst)
@@ -392,6 +393,9 @@ def person(root, catalog_db, nconst, name='', key='', tmdb=None, tconst=''):
                     cast_photos._store(db, nconst, bio['photo'], '', time.time())
             finally:
                 db.close()
+    if not info and not bio.get('tmdb_id') and not out.get('note') and not bio.get('error'):
+        # 0.6.220 (BEFUND-06219 P2): Kennung weder im IMDb-Archiv noch bei TMDB
+        out['note'] = 'Zu dieser Person liegen keine Angaben vor (weder im IMDb-Archiv noch bei TMDB).'
     rows = credits_of(root, nconst)
     if rows:
         catalog = catalog_titles_for(root, catalog_db, {r[0] for r in rows})
@@ -400,6 +404,9 @@ def person(root, catalog_db, nconst, name='', key='', tmdb=None, tconst=''):
             for src, ident, kind, title, year, poster in catalog.get(tt, []):
                 key_ = (src, ident)
                 label = (CATEGORY.get(cat, cat) + (': ' + role if role and cat in ('actor', 'actress') else '')) if cat else ''
+                if label and src == 'show' and cat not in ('actor', 'actress'):
+                    # 0.6.220 (BEFUND-06219 P1): Regie/Buch/Auftritt bei einer Serie gilt meist nur für einzelne Folgen
+                    label += ' (einzelne Folgen)'
                 if key_ in seen:
                     for t in out['titles']:
                         if (t['source'], t['id']) == key_ and label and label not in t['roles']:

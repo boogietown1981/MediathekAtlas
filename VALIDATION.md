@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.220 – Nachbesserung Mac-Befund 0.6.219 (1. Dezember 2026)
+- Automatisch: tests/test_v06220.py (nur im Download-Ordner schreiben: verknüpft/alt/Archiv im Download-Ordner/Symlink/keine Ordner; Kennung aus Auftrag tmdb/imdb/guid; Werk über job.work_id und downloaded_items; Konflikt einmal protokolliert; Serien-Regie „einzelne Folgen“; unbekannte Kennung), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.220.
+
 ## 0.6.219 – Personenseite, NFO für Downloads, Z1/Z2 (1. Dezember 2026)
 - Automatisch: tests/test_v06219.py (ZDF ~original, Suchtreffer eager; Personenindex mit echtem imdb_archive.Archive, Person mit TMDB-Attrappe und Zwischenspeicher, Zuordnung ohne Kennung nur im Titel, ohne Archiv; Download-NFO: anlegen, ergänzen mit .nfo.bak, abweichend/unlesbar unangetastet, Folgen ausgenommen), gesamte Suite, Node- und Browsertests; Browser-Nachbau Personenseite (Filmseite → Person → Titel öffnen, Person ohne Kennung, Regie über Titel). Am Mac: PRUEFLISTE in releases/0.6.219.
 

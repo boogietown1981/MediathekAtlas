@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.220: Nachbesserungen
+- NFO-Prüfung für Downloads schreibt nur im Download-Ordner, nie in Archivordnern; übernimmt auch die Kennung aus dem Download selbst (z. B. Plex).
+- Personenseite: bei Serien „(einzelne Folgen)“ für Regie und Auftritte; Hinweis bei unbekannter Person.
+
 ## Neu in 0.6.219: Personenseite und NFO für Downloads
 - Klick auf Schauspieler oder Regie öffnet eine Personenseite: Foto, Lebensdaten, Biografie und alle Filme und Serien mit dieser Person, die es hier gibt (auch lokal).
 - Heruntergeladene Filme bekommen fehlende NFO-Dateien bzw. die inzwischen erkannte IMDb-Kennung nachgetragen (Knopf „NFO der Filme prüfen“ in der Downloadliste).

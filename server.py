@@ -2821,6 +2821,7 @@ def post_download(self,path,d):
     with db() as c:duplicate=c.execute("SELECT 1 FROM jobs WHERE state IN ('queued','downloading','tagging','done') AND json_extract(payload,'$.target')=? LIMIT 1",(dest,)).fetchone()
     if duplicate:raise ValueError('Dieses Ziel ist bereits in der Warteschlange oder fertig')
     j={'id':secrets.token_hex(8),'source':row,'metadata':m,'root':settings()['download_dir'],'quality':d.get('quality','best'),'target':dest,'state':'queued','received':0,'total':0}
+    if o:j['work_id']=o[0]   # 0.6.220: Werk festhalten – Angebots-IDs verschwinden mit der Filmliste (BEFUND-06219)
     put_job(j);return self.send({'ok':True})
 
 @ROUTES.post('/api/imdb-update')
@@ -2855,12 +2856,20 @@ def get_person(self,path):
     return self.send(people.person(ROOT,db,q.get('nm',[''])[0].strip(),' '.join(q.get('name',[''])[0].split())[:120],settings().get('tmdb',''),
                                     tconst=q.get('tt',[''])[0].strip()))
 
+def download_nfo_roots(s=None):
+    # 0.6.220 (BEFUND-06219 D1): geschrieben wird nur im aktuellen Download- und Zwischenspeicher-Ordner, nie in Archiven
+    s=s or settings()
+    return [x for x in (s.get('download_dir',''),s.get('cache_dir') or '') if x],[x for x in (s.get('library_dirs') or []) if x]
+
 @ROUTES.post('/api/download-nfo')
 def post_download_nfo(self,path,d):
     # 0.6.219: „NFO prüfen“ in der Downloadliste; apply=false zeigt nur, was geschähe
     import download_nfo
-    with db() as c:result=download_nfo.check(c,apply=d.get('apply') is True)
-    if result['created'] or result['updated']:diagnostics.event('download_nfo_checked',**{k:v for k,v in result.items() if k not in ('samples','at')},manual=True)
+    s=settings()
+    allowed,excluded=download_nfo_roots(s)
+    with db() as c:result=download_nfo.check(c,allowed,exclude=excluded,apply=d.get('apply') is True)
+    # 0.6.220 (BEFUND-06219 D2): nur echtes Schreiben protokollieren, die Vorschau nicht
+    if result['applied'] and (result['created'] or result['updated']):diagnostics.event('download_nfo_checked',**{k:v for k,v in result.items() if k not in ('samples','at')},manual=True)
     return self.send(result)
 
 @ROUTES.get('/api/work-item')
@@ -3216,7 +3225,7 @@ if __name__=='__main__':
         threading.Thread(target=people.index_loop,args=(ROOT,db,STOP),daemon=True,name='people_index').start()
         # 0.6.219: NFO fertiger Film-Downloads anlegen bzw. um die heutige Erkennung ergänzen (download_nfo.py), täglich
         import download_nfo
-        threading.Thread(target=download_nfo.loop,args=(db,STOP,diagnostics.event,diagnostics.error),
+        threading.Thread(target=download_nfo.loop,args=(db,STOP,download_nfo_roots,diagnostics.event,diagnostics.error),
                          kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='download_nfo').start()
         # Weekly verified catalog.db snapshot, 4 automatic ones kept (0.5.56).
         threading.Thread(target=db_backup.loop,args=(ROOT,STOP,diagnostics.event,diagnostics.error),daemon=True,name='db_backup').start()

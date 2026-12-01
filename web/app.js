@@ -1478,7 +1478,7 @@ document.addEventListener('load',e=>window.atlasMarkLandscape(e.target),true);})
 // 0.6.219 (Björn 1.12.2026: „NFO für heruntergeladene Filme anlegen“): erst zeigen, was geschähe, dann auf Klick schreiben.
 (()=>{const b=$('download-nfo-check'),out=$('download-nfo-result');if(!b||!out)return;
  const text=r=>{const p=[];if(r.created)p.push(r.created+' anlegen');if(r.updated)p.push(r.updated+' um die Erkennung ergänzen');
-  const rest=[];if(r.conflicts)rest.push(r.conflicts+' mit anderer Kennung als der Katalog (bleiben unverändert)');if(r.unreadable)rest.push(r.unreadable+' unlesbar');if(r.missing_files)rest.push(r.missing_files+' Dateien nicht gefunden');
+  const rest=[];if(r.conflicts)rest.push(r.conflicts+' mit anderer Kennung als der Katalog (bleiben unverändert)');if(r.unreadable)rest.push(r.unreadable+' unlesbar');if(r.missing_files)rest.push(r.missing_files+' Dateien nicht gefunden');if(r.outside)rest.push(r.outside+' außerhalb des Download-Ordners (bleiben unverändert)');
   return r.checked+' Filme geprüft'+(p.length?': '+p.join(', '):', alles aktuell')+(rest.length?' · '+rest.join(' · '):'');};
  b.onclick=async()=>{b.disabled=true;out.textContent='Wird geprüft …';out.querySelector?.('button')?.remove();
   try{const r=await api('download-nfo',{apply:false});out.textContent=text(r);

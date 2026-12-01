@@ -199,6 +199,7 @@ class DownloadNfo(unittest.TestCase):
         self.c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,payload TEXT,state TEXT)')
 
     def tearDown(self):
+        self.c.close()
         self.tmp.cleanup()
 
     def add(self, name, *, work=None, state='matched', nfo=None, kind='movie', cat=None):
@@ -230,10 +231,10 @@ class DownloadNfo(unittest.TestCase):
         bare = self.add('OhneWerk')
         self.add('Folge', kind='series')
         gone = self.add('Weg', work='w7');gone.unlink()
-        dry = download_nfo.check(self.c, apply=False)
+        dry = download_nfo.check(self.c, [self.dir], apply=False)
         self.assertFalse(missing.with_suffix('.nfo').exists())
         self.assertEqual((dry['created'], dry['updated'], dry['conflicts'], dry['unreadable'], dry['missing_files']), (2, 1, 1, 1, 1))
-        r = download_nfo.check(self.c)
+        r = download_nfo.check(self.c, [self.dir])
         self.assertEqual((r['created'], r['updated'], r['conflicts'], r['ok'], r['unrecognized']), (2, 1, 1, 1, 1))
         self.assertEqual(self.ids(missing), {'imdb': 'tt0000010'})
         root = ET.parse(missing.with_suffix('.nfo')).getroot()
@@ -249,7 +250,7 @@ class DownloadNfo(unittest.TestCase):
         self.assertEqual(broken.with_suffix('.nfo').read_bytes(), b'<movie><title>')
         self.assertTrue(bare.with_suffix('.nfo').exists() and self.ids(bare) == {})   # angelegt, ohne Kennung
         self.assertFalse((self.dir / 'Folge.nfo').exists())
-        again = download_nfo.check(self.c)
+        again = download_nfo.check(self.c, [self.dir])
         self.assertEqual((again['created'], again['updated']), (0, 0))
         self.assertFalse(list(self.dir.glob('*.partial')))
 
@@ -257,7 +258,7 @@ class DownloadNfo(unittest.TestCase):
         video = self.add('MitJson', work='w1')
         video.with_suffix('.metadata.json').write_text(json.dumps({'metadata': {'kind': 'movie', 'title': 'MitJson', 'year': 2001},
                                                                     'streams': [{'type': 'audio', 'language': 'deu'}], 'duration': 5400}))
-        download_nfo.check(self.c)
+        download_nfo.check(self.c, [self.dir])
         root = ET.parse(video.with_suffix('.nfo')).getroot()
         self.assertEqual(root.findtext('fileinfo/streamdetails/audio/language'), 'deu')
         self.assertEqual(root.findtext('runtime'), '90')

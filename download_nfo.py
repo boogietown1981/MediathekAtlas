@@ -93,10 +93,18 @@ def _sidecar(video):
 def catalog_meta(c, job):
     """Heutige Erkennung des Werks zu diesem Download (nur erkannte Filme), sonst None."""
     source = job.get('source') or {}
-    found = c.execute('SELECT work_id FROM offers WHERE id=?', (source.get('_id'),)).fetchone() if source.get('_id') else None
-    if not found:
-        return None
-    w = c.execute('SELECT kind,state,meta FROM works WHERE id=?', (found[0],)).fetchone()
+    # 0.6.220 (BEFUND-06219: 557 Angebots-IDs gab es nicht mehr): das Werk beim Download festgehalten (job.work_id), sonst
+    # über das Angebot, sonst über downloaded_items (Werk → Pfad, bleibt beim Verschwinden des Angebots erhalten)
+    wids = [job.get('work_id')] if job.get('work_id') else []
+    if source.get('_id'):
+        wids += [r[0] for r in c.execute('SELECT work_id FROM offers WHERE id=?', (source.get('_id'),))]
+    if job.get('path'):
+        wids += [r[0] for r in c.execute('SELECT identity FROM downloaded_items WHERE path=?', (str(job['path']),))]
+    w = None
+    for wid in wids:
+        w = c.execute('SELECT kind,state,meta FROM works WHERE id=?', (wid,)).fetchone()
+        if w:
+            break
     if not w or w[0] != 'movie' or w[1] not in KNOWN:
         return None
     try:
@@ -104,6 +112,42 @@ def catalog_meta(c, job):
     except ValueError:
         return None
     return m if _identity(m) else None
+
+
+def job_identity(job):
+    """Kennung, die der Auftrag selbst mitbringt (0.6.220, BEFUND-06219 D4: Plex-Kopie mit TMDB im Auftrag): als Metadaten
+    für core.nfo ({provider, reference_id} bzw. {imdb_id}) oder None."""
+    meta = job.get('metadata') or {}
+    if _identity(meta):
+        return {k: meta.get(k) for k in ('provider', 'reference_id', 'imdb_id') if meta.get(k)}
+    for src in (meta, job.get('source') or {}):
+        tt = str(src.get('imdb_id') or '')
+        if TT.match(tt):
+            return {'imdb_id': tt}
+        tmdb = str(src.get('tmdb_id') or '')
+        if tmdb.isdigit():
+            return {'provider': 'TMDB', 'reference_id': tmdb}
+        guid = re.search(r'tmdb://(\d+)', json.dumps([src.get('guids'), src.get('guid')], default=str))
+        if guid:
+            return {'provider': 'TMDB', 'reference_id': guid.group(1)}
+    return None
+
+
+def under(path, roots):
+    """Liegt path in einem der Ordner? (aufgelöst; Symlinks/../ führen nicht hinaus)"""
+    try:
+        p = Path(path).resolve()
+    except (OSError, RuntimeError):
+        return False
+    for r in roots:
+        if not r:
+            continue
+        try:
+            p.relative_to(Path(r).expanduser().resolve())
+            return True
+        except (ValueError, OSError, RuntimeError):
+            continue
+    return False
 
 
 def merged(job_meta, cat):
@@ -121,11 +165,17 @@ def _write(path, data):
     os.replace(tmp, path)
 
 
-def check(c, *, apply=True, now=None):
-    """Alle fertigen Film-Downloads prüfen. Gibt eine Zusammenfassung mit Beispielen zurück."""
+def check(c, roots, *, exclude=(), apply=True, now=None):
+    """Alle fertigen Film-Downloads prüfen. Gibt eine Zusammenfassung mit Beispielen zurück.
+
+    roots: die Ordner, in die geschrieben werden darf (aktueller Download- und Zwischenspeicher-Ordner). 0.6.220
+    (BEFUND-06219 D1): ein Download, der per „Download wiederfinden“ in ein Archiv verknüpft wurde, in einem alten
+    Download-Ordner liegt oder nach einem Umzug anderswo, wird nur gezählt („außerhalb“), nie beschrieben. exclude:
+    Archivordner (library_dirs) – auch wenn sie im Download-Ordner liegen, wird dort nichts geschrieben."""
     now = time.time() if now is None else now
+    roots = [r for r in (roots or []) if r]
     out = {'checked': 0, 'created': 0, 'updated': 0, 'conflicts': 0, 'unreadable': 0, 'missing_files': 0,
-           'unrecognized': 0, 'ok': 0, 'samples': [], 'at': now}
+           'unrecognized': 0, 'ok': 0, 'outside': 0, 'applied': bool(apply), 'samples': [], 'at': now}
 
     def sample(kind, video, **extra):
         if len(out['samples']) < 30:
@@ -149,9 +199,15 @@ def check(c, *, apply=True, now=None):
         if not exists:
             out['missing_files'] += 1
             continue
+        if not under(video, roots) or under(video, exclude):
+            out['outside'] += 1
+            sample('außerhalb', video)
+            continue
         out['checked'] += 1
         nfo = video.with_suffix('.nfo')
         cat = catalog_meta(c, job)
+        if not cat:
+            cat = job_identity(job)      # D4: Kennung, die der Auftrag selbst mitbringt
         want = _identity(cat) if cat else None
         try:
             has_nfo = nfo.is_file()
@@ -195,18 +251,26 @@ def check(c, *, apply=True, now=None):
     return out
 
 
-def loop(db, stop, event=None, error=None, first_wait=300, ready=None):
-    """Nach dem Start (nach den Heilungen) und dann täglich."""
+def _notable(result):
+    return (result['created'], result['updated'], result['conflicts'], result['unreadable'], result['outside'])
+
+
+def loop(db, stop, roots, event=None, error=None, first_wait=300, ready=None):
+    """Nach dem Start (nach den Heilungen) und dann täglich. roots(): aktuelle Download-Ordner (Einstellungen).
+    Protokolliert nur, wenn geschrieben wurde oder sich die Zahl der Konflikte/Unlesbaren/Außerhalb geändert hat (D3)."""
     if stop.wait(first_wait):
         return
+    last = (0, 0, 0, 0, 0)
     while not stop.is_set():
         if ready is None or ready():
             try:
                 with db() as c:
-                    result = check(c)
-                if event and (result['created'] or result['updated'] or result['conflicts'] or result['unreadable']):
+                    allowed, excluded = roots()
+                    result = check(c, allowed, exclude=excluded)
+                if event and (result['created'] or result['updated'] or _notable(result)[2:] != last[2:]):
                     event('download_nfo_checked', **{k: v for k, v in result.items() if k not in ('samples', 'at')},
                           samples=result['samples'][:10])
+                last = _notable(result)
             except Exception as exc:
                 if error:
                     error('download_nfo', exc)
