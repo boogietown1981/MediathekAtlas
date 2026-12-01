@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.246 – Kurzname + Laufzeit (1. Dezember 2026)
+- Cloud: test_v06246 (Regel mit Grenzfällen, echtes Archiv mit Kurzname „Deutschland“ → Kandidat widersprochen, passende Laufzeit unverändert, Einmal-Lauf nur für unbestätigte, nur einmal, ohne Archiv nichts), volle Suite, Node-, Klicktests.
+- Mac: Ereignis catalog_short_name_reseeded (Zahl, Beispiele) am echten Bestand mit IMDb-Archiv; danach „Deutschland“ DW ohne tt4445154; matched unverändert; Liste aller umgestellten Werke prüfen (keine echten Folgen).
+
 ## 0.6.245 – „foreign“-Tempo (1. Dezember 2026)
 - Cloud: test_v06245 (work_channels gleich der Unterabfrage inkl. inaktiver Angebote und Werke ohne Angebot, bestätigte Kennungen lesen keine Angebote, Rundschau unverändert), volle Suite, Node-, Klicktests; synthetisch foreign 3,2 → 2,0 s, gleiche Züge.
 - Mac: catalog_tile_pass_seconds zweimal, „foreign“ deutlich unter 8,5 s bei gleichen 40 Zügen (PULS 31, Rundschau 8, Operation Autsch! 1).

@@ -57,6 +57,25 @@ def norm(s):
     return ' '.join(re.sub(r'[^\w]+',' ',unicodedata.normalize('NFKC',s or '').casefold().replace('&',' und ')).split())
 def number(s):return None if s in (None,'\\N','') else int(s)
 
+# 0.6.246 (probe_06245_erkennung: DW-Beiträge „Deutschland“, 7–17 min, als IMDb tt4445154 „Deutschland 83“, Folgen 42 min,
+# erkannt – der Name kam nur über einen Kurznamen im Archiv): ein Sendername, der nur der Anfang des IMDb-Titels ist (weder
+# Haupt- noch Originaltitel), zählt nur, wenn die Laufzeit zur IMDb-Folgenlaufzeit passt. Beides zusammen ist das sichere
+# Merkmal; ein gleichnamiger Titel oder eine passende Laufzeit allein ändern nichts.
+SHORT_NAME_LOW=.5
+SHORT_NAME_HIGH=2.5
+def short_name_contradiction(name,basics,duration):
+    """True, wenn name nur ein Kurzname des IMDb-Titels basics (primaryTitle/originalTitle/runtimeMinutes) ist und die Dauer
+    des Angebots nicht zur Folgenlaufzeit passt (< SHORT_NAME_LOW oder > SHORT_NAME_HIGH mal)."""
+    try:
+        minutes=int(basics['runtimeMinutes'] or 0);duration=float(duration or 0)
+    except (TypeError,ValueError,KeyError,IndexError):return False
+    if not (1<=minutes<=240 and duration>0):return False
+    q=norm(name)
+    titles={norm(basics['primaryTitle']),norm(basics['originalTitle'])}-{''}
+    if not q or q in titles or not any(t.startswith(q+' ') for t in titles):return False
+    ratio=duration/(minutes*60)
+    return ratio<SHORT_NAME_LOW or ratio>SHORT_NAME_HIGH
+
 NUMBERING=re.compile(r'(?i)\bS\d{1,3}[ /._-]*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b|\b(?:Staffel\s*\d+\W{0,3})?(?:Folge|Episode)\s*\d+(?:\s*/\s*\d+)?\b')
 
 def episode_name(raw):
@@ -791,7 +810,10 @@ class Archive:
             if kind=='movie' and h['runtimeMinutes'] and row.get('duration'):
                 delta=abs(h['runtimeMinutes']*60-row['duration']);m['runtime_agrees']=delta<=max(300,h['runtimeMinutes']*6);m['runtime_mismatch']=not m['runtime_agrees']
             if kind=='series':m.update(self._episode(row,meta,h['tconst'],title))
-            if kind=='series' and not m.get('episode_verified') and self.old_miniseries(h['tconst'],row):
+            if kind=='series' and not m.get('episode_verified') and short_name_contradiction(title,h,row.get('duration')):
+                m.update(identity_contradicted=True,confidence='possible',
+                         reason='Nur Kurzname der IMDb-Reihe „%s“ und Laufzeit passt nicht; nur mit bestätigter Folge'%h['primaryTitle'])
+            elif kind=='series' and not m.get('episode_verified') and self.old_miniseries(h['tconst'],row):
                 # 0.6.77 (Mac-Abfrage Runde 3): KiKA „stark!“ (2026, „S13/E05“) took IMDb „Stark“, a 3-part
                 # miniseries of 1993, from the title alone. Such a series needs an episode of its own as proof.
                 m.update(identity_contradicted=True,confidence='possible',

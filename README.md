@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.246: weniger falsche Serien-Zuordnungen
+Kurze Nachrichtenbeiträge wie „Deutschland“ der Deutschen Welle werden nicht mehr der Serie „Deutschland 83“ zugeordnet; bestehende Fehlzuordnungen dieser Art werden einmal neu geprüft.
+
 ## Neu in 0.6.245: Kachel-Lauf noch schneller
 Ein weiterer Schritt des regelmäßigen Kachel-Abgleichs liest die Sender nur noch dort, wo sie gebraucht werden.
 

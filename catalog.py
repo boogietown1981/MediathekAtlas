@@ -2325,6 +2325,38 @@ def reseed_clip_films(c,after='',limit=500):
             if len(samples)<20:samples.append('%s (%d s)'%(str(source.get('title') or '')[:80],duration))
     return changed,samples,(rows[-1]['id'] if rows else None)
 
+SHORT_NAME_REASON='Sendername ist nur ein Kurzname der IMDb-Reihe und die Laufzeit passt nicht; neu einordnen (0.6.246)'
+
+def reseed_short_name_series(c,after='',limit=500):
+    """0.6.246, einmal (probe_06245_erkennung, DW „Deutschland“ → „Deutschland 83“): automatisch erkannte, unbestätigte IMDb-Serienwerke,
+    deren Sendername nur ein Kurzname des IMDb-Titels ist und deren Angebot nicht zur Folgenlaufzeit passt
+    (imdb_archive.short_name_contradiction), werden aus den Senderdaten neu erkannt. Ohne IMDb-Archiv nichts.
+    Returns (changed, samples, last id)."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return 0,[],None
+    rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='series' AND state='identified' ORDER BY id LIMIT ?""",(after,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        try:m=json.loads(row['meta'] or '{}')
+        except (TypeError,ValueError):continue
+        if m.get('provider')!='IMDb Offline' or not str(m.get('reference_id') or '').startswith('tt'):continue
+        if m.get('episode_verified') or m.get('scan_requested'):continue
+        source=best_source(c,row['id'])
+        if not source:continue
+        try:basics=archive._lookup('SELECT * FROM title_basics WHERE tconst=?',(str(m['reference_id']),),('basics',str(m['reference_id'])))
+        except Exception:basics=None
+        if not basics:continue
+        name=str(m.get('title') or source.get('topic') or source.get('title') or '')   # wie imdb_archive.candidates
+        if not imdb_archive.short_name_contradiction(name,basics[0],source.get('duration')):continue
+        fresh=seed(source);fresh['reason']=SHORT_NAME_REASON
+        if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=0
+                WHERE id=? AND state='identified'""",(fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
+            c.execute('DELETE FROM episode_queue WHERE work_id=?',(row['id'],))
+            changed+=1
+            if len(samples)<20:samples.append('%s → %s (%s s)'%(str(source.get('title') or '')[:60],basics[0]['primaryTitle'],source.get('duration')))
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
 def film_source(c,wid):
     """0.6.128 (Diagnose Pro 0.6.127: „Kurzer Prozess – Righteous Kill – Spielfilm, USA 2008“ fiel aus den Filmen,
     weil das beste Angebot ein kurzer Ausschnitt mit vollem Titel war): the best offer, with the running time of the
