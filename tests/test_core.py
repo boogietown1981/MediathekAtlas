@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
             self.assertIsNone(done['eta'])
             dest=core.existing_download(core.target(Path(root)/'export',m,'fixture'))
             self.assertEqual(dest.name,'Test & Film - (2020) - 64p - MPEG4.mkv')  # measured resolution/codec
-            self.assertTrue(dest.exists());self.assertTrue(dest.with_suffix('.nfo').exists());self.assertTrue(dest.with_suffix('.metadata.json').exists())
+            self.assertTrue(dest.exists());self.assertFalse(dest.with_suffix('.nfo').exists());self.assertTrue(dest.with_suffix('.metadata.json').exists())  # 0.6.260: ohne Kennung keine NFO
             tags=downloads.probe(dest)['format']['tags'];self.assertEqual(tags['title'],'Test & Film');self.assertIn('done',states)
             with self.assertRaises(FileExistsError):downloads.run(row,m,Path(root)/'export','hd',lambda *a:None,lambda:False)
     def test_staged_download_files_are_partial_for_mesh_sync(self):
@@ -79,7 +79,7 @@ class Tests(unittest.TestCase):
             def update(state,*a,**k):
                 # MeshSync skips only names ending in .part/.partial/.tmp; nothing else may appear before publication.
                 if state!='done':visible.extend(str(p) for p in export.rglob('*') if p.is_file() and not p.name.endswith('.partial'))
-            m={'title':'Mesh Film','kind':'movie','year':2021,'provider':'manuell'}
+            m={'title':'Mesh Film','kind':'movie','year':2021,'provider':'IMDb Offline','reference_id':'tt0000021'}   # 0.6.260: erkannt → mit NFO
             with patch('core.open_url',return_value=Response(raw)):
                 downloads.run({'_id':'mesh','url_video':'https://example.org/v.mp4'},m,export,'hd',update,lambda:False)
             self.assertEqual(visible,[])

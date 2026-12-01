@@ -103,7 +103,7 @@ def rating(report):
         return None
     meta = report.get('metadata') or {}
     value = meta.get('rating')
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 10:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 < value <= 10:   # 0.6.212: 0 = keine Stimmen (TMDB)
         return None
     source = (report.get('field_sources') or {}).get('rating') or ''
     label = {'IMDb Offline': 'IMDb', 'OMDb': 'IMDb'}.get(source, source)

@@ -78,8 +78,8 @@ const FILM = {
       note: document.querySelector('#title-view .tv-cast-note')?.textContent || '',
       photos: document.querySelectorAll('#title-view img.tv-photo').length,
     }));
-    if (plain.head !== 'Besetzung & Regie') problems.push('Überschrift: ' + plain.head);
-    if (JSON.stringify(plain.people) !== JSON.stringify([['Frank Darabont', 'Regie'], ['Tim Robbins', 'Andy Dufresne'], ['Bob Gunton', 'Warden Norton']]))
+    if (plain.head !== 'Besetzung & Crew') problems.push('Überschrift: ' + plain.head);
+    if (JSON.stringify(plain.people) !== JSON.stringify([['Tim Robbins', 'Andy Dufresne'], ['Bob Gunton', 'Warden Norton'], ['Frank Darabont', 'Regie']]))   // 0.6.251: Besetzung, dann Crew
       problems.push('Reihe: ' + JSON.stringify(plain.people));
     if (!/TMDB-Zugang/.test(plain.note) || !/Einstellungen öffnen/.test(plain.note)) problems.push('Hinweis: ' + plain.note);
     if (plain.photos) problems.push('Fotos ohne Schlüssel');
@@ -98,7 +98,7 @@ const FILM = {
       initials: [...document.querySelectorAll('#title-view span.tv-avatar')].map(s => s.textContent),
       note: document.querySelector('#title-view .tv-cast-note')?.textContent || '',
     }));
-    if (JSON.stringify(shown.photos) !== JSON.stringify([['Frank Darabont', '/api/cast-photo'], ['Tim Robbins', '/api/cast-photo']])) problems.push('Fotos: ' + JSON.stringify(shown.photos));
+    if (JSON.stringify(shown.photos) !== JSON.stringify([['Tim Robbins', '/api/cast-photo'], ['Frank Darabont', '/api/cast-photo']])) problems.push('Fotos: ' + JSON.stringify(shown.photos));
     if (JSON.stringify(shown.initials) !== JSON.stringify(['BG'])) problems.push('Initialen: ' + JSON.stringify(shown.initials));
     if (shown.note) problems.push('Hinweis trotz Schlüssel: ' + shown.note);
     if (remote.length) problems.push('Browser fragt TMDB direkt: ' + remote[0]);
@@ -108,7 +108,7 @@ const FILM = {
     else {
       await moreButton.click();
       const after = await page.evaluate(() => [...document.querySelectorAll('#title-view .tv-person strong')].map(s => s.textContent));
-      if (after.length !== 9 || after[3] !== 'Morgan Freeman') problems.push('Nach „Weitere“: ' + JSON.stringify(after));
+      if (after.length !== 9 || after[2] !== 'Morgan Freeman' || after[8] !== 'Frank Darabont') problems.push('Nach „Weitere“: ' + JSON.stringify(after));
     }
     // 0.6.57: a film without own cast (Plex) gets the cast of its TMDB credits, 14 visible, the rest behind "Alle … anzeigen".
     await page.evaluate(f => openMovie(f), { ...FILM, id: 'offer-2', work_id: 'work-2',
@@ -119,9 +119,10 @@ const FILM = {
       hidden: document.querySelector('#title-view .tv-section-cast')?.hidden,
       head: document.querySelector('#title-view .tv-section-cast h2')?.textContent,
       first: document.querySelector('#title-view .tv-person small')?.textContent,
+      crew: document.querySelector('#title-view .tv-cast-group[data-group="crew"] .tv-person small')?.textContent,
       button: document.querySelector('#title-view .tv-cast-more')?.textContent,
     }));
-    if (plex.hidden !== false || plex.head !== 'Besetzung & Regie' || plex.first !== 'Regie' || plex.button !== 'Alle 2 anzeigen') problems.push('Plex-Fall: ' + JSON.stringify(plex));
+    if (plex.hidden !== false || plex.head !== 'Besetzung & Crew' || plex.first !== 'Rolle 0' || plex.crew !== 'Regie' || plex.button !== 'Alle 2 anzeigen') problems.push('Plex-Fall: ' + JSON.stringify(plex));
     // A photo without a session token is refused.
     const status = await page.evaluate(() => fetch('/api/cast-photo?p=robbins.png&token=falsch').then(r => r.status));
     if (status !== 403) problems.push('Foto ohne Seitenschlüssel: ' + status);

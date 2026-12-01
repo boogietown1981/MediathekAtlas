@@ -1,4 +1,409 @@
-# MediathekAtlas · 0.6.161
+# MediathekAtlas · 0.6.264
+
+**Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.264: Genauere Genres statt mehr Genres
+Reihen mit nur ein oder zwei Folgen mit Genre übertragen es nur noch, wenn es aus einer Datenbank-Kennung stammt; Sammelthemen wie „Trailer“ bleiben außen vor. Das ARD-Kinderkennzeichen einer einzelnen Folge gilt nur für diese Folge, für die ganze Reihe zählt nur das Kennzeichen der Sendung. Der Filter „Ohne Genre“ zeigt nach einem Nachtrag sofort die neue Zahl.
+
+## Neu in 0.6.263: „Ohne Genre“ sofort, Reihengenre auch bei wenigen Folgen
+Der Werkkatalog-Filter „Ohne Genre“ bei Reihen lädt wieder in Sekundenbruchteilen statt Minuten. Trägt eine Reihe nur ein oder zwei Folgen mit Genre und stimmen sie überein, gilt das Genre für alle Folgen (nicht bei Sammelthemen und Riesenreihen). Kinderreihen werden bei der ARD zuerst gefragt. Filme mit Jahr werden keinem IMDb-Eintrag ohne Jahr und Laufzeit mehr zugeordnet.
+
+## Neu in 0.6.262: Genre aus Wikidata und ARD-Kinderkennzeichen
+Werke ohne Genre fragen Wikidata über ihre vorhandene TMDB-/IMDb-Kennung (Genre, Regie, Drehbuch, Filmreihe, Wikipedia-Artikel als Beleg). Die ARD-Sendungsseite liefert Kinderinhalt, Zielgruppe und FSK; Kinderinhalt wird Genre „Kinder“ (Kinderecke weiter nur über Freigabe). Folgen einer erkannten Reihe bekommen deren Genre. Gemessene Wirkung laut Mac-Probe: klein (Wikidata kennt nur einen Teil der Kennungen).
+
+## Neu in 0.6.261: Teile eines Titels, „Ohne Genre“ statt „Unbekannt“
+Mehrere Dateien eines Titels (Blu-ray-Rip in Teilen, CD1/CD2) erscheinen als eine Kachel mit „◫ 4 Teile“; die Titelseite zeigt die Teile in Reihenfolge, Abspielen beginnt mit Teil 1 und geht mit dem nächsten Teil weiter. Der Werkkatalog nennt Titel ohne Genre „Ohne Genre“ und zählt eine Reihe nur dann, wenn keine Folge ein Genre hat; der Stand des Genre-Nachtrags steht unter dem Baum.
+
+## Neu in 0.6.260: Privatvideos werden nicht mehr von selbst gesucht
+Lokale Dateien werden nur noch von selbst im Internet gesucht, wenn sie eindeutig ein Film oder eine Serie sind: IMDb-/TMDB-Kennung in der NFO, oder das lokale IMDb-Archiv kennt genau einen Film zu Titel und Jahr bzw. genau eine Serie zum Namen. Kamera- und Datumsnamen (IMG_…, 2019-07-14 …) gelten nie als eindeutig. Alles andere steht unter „Lokale Medien“ → „Nicht zugeordnet“ und wird erst mit „Online suchen“ (je Datei oder ganzer Ordner) abgefragt. Schon zugeordnete Titel behalten ihre Zuordnung. Eine NFO legt MediathekAtlas nur noch für erkannte Titel an (auch bei Downloads); YouTube-Downloads behalten ihre NFO mit Video-ID.
+
+## Neu in 0.6.259: Wertungen mit Symbol
+Auf der Titelseite stehen IMDb, TMDB, Rotten Tomatoes (Tomate bei „frisch“ ab 60 %, sonst grüner Klecks; Publikum als Popcorn) und Metacritic (farbiges Kästchen mit dem Wert) jetzt mit eigenem Symbol statt nur mit dem Namen. Die Symbole sind selbst gezeichnet, keine Originallogos; der Name der Quelle steht im Tooltip und für Screenreader. Genre-Nachtrag enger: nur echte Genre-Wörter aus der Kopfzeile, Mischrubriken wie „Filme, Dokus, Kabarett“ zählen nicht. Austragen entfernt Privattitel auch aus dem Diagnoseprotokoll.
+
+## Neu in 0.6.258: Weniger „Unbekannt“ im Werkkatalog
+Filme und Reihen ohne Genre bekommen es aus sicheren Senderangaben: Sendungen von KiKA und ZDFtivi gelten als „Kinder“, die feste Kopfzeile der Sender („Spielfilm Deutschland 2012“, „… - Krimidrama, Deutschland 2022“) und Rubrik bzw. Sendungsname werden ausgewertet. Werke mit TMDB-Kennung holen ihr Genre bei TMDB nach (mit eigenem Schlüssel). Freier Beschreibungstext und Geschwisterfolgen mit gemischten Genres bleiben bewusst außen vor.
+
+## Neu in 0.6.257: Ausgetragene Privatvideos hinterlassen keine Spuren
+Wird ein Ordner ausgetragen oder ausgeschlossen, verschwinden auch gespeicherte Abgleichsergebnisse, Spurdaten mit Dateipfad und die Kachel in der Kinderecke sofort; gelöschte Einträge werden in den Datenbanken überschrieben.
+
+## Neu in 0.6.256: Ordner einer Netzfreigabe ankreuzen
+Nach der Wahl einer Freigabe erscheint ihr Ordnerbaum: mehrere Ordner auf einmal ankreuzen, Unterordner (z. B. private Videos) dauerhaft ausschließen, die ganze Freigabe nur bewusst über das oberste Feld. Eingelesen wird erst nach einer Zusammenfassung mit „Bestätigen und einlesen“. Ausgetragene Titel verschwinden sofort auch aus Verlauf, Merkliste, Kinderecke-Freigaben und Personenseite; Dateien bleiben unberührt.
+
+## Neu in 0.6.255: YouTube-Dateinamen ohne Kennung
+Neue YouTube-Abo-Downloads heißen wie die übrigen Downloads „Datum - Titel - Qualität“, ohne Emoji und ohne [Kennung]; die Kennung steht in der NFO. Zwei Videos mit gleichem Namen bekommen „(2)“.
+
+## Neu in 0.6.254: NFO mit Umlauten richtig gelesen
+NFO-Dateien in älteren Kodierungen (z. B. Latin-1) zeigen Titel und Inhalt wieder mit richtigen Umlauten; Spursprachen stehen einheitlich wie in Kodi/Jellyfin.
+
+## Neu in 0.6.253: Netzfreigaben ohne Neuanfang, Unterordner wählbar
+Bei einer schon eingebundenen Freigabe zeigt „Weitere …“ die übrigen Freigaben desselben Servers mit der gespeicherten Anmeldung; mit „Unterordner wählen …“ wird nur ein Ordner der Freigabe eingelesen.
+
+## Neu in 0.6.252: Downloads hängen nicht mehr an alten Sperren
+Ein Download, der nach einem Absturz oder Beenden der App liegen geblieben war, lässt sich wieder laden; die Namenssuche für Netzfreigaben bleibt in ihrer Zeitgrenze.
+
+## Neu in 0.6.251: Besetzung und Crew getrennt
+Auf der Filmseite stehen Schauspielerinnen und Schauspieler und die Crew (Regie, Drehbuch, Produktion …) in zwei eigenen Gruppen, umbrechend statt in einer langen Scroll-Leiste; Rollen wie „(voice)“ heißen jetzt „(Stimme)“.
+
+## Neu in 0.6.250: Bewertungen mehrerer Quellen und Filmreihen
+Die Filmseite zeigt neben IMDb auch TMDB, Rotten Tomatoes und Metacritic, soweit bekannt (aus der NFO-Datei und aus Wikidata). Gehört ein Film zu einer Filmreihe, stehen alle Teile in Reihenfolge darunter: vorhandene öffnen sich mit einem Klick, fehlende lassen sich im Katalog suchen.
+
+## Neu in 0.6.249: Tonspuren für das ganze Archiv
+MediathekAtlas liest im Hintergrund die Ton- und Untertitelspuren aller Dateien unter „Lokale Medien“ und trägt sie in vorhandene NFO-Dateien ein, wenn sie dort fehlen (die alte NFO bleibt als Sicherung). Der Fortschritt steht unter „Lokale Medien“. Eingebundene Netzfreigaben stehen dort als eine Zeile; das Filmplakat auf der Filmseite ist größer.
+
+## Neu in 0.6.248: Netzfreigaben am Mac, Tonspuren in der NFO
+„Freigaben anzeigen“ meldet nicht mehr fälschlich, das Passwort sei nicht im Schlüsselbund gespeichert; klappt das Speichern wirklich nicht, werden die Freigaben trotzdem angezeigt. NFO-Dateien enthalten jetzt Bild, Tonspuren und Untertitel (Sprache, Codec, Kanäle); bei Downloads werden fehlende Angaben in vorhandenen NFO ergänzt. Ist eine Datei nicht lesbar, zeigt die Filmseite die Spuren aus der NFO. YouTube-Videos, die größer als das ganze Abo-Budget sind, werden als „zu groß“ genannt.
+
+## Neu in 0.6.247: YouTube-Abos füllen ihr Speicherbudget
+Ist das neueste Video eines Kanals zu groß für den restlichen Platz des Abos, werden die kleineren trotzdem geladen.
+
+## Neu in 0.6.246: weniger falsche Serien-Zuordnungen
+Kurze Nachrichtenbeiträge wie „Deutschland“ der Deutschen Welle werden nicht mehr der Serie „Deutschland 83“ zugeordnet; bestehende Fehlzuordnungen dieser Art werden einmal neu geprüft.
+
+## Neu in 0.6.245: Kachel-Lauf noch schneller
+Ein weiterer Schritt des regelmäßigen Kachel-Abgleichs liest die Sender nur noch dort, wo sie gebraucht werden.
+
+## Neu in 0.6.244: schnellerer Kachel-Lauf
+Der regelmäßige Abgleich der Serienkacheln braucht deutlich weniger Zeit; dafür legt MediathekAtlas nach dem Start einmalig einen zusätzlichen Datenbank-Index an.
+
+## Neu in 0.6.243: Sicherheit und Messung
+Senderbilder werden nur noch von den Bildservern der Sender auf dem Standardport geladen, auch bei Umleitungen. Der Kachel-Lauf protokolliert seine Dauer je Abschnitt.
+
+## Neu in 0.6.242: Senderbilder schneller
+Cover von ARD- und ZDF-Filmen werden einmal auf dem eigenen Rechner abgelegt und erscheinen danach sofort.
+
+## Neu in 0.6.241: weniger doppelte Reihenfilme
+Unter „Filme“ steht jede Brokenwood-Folge nur noch einmal, auch wenn der Sender die Reihe verschieden lang benennt. Neue Folgen aus Koproduktionen (z. B. Der Bergdoktor bei SRF) werden direkt der richtigen Serie zugeordnet.
+
+## Neu in 0.6.240: NFS-Freigaben
+Im Dialog „Netzfreigabe einbinden“ lässt sich jetzt auch NFS wählen (macOS, Linux mit GVfs) – Exporte werden angezeigt oder der Pfad eingetippt.
+
+## Neu in 0.6.239: Netzfreigaben auch unter Windows und Linux
+„Netzfreigabe einbinden“ funktioniert jetzt auch unter Windows (Anmeldeinformationsverwaltung, UNC-Pfad) und unter Linux-Desktops mit GVfs (Schlüsselbund, gio mount). Auf NAS-Paketen bleibt die lokale Ordnerauswahl.
+
+## Neu in 0.6.238: weniger doppelte Serienkacheln
+Sendungsausgaben stehen jetzt auch dann in der Kachel ihrer Sendung, wenn der Sender das Thema anders schreibt oder einzelne Ausgaben unter einer Rubrik führt.
+
+## Neu in 0.6.237: Reihenfilm-Namen ohne Doppelung
+Reihenfilme unter „Filme“ nennen die Reihe nur noch einmal (z. B. „Brokenwood - Mord in Neuseeland – Die Vogelscheuche“).
+
+## Neu in 0.6.236: Mehrteiler statt Einzelfilme
+- Mehrteiler wie „Nils Holgersson“ (KiKA, vier Teile) erscheinen als eine Reihe mit Teil 1–4 statt als vier einzelne Filme.
+
+## Neu in 0.6.235: Folgen statt Filme (korrigiert)
+- Folgen wie „Der letzte Wille | Brokenwood – Mord in Neuseeland“ stehen bei ihrer Serie; Reihenfilme wie „Toni Costa“ oder „Der Bremerhaven-Krimi“ bleiben unter Filme.
+
+## Neu in 0.6.234: Folgen statt Filme
+- Folgen wie „Der letzte Wille | Brokenwood – Mord in Neuseeland“ stehen nicht mehr einzeln unter Filme, sondern bei ihrer Serie.
+
+## Neu in 0.6.233: schnellere Kachel-Pflege
+- Das Zusammenfassen doppelter Kacheln im Hintergrund braucht weniger Zeit.
+
+## Neu in 0.6.232: weniger Einzelkacheln
+- Einzelne Folgen, die unter einer abweichenden Datenbank-Angabe neben ihrer Sendung standen (z. B. „ZDF.reportage“, „NETZ NATUR“), erscheinen in der Kachel der Sendung.
+
+## Neu in 0.6.231: weniger doppelte Kacheln bei Archivsendungen
+- Alte Sendungen aus dem Archiv (z. B. SRF „Schauplatz“, „Netto“, „Antenne“) und Reihen, die unter zwei Datenbanken geführt werden, erscheinen als eine Kachel.
+
+## Neu in 0.6.230: weniger doppelte Sendungskacheln
+- Sendungen wie „Aktuelle Stunde“, „Druckfrisch“ oder „SWR Sport“, die einmal mit der Senderkennung und einmal mit einer Datenbank-Kennung standen, erscheinen als eine Kachel.
+
+## Neu in 0.6.229: Korrektur
+- Gleichnamige, aber verschiedene Dokumentationen (z. B. „Die ersten Menschen“) werden nicht mehr in eine Kachel gelegt.
+
+## Neu in 0.6.228: weniger doppelte Doku-Kacheln
+- Dokumentationen, die einmal unter einer Rubrik („Natur“, „Reise“, „Dokumentationen“) und einmal unter ihrem Namen standen, erscheinen als eine Kachel.
+
+## Neu in 0.6.227: Korrektur
+- Wiederholte Serien behalten ihre Serieninformationen, wenn ihre Kachel mit der Sendung zusammengelegt wird.
+
+## Neu in 0.6.226: weniger doppelte Sendungskacheln
+- Sendungen, die zusätzlich unter einer längst beendeten Datenbank-Reihe oder einer Wikidata-Angabe standen (z. B. „Zur Nacht“, „ENE MENE BU“), erscheinen als eine Kachel.
+- Übernahmen wie „Der Bergdoktor“ auf SRF werden bei neuen Folgen wieder sofort erkannt.
+
+## Neu in 0.6.225: genauere Zuordnung gleichnamiger Sendungen
+- Gleichnamige Sendungen verschiedener Sender (Panorama, Klartext, Prisma, Reporter …) übernehmen die Kennung des anderen Senders nicht mehr; gemeinsam gezeigte Serien (Tatort, Bergdoktor …) weiterhin schon.
+
+## Neu in 0.6.224: Nachbesserung
+- Serien, die mehrere Sender gemeinsam zeigen (Tatort, Bergdoktor, Sturm der Liebe, nano …), werden bei neuen Folgen wieder sofort erkannt.
+
+## Neu in 0.6.223: Sendungen mit fremder Kennung
+- Gleichnamige Sendungen verschiedener Sender (BR-„Rundschau“ und SRF-„Rundschau“, BR-„PULS“ und SRF-„Puls“) bekommen nicht mehr die Kennung der jeweils anderen.
+- Ausgaben einer Sendung, die einer längst beendeten Serie gleichen Namens zugeordnet waren (WDR-„Helix“), stehen wieder als Ausgaben der Sendung.
+
+## Neu in 0.6.222: weniger doppelte Serienkacheln
+- Einzelne erkannte Folgen einer Sendung stehen nicht mehr als eigene Mini-Kachel neben der Sendung (z. B. „heute plus“, „Brandenburg aktuell“).
+- Schreibweisen des Themas (NANO/nano, „in Gebärdensprache“) trennen Sendungen nicht mehr.
+
+## Neu in 0.6.221: Nachbesserungen
+- Neue Folgen einer schon zusammengefassten Reihe landen gleich in der richtigen Kachel (keine kurzzeitigen Doppelkacheln mehr).
+- NFO-Prüfung lässt auch die Ordner von „Lokale Medien“ unberührt; Personenseite meldet, wenn die Titelübersicht noch aufgebaut wird.
+
+## Neu in 0.6.220: Nachbesserungen
+- NFO-Prüfung für Downloads schreibt nur im Download-Ordner, nie in Archivordnern; übernimmt auch die Kennung aus dem Download selbst (z. B. Plex).
+- Personenseite: bei Serien „(einzelne Folgen)“ für Regie und Auftritte; Hinweis bei unbekannter Person.
+
+## Neu in 0.6.219: Personenseite und NFO für Downloads
+- Klick auf Schauspieler oder Regie öffnet eine Personenseite: Foto, Lebensdaten, Biografie und alle Filme und Serien mit dieser Person, die es hier gibt (auch lokal).
+- Heruntergeladene Filme bekommen fehlende NFO-Dateien bzw. die inzwischen erkannte IMDb-Kennung nachgetragen (Knopf „NFO der Filme prüfen“ in der Downloadliste).
+- ZDF-Bilder in kleiner Fassung auch bei „original“-Adressen; Suchtreffer im Ansehen-Modus zeigen ihr Bild sofort.
+
+## Neu in 0.6.218: Nachbesserungen
+- ZDF-Bilder laden schneller (kleinere Bildfassung).
+- Kurze Ausschnitte und Trailer (unter 10 Minuten) werden nicht mehr als Spielfilm geführt; echte Kurzfilme bleiben.
+
+## Neu in 0.6.217: Nachbesserungen
+- Netzfreigaben: ein Tippfehler im Servernamen wird nach wenigen Sekunden als „Servername nicht gefunden“ gemeldet.
+- Ansehen-Modus: Kacheln zeigen das Senderbild auch, wenn es bei einem weiteren Anbieter des Titels steht.
+
+## Neu in 0.6.216: Nachbesserungen
+- Senderbilder jetzt auch vom ZDF (auch neue ZDF-Adressen); breite Szenenbilder werden in der Kachel ganz gezeigt statt abgeschnitten.
+- Netzkino: Kategorien mit kurzzeitigem Fehler werden am Ende des Abgleichs noch einmal versucht.
+- Serien, deren Name sich ändert, bleiben in einer Kachel (Brokenwood).
+- Netzfreigaben: Tippfehler im Servernamen werden als „Servername nicht gefunden“ gemeldet.
+
+## Neu in 0.6.215: Nachbesserungen
+- Filme ohne Bild bekommen jetzt tatsächlich das Bild ihrer ARD-/ZDF-Mediathek-Seite (eigener Durchgang alle 10 Minuten).
+- Netzkino: kurzzeitige „PersistedQueryNotFound“-Fehler werden wiederholt, auch wenn Netzkino keinen Fehlercode mitschickt.
+- Netzfreigaben: klare Meldung, wenn der Server keinen Gast-Zugang erlaubt; nicht erreichbare Server melden sich nach wenigen Sekunden; eingebundene Freigaben werden gleich beim Start und danach regelmäßig wieder verbunden.
+- Zwei weitere doppelte Filme werden zusammengelegt (lange Titel mit fast gleicher Laufzeit); Serien mit derselben IMDb-Nummer in einer Kachel, auch wenn die Nummer aus zwei Quellen kam.
+
+## Neu in 0.6.214: Netzfreigaben direkt einbinden (Mac)
+- Plattformen → Lokale Medien → „Netzfreigabe einbinden …“: Server im Netz suchen (oder Namen eintippen), anmelden oder als Gast, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk, liest sie als Archivordner ein und verbindet sie nach dem Ruhezustand von selbst wieder. Das Passwort liegt im Schlüsselbund des Macs, nicht in MediathekAtlas. „Trennen“ nimmt sie wieder heraus (Dateien bleiben unberührt).
+- Windows und Linux folgen; auf einem NAS liegen die Freigaben ohnehin lokal und werden wie bisher per Ordnerauswahl eingetragen.
+
+## Neu in 0.6.213: Mediathek-Filme ohne Doppel, Folgen nicht mehr unter Filme, mehr Cover
+- Derselbe Film erscheint nur noch einmal, auch wenn Sender ihn verschieden schreiben („3 ½ Stunden“/„3 1/2 Stunden“), die Datenbanken ein Jahr auseinanderliegen („12 heißt: Ich liebe dich“ 2007/2008) oder eine Fassung (Audiodeskription, Hörfassung) noch nicht erkannt ist. Verbunden wird nur bei passender Laufzeit; im Zweifel bleiben zwei Kacheln.
+- Nummerierte Folgen einer Sendung („22. Rikkis Geheimnis“ aus „H2O – Plötzlich Meerjungfrau“) stehen nicht mehr unter Filme.
+- Filme ohne Poster in den Filmdatenbanken bekommen das Bild der ARD- bzw. ZDF-Mediathek.
+
+## Neu in 0.6.212: Filmseite für lokale Filme, falsche NFO-Dateien erkennen und berichtigen
+- Beschreibt eine NFO-Datei einen anderen Film (z. B. „Marvel's The Avengers (2012).mp4“ mit der NFO von „Age of Ultron“ 2015), wird sie nicht mehr übernommen: Der Film erscheint unter dem Namen und Jahr der Datei und wird neu zugeordnet. Unter Lokales Archiv → Entdecken → „NFO prüfen“ stehen solche Filme und Filme ohne NFO; auf der Filmseite schreibt „NFO berichtigen“ bzw. „NFO anlegen“ eine neue NFO mit den erkannten Angaben (die alte bleibt als Sicherung daneben).
+- Filmseite: jede Angabe nur einmal; Dateiname, Ort und Format stehen oben; Bild, Ton- und Untertitelspuren (Sprache, Format, Kanäle) werden aus der Datei gelesen; ein Klick aufs Cover startet den Film; ist die Freigabe nicht eingehängt, steht das da (statt „Nur beim Anbieter abspielbar“).
+- Besetzung mit Rollen aus der NFO; sind nur Regie-Angaben da, erscheinen die Schauspieler trotzdem gleich. Dateiname auch je Fassung und je Folge.
+
+## Neu in 0.6.211: Netzkino stabiler, Kinderecke nach Neustart schneller
+- Netzkino: kurzzeitige Fehler des Anbieters („PersistedQueryNotFound“) werden nach einer kurzen Pause wiederholt. Bricht ein Abgleich teilweise ab, behalten Filme ihre Kategorie, und „geändert“ zählt nur echte Änderungen.
+- Kinderecke: Das Ergebnis je Reihe wird im Datenordner gemerkt und nach einem Neustart weiterverwendet, solange Regeln, Altersgrenze und Freigaben gleich sind. Neue lokale Dateien lösen keinen zweiten vollen Aufbau mehr aus.
+
+## Neu in 0.6.210 (mit 0.6.208): Sendungsausgaben in der Kachel ihrer Sendung
+- Magazine und Nachrichtensendungen wie „Landesschau Baden-Württemberg“, „NDR Info“, „Hamburg Journal“, „Kulturzeit“, „WDR aktuell“ oder „Sportschau“ zeigen ihre einzelnen Ausgaben jetzt in derselben Kachel wie die Sendung, statt in einer zweiten Kachel daneben.
+- Ausgaben gleichnamiger Sendungen verschiedener Senderfamilien (BR-„Rundschau“ und SRF-„Rundschau“) bleiben getrennt.
+
+## Neu in 0.6.207: Kachel-Zusammenführung wieder in Sekunden
+- Das Zusammenführen der Serienkacheln dauerte seit 0.6.206 mehrere Minuten und hielt die Erkennung auf; jetzt wieder Sekunden.
+- Im Leerlauf wiederholt es sich nur noch, wenn sich an den Serien etwas geändert hat.
+
+## Neu in 0.6.206: Sendungseinträge ziehen mit
+- Bei „ZDFzeit“, „hallo deutschland“, „TRU DOKU“, „heute journal update“ und „das aktuelle sportstudio“ stehen jetzt auch die Sendungseinträge (Ausgaben ohne eigene Folge) in der gemeinsamen Kachel – vorher blieb dafür eine zweite Kachel.
+- Die Zusammenführung läuft nach jedem Update beim ersten Leerlauf sofort.
+
+## Neu in 0.6.205: weitere Sendungen in einer Kachel
+- Sendungen wie „heute journal update“, „ZDFzeit“, „hallo deutschland“ oder „Wahre Verbrechen“ stehen in einer Kachel, auch wenn die Mediathek die Folgen bestätigt und die Filmdatenbank die Reihe führt; jede Folge behält ihre Angaben.
+- Unter „Alle“ zählen alle Namen einer Serienkachel (Robin Hood mit TOGGOs „Robin Hood – Schlitzohr von Sherwood“ wieder ein Eintrag).
+
+## Neu in 0.6.204 (mit 0.6.202/0.6.203): weniger doppelte Serienkacheln, Weiterschauen je Film
+- Vom Sender bestätigte Folgen einer Sendung stehen in der Kachel der Hauptkennung (In aller Freundschaft, Pfefferkörner, Biene Maja, Eisenbahn-Romantik); Kennung, Staffel und Folge bleiben. Nicht bei unklarer Lage (verschiedene Jahre, keine klare Mehrheit, Reihe ohne echt bestätigte Folge wie Heureka/Backstage).
+- IMDb-Platzhalterfolgen („Episode #1.26“) einer lange beendeten Reihe bestätigen keine aktuelle Senderfolge mehr; so zugeordnete Folgen werden einmal neu gesucht.
+- „Brokenwood – Mord in Neuseeland“-Filme werden der Reihe zugeordnet, in einer Kachel.
+- Eine Serienkennung = eine Kachel, wenn die Namen zusammengehören (z. B. „Brokenwood“ und „Brokenwood – Mord in Neuseeland“); Staffel-Kacheln bleiben.
+- Die Zusammenführung der Kacheln läuft nach dem Update beim ersten Leerlauf der Erkennung sofort.
+- Weiterschauen: mehrere Dateien eines lokalen Films sind ein Eintrag, die zuletzt gesehene Fassung führt.
+
+## Neu in 0.6.201 (mit 0.6.200): Sendungen auch nach dem Update zusammengeführt
+- „Eine Sendung – eine Kachel“ läuft jetzt auch, wenn die Erkennung fertig ist (höchstens alle 6 Stunden): „Forum am Freitag“ und „Berlin und wir!“ stehen auch nach einem Sprung von älteren Versionen in einer Kachel.
+- Lokale Filme mit mehreren Dateien: die Datei mit IMDb-Nummer aus der eigenen NFO führt die Kachel; fehlt der führenden Datei eine Kennung, übernimmt die Kachel die einer anderen Fassung.
+
+## Neu in 0.6.199: lokale Filme nicht mehr doppelt
+- Zwei Dateien desselben Films stehen in einer Kachel, auch wenn eine ihre IMDb-Nummer aus der NFO und die andere aus dem Abgleich hat oder die beiden bei verschiedenen Filmdatenbanken (IMDb/TMDB) gefunden wurden. Zwei verschiedene IMDb-Nummern bleiben getrennt.
+- Filme mit mehreren Dateien tragen am Cover das Abzeichen „⧉ 2 Dateien“ (Tooltip: die Fassungen); unter „Lokales Archiv“ zeigt „Entdecken → Mehrere Dateien (zum Aufräumen)“ nur diese Filme.
+- Die Diagnose zeigt im Abschnitt „lokal“ Kacheln mit gleichem Titel samt Jahr, Kennungen, Laufzeit und Ordnernummer.
+
+## Neu in 0.6.198: eine Kachel je Sendung, Krimireihen wie Wallander
+- Sendungen, die unter zwei Kennungen gleichen Namens und Themas lagen (z. B. „Forum am Freitag“, „NDR Info“, „Berlin und wir!“), stehen in einer Kachel; vom Sender bestätigte Folgen bleiben unverändert, knappe oder unklare Fälle bleiben getrennt.
+- Folgen von Krimireihen wie „Mankells Wallander“ oder „Inspector Mathias“ werden nicht mehr als gleichnamiger Kinofilm abgewiesen, wenn die Laufzeit zur Reihe passt.
+
+## Neu in 0.6.197: eine Kachel für Sendungen wie „Henke’s Corner“
+- Folgen einer Sendung, die IMDb nur als Reihe ohne einzelne Folgen kennt, stehen bei der Senderreihe gleichen Namens (vorher zwei Kacheln, z. B. „Henke’s Corner“).
+- Lokale Filme: Die Kachel zeigt Jahr und Angaben der erkannten Datei, auch wenn eine Datei ohne Jahr dazugehört; Folgen, die „2010“ hießen, bekommen ihren richtigen Namen.
+
+## Neu in 0.6.196: Fassungen nach Laufzeit, geänderte NFO-Dateien
+- Mehrere Fassungen eines Films werden nach Laufzeit zusammengelegt: Kinofassung und Extended in einer Kachel, eine doppelt so lange Datei bleibt eigen.
+- Eine Datei ohne Jahr im Namen („2 Fast 2 Furious.mp4“) tritt dem Film gleichen Titels bei, wenn es genau einen erkannten gibt.
+- Eine geänderte NFO-Datei wird beim nächsten Einlesen gelesen, auch wenn die Videodatei gleich blieb (nach dem Update einmal alle NFO).
+- Serienfolgen „Serie S01E01 (2010)“ heißen nicht mehr „2010“.
+
+## Neu in 0.6.195: Lokale Filme ohne Doppel, Kinderecke übersichtlicher
+- Mehrere Dateien desselben Films stehen als Fassungen in EINER Kachel – auch solange der Abgleich noch läuft (gleicher Titel und gleiches Jahr) und über verschiedene Archivordner hinweg. Andere Schnittfassungen (Extended, Director's Cut, Kinofassung) sind in derselben Kachel wählbar, mit Laufzeit.
+- Kinderecke: Jede Reihe zeigt höchstens 20 Kacheln; „Alle …“ am Reihenende öffnet die ganze Kategorie als Raster zum Herunterscrollen, „← Zurück“ führt zurück.
+- Ein Titel, den das Einlesen gerade ersetzt hat, erzeugt beim Abgleich keine Fehlermeldung mehr.
+
+## Neu in 0.6.194: Karte „Lokale Medien“ im Dashboard
+- Im Katalog (Quelle „Alle“ und „Lokales Archiv“) steht über den Kacheln eine Karte „Lokale Medien“: Filme, Serien und Folgen, Zuordnung, Einlesen mit Fortschritt, „Jetzt einlesen“ und „Ordner verwalten“.
+- Reihenfilme: „Sherlock – Das letzte Problem“ steht unter Sherlock; eine IMDb-Miniserie mit nur einer Folge gilt nicht als Reihe.
+- Mehrteiler wie „Das weiße Haus am Rhein (2/2)“ oder „Die Dasslers (2/2)“ werden auch dann als Teil erkannt, wenn die Art des Werks unbekannt war.
+
+## Neu in 0.6.193: Lokale Medien zuverlässiger einlesen und im Dashboard sehen; Reihenfilme ohne Fehlgriffe
+- Ordner, die du hinzufügst, während schon eingelesen wird, kommen direkt danach dran (vorher erst nach 6 Stunden). Ein neuer Ordner wartet nie auf den Rhythmus.
+- Serienfolgen ohne „S01E02“ im Namen werden erkannt: „Staffel 2/01 - Titel.mkv“, „Staffel 2/Folge 2.mkv“, „Season 1/Episode 3“ und Dateien in einem Serienordner mit tvshow.nfo. Eine Film-NFO geht vor.
+- Das Dashboard zeigt „Lokale Medien“ wie eine Plattform: Filme, Serien, Folgen, Zuordnung, Einlesen läuft mit Fortschritt, nächstes Einlesen; auch bei Quelle „Lokales Archiv“.
+- Abgleich schneller: eine IMDb-Nummer aus der NFO gilt direkt aus dem IMDb-Archiv, sonst 2 s statt 6 s Abstand; entfernte Dateien werden nicht mehr geprüft.
+- Reihenfilme: Das Sender-Thema entscheidet, welche Seite eines Titels die Reihe ist („Frischer Wind (1) – Schule am Meer“, „Sherlock – Das letzte Problem“); Spielfilme, Kinofilme und Dokumentarfilme („Edgar Wallace: Der Zinker“, „Largo Winch: Die Burma Verschwörung“) landen nicht mehr in einer gleichnamigen Serie.
+- Nicht fertig eingelesene Ordner (Zeitgrenze) werden nach 10 Minuten fortgesetzt; die Diagnose enthält einen Abschnitt zu Lokale Medien.
+
+## Neu in 0.6.192: Serien behalten ihre bestätigten Folgen
+- Folgen, die ARD oder ZDF eindeutig bestätigt haben (z. B. PUR+, logo!, Leschs Kosmos), bleiben erkannt und werden nicht mehr in eine gleichnamige Datenbank-Reihe verschoben; nur noch ungeprüfte Senderfolgen treten ihr bei.
+- Reihenfilme: „Mörder ohne Gesicht – Kommissar Wallander“ (die Reihe, deren Laufzeit passt), „Maria Wern, Kripo Gotland – Totenwache“ (IMDb-Folgen 45 min) und „Die Inselärztin: Rätsel“ (Reihe ohne IMDb-Laufzeit) stehen in ihrer Reihe.
+
+## Neu in 0.6.191: Korrektur der Reihen-Erkennung aus 0.6.190
+- Ein Mehrteiler wie „Das Sacher – In bester Gesellschaft (1/2)“ landet nicht mehr in einer fremden, gleichnamigen Reihe; eine Reihe zählt nur, wenn IMDb sie mit Folgen führt, und ein bestätigter Mehrteiler geht vor.
+- Nach dem Anheben der Altersgrenze stehen lokale Filme (z. B. Narnia, FSK 12) sofort in der Kinderecke.
+
+## Neu in 0.6.190: Reihenfilme und Mehrteiler besser erkannt
+- Reihenfilme wie „Offene Rechnungen – Mankells Wallander“ oder „Maria Wern, Kripo Gotland – Totenwache“ stehen jetzt in ihrer Reihe, auch wenn IMDb die Folge nur unter dem schwedischen Titel kennt (Folge als „ungeprüft“ markiert). „Der Prag-Krimi: Wasserleiche“ und „Blutiger Schnee (1) – Mordach“ finden ihre Folge.
+- Mehrteiler: „Kronprinz Rudolf (1/2)“, „Der Club der singenden Metzger“, „Unschuldig“, „Die Piefke Saga (1/4): …“ werden erkannt; Mehrteiler zeigen den deutschen Titel („Das weiße Haus am Rhein“ statt „Hotel Europa“), und die Laufzeit muss passen.
+- Kinderecke: widersprüchliche Altersangaben aus Wikidata (z. B. FSK 0 bis 18 für den Miraculous-Film) zählen nicht mehr; solche Titel stehen in der Warteliste. Eine höhere Altersgrenze wirkt sofort.
+- Erfolgreiche Downloads stehen im Protokoll.
+
+## Neu in 0.6.189: Altersgrenze und Live-Sender wieder ohne Fehler
+- Ändern der Altersgrenze oder Ein-/Ausschalten der Kinder-Live-Sender in der Elternansicht meldete in 0.6.188 einen Fehler, und die Kinderecke baute nicht neu auf (z. B. Narnia fehlte nach 6 → 12). Behoben.
+
+## Neu in 0.6.188: Kinderecke antwortet immer sofort, Freigaben sofort sichtbar
+- Nach Freigeben, Sperren oder neu eingelesenen Titeln zeigt die Kinderecke sofort die bisherige Liste (ohne Gesperrtes) und baut die neue im Hintergrund; kein Abruf wartet mehr. Ein lokaler Titel aus der Warteliste steht nach „Freigeben“ sofort in der Kinderecke.
+- Nachgeladene Altersfreigaben lokaler Filme kommen gesammelt (höchstens alle 5 Minuten) in die Kinderecke.
+- Lokale Kindertitel, die der Katalog unter einem gleichnamigen Werk führt („Die Schule der magischen Tiere“), stehen trotzdem in der Kinderecke. Eine Fassungs-Kachel übernimmt FSK und Cover aus den anderen Fassungen.
+- Finder-Fenster: Die Seite meldet nicht mehr nach 3 Sekunden „abgebrochen“.
+
+## Neu in 0.6.187: Kinderecke ruhig auch bei laufender Erkennung, Finder-Fenster ohne Fehlermeldung
+- Die Kinderecke baut ihre Liste nur noch neu, wenn sich an ihr selbst etwas ändert. Die Arbeit der Erkennung am übrigen Katalog und das Nachladen von Cover und FSK für Filme außerhalb der Kinderecke zählen nicht mehr. Änderungen, die nur im Hintergrund auffallen, werden gesammelt und höchstens alle 5 Minuten übernommen. Freigeben, Sperren und die Altersgrenze wirken weiter sofort.
+- Das Finder-Fenster „Ordner/Datei wählen“ darf beliebig lange offen bleiben, die Seite meldet keinen Fehler mehr.
+- Lokale Medien: Die Freigabe aus <fsk>12</fsk> wird erkannt, die Titelseite nennt die Quelle der Freigabe, der Ansehen-Modus zeigt die Cover aus dem Archivordner. Ist eine Freigabe gerade nicht eingehängt, liest das Einlesen nicht mehr jedes Mal alle NFO neu. Auch ihre Titel bekommen Cover und FSK nachgeladen.
+
+## Neu in 0.6.186: Cover lokaler Filme aus dem Archivordner
+- Liegt neben einem Film eine Cover-Datei mit gleichem Namen („Film (2008)-poster.jpg“, wie Kodi/Jellyfin sie anlegen), zeigen Karten, Titelseite und Kinderecke dieses Bild – auch ohne Internet. „poster.jpg“/„folder.jpg“ zählen nur, wenn der Film allein im Ordner liegt. Es wird nur gelesen, nichts geschrieben.
+- Eine amerikanische Freigabe aus der NFO (z. B. „PG“) gilt nicht mehr als FSK: Die Titelseite nennt sie als Hinweis, die Kinderecke nimmt solche Titel erst nach Freigabe in der Elternansicht auf.
+
+## Neu in 0.6.185: Kinderecke baut nicht mehr alle paar Minuten neu
+- Nach jedem fertigen Download (auch YouTube-Abos) und nach jedem Einlesen der lokalen Archive baute die Kinderecke ihre Liste neu, obwohl sich an ihr nichts geändert hatte. Jetzt gilt die bisherige Liste weiter, bis sich wirklich etwas ändert: neue oder geänderte Kindertitel, Angebote, Freigaben oder der lokale Bestand selbst. Spätestens nach 15 Minuten wird sie wie bisher aufgefrischt.
+- Die Markierung „geladen“ prüft nach einem Download nur noch die neue Datei statt aller geladenen Dateien.
+
+## Neu in 0.6.184: Cover und FSK für lokale Medien, mehr Reihenfilme und Mehrteiler erkannt
+- Lokale Filme und Serien zeigen ihre Altersfreigabe (FSK) auf Karte und Titelseite. Gelesen wird sie aus der NFO-Datei (mpaa, certification, fsk, z. B. „FSK 6“, „Germany:12“, „Rated PG“), sonst nachgeladen: deutsche Freigabe bei TMDB über die TMDB- oder IMDb-Nummer, FSK aus Wikidata. Deutsche Angaben gehen vor amerikanischen.
+- Fehlt ein Cover, wird es über die Zuordnung nachgeladen (deutsches TMDB-Plakat, sonst das Bild des Abgleichs); alte NFO-Bildadressen mit http:// bekannter Bilddienste werden über https geladen. In die Archivordner wird nichts geschrieben, alles liegt in der eigenen Datenbank.
+- Kinderecke: Lokale Familien- und Animationsfilme mit bekannter FSK bis zur eingestellten Altersgrenze kommen von selbst hinein; ohne FSK bleiben sie in der Warteliste der Elternansicht. Sperren gelten weiter.
+- Reihenfilme in weiteren Schreibweisen werden ihrer IMDb-Folge zugeordnet: „Daheim in den Bergen: Alte Pfade – Neue Wege“, „Offene Rechnungen – Mankells Wallander“, „Maria Wern, Kripo Gotland - …“, „Donna Leon 82) – …“.
+- Zwei- und Mehrteiler wie „Kronprinz Rudolf (1/2)“, die IMDb als Miniserie führt, werden Teil für Teil der passenden Folge zugeordnet und stehen weiter unter Filme.
+- SRF „Einstein“, DW „Shift“, „nano“, „Quarks“, „Xenius“ und weitere Wissensmagazine tragen ihr eigenes Genre statt „Nachrichten“ oder „Kultur“ aus der Reihe; „ttt – titel, thesen, temperamente“ ist Kultur.
+- Kinderecke: Wird eine Sperre gleich wieder zurückgenommen, steht der Titel sofort wieder an seiner Stelle.
+- „Das Konto, 2. Teil“ wird wie „Das Konto (2)“ als Teil des Mehrteilers erkannt; Dokumentarfilme mit Senderjahr wie „Die Giacomettis“ werden einmal neu gesucht.
+
+## Neu in 0.6.183: Korrekturen nach der Prüfung von 0.6.181 und der Diagnose von 0.6.180
+- Regionalmagazine wie „Hallo Niedersachsen“, „Hamburg Journal“, „Schleswig-Holstein Magazin“ oder „Aktuelle Stunde“ gelten als Nachrichten. Das fälschlich aus der Reihe nachgetragene „Kultur“ wird einmal korrigiert.
+- Die ARD-Kurzform „Spuren der Rache (1)“ wird wie „(1/2)“ als Teil des Mehrteilers erkannt; beide Fassungen sind ein Werk.
+- Dokumentarfilme mit langem Senderzusatz („Die Giacomettis – Eine außergewöhnliche Künstlerfamilie – Dokumentarfilm von …, Schweiz 2023“) werden über den Filmtitel und das Jahr des Senders erkannt.
+- Eine Folge, für die nur die Senderkennung spricht, landet in der schon erkannten Reihe gleichen Namens statt in einer zweiten Serienkachel (Der Usedom-Krimi „Engelmacher“).
+- Kinderecke: Nach dem Sperren eines Titels bleibt die Liste vollständig (nur ohne diesen Titel) statt kurz nur 14 Serien zu zeigen.
+- Lokale Medien: Eine Datei mit eigenem Zusatztitel („Barbie Dreamtopia – Chelsea im Traumland“) bleibt eine eigene Kachel. Neu eingelesene Kindertitel erscheinen gleich nach dem Einlesen in der Kinderecke. Titel einer nicht erreichbaren Freigabe stehen nicht mehr in „Wartet auf Freigabe“. Die Aufgabe zeigt als Stand den letzten Lauf, und der Hinweis „Liest die Archivordner ein“ verschwindet danach.
+
+## Neu in 0.6.182: Lokale Medien – Fassungen, Kinderecke, Ansehen-Modus, Einlesen als Aufgabe
+- Derselbe Film in mehreren Dateien (Auflösung, Codec, Ton) steht unter einer Kachel; die beste Fassung spielt, die anderen sind auf der Titelseite unter „Fassungen“ wählbar. Getrennt bleiben andere Fassungen (Kinofassung, Director's Cut), Teile (CD1/CD2, Teil 1/2), Dateien mit deutlich anderer Laufzeit und Dateien, deren Name ein anderes Jahr oder einen anderen Titel trägt. Der Schalter „Gleiche Titel zusammenfassen“ gilt auch hier.
+- Dateien wie „Serie - S01E01 - Titel“ werden auch mit einer Film-NFO als Folge einer Serie eingelesen.
+- Kinderecke: lokale Filme und Serien mit der Kategorie „Kinder“ erscheinen von selbst. Familien- und Animationstitel ohne diese Kategorie stehen in der Elternansicht unter „Wartet auf Freigabe“ und lassen sich einzeln freigeben oder sperren.
+- Ansehen-Modus: eigene Reihen „Lokale Medien“; lokale Titel erscheinen unter „Weiterschauen“ und setzen an der richtigen Stelle fort.
+- Verwaltung → Aufgaben: „Lokale Medien · Einlesen“ mit Stand, nächstem Einlesen, „Jetzt starten“, Pause und Rhythmus (stündlich bis wöchentlich oder nur von Hand) sowie „Lokale Medien · Werkzuordnung“. Nicht erreichbare Freigaben erscheinen als Hinweis, ihre Titel bleiben.
+- Eine NFO-Datei ohne passende Videodatei legt keinen Titel an.
+
+## Neu in 0.6.181: mehr Filme erkannt, Kinderecke ohne Zwischenstand
+- Teile eines Zwei- oder Dreiteilers („Spuren der Rache (1/2)“, „Die Frau vom Checkpoint Charlie (2/2)“) werden erkannt, wenn die Filmdatenbank nur den ganzen Film kennt und die Teile zusammen so lang sind wie er. Jeder Teil bleibt ein eigenes Werk und steht im Mehrteiler.
+- Filme, bei denen der Sender Titel und Jahr selbst nennt („Der weite Himmel - Spielfilm, USA 1952“), werden auch dann erkannt, wenn die Fernsehfassung kürzer ist (bei Dokumentarfilmen bis zur halben Länge). Offene Filme dieser Art werden einmal neu gesucht.
+- Kinderecke: Nach einer Freigabe bleibt die bisherige Liste stehen, bis die neue fertig ist, statt kurz nur 14 Serien zu zeigen.
+- Die Erkennungszahlen je Sender werden nach jedem Filmlisten-Import neu gezählt.
+
+## Neu in 0.6.180: Korrekturen nach der Prüfung von 0.6.176 bis 0.6.178
+- Fernsehfilmreihen: Filme, die seit 0.6.177 als Folge ihrer Reihe erkannt werden („Bretonisches Gold – Kommissar Dupin“, „Hotel Heidelberg – Kommen und Gehen“), stehen wieder einzeln unter Filme und zugleich in ihrer Reihe.
+- Darstellung: Schnelles Umschalten mehrerer Schalter speichert jetzt jeden Schalter ohne Fehler.
+- Die Weiterschauen-Reihe macht die Seite nicht mehr breiter als das Fenster (kein waagerechter Balken); sie scrollt in sich.
+- Kinderecke: Die Liste bleibt jetzt wirklich stehen, solange sich nichts ändert. In 0.6.176 wurde sie trotzdem alle gut zwei Minuten neu gebaut (am Mac 5 bis 6 Sekunden), weil die eigene Nachfrage beim Katalog als Änderung zählte. Die Bewertung der einzelnen Reihen wird eine Stunde lang wiederverwendet statt 15 Minuten.
+- Erkennung: Folgen gleichnamiger Sendungen, die kürzer oder etwas länger sind als die übrigen Werke ihres Themas (DW „Made in Germany“, „Shift“, ZDF „frontal“, ARTE-Serien wie „Happiness“ oder „Blood“), werden wieder der Sendung zugeordnet. Offen bleibt nur ein Werk ab 60 Minuten, das mehr als dreimal so lang ist wie üblich (ORF „History“, ZDF „Panorama“).
+
+## Neu in 0.6.178: aufgeräumte Katalogkarten (Variante A)
+- Jede Karte hat feste Zeilen und ist gleich hoch: Bild, Anbieter, Titel (2 Zeilen), Fakten, Bewertung/Sprache/„Großes Kino“, Beschreibung (3 Zeilen).
+- Der Ladezustand steht an genau einer Stelle, der Zustandszeile: speicherbar, in der Warteschlange, lädt (mit Füllbalken), geladen, offline bis …, läuft bald ab, fehlgeschlagen, nur beim Anbieter, kopiergeschützt. Bei mehreren Anbietern zählt der beste Zustand.
+- Unten ein Hauptknopf (▶ Ansehen, ↗ Anbieter, ☰ Folgen, ☰ Alle Filme) und drei kleine Felder: Speichern (⬇ / ✕ Abbrechen / ↻ Erneut), Merken (☆/★) und Details (ⓘ).
+- Weitere Anbieter öffnet „+N“ neben dem Anbieternamen, je Anbieter mit Zustand, Abspielknopf und Speicherfeld. „Auch bei …“, „⬇ Geladen“, „✓ Heruntergeladen“ und „✓ Offline verfügbar“ in der Karte entfallen.
+
+## Neu in 0.6.177: Fernsehfilmreihen der ARD erkannt
+- Filme wie „Bretonisches Gold – Kommissar Dupin“, „Der Geheimcode – Harter Brocken“ oder „Hotel Heidelberg – Kommen und Gehen“ stehen bei IMDb als Folge einer Serie. Findet MediathekAtlas keinen passenden Film, aber genau eine passende Folge dieser Reihe, wird der Film als diese Folge erkannt. Er bleibt unter Filme und steht zugleich in seiner Reihe.
+- Bisher offene Filme dieser Form werden einmal neu gesucht.
+
+## Neu in 0.6.176: Kinderecke rechnet nicht mehr ständig neu
+- Die Kinderecke baut ihre Liste nur noch neu, wenn sich wirklich etwas geändert hat (neue Titel, geladene Videos, Katalog, Altersgrenze). Vorher lief der Neuaufbau alle zwei bis drei Minuten und brauchte am Mac 10 bis 19 Sekunden, auch während der YouTube-Downloads.
+- Muss sie neu bauen, bewertet sie nur die Reihen neu, die sich geändert haben. Die Prüfung der Kinder-Themen (bisher bei „4 1/2 Freunde“ sichtbar) läuft nur noch alle 15 Minuten.
+- Erkennung (nach der Prüfung von 0.6.175): Ein Werk, das viel länger oder kürzer ist als die übrigen seines Themas (ZDF „Panorama“: 95-min-Doku neben 33-s-Clips, ORF „History“), wird nicht mehr als Folge einer gleichnamigen Sendung abgelegt. Der Hinweis am Werk nennt den richtigen Knopf („Metadaten suchen“). Beim Öffnen von „Prüfen & zuordnen“ einer Folge ohne Staffel/Folge steht ein Hinweis statt eines Fehlers im Protokoll.
+
+## Neu in 0.6.175: mehr Sendungen von ARD, ZDF & Co. zugeordnet
+- Sendungen, deren Name die Filmdatenbanken mehrfach kennen (SRF „Arena“, „Einstein“, „Club“, ZDF „frontal“, „Made in Germany“, ARTE „The Paradise“ …), landen als Folgen ihrer Sendung statt unter „Unbekannt“. „Erneut prüfen“ zeigt die Vorschläge wieder.
+- Unter ARTE-Rubriken erkennt MediathekAtlas den Sendungsnamen vorn im Titel („Blow up - …“). Eine Serie, die nur wie die Rubrik heißt („Sport“), und ungenaue Film-Treffer bei ARTE Concert halten nichts mehr fest.
+- Filme mit „(Englisch)“, „(OmU)“, abgeschnittener 3sat-Gattung, „| Märchen“ oder «…» im Titel werden einmal mit bereinigtem Titel neu gesucht.
+- „Unbekannt“ zählt Werke ohne aktives Angebot (abgelaufen) getrennt.
+- Lokale Medien: ein entfernter Ordner verschwindet sofort aus der Liste; das Auswahlfenster bleibt bei einem abgelehnten Ordner („/“) offen und zeigt die Meldung; der Quellen-Knopf im Katalog verweist auf Plattformen → Lokale Medien.
+
+## Neu in 0.6.174: Ordner aussuchen statt Pfade tippen, „Lokale Medien“ unter Plattformen
+- Ordner und Dateien wählst du jetzt in einem Fenster aus: links die Orte (Benutzerordner, Laufwerke, Netzwerkfreigaben), rechts die Ordner zum Durchklicken. Am Mac gibt es zusätzlich den gewohnten Finder-Dialog. Tippen geht weiterhin.
+- Eigene Film- und Serienordner stehen dauerhaft unter **Plattformen → Lokale Medien**: „＋ Ordner hinzufügen …“, „Entfernen“ je Ordner, Stand des Einlesens.
+- Das Auswahlfenster gibt es auch bei den Bibliotheksordnern, dem Verbundordner, den Speicherorten und beim Neu-Verknüpfen einer verschobenen Datei.
+- Auch die Vorschläge nach einem Video („Mehr davon“) haben jetzt den schmalen dunklen Scrollbalken und blättern am Ende nicht die Seite zurück.
+
+## Neu in 0.6.173: Kinderecke – saubere Titel, ruhigeres Scrollen, einheitliches „Weiterschauen“
+- Lange Titel enden nach zwei Zeilen sauber mit „…“; vorher schaute die dritte Zeile halb heraus.
+- Die Reihen haben einen schmalen, dunklen Scrollbalken, rasten nicht mehr nach jedem Wisch ein und blättern am Reihenende nicht mehr versehentlich die Seite zurück.
+- „Weiterschauen“ zeigt alle Kacheln gleich groß im Querformat; Filmplakate stehen dort vor einer unscharfen Kopie des Bildes.
+
+## Neu in 0.6.172: PIN für den Elternbereich
+- Unter Einstellungen → Kinderecke · Eltern lässt sich eine PIN (4–6 Ziffern) setzen. Wird dann die Kinderecke geöffnet, zeigt dieser Browser nur noch die Kinderecke; „Eltern“ fragt die PIN ab.
+- Die PIN schützt nur den Browser, in dem die Kinderecke geöffnet wurde. PIN vergessen: MediathekAtlas in einem anderen Browser öffnen und dort entfernen.
+- Kinderprofile: Nach einem Wechsel zeigt eine offene Folgenliste gleich den Stand des neuen Kindes; ein entferntes Profil nimmt seinen Gesehen-Stand mit.
+
+## Neu in 0.6.171: Kinderecke nach dem Start gleich vollständig
+- Die Kinderecke stellt ihre Liste nach dem Start von selbst fertig. Vorher blieb sie bis zum ersten Besuch bei einer vorläufigen Auswahl (z. B. 14 Serien), und seit 0.6.168 sah der erste Besucher diese Auswahl.
+
+## Neu in 0.6.170: Kinderprofile – „Wer schaut?“
+- Im Elternbereich (Einstellungen → Kinderecke · Eltern) ein Profil je Kind anlegen. Jedes Kind hat seinen eigenen Gesehen-Stand und sein eigenes „Weiterschauen“.
+- Je Kind lässt sich wählen, welche YouTube-Kanäle es sieht. Ein Kanal wird trotzdem nur einmal geladen.
+- Ab zwei Profilen fragt die Kinderecke beim Öffnen „Wer schaut?“; oben rechts lässt sich das Kind wechseln. Das erste Profil übernimmt den bisherigen Stand.
+
+## Neu in 0.6.169: Kinderecke baut schneller auf
+- Bei großen Reihen (z. B. „logo!“ mit über 3.600 Folgen) prüft die Kinderecke nur noch so viele Folgen, bis eine passende gefunden ist, statt alle.
+
+## Neu in 0.6.168: Kinderecke antwortet ohne Wartezeit
+- Während der Katalog nach einer Änderung noch zusammengestellt wird, zeigt die Kinderecke sofort die bisherige Liste und erneuert sie im Hintergrund (vorher wartete jeder Aufruf 4–11 Sekunden).
+- Die Reihenprüfung der Kinderecke fragt je Folge weniger ab; die Diagnose zeigt jetzt, welcher Teil wie lange braucht.
+
+## Neu in 0.6.167: gesperrte Reihen kommen nach „Zurücknehmen“ sofort wieder, Kinderecke schneller
+- Wird eine Sperre in der Elternansicht zurückgenommen, steht die Reihe beim nächsten Aufbau wieder in der Kinderecke (vorher teils erst nach 10 Minuten oder einem Neustart).
+- Die Kinderecke baut sich schneller auf (Reihenprüfung liest Themen und Folgen nur noch einmal je Aufbau).
+
+## Neu in 0.6.166: Netzkino-Beschreibungen, weniger Doppel in der Kinderecke
+- Netzkino-Filme bekommen ihre Beschreibung (und fehlendes Jahr/FSK) aus den schon geladenen Filmdetails; das hilft auch der Erkennung.
+- Kinderecke: dieselbe Folge erscheint auch innerhalb einer Reihe nur einmal (z. B. zwei Einträge gleicher Länge bei Pluto).
+
+## Neu in 0.6.165: Kinderecke – verschoben nummerierte Folgen und „Zurücknehmen“
+- Zählen zwei Sender dieselbe Folge unterschiedlich (z. B. „Conni“ bei ZDF-tivi Folge 5, bei KiKA Folge 6), erscheint sie bei gleichem Titel und gleicher Länge nur einmal.
+- „Zurücknehmen“ einer Sperre stellt eine vorher erteilte Freigabe wieder her, statt sie mitzulöschen; die Reihe kommt zurück.
+- YouTube: Bleibt ein Download stehen, weil yt-dlp YouTubes Player nicht entschlüsseln kann, wird yt-dlp jetzt auch dann sofort erneuert.
+
+## Neu in 0.6.164: Kinderecke – zusammengeführte Reihen vollständig und ohne Doppel
+- Eine Kachel aus gleichnamigen Reihen zeigt jetzt alle Folgen beider Teile (vorher endete die Liste bei 400, z. B. „Schloss Einstein“).
+- Dieselbe Folge von zwei Sendern erscheint nur einmal, auch wenn ein Sender keine Folgennummern angibt.
+- Sperren oder Freigeben einer solchen Kachel gilt für alle ihre Teile; Zurücknehmen ebenso.
+- Das Platzhalterbild von TheTVDB („kein Bild“) wird nicht mehr als Bild der Reihe gezeigt.
+
+## Neu in 0.6.163: weniger YouTube-Anfragen, keine falschen „Bot“-Meldungen
+- Ein Abo, bei dem noch Videos ausstehen, fragt YouTube nicht mehr alle 20 Minuten nach der Kanalliste. Es lädt die schon bekannten Videos nach und liest die Liste erst nach dem eingestellten Abstand (Standard 3 Stunden) neu. „Jetzt prüfen“ und geänderte Einstellungen lesen sie sofort.
+- „This video is not available“ wird nicht mehr als „Bot-Sperre“ bezeichnet. Eine echte Bot-Prüfung von YouTube („confirm you're not a bot“) bleibt eine eigene Meldung mit Pause.
+- Scheitern zwei verschiedene Videos nacheinander mit derselben Meldung, pausieren die YouTube-Downloads einmal gemeinsam, statt jedes Video einzeln zu versuchen und zu melden. „YouTube-Zugang prüfen“ hebt die Pause bei Erfolg sofort auf.
+
+## Neu in 0.6.162: Kinderecke ohne doppelte Reihen
+- Reihen mit gleichem Namen (z. B. „Animanimals“), die von verschiedenen Sendern oder Anbietern kommen, stehen in der Kinderecke nur noch einmal. Beim Öffnen erscheinen die Folgen aller Teile zusammen, doppelte Folgen nur einmal. Reihen mit verschiedenen Namen bleiben getrennt.
 
 ## Neu in 0.6.161: „YouTube-Zugang prüfen“
 - Im YouTube-Bereich (Offline-Speichern) prüft ein Knopf ein Video, ohne es herunterzuladen: das zuletzt gescheiterte oder eine eingegebene Video-ID/-Adresse. Kann yt-dlp YouTubes Player nicht mehr entschlüsseln, wird es sofort aktualisiert und noch einmal geprüft; klappt es, werden die gescheiterten Videos erneut versucht.

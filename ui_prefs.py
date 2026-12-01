@@ -8,7 +8,13 @@ every browser that opens this MediathekAtlas.
 from __future__ import annotations
 
 import json
+import os
+import threading
 from pathlib import Path
+
+# 0.6.180 (Mac-Prüfung 0.6.178: schnelles Umschalten → 4× „No such file: display.tmp -> display.json“): Speichervorgänge
+# nacheinander (Lesen–Ergänzen–Schreiben), Temp-Datei je Vorgang eindeutig
+_SAVE = threading.Lock()
 
 SIZES = ('compact', 'normal', 'large')
 START_SOURCES = ('all', 'abos', 'mediatheken', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'youtube', 'joyn', 'toggo', 'crunchyroll', 'plex', 'servustv', 'redbulltv', 'dmax', 'filmfriend', 'dailyme', 'rtlplus')
@@ -67,12 +73,19 @@ def load(root):
 
 
 def save(root, data):
-    value = clean({**load(root), **(data if isinstance(data, dict) else {})})
-    path = Path(root) / 'display.json'
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(value, indent=1, sort_keys=True), encoding='utf-8')
-    tmp.replace(path)
-    return value
+    with _SAVE:
+        value = clean({**load(root), **(data if isinstance(data, dict) else {})})
+        path = Path(root) / 'display.json'
+        tmp = path.with_name('display.%d.%d.tmp' % (os.getpid(), threading.get_ident()))
+        try:
+            tmp.write_text(json.dumps(value, indent=1, sort_keys=True), encoding='utf-8')
+            tmp.replace(path)
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        return value
 
 
 def describe():

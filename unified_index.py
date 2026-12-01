@@ -86,7 +86,12 @@ def _keys(offer):
     film ("Ab ins Meer - Auf der Suche nach der verlorenen Perle (Ganzer Film …)")."""
     title = offer['title']
     if offer['source'] not in LOOSE_YEAR:
-        return [k for k in (title_key(title),) if k]
+        keys = [k for k in (title_key(title),) if k]
+        for alt in offer.get('alt_titles') or ():
+            k = title_key(alt)
+            if k and k not in keys:
+                keys.append(k)
+        return keys
     keys = [title_key(title, True) or title_key(title)]
     raw = str((offer.get('item') or {}).get('raw_title') or title)
     full = title_key(_NOISE.sub('', _BRACKETS.sub('', raw)))
@@ -260,6 +265,15 @@ def build(root, db, kind='movies', query='', genre='', sort='title', collection=
                                      wait=False)
         found = [{'source': 'mediatheken', 'title': g[2] or 'Ohne Titel', 'year': g[3], 'id': g[0], 'episodes': g[1]}
                  for g in groups]
+        if view == 'series':
+            # 0.6.205 (Mac-Prüfung 0.6.204: „Robin Hood“ 495 + „Robin Hood – Schlitzohr von Sherwood“ 237 in einer Kachel, TOGGO
+            # führt den langen Namen → unter „Alle“ zwei Kacheln): alle Namen einer Kachel zählen fürs Zusammenführen
+            with db() as c:
+                names = catalog.tile_names(c, [f['id'] for f in found])
+            for f in found:
+                alt = names.get(f['id'])
+                if alt:
+                    f['alt_titles'] = [t for t in alt if t != f['title']]
         if language:
             # 0.6.5: language filter (languages.mediathek_filter: candidates by text search)
             import languages
@@ -510,6 +524,7 @@ def _build_into(key, builder):
     if isinstance(value, dict):
         _SERIAL[0] += 1
         value['serial'] = _SERIAL[0]      # 0.6.116: Index-Stand für blätternde Leser (kids_catalog._collect)
+        value['content'] = content_stamp(value.get('entries'))
     with _LOCK:
         if gen != _GEN[0]:
             return value
@@ -522,6 +537,34 @@ def _build_into(key, builder):
         except Exception:
             pass
     return value
+
+
+def content_stamp(entries):
+    """0.6.176 (Diagnose Pro 29.11.2026, K1): Inhalt eines Index als kurzer Stempel – gleich, wenn ein Neuaufbau nur
+    dieselben Titel und Angebote ergab (die Kinderecke baut dann nicht neu)."""
+    import hashlib
+    h = hashlib.sha1()
+    try:
+        for e in entries or ():
+            offers = ','.join('%s:%s:%s' % (o.get('source'), o.get('id') or (o.get('item') or {}).get('id') or '', o.get('episodes') or '')
+                              for o in e.get('offers') or ())
+            h.update(('%s|%s|%s|%s|%s\n' % (e.get('title'), e.get('year'), bool(e.get('local')), e.get('mehrteiler') or '', offers)).encode('utf-8', 'replace'))
+    except Exception:
+        return None
+    return h.hexdigest()[:16]
+
+
+def renewing(root, kind, genre):
+    """True while an index of this list is outdated by a content change (invalidate(soft=True)) and not yet rebuilt.
+
+    0.6.179 (Mac-Prüfung 0.6.176: Kinderecke alle 2 min 08 s neu, kept_before immer 0): die gewöhnliche Erneuerung nach
+    TTL (45 s) zählt nicht – die Kinderecke stieß sie mit ihrer eigenen Abfrage selbst an und baute deshalb jedes Mal neu.
+    Katalogänderungen ohne invalidate sieht der Eingaben-Stempel der Kinderecke an Werken, Angeboten und Genres."""
+    def mine(k):
+        return isinstance(k, tuple) and k[:2] == (str(root), kind) and k[3] == str(genre).casefold()
+    with _LOCK:
+        return any(mine(k) and (k not in _CACHE or _CACHE[k][0] == float('-inf')) for k in _BUSY) or \
+            any(mine(k) and hit[0] == float('-inf') for k, hit in _CACHE.items())
 
 
 def _renew(key, builder):
@@ -595,7 +638,8 @@ def page(root, db, kind='movies', query='', genre='', sort='title', collection='
     query = str(query or '').strip()[:180]
     genre = str(genre or '').strip()[:80]
     sort = sort if sort in ('title', 'year') else 'title'
-    collection = collection if collection in ('cinema', 'series') else ''
+    # 0.6.199: „mehrfach“ (Mehrere Dateien) nur für das Lokale Archiv
+    collection = collection if collection in ('cinema', 'series') or (collection in ('mehrfach', 'nfo') and only == 'lokal') else ''
     try:
         offset = max(0, min(int(offset), 10000000))
     except (TypeError, ValueError):
@@ -645,4 +689,5 @@ def page(root, db, kind='movies', query='', genre='', sort='title', collection='
             'counts': index['counts'], 'errors': index['errors'], 'genre_counts': index['genre_counts'],
             'merged': index['merged'], 'names': NAMES, 'pending': index.get('pending') or [],
             'language': language, 'only': only,
+            'content': index.get('content'),   # 0.6.176: Inhaltsstempel (kids_catalog: Neuaufbau nur bei Änderung)
             'index': index.get('serial')}   # 0.6.116: Kennung des Index-Stands – wer blättert, erkennt einen Neuaufbau zwischen den Seiten

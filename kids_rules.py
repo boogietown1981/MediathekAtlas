@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import sqlite3
 import time
 import urllib.parse
 import urllib.request
@@ -73,8 +74,25 @@ STATUS = {'checked': 0, 'with_age': 0, 'last_round': None, 'last_error': '', 'pa
 _LOCK = threading.Lock()
 
 
+_RECHECKED = [False]
+
+
 def ensure(c):
     c.executescript(SCHEMA)
+    if 'previous' not in {r[1] for r in c.execute('PRAGMA table_info(kids_choices)')}:
+        # 0.6.165 (Mac-Prüfung 0.6.164: Heidi gesperrt, zurückgenommen – Reihe blieb weg): die Wahl, die eine Sperre
+        # oder Freigabe ersetzt hat, damit „Zurücknehmen“ sie wiederherstellt statt sie mitzulöschen. Nur Schema.
+        c.execute("ALTER TABLE kids_choices ADD COLUMN previous TEXT NOT NULL DEFAULT ''")
+    if not _RECHECKED[0]:
+        # 0.6.190: Wikidata-Alter ab 16 einmal neu prüfen (vorher galt bei widersprüchlichen Angaben stets die höchste)
+        import catalog
+        try:
+            if not catalog.get_state(c, 'wikidata_ages_v06190', False):
+                n = c.execute("UPDATE reference_ages SET checked=0 WHERE age>=16 AND source='Wikidata FSK'").rowcount
+                catalog.set_state(c, 'wikidata_ages_v06190', {'recheck': n, 'at': time.time()})
+            _RECHECKED[0] = True
+        except sqlite3.Error:
+            pass
 
 
 def max_age(c):
@@ -136,12 +154,19 @@ def choose(c, kind, value, choice, title=''):
     """Eltern-Freigabe: choice 'allow', 'block' oder '' (zurücknehmen)."""
     ensure(c)
     key = _key(kind, value)
+    old = c.execute('SELECT choice, previous FROM kids_choices WHERE key=?', (key,)).fetchone()
     if choice in ('', None, 'none'):
+        if old and old[1] and old[1] != old[0]:
+            # 0.6.165: Zurücknehmen stellt die ersetzte Wahl wieder her (z. B. die Freigabe vor der Sperre)
+            c.execute("UPDATE kids_choices SET choice=?, previous='', updated=? WHERE key=?", (old[1], time.time(), key))
+            return {'key': key, 'choice': old[1], 'restored': True}
         c.execute('DELETE FROM kids_choices WHERE key=?', (key,))
         return {'key': key, 'choice': ''}
     if choice not in ('allow', 'block'):
         raise ValueError('Freigeben oder sperren')
-    c.execute('INSERT OR REPLACE INTO kids_choices VALUES(?,?,?,?,?)', (key, choice, str(title or '')[:200], kind, time.time()))
+    previous = (old[0] if old[0] != choice else old[1]) if old else ''
+    c.execute('INSERT OR REPLACE INTO kids_choices(key,choice,title,kind,updated,previous) VALUES(?,?,?,?,?,?)',
+              (key, choice, str(title or '')[:200], kind, time.time(), previous or ''))
     return {'key': key, 'choice': choice}
 
 
@@ -163,7 +188,8 @@ def _chosen(choice):
 
 
 # 0.6.106: diese Herkunft des Genres „Kinder“ ist aus Namen abgeleitet (Sender, Sendung, Thema) und kein Signal
-DERIVED_SOURCES = ('Sender (abgeleitet)', 'Senderhinweis', 'Unbekannt', '')
+# 0.6.262: das ARD-Kinderkennzeichen (genre_sources.ARD_SOURCE) ist ein Sendersignal, keine Datenbank – höchstens Warteliste
+DERIVED_SOURCES = ('Sender (abgeleitet)', 'Senderhinweis', 'Unbekannt', '', 'ARD (Kinderinhalt)')
 
 
 def live_clause():
@@ -386,15 +412,33 @@ def _query(refs, version='', timeout=40):
                                                'User-Agent': 'MediathekAtlas/%s (lokale Mediathek-App)' % version})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read(4_000_000).decode('utf-8'))
-    found = {}
+    ages = {}
     import categories
     for b in (data.get('results') or {}).get('bindings') or []:
         ref = (b.get('imdb') or {}).get('value')
         label = (b.get('label') or {}).get('value') or ''
         age = categories.age_of(label)
         if ref and age is not None:
-            found[ref] = max(found.get(ref, -1), age)      # mehrere Angaben: die strengste gilt
-            found.setdefault(ref + '#label', label)
+            ages.setdefault(ref, set()).add(age)
+    return judge(ages)
+
+
+# 0.6.190 (Probe 06188 D: Wikidata Q57958005 „Miraculous – Der Film“ trägt FSK 0, 6, 12, 16 und 18, alle mit normalem Rang;
+# das Maximum 18 hielt den Kinderfilm heraus): weichen die Angaben um mehr als eine Stufe voneinander ab, ist Wikidata für
+# diesen Titel keine Quelle (kein Alter → Familien-/Animationstitel stehen in der Warteliste, die Eltern entscheiden).
+# Zwei benachbarte Stufen (12/16) bleiben: die strengere gilt.
+STEPS = (0, 6, 12, 16, 18)
+
+
+def judge(ages):
+    found = {}
+    for ref, values in ages.items():
+        values = sorted(values)
+        if len(values) > 1 and STEPS.index(values[-1]) - STEPS.index(values[0]) > 1:
+            found[ref + '#uneinig'] = '/'.join(map(str, values))
+            continue
+        found[ref] = values[-1]                               # mehrere Angaben: die strengste gilt
+        found[ref + '#label'] = 'FSK %d' % values[-1]
     return found
 
 
@@ -407,6 +451,49 @@ def store(c, refs, found, source='Wikidata FSK', now=None):
                   (ref, age, found.get(ref + '#label', '') if age is not None else '', source, now))
 
 
+# 0.6.184 (Björn 29.11.2026: lokale Filme „Die Unglaublichen, Die Schlümpfe“ ohne FSK): weitere Kennungsquellen außerhalb
+# der Werke-Tabelle, je (refs() -> [tt…], store({tt: Alter|None})). Das lokale Archiv meldet sich in server.py an.
+EXTRA_SOURCES = []
+
+
+def _extra_refs(c, now):
+    fresh = now - RECHECK_DAYS * 86400
+    out = []
+    for refs, _ in list(EXTRA_SOURCES):
+        try:
+            wanted = [r for r in refs() if isinstance(r, str) and re.fullmatch(r'tt\d{5,10}', r)]
+        except Exception:
+            continue
+        for i in range(0, len(wanted), 500):
+            part = wanted[i:i + 500]
+            done = {r[0] for r in c.execute('SELECT ref FROM reference_ages WHERE checked>? AND ref IN (%s)' % ','.join('?' * len(part)),
+                                            [fresh] + part)}
+            out += [r for r in part if r not in done and r not in out]
+    return out
+
+
+def sync_extra(c):
+    """Gespeicherte Freigaben an die weiteren Quellen geben (auch ohne neue Abfrage). Rückgabe: geänderte Einträge."""
+    ensure(c)
+    total = 0
+    for refs, store_fn in list(EXTRA_SOURCES):
+        try:
+            wanted = [r for r in refs(all_refs=True) if isinstance(r, str)]
+        except TypeError:
+            wanted = [r for r in refs() if isinstance(r, str)]
+        except Exception:
+            continue
+        ages = {}
+        for i in range(0, len(wanted), 500):
+            part = wanted[i:i + 500]
+            ages.update({r[0]: r[1] for r in c.execute('SELECT ref,age FROM reference_ages WHERE ref IN (%s)' % ','.join('?' * len(part)), part)})
+        try:
+            total += store_fn(ages) or 0
+        except Exception:
+            continue
+    return total
+
+
 def fetch_round(db, version='', query=None, stop=None, gap=3.0):
     """Eine Runde: bis ROUND_REFS Kennungen in Bündeln abfragen. Rückgabe: Anzahl geprüft."""
     query = query or _query
@@ -414,7 +501,10 @@ def fetch_round(db, version='', query=None, stop=None, gap=3.0):
     if _PAUSE[0] > now:
         return 0
     with db() as c:
-        refs = _candidates(c, now, ROUND_REFS)
+        ensure(c)
+        extra = _extra_refs(c, now) if EXTRA_SOURCES else []
+        refs = extra + [r for r in _candidates(c, now, ROUND_REFS) if r not in set(extra)]
+        refs = refs[:max(ROUND_REFS, len(extra))]
     done = 0
     for i in range(0, len(refs), BATCH):
         if stop is not None and stop.is_set():
@@ -434,6 +524,12 @@ def fetch_round(db, version='', query=None, stop=None, gap=3.0):
             STATUS['last_error'] = ''
         if gap and i + BATCH < len(refs):
             time.sleep(gap)
+    if EXTRA_SOURCES:
+        try:
+            with db() as c:
+                sync_extra(c)
+        except Exception:
+            pass
     with _LOCK:
         STATUS['last_round'] = time.time()
     return done

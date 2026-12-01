@@ -12,6 +12,7 @@ import provider_base
 
 import hashlib
 import json
+import random
 import os
 import re
 import sqlite3
@@ -72,6 +73,10 @@ class GraphQLCatalogError(ValueError):
         # hint): a short, cleaned excerpt of Netzkino's error text goes into the diagnosis.
         self.hint=re.sub(r'[^\w .,:;()\'"-]+',' ',str(message or ''))[:80].strip()
         code=str(code or 'UNKNOWN')
+        # 0.6.215 (BEFUND-06211-06213, N1: 28 Kategorien „PersistedQueryNotFound“ als graphql_unknown, 0 Wiederholungen):
+        # Netzkino schickt die Meldung ohne extensions.code bzw. mit eigenem Code – die Meldung selbst zählt
+        if code not in ('PERSISTED_QUERY_NOT_FOUND',) and re.search(r'(?i)persisted[\s_-]*query[\s_-]*not[\s_-]*found',str(message or '')+' '+code):
+            code='PERSISTED_QUERY_NOT_FOUND'
         self.code=code if code in (
             'PERSISTED_QUERY_NOT_FOUND','GRAPHQL_VALIDATION_FAILED','FORBIDDEN',
             'UNAUTHENTICATED','BAD_USER_INPUT','NOT_FOUND','UNKNOWN') else 'UNKNOWN'
@@ -469,7 +474,7 @@ def _fetch_graphql(operation, variables):
         'Accept':'application/json',
     })
     opener=urllib.request.build_opener(_GraphQLRedirect())
-    for attempt in range(3):
+    for attempt in range(PERSISTED_ATTEMPTS):
         try:
             with opener.open(req,timeout=15) as response:
                 if int(response.headers.get('Content-Length','0') or 0)>_GRAPHQL_LIMIT:
@@ -487,16 +492,29 @@ def _fetch_graphql(operation, variables):
             return data
         except urllib.error.HTTPError as exc:
             if exc.code not in (429,500,502,503,504) or attempt>=2:raise
-            _notify('netzkino_request_retry',operation=operation,
+            _notify('netzkino_request_retry',operation=operation,slug=str(variables.get('slug') or ''),
                     attempt=attempt+1,http_status=exc.code)
             delay=min(8,2**attempt*2)
             retry=exc.headers.get('Retry-After','') if exc.headers else ''
             if retry.isdigit():delay=min(30,max(delay,int(retry)))
+        except GraphQLCatalogError as exc:
+            # 0.6.211 (Air-Diagnose 1.12., N1: seit 30.11. je Lauf 4–84 von 428 Kategorien „PersistedQueryNotFound“, wechselnd):
+            # der Abfrage-Zwischenspeicher eines Netzkino-Servers kennt den Hash gerade nicht – kurz warten, erneut
+            # 0.6.216 (BEFUND-06215: trotz Wiederholung 9–24 Kategorien rot, wechselnd → CDN-Knoten): 4 Versuche mit
+            # wachsender, leicht gestreuter Pause; was dann noch fehlt, holt sync() am Laufende ein zweites Mal
+            if exc.code!='PERSISTED_QUERY_NOT_FOUND' or attempt>=PERSISTED_ATTEMPTS-1:raise
+            _notify('netzkino_request_retry',operation=operation,slug=str(variables.get('slug') or ''),attempt=attempt+1,
+                    http_status=0,reason='persisted_query_not_found')
+            delay=PERSISTED_RETRY_SECONDS*(attempt+1)+random.uniform(0,1)
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
             if attempt>=2:raise
             delay=min(8,2**attempt*2)
         time.sleep(delay)
     raise RuntimeError('GraphQL-Abruf abgebrochen.')
+
+PERSISTED_RETRY_SECONDS=3
+PERSISTED_ATTEMPTS=4
+REQUEUE_PAUSE_SECONDS=30     # Pause vor dem zweiten Durchgang der Kategorien, die beim ersten an PersistedQueryNotFound scheiterten
 
 
 def _entry_from_node(data, category='', snapshot=False, kind=None):
@@ -795,6 +813,7 @@ def sync_graphql(root, fetch=None, now=None):
     category_max=0
     stopped_for_access=False
     stopped_for_budget=False
+    requeued=set()      # 0.6.216: Kategorien im zweiten Durchgang (stehen doppelt in cats)
     started_mono=time.monotonic()
     last_http=0
     try:
@@ -813,11 +832,15 @@ def sync_graphql(root, fetch=None, now=None):
             if more[0] not in known and discovered<_MAX_DISCOVERED:
                 known.add(more[0]);cats.append(more);discovered+=1
         index=0
+        paused=False
         while index<len(cats):
             slug,name=cats[index];index+=1
             if time.monotonic()-started_mono>_SYNC_MAX_SECONDS:
                 stopped_for_budget=True
                 break
+            if slug in requeued and not paused:
+                paused=True
+                if fetch is _fetch_graphql:time.sleep(REQUEUE_PAUSE_SECONDS)
             if fetch is _fetch_graphql:time.sleep(_REQUEST_GAP_SECONDS)
             try:
                 if slug in _ROOT_SLUGS:
@@ -864,13 +887,18 @@ def sync_graphql(root, fetch=None, now=None):
                         if more[0] not in known and discovered<_MAX_DISCOVERED:
                             known.add(more[0]);cats.append(more);discovered+=1
             except (urllib.error.HTTPError,urllib.error.URLError,TimeoutError,OSError,ValueError) as exc:
-                failures+=1
                 kind=_category_failure_type(exc)
+                if kind=='graphql_persisted_query_not_found' and slug not in requeued:
+                    # 0.6.216: einmal ans Ende stellen statt sofort rot zählen
+                    requeued.add(slug);cats.append((slug,name))
+                    _notify('netzkino_category_requeued',slug=slug,error_type=kind)
+                    continue
+                failures+=1
                 error_types[kind]=error_types.get(kind,0)+1
                 status=int(getattr(exc,'code',0) or 0) if isinstance(exc,urllib.error.HTTPError) else 0
                 if status:last_http=status
-                _notify('netzkino_category_error',error_type=kind,http_status=status,
-                        category_errors=failures,checked=checked+1,
+                _notify('netzkino_category_error',slug=slug,error_type=kind,http_status=status,
+                        category_errors=failures,checked=checked+1,second_pass=slug in requeued,
                         hint=getattr(exc,'hint','') if kind=='graphql_unknown' else '')
                 if status in (401,403,429) or kind in ('graphql_forbidden','graphql_unauthenticated'):
                     stopped_for_access=True
@@ -879,7 +907,7 @@ def sync_graphql(root, fetch=None, now=None):
             try:
                 with db:
                     for key,value in [('categories_checked',checked),('category_errors',failures),
-                                      ('categories_total',len(cats)),('categories_discovered',discovered),
+                                      ('categories_total',len(cats)-len(requeued)),('categories_discovered',discovered),
                                       ('category_pagination',json.dumps(pagination,sort_keys=True)),('category_total_max',total_max),
                                       ('categories_empty',empty),('category_cap_hits',cap_hits),('category_over_20',over_20),('category_max_items',category_max),('category_error_types',json.dumps(error_types,sort_keys=True)),
                                       ('last_http_status',last_http)]:
@@ -890,11 +918,25 @@ def sync_graphql(root, fetch=None, now=None):
         try:
             with db:
                 new=changed=unchanged=0
+                partial=bool(failures or checked<len(cats)-len(requeued))
                 for item in found.values():
                     old=db.execute('''SELECT title,source,kind,year,duration,genres,summary,poster,access_hint,category,fsk,content_id
                                       FROM netzkino_catalog WHERE id=?''',(item['id'],)).fetchone()
+                    # 0.6.216: ebenso, wenn Kategorien erst im zweiten Durchgang kamen (Reihenfolge verschoben)
+                    if old is not None and (partial or requeued) and old[9] and item.get('category')!=old[9]:
+                        # 0.6.211 (N2: ~3.800 „geändert“ je Lauf seit 30.11.): fehlen Kategorien, findet sich ein Film zuerst in einer
+                        # anderen – die Kategorie bleibt bei einem Teilabgleich, wie sie war
+                        item=dict(item,category=old[9])
                     snapshot=(item['title'],'graphql',*_fields(item))
                     prior=tuple(old) if old else None
+                    if prior is not None:
+                        # verglichen wird, was gespeichert wird (leere Felder behalten den alten Wert)
+                        merged=list(snapshot)
+                        for i in (3,4,10):
+                            if merged[i] is None:merged[i]=prior[i]
+                        for i in (5,6,7):
+                            if not merged[i]:merged[i]=prior[i]
+                        snapshot=tuple(merged)
                     if old is None:new+=1
                     elif prior!=snapshot:changed+=1
                     else:unchanged+=1
@@ -912,22 +954,21 @@ def sync_graphql(root, fetch=None, now=None):
                              fsk=COALESCE(excluded.fsk,netzkino_catalog.fsk),
                              content_id=excluded.content_id''',
                         (item['id'],item['title'],item['url'],now,now,*_fields(item)))
-                partial=bool(failures or checked<len(cats))
                 _set(db,'last_success',now)
                 if not partial:_set(db,'last_complete_success',now)
                 _set(db,'last_result','partial' if partial else 'complete')
                 _set(db,'time_budget_hit',int(stopped_for_budget))
                 _set(db,'last_error', ('Teilabgleich: %d Kategoriefehler, %d leer, %d/%d geprüft. Bestand erhalten.'%(
-                    failures,empty,checked,len(cats))) if partial else '')
+                    failures,empty,checked,len(cats)-len(requeued))) if partial else '')
                 for key,value in [('last_entries',len(found)),('new',new),
                                   ('changed',changed),('unchanged',unchanged),
                                   ('next_attempt',now+(24*3600 if not partial else 6*3600 if stopped_for_access else 3*3600))]:
                     _set(db,key,value)
             _notify('netzkino_sync_completed',count=len(found),new=new,changed=changed,
-                    unchanged=unchanged,categories=len(cats),categories_checked=checked,
+                    unchanged=unchanged,categories=len(cats)-len(requeued),categories_checked=checked,
                     categories_empty=empty,category_errors=failures,category_cap_hits=cap_hits,category_over_20=over_20,category_max_items=category_max,partial=partial,coverage_status='startpage_only')
             return {'new':new,'changed':changed,'unchanged':unchanged,'count':len(found),
-                    'categories':len(cats),'categories_checked':checked,'categories_discovered':discovered,
+                    'categories':len(cats)-len(requeued),'categories_checked':checked,'categories_discovered':discovered,
                     'category_pagination':pagination,'category_total_max':total_max,
                     'category_errors':failures,'categories_empty':empty,'category_cap_hits':cap_hits,
                     'category_over_20':over_20,'category_max_items':category_max,

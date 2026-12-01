@@ -82,6 +82,18 @@ TASKS['enrich:archive'] = {
             'Anime ohne Treffer zusätzlich bei AniList.',
     'can': ('pause', 'priority')}
 
+# 0.6.182 (Björn 29.11.2026: „rotierende Scanaufträge wie bei den Online-Quellen, damit die Archive neu erfasst
+# werden“): Einlesen der lokalen Archivordner mit wählbarem Rhythmus, Zuordnung wie bei den Plattformen
+TASKS['catalog:lokal'] = {
+    'label': 'Lokale Medien · Einlesen', 'group': 'Katalogabrufe', 'portal': 'lokal',
+    'hint': 'Liest die Ordner unter Plattformen → „Lokale Medien“ neu ein (nur geänderte Dateien). Nicht erreichbare '
+            'Freigaben behalten ihre Titel.',
+    'can': ('pause', 'start', 'rhythm')}
+TASKS['enrich:lokal'] = {
+    'label': 'Lokale Medien · Werkzuordnung', 'group': 'Werkzuordnung', 'portal': 'lokal',
+    'hint': 'Prüft jeden lokalen Titel gegen IMDb, TVDB und TMDB (NFO-Kennungen zuerst).',
+    'can': ('pause', 'priority')}
+
 _LOCK = threading.RLock()
 _PATH = None
 _STATE = {}          # id -> {'paused': bool, 'priority': str}

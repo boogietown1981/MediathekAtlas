@@ -66,7 +66,9 @@ class Wiring(unittest.TestCase):
         src = (ROOT / 'unified_index.py').read_text(encoding='utf-8')
         self.assertIn("reihe_key=offer['reihe']", src);self.assertNotIn("show_key=offer['reihe']", src)
         js = (ROOT / 'web' / 'unified_catalog.js').read_text(encoding='utf-8')
-        self.assertIn("if (parts?.reihe) {const d=actions.querySelector('.atlas-uc-details');if(d){d.textContent='Alle Filme';d.onclick=open;}}", js)
+        # 0.6.178 Variante A: Hauptknopf „☰ Alle Filme“, das Details-Feld öffnet die Filme der Reihe ebenfalls
+        self.assertIn("parts.reihe?'☰ Alle Filme':'☰ Alle Teile'", js)
+        self.assertIn("details.onclick=parts?.reihe?open:()=>openItem(main);", js)
         self.assertIn("(parts?.reihe&&item.entryYear)||main.year", js)
         self.assertTrue((ROOT / 'tests' / 'browser' / 'film_reihen.cjs').exists())
         self.assertEqual(kids_catalog.PICTURE_SECONDS, 120)

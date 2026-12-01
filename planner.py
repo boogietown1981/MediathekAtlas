@@ -81,6 +81,7 @@ class EnrichJob:
     idle_since: float = 0.0
     done: int = 0
     queue: list = field(default_factory=list)   # up to 20 titles, fetched in one go as before
+    gap: float | None = None     # 0.6.193: own pause between titles (Lokale Medien 2 s); None = planner default (6 s)
 
 
 class Planner:
@@ -181,9 +182,13 @@ class Planner:
         job.idle_since = 0.0
         task_control.note(task, 'Prüft Titel')
         item = job.queue.pop(0)
+        gap = self.gap if job.gap is None else job.gap
         try:
             with self.slots:
-                job.enrich(self.root, item, current)
+                result = job.enrich(self.root, item, current)
+            # 0.6.193: a check without provider traffic (IMDb number from a local NFO, cached report) needs no pause
+            if isinstance(result, dict) and result.get('offline_only'):
+                gap = min(gap, 0.3)
             job.done += 1
             if job.done >= 20:
                 self.events(job.name + '_auto_enrich_batch', checked=job.done)
@@ -191,7 +196,7 @@ class Planner:
         except Exception as exc:        # one broken title must not stop the worker
             job.failed.add(item)
             self.errors(job.name + '_auto_enrich_failed', exc)
-        return self.gap * task_control.factor(task)
+        return gap * task_control.factor(task)
 
     def enrich_loop(self, number):
         import task_control

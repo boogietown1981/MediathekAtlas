@@ -2,18 +2,24 @@
 from version import VERSION
 import io,json,logging,logging.handlers,platform,re,threading,time,traceback,zipfile
 from pathlib import Path
-_lock=threading.RLock();_root=None;_home=None;_secrets=set()
+_lock=threading.RLock();_root=None;_home=None;_secrets=set();_private=set()
 logger=logging.getLogger('atlas');logger.setLevel(logging.INFO);logger.propagate=False;logger.addHandler(logging.NullHandler())
 
 def register_secrets(*values):
     with _lock:_secrets.update(str(v) for v in values if v)
 
+def register_private(*paths):
+    """0.6.260 (BEFUND-06259: status.json im Diagnose-Export nannte den ausgeschlossenen Ordner „…/Privat“): Pfade
+    ausgeschlossener Ordner erscheinen in Protokoll und Export nur als „[ausgeschlossener Ordner]“. Ersetzt die Liste."""
+    with _lock:
+        _private.clear();_private.update(str(p).rstrip('/\\') for p in paths if p and len(str(p).rstrip('/\\'))>=4)
 def clean(value):
     if isinstance(value,dict):return {k:('[REDACTED]' if re.search(r'(?i)token|password|secret|api.?key|authorization|tmdb|omdb|tvdb',k) else clean(v)) for k,v in value.items()}
     if isinstance(value,(list,tuple)):return [clean(v) for v in value]
     if not isinstance(value,str):return value
     with _lock:
         for secret in _secrets:value=value.replace(secret,'[REDACTED]')
+        for p in sorted(_private,key=len,reverse=True):value=value.replace(p,'[ausgeschlossener Ordner]')
     value=value.replace(str(Path.home()),'~')
     value=re.sub(r'https?://[^\s\"\'<>]+','[URL]',value)
     value=re.sub(r'(?i)((?:api.?key|token|password|authorization)\s*[=:]\s*)\S+',r'\1[REDACTED]',value)
@@ -36,6 +42,41 @@ def event(name,/,level='INFO',**fields):
     with _lock:logger.log(getattr(logging,level),json.dumps(clean({'time':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'level':level,'event':name,**fields}),ensure_ascii=False))
 def error(name,exc,/,**fields):
     event(name,'ERROR',error_type=type(exc).__name__,error=str(exc),traceback=''.join(traceback.format_exception(type(exc),exc,exc.__traceback__)),**fields)
+def forget(marks,min_len=4):
+    """0.6.259 (Mac-Prüfung 0.6.257: ausgetragene Privattitel blieben in diagnostic.jsonl und gingen mit in den
+    Diagnose-Export): Zeilen aller Protokolldateien streichen, die einen der Texte enthalten (wie sie im Protokoll stehen,
+    also nach clean() und JSON-Schreibweise). Texte unter min_len Zeichen zählen nicht (zu viele Fehltreffer). Die
+    laufende Datei wird an Ort und Stelle neu geschrieben, damit der offene Protokollschreiber weiterarbeitet.
+    Gibt die Zahl gestrichener Zeilen zurück."""
+    if not _root:return 0
+    needles=set()
+    for m in marks or ():
+        m=str(m or '').strip()
+        if len(m)<min_len:continue
+        for v in (m,clean(m)):
+            needles.add(v.encode('utf-8'));needles.add(json.dumps(v,ensure_ascii=False)[1:-1].encode('utf-8'))
+    needles={n for n in needles if len(n)>=min_len}
+    if not needles:return 0
+    dropped=0
+    with _lock:
+        for h in logger.handlers:
+            try:h.flush()
+            except Exception:pass
+        for p in sorted(_root.glob('diagnostic.jsonl*')):
+            try:
+                with p.open('r+b') as f:
+                    data=f.read()
+                    if not any(n in data for n in needles):continue
+                    keep=[]
+                    for line in data.splitlines(keepends=True):
+                        if any(n in line for n in needles):dropped+=1
+                        else:keep.append(line)
+                    body=b''.join(keep)
+                    f.seek(0);f.write(body);f.write(b'\0'*(len(data)-len(body)));f.flush()
+                    f.truncate(len(body))
+            except OSError:
+                continue
+    return dropped
 def tail():
     if not _root:return ''
     with _lock:

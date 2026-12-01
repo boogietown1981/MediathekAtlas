@@ -217,10 +217,16 @@ def existing_download(planned):
     legacy=planned.stem.replace(' - (',' (',1)
     for f in folder.iterdir():
         if f.suffix.lower() not in ('.mkv','.mp4') or f.name.endswith('.partial'):continue
-        if f.stem.startswith(planned.stem+' - ') or f.stem==legacy:return f
+        # 0.6.255: only the measured quality may follow the name; „Titel - Teil 2 - 1080p …“ is another title than „Titel“
+        if (f.stem.startswith(planned.stem+' - ') and QUALITY_SUFFIX.fullmatch(f.stem[len(planned.stem)+3:])) or f.stem==legacy:return f
     return None
 
-def nfo(meta,streams,duration):
+_CODEC=r'(?:[A-Z0-9][A-Z0-9.+-]{0,11}|Opus|Vorbis|TrueHD)'
+QUALITY_SUFFIX=re.compile(r'(?:\d{1,4}p(?: - %s(?: %s)?)?|%s(?: %s)?)'%((_CODEC,)*4))
+
+def nfo(meta,streams,duration,video_id=''):
+    """NFO of a finished download. 0.6.255: ``video_id`` (YouTube) goes in as <uniqueid type="youtube">, because the
+    file name no longer carries it (Björn 1.12.: „das in den eckigen Klammern muss ja nicht sein“)."""
     from xml.etree import ElementTree as ET
     g={**meta,'reference':''}
     root=ET.fromstring(render_nfo(g,{'season':meta.get('season'),'episode':meta.get('episode'),'duration':duration}))
@@ -234,6 +240,8 @@ def nfo(meta,streams,duration):
         ET.SubElement(root,'uniqueid',{'type':'imdb','default':'true'}).text=meta['imdb_id']
     if meta['kind']=='series' and meta.get('provider')=='IMDb Offline' and meta.get('episode_verified') and meta.get('episode_reference_id'):
         ET.SubElement(root,'uniqueid',{'type':'imdb','default':'true'}).text=str(meta['episode_reference_id'])
+    if re.fullmatch(r'[A-Za-z0-9_-]{11}',str(video_id or '')):
+        ET.SubElement(root,'uniqueid',{'type':'youtube','default':'false' if root.find('uniqueid') is not None else 'true'}).text=video_id
     for genre in meta.get('genres',[]):ET.SubElement(root,'genre').text=genre
     if meta.get('rating') is not None and meta.get('provider')=='IMDb Offline' and meta.get('kind')=='movie':
         rating=ET.SubElement(ET.SubElement(root,'ratings'),'rating',{'name':'imdb','max':'10','default':'true'})
@@ -242,11 +250,31 @@ def nfo(meta,streams,duration):
     if meta.get('fanart'):ET.SubElement(ET.SubElement(root,'fanart'),'thumb').text=meta['fanart']
     append_credits(root,meta)
     sd=ET.SubElement(ET.SubElement(root,'fileinfo'),'streamdetails')
-    for s in streams:
-        item=ET.SubElement(sd,s['type'])
-        for key in ('codec','language'):
-            if s.get(key):ET.SubElement(item,key).text=str(s[key])
+    stream_items(sd,streams,duration)
     return ET.tostring(root,encoding='utf-8',xml_declaration=True)
+
+STREAM_KEYS={'video':('codec','width','height'),'audio':('codec','language','channels'),'subtitle':('codec','language')}
+
+def stream_items(sd,streams,duration=None,types=('video','audio','subtitle')):
+    """<video>/<audio>/<subtitle> unter <streamdetails> (Kodi/Jellyfin). 0.6.248 (Björn 1.12.: Ton- und Untertitelangaben
+    mit in die NFO): Bildgröße und Kanäle dazu, Dauer an der Videospur. Gibt die Zahl der angehängten Einträge zurück."""
+    from xml.etree import ElementTree as ET
+    n=0
+    for s in streams or []:
+        if not isinstance(s,dict) or s.get('type') not in types:continue
+        item=ET.SubElement(sd,s['type']);n+=1
+        for key in STREAM_KEYS[s['type']]:
+            if s.get(key) not in (None,'',0):
+                # 0.6.254 (Code-Review F3): Sprache wie im Archiv in Kodi-Schreibweise („deu“/„de“ → „ger“)
+                value=s[key]
+                if key=='language':
+                    import nfo_streams
+                    value=nfo_streams.kodi_lang(value)
+                ET.SubElement(item,key).text=str(value)
+        if s['type']=='video' and duration:
+            try:ET.SubElement(item,'durationinseconds').text=str(int(float(duration)))
+            except (TypeError,ValueError):pass
+    return n
 
 def show_nfo(meta):
     from xml.etree import ElementTree as ET

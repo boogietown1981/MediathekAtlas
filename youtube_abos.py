@@ -53,6 +53,7 @@ FOLDER = 'YouTube-Abos'
 MAX_ABOS = 80
 MAX_LIST = 500                 # Videos, die eine Prüfung höchstens liest
 NEW_LIST = 50                  # bei späteren Prüfungen von „nur neue“ reicht die erste Seite
+SMALLEST_FIT = 50 * 1024 * 1024   # 0.6.246: unter 50 MB Rest im Abo-Budget wird nicht weiter gesucht
 MAX_QUEUE = 8                  # neue Aufträge je Abo und Prüfung (der Rest folgt bei der nächsten)
 INTERVALS = (1, 3, 6, 12, 24)  # Stunden
 BACKLOG_RECHECK = 20 * 60      # stehen noch Videos aus, kommt das Abo bald wieder dran
@@ -101,7 +102,7 @@ CREATE TABLE IF NOT EXISTS youtube_abos(
   quality TEXT NOT NULL DEFAULT '720', kids INTEGER NOT NULL DEFAULT 1, interval_hours INTEGER NOT NULL DEFAULT 3,
   enabled INTEGER NOT NULL DEFAULT 1, added REAL NOT NULL, checked REAL NOT NULL DEFAULT 0,
   next_check REAL NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', last_new INTEGER NOT NULL DEFAULT 0,
-  via TEXT NOT NULL DEFAULT '', budget_gb REAL NOT NULL DEFAULT 10, drop_unseen INTEGER NOT NULL DEFAULT 0, UNIQUE(ref, profile));
+  via TEXT NOT NULL DEFAULT '', budget_gb REAL NOT NULL DEFAULT 10, drop_unseen INTEGER NOT NULL DEFAULT 0, listed REAL NOT NULL DEFAULT 0, UNIQUE(ref, profile));
 CREATE TABLE IF NOT EXISTS youtube_abo_videos(
   abo_id INTEGER NOT NULL, video TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', published TEXT NOT NULL DEFAULT '',
   duration INTEGER, poster TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
@@ -174,6 +175,10 @@ def _connect(root):
             # 0.6.83: Schalter je Abo, Standard aus (nur Schema, kein Tabellendurchlauf)
             with db:
                 db.execute('ALTER TABLE youtube_abos ADD COLUMN drop_unseen INTEGER NOT NULL DEFAULT 0')
+        if 'listed' not in {r[1] for r in db.execute('PRAGMA table_info(youtube_abos)')}:
+            # 0.6.163: Zeitpunkt der letzten echten YouTube-Liste (Rückstand ohne neue Abfrage abarbeiten)
+            with db:
+                db.execute('ALTER TABLE youtube_abos ADD COLUMN listed REAL NOT NULL DEFAULT 0')
     db.executescript(SCHEMA)
     return db
 
@@ -291,7 +296,7 @@ def change(root, abo_id, data, now=None):
                 db.execute('DELETE FROM youtube_abos WHERE id=?', (abo_id,))
                 return {'removed': True}
             if action == 'check':
-                db.execute('UPDATE youtube_abos SET next_check=0,enabled=1 WHERE id=?', (abo_id,))
+                db.execute('UPDATE youtube_abos SET next_check=0,enabled=1,listed=0 WHERE id=?', (abo_id,))   # 0.6.163: echte Liste
                 return {'ok': True}
             fields = _clean(data, dict(row))
             if fields.get('profile', row['profile']) != row['profile'] and db.execute(
@@ -305,6 +310,7 @@ def change(root, abo_id, data, now=None):
             if any(k in fields for k in ('include', 'exclude', 'min_seconds', 'max_seconds')):
                 db.execute("UPDATE youtube_abo_videos SET state='wanted',reason='' WHERE abo_id=? AND state='skipped'", (abo_id,))
             fields['next_check'] = 0
+            fields['listed'] = 0           # 0.6.163: geänderte Einstellungen -> beim nächsten Mal echte Liste
             db.execute('UPDATE youtube_abos SET %s WHERE id=?' % ','.join('%s=?' % k for k in fields),
                        (*fields.values(), abo_id))
         return {'ok': True}
@@ -513,7 +519,9 @@ def build_job(root, download_dir, abo, video, now=None):
     folder = Path(download_dir) / FOLDER
     old_channel = clean_path_part(channel)[:80] or 'YouTube'
     channel_dir = old_channel if (folder / old_channel).is_dir() else (clean_path_part(core.tidy_name(channel))[:80].rstrip(' .-') or 'YouTube')
-    target = folder / channel_dir / ('%s [%s].mp4' % (name, video['video']))
+    # 0.6.255 (Björn 1.12.: „das in den eckigen Klammern muss ja nicht sein“): no [Kennung] in the name any more; it lives
+    # in DB, metadata.json and NFO (<uniqueid type="youtube">). Same name of another video: free_target numbers it.
+    target = folder / channel_dir / ('%s.mp4' % name)
     item_id = 'v.' + video['video']
     source = {'_id': 'youtube:' + item_id, '_resolver': 'youtube', '_youtube_id': item_id, '_youtube_home': str(root),
               '_video_id': video['video'], '_target': str(target), '_container': 'mp4', '_abo': int(abo['id']),
@@ -524,6 +532,54 @@ def build_job(root, download_dir, abo, video, now=None):
             'license': {'kind': youtube_downloads.LICENSE, 'days': youtube_downloads.OFFLINE_DAYS, 'granted': now,
                         'note': 'YouTube-Abo: Offline-Kopie auf eigene Verantwortung (Schalter), %d Tage'
                                 % youtube_downloads.OFFLINE_DAYS}}
+
+
+def _sidecar_video(path):
+    try:
+        data = json.loads(Path(path).with_suffix('.metadata.json').read_text(encoding='utf-8'))
+        return str((data.get('source') or {}).get('_video_id') or '')
+    except (OSError, ValueError, AttributeError):
+        return ''
+
+
+def _old_name_file(folder, vid):
+    """Fertige Datei mit „[Kennung]“ im Namen (Abo-Namen bis 0.6.254) im Kanalordner, sonst None."""
+    mark = '[%s]' % vid
+    try:
+        for p in Path(folder).iterdir():
+            if mark in p.name and p.suffix.lower() in ('.mp4', '.mkv', '.webm') and p.is_file():
+                return p
+    except OSError:
+        pass
+    return None
+
+
+def free_target(c, job):
+    """0.6.255: Abo-Namen tragen keine Kennung mehr. Hat ein anderes Video schon denselben Namen (Datei oder Auftrag),
+    bekommt dieses „(2)“, „(3)“ …; liegt dasselbe Video schon da (metadata.json), bleibt es bei FileExistsError wie bisher."""
+    import core
+    planned = Path(job['target'])
+    vid = job['source']['_video_id']
+    rows = [json.loads(p) for (p,) in c.execute(
+        "SELECT payload FROM jobs WHERE state IN ('queued','downloading','tagging','done')")]
+    if any(r.get('origin') == job['origin'] and r.get('youtube_id') == job['youtube_id'] for r in rows):
+        return job                                  # dasselbe Video läuft schon: portal_duplicate meldet den Auftrag
+    # 0.6.257 (Mac-Prüfung 0.6.256): dasselbe Video unter dem Namen vor 0.6.255 („… [Kennung] - 720p ….mp4“), ohne Auftrag
+    old = _old_name_file(planned.parent, vid)
+    if old:
+        raise FileExistsError(str(old))
+    for n in range(1, 100):
+        cand = planned if n == 1 else planned.with_name('%s (%d)%s' % (planned.stem, n, planned.suffix))
+        if any(r.get('target') == str(cand) and r.get('youtube_id') != job['youtube_id'] for r in rows):
+            continue
+        found = core.existing_download(cand)
+        if found and _sidecar_video(found) == vid:
+            raise FileExistsError(str(found))
+        if found or any(p.exists() for p in (cand.with_suffix('.nfo'), cand.with_suffix('.metadata.json'))):
+            continue
+        job['target'] = job['source']['_target'] = str(cand)
+        return job
+    raise ValueError('Kein freier Dateiname für dieses Video')
 
 
 # ---------------------------------------------------------------- Speicherbudget (0.6.45)
@@ -648,6 +704,7 @@ def trim_queued(c, db, abo, budget):
 
 
 BUDGET_REASON = 'wartet: Speicherbudget des Abos erreicht'
+TOO_BIG_REASON = 'ausgelassen: größer als das ganze Speicherbudget des Abos'
 
 
 def budget_bytes(abo):
@@ -944,8 +1001,14 @@ def check(root, abo_id, now=None, request=None, runner=None, c=None, download_di
         abo['_root'] = str(root)
         first = not abo['checked']
         limit = MAX_LIST if (first or abo['mode'] == 'all') else NEW_LIST
-        request = request if request is not None else _request_for_key()
-        if request is None:
+        # 0.6.163: Stehen nur noch Videos aus (Rückstand), fragt das Abo YouTube erst nach Ablauf des
+        # eingestellten Abstands wieder nach der Liste; bis dahin arbeitet es die gemerkten Videos ab.
+        backlog = (not first and float(abo.get('listed') or 0) > 0
+                   and now - float(abo['listed']) < abo['interval_hours'] * 3600
+                   and db.execute("SELECT 1 FROM youtube_abo_videos WHERE abo_id=? AND state='wanted' LIMIT 1",
+                                  (abo_id,)).fetchone() is not None)
+        request = None if backlog else (request if request is not None else _request_for_key())
+        if request is None and not backlog:
             # 0.6.13: Pausiert YouTube uns gerade (Bot-Prüfung), wartet auch die Liste über yt-dlp.
             import download_retry
             until, why = download_retry.blocked_until('youtube', now)
@@ -955,7 +1018,10 @@ def check(root, abo_id, now=None, request=None, runner=None, c=None, download_di
                     db.execute('UPDATE youtube_abos SET last_error=?,next_check=? WHERE id=?', (message, until + 60, abo_id))
                 return {'ok': False, 'error': message, 'paused': True}
         try:
-            if request is not None:
+            if backlog:
+                info, videos = {'title': '', 'channel_id': '', 'playlist': '', 'avatar': ''}, []
+                via = 'backlog'
+            elif request is not None:
                 info, videos = list_with_api(root, abo, limit, request)
                 via = 'api'
             else:
@@ -988,11 +1054,13 @@ def check(root, abo_id, now=None, request=None, runner=None, c=None, download_di
                                                           v['poster'], v['position'], state, reason, now))
                 if state == 'wanted' and not first:
                     added += 1
-            db.execute('UPDATE youtube_abos SET title=?,channel_id=?,playlist=?,avatar=?,via=?,last_error=\'\' WHERE id=?',
-                       (info['title'] or abo['title'], info['channel_id'] or abo['channel_id'],
-                        info['playlist'] or abo['playlist'], info['avatar'] or abo['avatar'], via, abo_id))
+            if not backlog:
+                db.execute('UPDATE youtube_abos SET title=?,channel_id=?,playlist=?,avatar=?,via=?,listed=?,last_error=\'\' WHERE id=?',
+                           (info['title'] or abo['title'], info['channel_id'] or abo['channel_id'],
+                            info['playlist'] or abo['playlist'], info['avatar'] or abo['avatar'], via, now, abo_id))
         abo.update(title=info['title'] or abo['title'], avatar=info['avatar'] or abo['avatar'])
-        _cache_avatar(root, abo)
+        if not backlog:
+            _cache_avatar(root, abo)
         queued, waiting, note = 0, 0, ''
         if c is None and _DB is None:
             note = 'Warteschlange nicht verfügbar'
@@ -1029,7 +1097,16 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
             wanted = [dict(r) for r in db.execute("SELECT * FROM youtube_abo_videos WHERE abo_id=? AND state='wanted'", (abo['id'],))]
             wanted.sort(key=lambda v: _order_key(v, abo['kind']), reverse=True)
         rate = abo_rate(c, db, abo) if budget else None
-        for v in wanted[:MAX_QUEUE]:
+        # 0.6.246 (Björn 1.12. 19:07: „My Little Pony Deutsch“ 14 von 30 bei 5,9 von 10 GB, „Zig & Sharko“ 15 von 30 bei 7,6 von
+        # 10 GB – 468 bzw. 318 warten): das neueste gewünschte Video war eine lange Zusammenstellung, größer als der Rest des
+        # Budgets, und die Schleife brach ab – kleinere Videos kamen nie dran. Jetzt wartet nur das zu große Video (Grund
+        # BUDGET_REASON), die nächsten passenden werden eingereiht; höchstens MAX_QUEUE Versuche wie bisher.
+        tried = 0
+        skipped = []      # 0.6.248 (BEFUND-06247: 160–213 Einzelereignisse je Prüfung): ein Ereignis je Durchgang
+        too_big = []
+        for v in wanted:
+            if tried >= MAX_QUEUE:
+                break
             count = db.execute("SELECT COUNT(*) FROM youtube_abo_videos WHERE abo_id=? AND state IN ('queued','done')",
                                (abo['id'],)).fetchone()[0]
             if count >= abo['keep'] and not _make_room(c, db, abo, now):
@@ -1044,9 +1121,21 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
                 while used and used + size > budget and _make_room(c, db, abo, now):
                     used = sum(held(c, db, abo))
                 if used and used + size > budget:
+                    # 0.6.248 (BEFUND-06247: „My Little Pony“ 21,4 GB bei 10 GB Budget): größer als das ganze Budget →
+                    # eigener Grund „zu groß“, in der Verwaltung genannt; geladen wird es nur, wenn sonst nichts liegt (0.6.45)
+                    big = size > budget
+                    db.execute("UPDATE youtube_abo_videos SET reason=? WHERE abo_id=? AND video=? AND state='wanted'",
+                               (TOO_BIG_REASON if big else BUDGET_REASON, abo['id'], v['video']))
+                    if big:
+                        too_big.append(v['video'])
+                        continue
                     waiting += 1
-                    _notify('youtube_abo_budget_full', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'))
-                    break
+                    if budget - used < SMALLEST_FIT:
+                        _notify('youtube_abo_budget_full', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'))
+                        break
+                    skipped.append((v['video'], round(size / GB, 1)))
+                    continue
+            tried += 1
             if over_total(c, db, root, size, now, planned=True):
                 waiting += 1
                 db.execute("UPDATE youtube_abo_videos SET reason=? WHERE abo_id=? AND video=? AND state='wanted'",
@@ -1058,7 +1147,7 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
                 _notify('youtube_abo_reserve_reached', reserve_gb=reserve_gb(root), imdb_gb=round(imdb_space(target_dir) / GB, 1))
                 break
             try:
-                job = build_job(root, target_dir, abo, v, now)
+                job = free_target(c, build_job(root, target_dir, abo, v, now))
                 result = offline.portal_duplicate(c, job) or offline.insert(c, job)
             except FileExistsError:
                 db.execute("UPDATE youtube_abo_videos SET state='skipped',reason='Datei liegt schon vor' WHERE abo_id=? AND video=?",
@@ -1071,9 +1160,12 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
             state = 'done' if result.get('state') == 'done' else 'queued'
             # 0.6.79: ein Wartegrund (Budget) gilt nach dem Einreihen nicht mehr; sonst zählte die Verwaltung den
             # Auftrag als „wartet auf neuen Versuch“
-            db.execute("UPDATE youtube_abo_videos SET state=?,job_id=?,done_at=?,reason=CASE WHEN reason IN (?,?) THEN '' ELSE reason END WHERE abo_id=? AND video=?",
-                       (state, result['id'], now if state == 'done' else 0, BUDGET_REASON, TOTAL_REASON, abo['id'], v['video']))
+            db.execute("UPDATE youtube_abo_videos SET state=?,job_id=?,done_at=?,reason=CASE WHEN reason IN (?,?,?) THEN '' ELSE reason END WHERE abo_id=? AND video=?",
+                       (state, result['id'], now if state == 'done' else 0, BUDGET_REASON, TOTAL_REASON, TOO_BIG_REASON, abo['id'], v['video']))
             queued += int(bool(result.get('created')))
+        if skipped or too_big:
+            _notify('youtube_abo_budget_skip', abo=abo.get('id'), skipped=len(skipped), too_big=len(too_big),
+                    budget_gb=abo.get('budget_gb'), samples=['%s %s GB' % x for x in skipped[:3]] + too_big[:3])
         db.commit()
         return queued, waiting
     if c is not None:
@@ -1488,8 +1580,8 @@ def overview(root, c=None):
             mine['retry'] = r[1]
             mine['queued'] = max(0, (mine.get('queued') or 0) - r[1])
         reasons = {}
-        for r in db.execute("SELECT abo_id,reason,COUNT(*) FROM youtube_abo_videos WHERE state IN ('skipped','failed','queued') AND reason!='' "
-                            "GROUP BY abo_id,reason ORDER BY 3 DESC"):
+        for r in db.execute("SELECT abo_id,reason,COUNT(*) FROM youtube_abo_videos WHERE (state IN ('skipped','failed','queued') OR (state='wanted' AND reason=?)) AND reason!='' "
+                            "GROUP BY abo_id,reason ORDER BY 3 DESC", (TOO_BIG_REASON,)):
             reasons.setdefault(r[0], []).append({'reason': r[1], 'count': r[2]})
         # 0.6.68 (Mac-Prüfung 0.6.67): Videos, die nur wegen des Budgets warten, auch in der Verwaltung zählen
         budget_wait = dict(db.execute("SELECT abo_id,COUNT(*) FROM youtube_abo_videos WHERE state='wanted' AND reason IN (?,?) GROUP BY abo_id",

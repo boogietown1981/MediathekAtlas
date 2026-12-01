@@ -478,7 +478,8 @@ RUBRIC=re.compile(r'(?i)^\s*(?:politics and society|culture|history|discovery|sc
                   r'|politique et société|culture et pop|histoire|cinéma|séries et fictions|voyages et découvertes|info et société|actualités et société'
                   r'|politica e società|cultura e pop|cultura|storia|scienze|serie e fiction|viaggi e scoperte|attualità e società|informazione e società'
                   r'|política y sociedad|cultura y pop|historia|ciencias|cine|series y ficciones|viajes y descubrimientos|actualidad y sociedad|información y sociedad'
-                  r'|polityka i społeczeństwo|kultura i pop|kultura|nauka|seriale i fikcja|seriale|podróże i odkrycia|aktualności i społeczeństwo|informacje i społeczeństwo)\s+-\s+\S')
+                  r'|polityka i społeczeństwo|kultura i pop|kultura|nauka|seriale i fikcja|seriale|podróże i odkrycia|aktualności i społeczeństwo|informacje i społeczeństwo'
+                  r'|arte concert)\s+-\s+\S')   # 0.6.175: „ARTE Concert - Klassik/Oper/Pop & Rock“ ist eine Rubrik
 # Sections that hold episodes of drama series: their works are no Einzelsendungen even without a Sendung name.
 RUBRIC_SERIES=re.compile(r'(?i)^\s*(?:series and fiction|fernsehfilme und serien|séries et fictions|serie e fiction|series y ficciones|seriale i fikcja|seriale)\s+-\s+.*\b(?:serie|series|séries|seriale|webseries|serien)\b')
 def generic_topic(topic):return not topic or norm(topic) in GENERIC or bool(RUBRIC.match(topic))
@@ -506,16 +507,44 @@ QUERY_NOISE=(FILM_SUFFIX,)+QUERY_NOISE
 # cut inside the word („(Originalvers“, „(mit Untert“). Search title only – work identities are unchanged.
 TRUNCATED_NOTE=re.compile(r'(?i)\s*[([]\s*(?:mit\s+)?(?:orig\w*|untert\w*|hörf\w*|hörfilm|audio\w*|gebärd\w*|omu\b|ov\b|vost\w*|dgs\b|ad\b)[^)\]]*$')
 QUERY_NOISE=QUERY_NOISE+(TRUNCATED_NOTE,)
+# 0.6.175 (Mac-Abfrage 29.11.2026, filme-pruefen-laufzeit-0671: 1.312 Filme „prüfen“/„erneut“ mit aktivem Angebot, 552
+# ohne jeden Vorschlag). Weitere Zusätze, die keine Filmdatenbank im Titel führt – nur im Suchtitel entfernt:
+# * Sprachfassung in Klammern (ZDF/ZDFneo „Unaufhaltsam (Englisch)“, „Jagen auf Französisch (Französisch)“, „(OV)“),
+# * 3sat-Gattung ohne Land/Jahr, weil der Sender den Titel nach 80 Zeichen abschneidet („… - Dokumentarfilm von Andreas
+#   Pichler und“) oder andere Gattungswörter nutzt („Taxi für eine Leiche - Fernsehkrimi, Österreich 2002“),
+# * Rubrik hinter einem senkrechten Strich („Die Salzprinzessin | Märchen“),
+# * Schweizer Anführungszeichen «…» (SRF).
+LANGUAGE_NOTE=re.compile(r'(?i)\s*\((?:englisch|französisch|franzoesisch|italienisch|spanisch|polnisch|portugiesisch|dänisch|schwedisch|norwegisch|niederländisch|türkisch|deutsch|'
+                         r'english|french|ov|omu|omdu|originalfassung|original version|version originale|vo|vost(?:fr)?)\)\s*$')
+GENRE_WORD=(r'(?:spielfilm|fernsehfilm|dokumentarfilm|kurzfilm|animationsfilm|trickfilm|fernsehspiel|stummfilm|musikfilm|kinofilm|'
+            r'fernsehkrimi|krimi|fernsehkomödie|komödie|tragikomödie|jugendfilm|kinderfilm|familienfilm|märchenfilm|heimatfilm|liebesfilm|'
+            r'abenteuerfilm|historienfilm|politthriller|thriller|drama|filmdrama|dokumentation|dokudrama)')
+FILM_SUFFIX_MORE=re.compile(r'(?i)\s+[-–]\s+'+GENRE_WORD+r'(?:\s+(?:von|nach|mit)\s+[^,]{2,80})?,\s*[^,]{2,80}?\s+((?:18|19|20)\d{2})\s*$')
+FILM_SUFFIX_CUT=re.compile(r'(?i)\s+[-–]\s+(?:spielfilm|fernsehfilm|dokumentarfilm|kurzfilm|animationsfilm|trickfilm|fernsehspiel|stummfilm|kinofilm|fernsehkrimi)'
+                           r'(?:\s+(?:von|nach|mit)\b[^,]*|,[^,]*)?$')
+SRF_QUOTED=re.compile(r'^«([^«»]{2,120})»\s*[-–]\s*(?!«).{3,}$')
+RUBRIC_PIPE=re.compile(r'(?i)\s+\|\s+(?:märchen|film|spielfilm|fernsehfilm|komödie|krimi|drama|dokumentation|doku|kinderfilm|familienfilm|heimatfilm)\s*$')
+# 0.6.184 (Mac-Prüfung 0.6.183, b: „Das Konto, 2. Teil“ als dritte Karte neben „Das Konto (1)/(2)“): Teilangabe als
+# Ordnungszahl am Ende („, 2. Teil“, „ – Teil 2“) – gesucht wird der Film, der Teil folgt aus der Laufzeit
+PART_ORDINAL=re.compile(r'(?i)\s*(?:,|\s[-–])\s*(?:([1-4])\.\s*teil|teil\s+([1-4]))\s*$')
+QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(LANGUAGE_NOTE,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL)
+def query_noise_v06175(title):
+    """True if 0.6.175 searches this title differently (requeue once, catalog.query_noise_works)."""
+    t=str(title or '')
+    return bool(LANGUAGE_NOTE.search(t) or (FILM_SUFFIX_MORE.search(t) and not FILM_SUFFIX.search(t))
+                or (FILM_SUFFIX_CUT.search(t) and not FILM_SUFFIX.search(t) and not FILM_SUFFIX_MORE.search(t))
+                or RUBRIC_PIPE.search(t) or SRF_QUOTED.match(t) or t.lower().count('audiodeskription')>1)
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06135'
+SEARCH_REV='v06184'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
     IMDb archive only knows exact names, so each part (and the rest after each separator) is a further query."""
     text=str(title or '').strip()
-    pieces=[x.strip() for x in re.split(r'\s+[-–]\s+|:\s+',text) if x.strip()]
+    # 0.6.175: auch „Episode | Reihe“ (ARD „Das Lied der Tochter | Wolfsland“)
+    pieces=[x.strip() for x in re.split(r'\s+[-–|]\s+|:\s+',text) if x.strip()]
     if len(pieces)<2:return []
     out=[]
     for i,x in enumerate(pieces):
@@ -560,8 +589,8 @@ def film_number_variants(title):
         if norm(v)!=norm(title) and v not in out:out.append(v)
     return out
 def film_suffix_year(title):
-    """Year of a 3sat film title „… - Spielfilm, USA 1993“, else None."""
-    m=FILM_SUFFIX.search(str(title or ''))
+    """Year of a 3sat film title „… - Spielfilm, USA 1993“ (0.6.175: also „Fernsehkrimi“, „Komödie“ …), else None."""
+    m=FILM_SUFFIX.search(str(title or '')) or FILM_SUFFIX_MORE.search(str(title or ''))
     return int(m.group(1)) if m else None
 PART=re.compile(r'\s*\(\d{1,3}\s*/\s*\d{1,3}\)')
 def query_title(title):
@@ -570,7 +599,17 @@ def query_title(title):
     import catalog
     base=catalog.cleaned(title) or str(title or '')
     text=base
-    for rx in QUERY_NOISE:text=rx.sub('',text)
+    # 0.6.175: Zusätze stehen auch doppelt oder hintereinander („… - Audiodeskription - Audiodeskription“,
+    # „… (2/2) - Audiodeskription“): bis nichts mehr wegfällt, höchstens dreimal
+    for _ in range(3):
+        before=text
+        for rx in QUERY_NOISE:text=rx.sub('',text)
+        if text==before:break
+    # SRF: „«Robust» – Französisches Drama“, „«Dan Sommerdahl – Tödliche Idylle» – «Family Affairs»“: der Titel steht in
+    # «…», dahinter eine Beschreibung oder der Originaltitel (der als Titelteil gesucht wird)
+    quoted=SRF_QUOTED.match(text)
+    if quoted:text=quoted.group(1).strip()
+    elif text.count('«')==text.count('»'):text=text.replace('«','').replace('»','')
     text=re.sub(r'\s+([:–-])',r' \1',re.sub(r'\s+',' ',text)).strip(' -–·|:,')
     text=re.sub(r'\s+[-–]\s*$','',re.sub(r'^[-–:]\s*','',text)).strip()
     return text if len(text)>=2 else base

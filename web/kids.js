@@ -15,7 +15,12 @@
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const COLORS = ['#ff5d8f', '#ff9a3f', '#ffd23f', '#45d483', '#3fc4ff', '#6c5ce7', '#c56cf0', '#20bf6b', '#fd7272', '#4b7bec'];
   const state = {channels: [], videos: [], movies: [], series: [], groups: [], liveEnabled: false, live: null, filter: 'all', show: null, episodes: [], current: null, list: [],
-    nextTimer: 0, lastSent: 0, offset: 0, hls: null};
+    nextTimer: 0, lastSent: 0, offset: 0, hls: null, profiles: [], profile: null};
+  // 0.6.170: Kinderprofile (kids_profiles.py) – dieses Gerät merkt sich, wer zuletzt geschaut hat
+  const PROFILE_KEY = 'atlas-kids-profile';
+  const storedProfile = () => { try { return localStorage.getItem(PROFILE_KEY) || ''; } catch (e) { return ''; } };
+  const storeProfile = id => { try { if (id) localStorage.setItem(PROFILE_KEY, String(id)); else localStorage.removeItem(PROFILE_KEY); } catch (e) { /* privat */ } };
+  const withProfile = path => { const id = state.profile || storedProfile(); return id ? path + (path.includes('?') ? '&' : '?') + 'profile=' + encodeURIComponent(id) : path; };
 
   async function api(path, data) {
     const r = await fetch('/api/' + path, data === undefined ? {headers: {'X-Atlas-Token': token}} :
@@ -36,7 +41,7 @@
   // verglichen (startsWith 'g:' warf bei einer Zahl einen Fehler, die Ansicht blieb leer). Kennungen immer als Text.
   const fromAbo = v => Object.assign(v, {abo: String(v.abo), type: 'abo', ref: {job: v.job}, key: 'job:' + v.job, picture: v.poster ? image('job', v.job) : '', group: String(v.abo)});
   // 0.6.93: die Gruppe des Servers (Märchen …) heißt hier theme; group bleibt die Abspielreihe (nextOf)
-  const fromCatalog = (t, type) => Object.assign(t, {type, picture: t.poster || '', theme: t.group || 'mehr', group: type});
+  const fromCatalog = (t, type) => Object.assign(t, {type, picture: t.poster || (t.lokal_picture ? image('lokal', t.lokal_picture) : ''), theme: t.group || 'mehr', group: type});   // 0.6.185: Cover-Datei lokaler Titel
 
   // ------------------------------------------------------------ Auswahl oben
   function chip(id, name, opts) {
@@ -47,7 +52,7 @@
     else face.textContent = opts.letter;
     if (opts.badge) face.append(make('span', 'kids-dot', String(opts.badge)));
     b.append(face, make('span', 'kids-chip-name', name));
-    b.onclick = () => { state.filter = id; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+    b.onclick = () => { state.filter = id; state.back = null; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
     return b;
   }
   let chipsWrapped = false;
@@ -76,13 +81,19 @@
     if (v.picture) { const img = make('img'); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = v.picture;
       img.onerror = () => { img.remove(); t.classList.add('no-picture'); };
       // 0.6.95: Hochformat-Bilder (Shorts, Handy-Clips) ganz zeigen statt die Mitte herauszuschneiden
-      img.onload = () => { if (!tall && img.naturalHeight > img.naturalWidth) t.classList.add('is-portrait'); }; t.append(img); }
+      img.onload = () => { if (!tall && img.naturalHeight > img.naturalWidth) {
+        t.classList.add('is-portrait');
+        // 0.6.173: Hochformat in einer Querkachel (Weiterschauen, Shorts) vor einer unscharfen Kopie statt auf Schwarz
+        t.style.setProperty('--backdrop', 'url("' + String(img.currentSrc || img.src).replace(/["\\]/g, encodeURIComponent) + '")');
+      } }; t.append(img); }
     else t.classList.add('no-picture');
     if (tall && !v.picture) t.append(make('span', 'kids-letter', (v.title || '?').trim().charAt(0).toUpperCase()));
     return t;
   }
-  function tile(v, list) {
-    const tall = v.type === 'movie' || v.type === 'series';
+  function tile(v, list, wide) {
+    // 0.6.173 (Björn 29.11.2026, Bild „Weiterschauen“: Quer- und Hochformat gemischt, verschieden hoch, viel Leerfläche):
+    // wide = alle Kacheln der Reihe im Querformat, Filmplakate passen sich ein
+    const tall = !wide && (v.type === 'movie' || v.type === 'series');
     const b = make('button', 'kids-tile' + (tall ? ' is-poster' : '') + (v.done ? ' is-done' : '')); b.type = 'button';
     b.style.setProperty('--chip', color(v.type === 'abo' ? v.abo : v.id || v.title));
     const where = v.type === 'abo' ? channelOf(v).name || '' : v.type === 'series' ? 'Serie' : v.type === 'movie' ? 'Film' : '';
@@ -135,19 +146,21 @@
     b.setAttribute('aria-label', 'Alle ' + n + ' ' + name + ' anzeigen');
     const th = make('span', 'kids-thumb no-picture'); th.append(make('span', 'kids-letter', '→'));
     b.append(th, make('span', 'kids-title', 'Alle ' + n + ' ' + name));
-    b.onclick = () => { state.filter = filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+    b.onclick = () => { state.back = state.filter; state.filter = filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
     return b;
   }
-  function row(title, note, list, grid, all, more) {
+  function row(title, note, list, grid, all, more, wide) {
     const sec = make('section', 'kids-row'); const h = make('h2', '', title);
     if (note) h.append(make('small', '', note));
     const box = make('div', grid ? 'kids-grid' : 'kids-strip');
-    if (list.some(v => v.type === 'movie' || v.type === 'series')) box.classList.add('is-posters');
-    for (const v of list) box.append(tile(v, all || list));
+    if (!wide && list.some(v => v.type === 'movie' || v.type === 'series')) box.classList.add('is-posters');
+    for (const v of list) box.append(tile(v, all || list, wide));
     if (more) box.append(moreTile(more.n, more.filter, more.name, box.classList.contains('is-posters')));
     sec.append(h, grid ? box : scroller(box)); return sec;
   }
-  const STRIP = 40;          // Kacheln je Reihe in „Alle“; der Rest über „Alle …“ bzw. die Auswahl oben
+  // 0.6.195 (Björn 30.11.: „bei 100 Titeln je Kategorie nur noch am Scrollen“): 20 statt 40 Kacheln je Reihe, der Rest
+  // über die Kachel „Alle …“ am Reihenende als Raster zum Herunterscrollen (mit „← Zurück“)
+  const STRIP = 20;         // Kacheln je Reihe in „Alle“; der Rest über „Alle …“ bzw. die Auswahl oben
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   // 0.6.93: Filme und Serien in wenigen Gruppen statt einer langen Reihe (kids_catalog.GROUPS). Ohne Gruppen
   // (ältere Server) bleibt es bei einer Reihe „Filme“ bzw. „Serien“.
@@ -187,6 +200,12 @@
       p.append(make('small', '', 'Für Eltern: In MediathekAtlas unter Plattformen → YouTube → „Kanal-Abos“ einen Kanal abonnieren. Fertig geladene Videos erscheinen dann hier, auch ohne Internet. Kinderfilme und Kinderserien aus dem Katalog erscheinen, sobald sie nach dem Abgleich eindeutig als „Kinder“ eingeordnet sind.'));
       main.append(p); return;
     }
+    if (state.back !== undefined && state.back !== null && state.filter !== state.back && state.filter !== 'all') {
+      const head = make('div', 'kids-series-head');
+      const back = make('button', 'kids-round kids-back', '← Zurück'); back.type = 'button';
+      back.onclick = () => { state.filter = state.back; state.back = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+      head.append(back); main.append(head);
+    }
     if (state.filter === 'new') { main.append(row('Neu für dich', '', state.videos.filter(v => v.new), true)); return; }
     if (state.filter === 'live') { renderLive(main); return; }
     if (state.filter === 'movies') { grouped(main, state.movies, 'Filme'); return; }
@@ -201,9 +220,10 @@
       main.append(row(c ? c.name : 'Kanal', '', state.videos.filter(v => v.abo === state.filter), true)); return;
     }
     const fresh = state.videos.filter(v => v.new);
-    if (fresh.length) main.append(row('Neu für dich', count(fresh.length, 'Video', 'Videos'), fresh.slice(0, 30)));
+    if (fresh.length) main.append(row('Neu für dich', count(fresh.length, 'Video', 'Videos'), fresh.slice(0, STRIP), false, fresh,
+      fresh.length > STRIP ? {n: fresh.length, filter: 'new', name: 'Videos'} : null));
     const started = [...state.videos, ...state.movies].filter(v => v.progress > 0);
-    if (started.length) main.append(row('Weiterschauen', '', started.slice(0, 20)));
+    if (started.length) main.append(row('Weiterschauen', '', started.slice(0, 20), false, null, null, true));
     const cut = (n, filter, name) => (n > STRIP ? {n, filter, name} : null);
     // 0.6.149 (Björn: neue Kanäle „nur oben, nicht in der Gesamtansicht“): die Kanalreihen standen hinter allen Film- und
     // Seriengruppen (mehrere Hundert Titel) – jetzt direkt nach „Neu“/„Weiterschauen“, vor den Gruppen
@@ -219,7 +239,7 @@
     state.show = s; state.episodes = []; render();
     window.scrollTo({top: 0, behavior: 'smooth'});
     try {
-      const d = await api('kids-episodes?' + new URLSearchParams({source: s.source, series: (s.series || {}).show || (s.series || {}).id || ''}));
+      const d = await api(withProfile('kids-episodes?' + new URLSearchParams({source: s.source, series: (s.series || {}).show || (s.series || {}).id || ''})));
       if (state.show !== s) return;
       state.episodes = (d.episodes || []).map(e => fromCatalog(e, 'episode'));
       s.loaded = true;
@@ -241,7 +261,12 @@
 
   async function load() {
     try {
-      const d = await api('kids');
+      const d = await api(withProfile('kids'));
+      state.profiles = Array.isArray(d.profiles) ? d.profiles : [];
+      state.profile = d.profile ? String(d.profile) : null;
+      if (state.profile !== (storedProfile() || null)) storeProfile(state.profile);
+      showProfile();
+      if (d.choose) { chooseProfile(); return; }
       state.channels = (d.channels || []).map(c => Object.assign(c, {id: String(c.id)})); state.videos = (d.videos || []).map(fromAbo);
       state.liveEnabled = !!d.live_enabled;
       const cat = d.catalog || {};
@@ -250,6 +275,7 @@
       state.groups = Array.isArray(cat.groups) ? cat.groups : [];
       state.pending = !!cat.pending;     // 0.6.103: unvollständige Liste nach dem Start sichtbar als „wird geladen“
       if (cat.pending) setTimeout(load, 8000);   // der Katalog wird nach dem Start noch zusammengestellt
+      else if (cat.renewing) setTimeout(load, 3000);   // 0.6.188: neue Liste nach Freigabe/Sperre wird im Hintergrund gebaut
     }
     catch (e) { if (!state.videos.length && !state.movies.length) { $('kids-main').replaceChildren(make('p', 'kids-empty', 'Gerade nicht erreichbar. Gleich nochmal versuchen.')); } return; }
     if (!$('kids-stage').hidden) return;      // nicht während des Abspielens umbauen
@@ -301,7 +327,7 @@
     if (!total) return;
     state.lastSent = Date.now();
     const pos = position();
-    api('watch-progress', {key: v.key, pos, duration: total, done: !!done,
+    api('watch-progress', {key: v.key, pos, duration: total, done: !!done, kids_profile: state.profile || undefined,
       info: {title: v.title, source: v.type === 'abo' ? 'download' : v.source, kind: v.type === 'episode' ? 'episode' : 'movie', ref: v.ref}}).then(r => {
       if (r && r.stored) { v.new = false; v.done = !!r.done; v.progress = r.done ? 0 : pos / total; v.pos = r.done ? 0 : pos; }
     }).catch(() => {});
@@ -458,9 +484,62 @@
   ['mousemove', 'touchstart', 'click'].forEach(ev => stage.addEventListener(ev, wake, {passive: true}));
   video.addEventListener('play', wake);
 
+  // ------------------------------------------------------------ 0.6.170: Wer schaut? (Kinderprofile)
+  function showProfile() {
+    const chip = $('kids-profile'); if (!chip) return;
+    const p = state.profiles.find(x => String(x.id) === state.profile);
+    chip.hidden = !p || state.profiles.length < 2;
+    if (p) { chip.textContent = p.name; chip.style.background = p.color; }
+  }
+  function chooseProfile() {
+    const box = $('kids-who'), list = $('kids-who-list'); if (!box) return;
+    list.replaceChildren();
+    for (const p of state.profiles) {
+      const b = make('button', 'kids-who-card'); b.type = 'button'; b.style.background = p.color;
+      b.append(make('span', 'kids-who-letter', (p.name || '?').slice(0, 1).toLocaleUpperCase('de')), make('strong', '', p.name));
+      b.onclick = () => {
+        storeProfile(p.id); state.profile = String(p.id); box.hidden = true; state.sig = ''; window.__kidsForce = true; load();
+        // 0.6.172 (Mac-Prüfung 0.6.170, Hinweis a): offene Folgenliste mit dem Stand des neuen Kindes neu laden
+        if (state.show) { const s = state.show; s.loaded = false; s.failed = ''; openSeries(s); }
+      };
+      list.append(b);
+    }
+    box.hidden = false;
+    const first = list.querySelector('button'); if (first) first.focus();
+  }
+  if ($('kids-profile')) $('kids-profile').onclick = () => chooseProfile();
+
   // ------------------------------------------------------------ Elternbereich: 2 Sekunden halten
+  // 0.6.171: mit PIN sperrt die Kinderecke diesen Browser (kids_lock.py); „Eltern“ fragt dann die PIN ab
+  const lockState = {pin: false};
+  async function lockBrowser() {
+    try { const d = await api('kids-lock'); lockState.pin = !!d.pin; if (d.pin && !d.locked) await api('kids-lock', {action: 'lock'}); }
+    catch (e) { /* ohne Server bleibt es beim alten Stand */ }
+  }
+  lockBrowser();
+  function askPin() {
+    const box = $('kids-pin'), dots = $('kids-pin-dots'), msg = $('kids-pin-msg'); let pin = '';
+    const show = () => { dots.textContent = '●'.repeat(pin.length) + '○'.repeat(Math.max(0, 4 - pin.length)); };
+    const pad = $('kids-pin-pad'); pad.replaceChildren(); msg.textContent = ''; show();
+    const send = async () => {
+      if (pin.length < 4) { msg.textContent = 'Mindestens 4 Ziffern'; return; }
+      try { await api('kids-lock', {action: 'unlock', pin}); location.href = '/'; }
+      catch (e) { msg.textContent = e.message; pin = ''; show(); }
+    };
+    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK']) {
+      const b = make('button', 'kids-pin-key' + (k === 'OK' ? ' ok' : ''), k); b.type = 'button';
+      b.onclick = () => { if (k === '⌫') pin = pin.slice(0, -1); else if (k === 'OK') return send(); else if (pin.length < 6) pin += k; show(); };
+      pad.append(b);
+    }
+    $('kids-pin-close').onclick = () => { box.hidden = true; };
+    box.hidden = false;
+  }
+  const leave = async () => {
+    try { const d = await api('kids-lock'); lockState.pin = !!d.pin; if (d.locked) return askPin(); } catch (e) { /* weiter wie bisher */ }
+    location.href = '/';
+  };
   const parents = $('kids-parents'); let hold = 0;
-  const start = e => { e.preventDefault(); parents.classList.add('holding'); hold = setTimeout(() => { location.href = '/'; }, 2000); };
+  const start = e => { e.preventDefault(); parents.classList.add('holding'); hold = setTimeout(leave, 2000); };
   const stop = () => { parents.classList.remove('holding'); clearTimeout(hold); };
   parents.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => parents.addEventListener(ev, stop));
   parents.addEventListener('click', e => e.preventDefault());

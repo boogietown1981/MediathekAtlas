@@ -235,7 +235,7 @@ class EndToEndTests(QueueFixture):
         self.assertEqual(opened, ['https://pmd.netzkino-seite.netzkino.de/f.mp4'])
         target = core.existing_download(job['target'])   # 0.5.42: name + resolution/codec
         self.assertTrue(target and target.is_file())
-        self.assertTrue(target.with_suffix('.nfo').is_file())
+        self.assertFalse(target.with_suffix('.nfo').is_file())   # 0.6.260: Netzkino-Film ohne Kennung – keine NFO, nur metadata.json
         meta = json.loads(target.with_suffix('.metadata.json').read_text())
         self.assertEqual(meta['metadata']['provider'], 'Netzkino')
         self.assertEqual(states[-1][0], 'done')

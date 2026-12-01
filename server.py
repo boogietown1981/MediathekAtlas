@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import download_retry,metadata,provider_stats,imdb_archive,artwork,negative_cache,http_timing,portal_title,job_queue,netcheck,task_control,ui_prefs,unified_index,portal_snapshot,download_quality,categories
 import core, downloads, runtime_tools, catalog, catalog_service, diagnostics, series_download, access, meshjournal, meshpeer, streaming, local_library, subscriptions, netzkino, video_backfill, portal_sources, portal_control, archive_companion, portal_metadata_policy, netzkino_details, yt_dlp_probe, netzkino_enrichment, netzkino_downloads, ytdl_bridge, pluto, pluto_downloads, pluto_enrichment, justwatch, justwatch_downloads, justwatch_enrichment, rakuten, rakuten_downloads, rakuten_enrichment, youtube, youtube_downloads, youtube_enrichment, live_tv, db_backup, archive_downloads, joyn, joyn_enrichment, toggo, toggo_enrichment,crunchyroll,crunchyroll_enrichment,samsung_tvplus, plex, plex_downloads, plex_enrichment, servustv, servustv_enrichment, servustv_downloads, redbulltv, redbulltv_enrichment, redbulltv_downloads, dmax, dmax_enrichment, filmfriend, filmfriend_enrichment, dailyme, dailyme_enrichment, sender_live, rtlplus, rtlplus_enrichment, youtube_abos, youtube_discover, epg
-import series_autoload,local_titles,lokal,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
+import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_purge,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
 from version import VERSION
 from contextlib import contextmanager
 import storage_locations
@@ -51,6 +51,8 @@ try:os.chmod(ROOT,0o700)
 except OSError:pass   # z. B. exFAT/SMB ohne Unix-Rechte
 os.environ['MEDIATHEKATLAS_DATA_DIR']=str(ROOT)
 diagnostics.setup(ROOT,HOME)
+try:diagnostics.register_private(*lokal.excludes(ROOT))   # 0.6.260: ausgeschlossene Ordner nie im Export
+except Exception:pass
 metadata.configure_provider_state(ROOT/'provider-pauses.json')
 negative_cache.configure(ROOT/'provider-negative.sqlite')
 diagnostics.event('application_start',version=VERSION,network=NETWORK,managed=MANAGED or None)
@@ -245,7 +247,26 @@ def film_platforms(offline):
          'last_result':yt.get('last_result'),'running':yt.get('running'),'reference':youtube_enrichment.metrics(ROOT),
          'offline':offline['youtube'],'offline_days':youtube_downloads.OFFLINE_DAYS,
          'offline_note':yt.get('offline_note',''),'key_set':yt.get('key_set'),
-         'music':yt.get('music',0),'tracks':yt.get('tracks',0),'progress':yt.get('progress','')}]
+         'music':yt.get('music',0),'tracks':yt.get('tracks',0),'progress':yt.get('progress','')},
+        lokal_platform()]
+
+def lokal_platform():
+    """0.6.193 (Björn 30.11.: „sehe ich sie im Dashboard nicht“, L3): Lokale Medien in der Übersicht wie eine Plattform –
+    Bestand, Werkzuordnung, Einlesen (läuft/zuletzt/nächstes, Fortschritt)."""
+    st=lokal.state(ROOT);pr=st.get('progress') or {}
+    progress=''
+    if st.get('running') and pr:
+        progress='Ordner %s von %s'%(pr.get('folder_no',0),pr.get('folders',0))+(' · %s von %s Dateien'%(pr.get('done',0),pr.get('files',0)) if pr.get('files') else '')
+        if st.get('queued'):progress+=' · danach noch einmal'
+    waiting=sum(1 for f in st.get('folders') or [] if f.get('pending'))
+    return {'source':'lokal','name':'Lokale Medien','titles':int(st.get('movies') or 0)+int(st.get('series') or 0),
+            'movies':st.get('movies',0),'series':st.get('series',0),'episodes':st.get('episodes',0),'with_nfo':st.get('with_nfo',0),
+            'local_offline':st.get('offline',0),'folders':len(st.get('dirs') or []),'folders_waiting':waiting,
+            'last_success':st.get('last_attempt') or 0,'next_attempt':st.get('next_attempt') or 0,
+            'last_result':{'ok':'complete','partial':'partial','error':'failed'}.get(st.get('last_result'),''),
+            'last_error':st.get('last_error') or '','running':bool(st.get('running')),'progress':progress,
+            'reference':lokal_enrichment.metrics(ROOT),'offline':{},'offline_days':0,
+            'offline_note':'Eigene Dateien – immer offline verfügbar, solange der Ordner erreichbar ist'}
 
 # 0.5.55: Verwaltung → Aufgaben. One list of all background tasks with what they are doing.
 _PORTAL_MODULES=platform_registry.MODULES
@@ -275,6 +296,16 @@ def task_details():
         out['catalog:samsung']={'running':st['running'],'auto':st['auto'],'titles':st['channels'],'last_success':st['last_success'],
             'next_attempt':st['next_attempt'],'last_result':st['last_result'],'last_error':st['last_error']}
     except Exception as e:out['catalog:samsung']={'error':core.safe_error(e)}
+    try:   # 0.6.182: Lokale Medien als Aufgabe (Einlesen mit Rhythmus, Werkzuordnung)
+        st=lokal.state(ROOT);titles=int(st.get('movies') or 0)+int(st.get('series') or 0)
+        out['catalog:lokal']={'running':bool(st.get('running')),'auto':bool(st.get('auto')),'titles':titles,
+            'last_success':st.get('last_attempt') or 0,'next_attempt':st.get('next_attempt') or 0,'last_attempt':st.get('last_attempt') or 0,   # 0.6.183: Stand = letzter Lauf (auch mit nicht erreichbarem Ordner)
+            'last_result':st.get('last_result') or '','last_error':st.get('last_error') or '','folders':len(st.get('dirs') or []),
+            'rhythm':st.get('rhythm'),'rhythms':st.get('rhythms') or []}
+        ref=lokal_enrichment.metrics(ROOT) or {};checked=int(ref.get('checked') or 0)
+        out['enrich:lokal']={'checked':min(checked,titles) if titles else checked,'total':titles,
+            'last_checked':ref.get('last_checked') or 0,'oldest_checked':ref.get('oldest_checked') or 0}
+    except Exception as e:out['catalog:lokal']={'error':core.safe_error(e)}
     try:
         aw=archive_recognition.summary(ROOT);out['enrich:archive']={'checked':min(aw['checked'],aw['works']),'total':aw['works']}
     except Exception as e:out['enrich:archive']={'error':core.safe_error(e)}
@@ -313,6 +344,9 @@ def task_action(task,action,value=None):
     elif action=='pause':task_control.set_paused(task,True)
     elif action=='resume':task_control.set_paused(task,False)
     elif action=='priority':task_control.set_priority(task,str(value or ''))
+    elif action=='rhythm':
+        if 'rhythm' not in (task_control.TASKS.get(task) or {}).get('can',()):raise ValueError('Für diese Aufgabe gibt es keinen Rhythmus')
+        lokal.set_rhythm(ROOT,value)
     elif action=='start':
         spec=task_control.TASKS.get(task)
         if not spec or 'start' not in spec['can']:raise ValueError('Diese Aufgabe lässt sich nicht von Hand starten')
@@ -326,6 +360,9 @@ def task_action(task,action,value=None):
                 task_control.note('backup','Sicherung läuft bereits');diagnostics.event('db_backup_busy',requested=True)
             else:task_control.request('backup')
         elif spec.get('portal')=='samsung':samsung_tvplus.start_sync(ROOT)
+        elif spec.get('portal')=='lokal':
+            if not lokal.dirs(ROOT):task_control.note('catalog:lokal','Noch kein Archivordner eingetragen (Plattformen → „Lokale Medien“)')
+            elif not lokal.start_sync(ROOT):task_control.note('catalog:lokal','Einlesen läuft – wird danach noch einmal gestartet')
         else:_PORTAL_MODULES[spec['portal']][0].start_sync(ROOT)
     else:raise ValueError('Unbekannte Aktion')
     if action in ('resume','resume_all','start'):
@@ -408,7 +445,13 @@ def worker():
                 for field in ('poster','fanart','artwork_provider'):
                     if pictures.get(field) and not j['metadata'].get(field):j['metadata'][field]=pictures[field]
                 if errors:diagnostics.event('download_artwork_warning',errors=errors)
+            began=time.monotonic()
             if not cancelled():downloads.run(j['source'],j['metadata'],j['root'],j['quality'],update,cancelled)
+            if j.get('state')=='done':
+                # 0.6.190 (Diagnose Air 0.6.189, D1): erfolgreiche Downloads im Protokoll (Wirkung der yt-dlp-Erneuerung belegbar)
+                diagnostics.event('download_done',job_id=j['id'],origin=j.get('origin') or '',source=download_retry.source_of(j),
+                                  abo=bool((j.get('source') or {}).get('_abo') or j.get('abo')),retries=int(j.get('retries') or 0),
+                                  seconds=round(time.monotonic()-began,1),size_mb=round(int(j.get('total') or j.get('received') or 0)/1048576,1))
         except Exception as e:
             diagnostics.error('download_failed',e,job_id=j['id'])
             if not cancelled():
@@ -547,6 +590,7 @@ def catalog_tree():
         # 0.5.83: 'categories' = fixed German categories for the shared catalogue; 'tree' = raw genres
         # for Verwaltung → Werkkatalog (classic tree in the fold-out area).
         return {'tree':_TREE_CACHE[1],'categories':_TREE_CACHE[2],'loading':_TREE_BUSY,'error':_TREE_ERROR,
+                'genre_backfill':dict(getattr(globals().get('SERVICE'),'genre_status',None) or {}),
                 **categories.describe()}
 def refresh_tree():
     global _TREE_CACHE,_TREE_BUSY,_TREE_ERROR,_TREE_TTL
@@ -570,7 +614,7 @@ def _unknown_summary():
         with db() as c:s=catalog.get_state(c,'unknown_sweep',{}) or {}
     except Exception:return {}
     keys=('finished','changed','candidates','classified','remaining','remaining_channels','remaining_topics',
-          'set_aside','unknown_by_state','unknown_left','rubric_reopened','set_aside_restored','set_aside_kept','total_changed')
+          'set_aside','unknown_by_state','unknown_left','unknown_expired','rubric_reopened','set_aside_restored','set_aside_kept','total_changed')
     return {k:s[k] for k in keys if k in s}
 def recognition():
     # Grouping 700k works by channel takes seconds; compute in the background and reuse for 10 minutes.
@@ -588,6 +632,19 @@ def recognition():
             _RECOGNITION['busy']=True;threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
         return {'channels':_RECOGNITION['rows'],'kinds':catalog.recognition_totals(_RECOGNITION['rows']),'loading':_RECOGNITION['busy'],
                 'error':_RECOGNITION['error'],'computed_at':_RECOGNITION['computed'] or None,'unknown':_unknown_summary()}
+def recount_recognition():
+    """0.6.181 (Diagnose Pro 29.11.2026 mittags, S1: Senderzahlen nach dem Import 2,7 h alt): nach einem Filmlisten-Import
+    die Senderstatistik im Hintergrund neu zählen, nicht erst beim nächsten Aufruf der Ansicht oder des Exports."""
+    with _TREE_LOCK:
+        if _RECOGNITION['busy']:return False
+        _RECOGNITION['busy']=True
+    threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
+    return True
+catalog_service.AFTER_IMPORT.append(lambda:recount_recognition())
+def _tree_stale():
+    global _TREE_CACHE
+    with _TREE_LOCK:_TREE_CACHE=(float('-inf'),_TREE_CACHE[1],_TREE_CACHE[2])
+catalog_service.AFTER_GENRES.append(_tree_stale)   # 0.6.261: neue Genres sofort im Werkkatalog zählen
 def refresh_recognition():
     try:
         with db() as c:rows=catalog.recognition(c)
@@ -685,6 +742,13 @@ class Handler(BaseHTTPRequestHandler):
     def valid_host(self):return NETWORK or self.headers.get('Host')==f'127.0.0.1:{self.server.server_port}'
     def session(self):return access.cookie_token(self.headers.get('Cookie'),SESSION_COOKIE)
     def authorized(self):return not NETWORK or ACCESS.valid(self.session())
+    def kids_lock_token(self):return access.cookie_token(self.headers.get('Cookie'),kids_lock.COOKIE)
+    def kids_locked(self):
+        token=self.kids_lock_token()
+        if not token:return False
+        try:
+            with db() as c:return kids_lock.locked(c,token)
+        except Exception:return False
     def session_cookie(self,token,seconds=access.SESSION_SECONDS):
         return f'{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={seconds}'
     def timed(self,method,run):
@@ -712,6 +776,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             if path=='/':return self.send((Path(__file__).parent/'web'/'login.html').read_text().replace('__VERSION__',VERSION).encode(),ctype='text/html; charset=utf-8')
             return self.send({'error':'Anmeldung erforderlich','login':True},401)
+        # 0.6.171: ein durch die Kinderecke gesperrter Browser (kids_lock.py) darf nur noch in die Kinderecke
+        if self.kids_locked() and not kids_lock.allowed('GET',path):
+            if not path.startswith('/api/'):
+                self.send_response(302);self.send_header('Location','/kinder');self.send_header('Content-Length','0');self.send_header('Cache-Control','no-store');self.end_headers();return
+            return self.send({'error':'Die Kinderecke ist gesperrt – bitte über „Eltern“ mit der PIN entsperren','kids_locked':True},423)
         # 0.6.1: routes with a fixed address live in the route table below (routing.py); stage 'signed'
         handler=ROUTES.find('GET',path,'signed')
         if handler:return handler(self,path)
@@ -915,6 +984,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith('/api/v1/'):return self.v1('POST',urllib.parse.urlsplit(self.path).path)   # 0.6.2
         if not self.authorized():return self.send({'error':'Anmeldung erforderlich','login':True},401)
         if self.headers.get('X-Atlas-Token')!=TOKEN:return self.send({'error':'Ungültige Sitzung'},403)
+        if self.kids_locked() and not kids_lock.allowed('POST',urllib.parse.urlsplit(self.path).path):   # 0.6.171
+            return self.send({'error':'Die Kinderecke ist gesperrt – bitte über „Eltern“ mit der PIN entsperren','kids_locked':True},423)
         if self.path=='/api/archive-list-import':return self.archive_list_import()
         try:
             length=int(self.headers.get('Content-Length','0'))
@@ -1270,14 +1341,29 @@ def get_kids_css(self,path):
 def get_kids_js(self,path):
     return self.send((Path(__file__).parent/'web'/'kids.js').read_bytes(),ctype='text/javascript')
 
+def _kids_profile(self):
+    """0.6.170: gewähltes Kinderprofil aus ?profile= (bei genau einem Profil dieses); (Profil, alle Profile)."""
+    import kids_profiles
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    with db() as c:
+        found=kids_profiles.profiles(c)
+        chosen=kids_profiles.get(c,q.get('profile',[''])[0][:12]) if q.get('profile') else None
+    if chosen is None and len(found)==1:chosen=found[0]
+    return chosen,found
+
 @ROUTES.get('/api/kids')
 def get_kids(self,path):
-    import watch_state
+    import watch_state,kids_profiles
     parts={};started=time.monotonic()
-    marks=_timed(parts,'watch',lambda:watch_state.overview(ROOT).get('progress',{}))
+    profile,found=_kids_profile(self)
+    marks=_timed(parts,'watch',lambda:kids_profiles.marks(watch_state.overview(ROOT).get('progress',{}),profile))
     def abos():
-        with db() as c:return youtube_abos.kids(ROOT,c,watch=marks)
+        with db() as c:return kids_profiles.visible(youtube_abos.kids(ROOT,c,watch=marks),profile)
     data=_timed(parts,'abos',abos)
+    # 0.6.170: Kinderprofile – ab zwei Profilen fragt die Kinderecke ohne Wahl, wer schaut
+    data['profiles']=[{'id':p['id'],'name':p['name'],'color':p['color']} for p in found]
+    data['profile']=profile['id'] if profile else None
+    data['choose']=profile is None and len(found)>=2
     try:
         with db() as c:data['live_enabled']=kids_rules.live_enabled(c)   # 0.6.99
     except Exception:data['live_enabled']=False
@@ -1292,25 +1378,119 @@ def _kids_shelf():
     return kids_catalog.shelf(ROOT,db,modules=_UNIFIED_SOURCES,merge=ui_prefs.load(ROOT)['merge_duplicates'])
 
 # 0.6.99: Elternbereich der Kinderecke – Altersgrenze, Freigaben, „Wartet auf Freigabe“ (kids_rules.py)
+# 0.6.171: PIN für den Elternbereich (kids_lock.py). Die PIN steht nie in Antworten, Ereignissen oder Protokollen.
+@ROUTES.get('/api/kids-lock')
+def get_kids_lock(self,path):
+    token=self.kids_lock_token()
+    with db() as c:return self.send({'pin':kids_lock.pin_set(c),'locked':kids_lock.locked(c,token),'wait':kids_lock.wait_seconds(token or '')})
+
+@ROUTES.post('/api/kids-lock')
+def post_kids_lock(self,path,d):
+    token=self.kids_lock_token()
+    with db() as c:
+        if d.get('action')=='lock':
+            if kids_lock.locked(c,token):return self.send({'locked':True})
+            new=kids_lock.lock(c)
+            if not new:return self.send({'locked':False,'pin':False})
+            diagnostics.event('kids_locked')
+            return self.send({'locked':True},cookies=[kids_lock.cookie(new)])
+        if d.get('action')=='unlock':
+            try:kids_lock.unlock(c,token,d.get('pin'))
+            except ValueError as e:
+                diagnostics.event('kids_unlock_failed',failures=kids_lock.failures(token or ''),wait=kids_lock.wait_seconds(token or ''))
+                return self.send({'error':str(e),'wait':kids_lock.wait_seconds(token or '')},403)
+            diagnostics.event('kids_unlocked')
+            return self.send({'locked':False},cookies=[kids_lock.cookie('',0)])
+    return self.send({'error':'Unbekannte Aktion'},400)
+
+@ROUTES.post('/api/kids-pin')
+def post_kids_pin(self,path,d):
+    # Nur aus einem nicht gesperrten Browser (Sperre oben in post), im Netzwerkmodus nur angemeldet
+    try:
+        with db() as c:
+            if d.get('action')=='clear':kids_lock.clear_pin(c);action='cleared'
+            else:kids_lock.set_pin(c,d.get('pin'));action='set'
+            on=kids_lock.pin_set(c)
+    except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.event('kids_pin_changed',action=action)
+    return self.send({'pin':on})
+
+# 0.6.170: Kinderprofile (kids_profiles.py) – Elternbereich legt an, benennt, wählt Kanäle je Kind
+@ROUTES.get('/api/kids-profiles')
+def get_kids_profiles(self,path):
+    import kids_profiles
+    with db() as c:
+        found=kids_profiles.profiles(c)
+        abos=[{'id':ch['id'],'name':ch['name']} for ch in youtube_abos.kids(ROOT,c,watch={}).get('channels',[])]
+    return self.send({'profiles':found,'abos':abos,'max':kids_profiles.MAX_PROFILES,'colors':list(kids_profiles.COLORS)})
+
+@ROUTES.post('/api/kids-profiles')
+def post_kids_profiles(self,path,d):
+    import kids_profiles
+    try:
+        with db() as c:
+            if d.get('action')=='delete':result=kids_profiles.delete(c,d.get('id'));action='delete'
+            else:result=kids_profiles.save(c,d);action='save'
+            found=kids_profiles.profiles(c)
+    except ValueError as e:return self.send({'error':str(e)},400)
+    forgotten=0
+    if action=='delete' and kids_profiles.prefix(result):
+        # 0.6.172: Stände des entfernten Kindes mitlöschen (Profil 1 = bisheriger Stand bleibt)
+        forgotten=watch_state.forget_prefix(ROOT,kids_profiles.prefix(result))
+    diagnostics.event('kids_profiles_changed',action=action,profiles=len(found),hidden=len(result.get('hidden') or []),forgotten=forgotten)
+    return self.send({'profile':result,'profiles':found})
+
 @ROUTES.get('/api/kids-rules')
 def get_kids_rules(self,path):
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
     with db() as c:
         out={'summary':kids_rules.summary(c),'choices':kids_rules.choices(c)}
-        if q.get('waiting',['0'])[0]=='1':out['waiting']=kids_rules.waiting(c)
+        if q.get('waiting',['0'])[0]=='1':
+            out['waiting']=kids_rules.waiting(c)
+            # 0.6.182: lokale Familien-/Animationstitel ohne Kategorie „Kinder“ einzeln freigeben (vorsichtige Variante)
+            try:out['waiting']+=kids_catalog.local_waiting(ROOT,c,_UNIFIED_SOURCES)
+            except Exception as e:diagnostics.error('kids_local_waiting_failed',e)
     return self.send(out)
 
 @ROUTES.post('/api/kids-rules')
 def post_kids_rules(self,path,d):
+    # 0.6.189 (Mac-Prüfung 0.6.188: max_age/live → 400 UnboundLocalError 'kind', Kinderliste nicht neu): für alle Zweige gesetzt
+    kind=value=title=before=''
+    raised=False
     try:
         with db() as c:
             if 'live' in d:result={'live':kids_rules.set_live(c,d.get('live') is True)}
-            elif 'max_age' in d:result={'max_age':kids_rules.set_max_age(c,d.get('max_age'))}
-            else:result=kids_rules.choose(c,str(d.get('kind') or ''),str(d.get('id') or ''),d.get('choice'),str(d.get('title') or ''))
+            elif 'max_age' in d:
+                old_age=kids_rules.max_age(c)
+                result={'max_age':kids_rules.set_max_age(c,d.get('max_age'))}
+                raised=result['max_age']>old_age
+            else:
+                kind,value,title=str(d.get('kind') or ''),str(d.get('id') or ''),str(d.get('title') or '')
+                try:before=(c.execute('SELECT choice FROM kids_choices WHERE key=?',(kids_rules._key(kind,value),)).fetchone() or [''])[0]
+                except Exception:before=''
+                twins=kids_catalog.apply_to_twins(c,ROOT,kind,value,d.get('choice'),title) if d.get('choice') in ('allow','block','',None,'none') else 0   # 0.6.164: gleichnamige Teile mit
+                result=kids_rules.choose(c,kind,value,d.get('choice'),title)
+                if twins:result['twins']=twins
     except ValueError as e:return self.send({'error':str(e)},400)
-    catalog.invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate()
+    # 0.6.181: Freigabe bzw. zurückgenommene Sperre fügt nur Titel hinzu – bis zur neuen Liste bleibt die bisherige stehen
+    widen=('max_age' not in result and 'live' not in result and (result.get('choice')=='allow' or (not result.get('choice') and before=='block')))
+    # 0.6.183 (Mac-Prüfung 0.6.181, c): eine Sperre (oder zurückgenommene Freigabe) nimmt nur diesen Titel heraus – bis zur
+    # neuen Liste gilt die bisherige ohne ihn (vorher ~20 s Zwischenstand „14 Serien“)
+    narrow=([{'kind':kind,'id':value}] if 'max_age' not in result and 'live' not in result and (result.get('choice')=='block' or
+            (not result.get('choice') and before=='allow')) else None)
+    # 0.6.184 (Mac-Prüfung 0.6.183, a): Zurücknehmen einer Sperre bringt die eben herausgenommene Kachel sofort zurück
+    restore=[{'kind':kind,'id':value}] if widen and not result.get('choice') and before=='block' else None
+    # 0.6.188: eine lokale Kachel (tile:lokal:…) ändert weder Katalog noch gemeinsamen Index – nur die Kinderliste
+    lokal_tile=kind=='tile' and value.startswith('lokal:') and 'max_age' not in result and 'live' not in result
+    if not lokal_tile:catalog.invalidate_listings(drop=True);unified_index.invalidate()
+    # 0.6.190 (Mac-Prüfung 0.6.189: erster Abruf nach der Altersgrenze wartete 4,8 s): eine höhere Grenze fügt nur Titel hinzu –
+    # die bisherige Liste antwortet sofort, die neue kommt aus dem Hintergrund; eine niedrigere wartet bewusst (nichts Älteres zeigen)
+    if raised:widen=True
+    kids_catalog.invalidate(widen=widen,narrow=narrow,restore=restore,reason='alter' if 'max_age' in result else '')
+    if lokal_tile and result.get('choice')=='allow':kids_catalog.add_local(ROOT,db,_UNIFIED_SOURCES,value[6:])
+    if raised:kids_catalog.add_local(ROOT,db,_UNIFIED_SOURCES)   # 0.6.191: lokale Titel bis zur neuen Grenze sofort
     if result.get('choice')=='block':kids_catalog._EPISODES_SEEN.clear()   # 0.6.113: Folgen einer gesperrten Reihe nicht mehr abspielbar
-    diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück'}))
+    diagnostics.event('kids_rules_changed',**({k:result[k] for k in ('max_age','live') if k in result} or {'choice':result.get('choice') or 'zurück','restored':bool(result.get('restored')),'twins':result.get('twins') or 0}))   # 0.6.165
     return self.send(result)
 
 # 0.6.99: Kinder- und Familiensender (live_tv.kids_stations), nur wenn die Eltern es eingeschaltet haben
@@ -1320,20 +1500,121 @@ def get_kids_live(self,path):
         if not kids_rules.live_enabled(c):return self.send({'enabled':False,'stations':[]})
         return self.send({'enabled':True,'stations':kids_catalog.live(c,ROOT)})
 
+# 0.6.174 (Björn 29.11.2026): Ordner/Dateien per Auswahlfenster statt getipptem Pfad (fs_browse.py, web/folder_picker.js)
+@ROUTES.get('/api/fs-roots')
+def get_fs_roots(self,path):
+    return self.send({'roots':fs_browse.roots(),'native':fs_browse.native_available(NETWORK),'sep':os.sep})
+
+@ROUTES.get('/api/fs-list')
+def get_fs_list(self,path):
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    try:return self.send(fs_browse.listing(q.get('path',[''])[0],q.get('mode',['dir'])[0],
+                                           [e for e in q.get('ext',[''])[0].split(',') if e]))
+    except ValueError as e:return self.send({'error':str(e)},400)
+
+@ROUTES.post('/api/fs-native')
+def post_fs_native(self,path,d):
+    if not fs_browse.native_available(NETWORK):return self.send({'error':'Der Finder-Dialog geht nur auf dem Mac, auf dem MediathekAtlas läuft'},400)
+    # 0.6.187: Dialog im Hintergrund, die Seite fragt mit GET /api/fs-native?id=… nach (keine wartende Anfrage)
+    done=lambda r:diagnostics.event('fs_native_choose',chosen=bool(r.get('path')),timeout=bool(r.get('timeout')),failed=bool(r.get('error')))
+    return self.send(fs_browse.native_start('file' if d.get('mode')=='file' else 'dir',str(d.get('start') or ''),str(d.get('prompt') or '')[:120],on_done=done))
+
+@ROUTES.get('/api/fs-native')
+def get_fs_native(self,path):
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    try:job=int(q.get('id',['0'])[0])
+    except ValueError:job=0
+    result=fs_browse.native_result(job)
+    if result.get('error'):return self.send({'error':result['error']},400)
+    return self.send(result)
+
 # 0.6.151 (Björn 26.11.2026): lokale Filmarchive auf Ordnern/Freigaben – Ordner, Stand, Einlesen (lokal.py)
 @ROUTES.get('/api/lokal')
 def get_lokal(self,path):
     return self.send(lokal.state(ROOT))
 
+# 0.6.194 (Mac-Prüfung 0.6.193: im Dashboard nur die Zählzeile „Lokales Archiv: 9“): Karte „Lokale Medien“ im Katalog
+@ROUTES.get('/api/lokal-platform')
+def get_lokal_platform(self,path):
+    return self.send(lokal_platform())
+
 @ROUTES.post('/api/lokal-dirs')
 def post_lokal_dirs(self,path,d):
     # 0.6.153: Eingabefehler (relativer Pfad, Laufwerkswurzel) als Antwort, nicht als ERROR im Protokoll
-    try:folders=lokal.set_dirs(ROOT,d.get('dirs') or '')
+    # 0.6.256: optional die ausgeschlossenen Unterordner; Ausgetragenes verschwindet auch aus Verlauf, Kinderecke, Personen
+    try:folders,_,removed=lokal.apply_folders(ROOT,d.get('dirs') or '',d.get('excludes') if 'excludes' in d else None)
     except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.register_private(*lokal.excludes(ROOT))
+    purged=lokal_purge.purge(ROOT,removed,db) if removed else {}
     local_titles.invalidate();unified_index.invalidate(soft=True)
     started=lokal.start_sync(ROOT) if folders else False
-    diagnostics.event('lokal_dirs_saved',folders=len(folders))
-    return self.send({**lokal.state(ROOT),'started':started})
+    diagnostics.event('lokal_dirs_saved',folders=len(folders),started=started)
+    return self.send({**lokal.state(ROOT),'started':started,'removed':len(removed),'purged':purged})
+
+# 0.6.214 (Björn 1.12.2026, Entscheidung Schlüsselbund): Netzfreigaben durchsuchen und einbinden (netshares.py, macOS)
+@ROUTES.get('/api/netshares')
+def get_netshares(self,path):
+    return self.send(netshares.state(ROOT))
+
+@ROUTES.post('/api/netshares-discover')
+def post_netshares_discover(self,path,d):
+    servers=netshares.discover()
+    diagnostics.event('netshare_discover',servers=len(servers))
+    return self.send({'servers':servers})
+
+@ROUTES.post('/api/netshares-list')
+def post_netshares_list(self,path,d):
+    guest=d.get('guest') is True
+    try:
+        # 0.6.240: NFS-Exporte (ohne Anmeldung)
+        if d.get('protocol')=='nfs':return self.send({'host':netshares.clean_host(d.get('host')),'shares':netshares.exports(d.get('host')),'protocol':'nfs'})
+        netshares.trace_reset()
+        # 0.6.248 (Björn 1.12. 19:36): ein gescheitertes Speichern im Schlüsselbund verhindert das Auflisten nie – ein schon
+        # gespeicherter Eintrag reicht dem Server; der Hinweis kommt nur, wenn die Anmeldung danach scheitert
+        keychain_note=''
+        if not guest and d.get('password'):
+            try:netshares.save_login(d.get('host'),d.get('user'),str(d.get('password')))
+            except netshares.ShareError as e:keychain_note=str(e)
+        try:found=netshares.shares(d.get('host'),'' if guest else d.get('user'),guest)
+        except netshares.ShareError as e:
+            if keychain_note and 'Anmeldung' in str(e):raise netshares.ShareError(str(e)+' – '+keychain_note) from None
+            raise
+    except ValueError as e:
+        # 0.6.246 (Diagnose Pro 1.12.: Abbruch nach 6 s ohne jede Spur im Protokoll): Grund und Schritte festhalten
+        diagnostics.event('netshare_list_failed',reason=str(e)[:200],guest=guest,with_password=bool(d.get('password')),
+                          host=str(d.get('host') or '')[:80],system=netshares._os(),steps=netshares.trace())
+        return self.send({'error':str(e)},400)
+    diagnostics.event('netshare_listed',shares=len(found),guest=guest,system=netshares._os(),steps=netshares.trace(),keychain_failed=bool(keychain_note))
+    return self.send({'host':netshares.clean_host(d.get('host')),'shares':found,**({'keychain_note':keychain_note} if keychain_note else {})})
+
+@ROUTES.post('/api/netshares-mount')
+def post_netshares_mount(self,path,d):
+    guest=d.get('guest') is True
+    try:
+        netshares.trace_reset()
+        entry=netshares.mount(ROOT,d.get('host'),d.get('share'),'' if guest else d.get('user'),guest,protocol='nfs' if d.get('protocol')=='nfs' else 'smb')
+        current=lokal.dirs(ROOT)
+        # 0.6.253 (Björn 1.12. 20:20: „kann man noch einen Ordner noch tiefer reingehen“): add=false bindet nur ein; den
+        # Unterordner wählt danach das Auswahlfenster innerhalb der Freigabe und trägt ihn als Archivordner ein
+        if d.get('add') is not False:
+            lokal.set_dirs(ROOT,current+([entry['mountpoint']] if entry['mountpoint'] not in current else []))
+    except ValueError as e:
+        diagnostics.event('netshare_mount_failed',reason=str(e)[:200],guest=guest,protocol=d.get('protocol') or 'smb',
+                          host=str(d.get('host') or '')[:80],system=netshares._os(),steps=netshares.trace())
+        return self.send({'error':str(e)},400)
+    local_titles.invalidate();unified_index.invalidate(soft=True)
+    started=lokal.start_sync(ROOT) if d.get('add') is not False else False
+    return self.send({**lokal.state(ROOT),'netshares':netshares.state(ROOT),'mounted':entry['mountpoint'],'started':started})
+
+@ROUTES.post('/api/netshares-remove')
+def post_netshares_remove(self,path,d):
+    try:point=netshares.remove(ROOT,str(d.get('id') or ''))
+    except ValueError as e:return self.send({'error':str(e)},400)
+    # 0.6.253: auch Unterordner der Freigabe austragen (sonst blieben sie als „nicht erreichbar“ stehen)
+    removed=lokal.apply_folders(ROOT,[x for x in lokal.dirs(ROOT) if not netshares.inside(x,point)])[2]
+    if removed:lokal_purge.purge(ROOT,removed,db)
+    local_titles.invalidate();unified_index.invalidate(soft=True)
+    return self.send({**lokal.state(ROOT),'netshares':netshares.state(ROOT)})
 
 @ROUTES.post('/api/lokal-scan')
 def post_lokal_scan(self,path,d):
@@ -1342,8 +1623,75 @@ def post_lokal_scan(self,path,d):
 
 @ROUTES.post('/api/lokal-enrich')
 def post_lokal_enrich(self,path,d):
-    with SERVICE.provider_slots:result=lokal_enrichment.enrich(ROOT,str(d.get('id','')),settings(),force=d.get('force') is True)
+    # 0.6.260: ein Klick auf „Erneut abgleichen“ ist Björns Freigabe für die Onlinesuche dieses Titels
+    item=str(d.get('id',''))
+    try:lokal_enrichment.allow(ROOT,[item])
+    except Exception:pass
+    with SERVICE.provider_slots:result=lokal_enrichment.enrich(ROOT,item,settings(),force=d.get('force') is True,user=True)
     diagnostics.event('lokal_reference_check',status=result['status'],candidates=len(result.get('references',[])))
+    unified_index.invalidate(soft=True)
+    return self.send(result)
+
+# 0.6.260 (Björn 1.12.2026 22:18): nicht eindeutige lokale Dateien (z. B. Privatvideos) werden nicht von selbst online gesucht,
+# sondern stehen unter „Nicht zugeordnet“; „Online suchen“ je Datei oder Ordner gibt sie für die Warteschlange frei
+@ROUTES.get('/api/lokal-unassigned')
+def get_lokal_unassigned(self,path):
+    items=lokal_enrichment.unassigned(ROOT)
+    return self.send({'total':len(items),'items':items[:500]})
+
+@ROUTES.post('/api/lokal-online')
+def post_lokal_online(self,path,d):
+    ids=[str(x) for x in (d.get('ids') or []) if lokal.VALID_ID.fullmatch(str(x))][:2000]
+    folder=str(d.get('folder') or '')
+    if folder:ids+=[r['id'] for r in lokal_enrichment.unassigned(ROOT,folder)]
+    if not ids:return self.send({'error':'Keine Datei gewählt'},400)
+    allowed=lokal_enrichment.allow(ROOT,ids)
+    lokal_enrichment.requeue(ROOT,allowed)
+    diagnostics.event('lokal_online_allowed',items=len(allowed),folder=bool(folder))
+    unified_index.invalidate(soft=True)
+    return self.send({'allowed':len(allowed)})
+
+# 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“): Rotten Tomatoes/Metacritic aus Wikidata (CC0), zwischengespeichert
+@ROUTES.get('/api/title-ratings')
+def get_title_ratings(self,path):
+    import ratings
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);ref=q.get('imdb',[''])[0]
+    with db() as c:found=ratings.wikidata(c,ref,version=VERSION)
+    return self.send({'imdb':ref,'ratings':found})
+
+# 0.6.250 (Björn 1.12.2026: „Sammlungen von Filmen … wo es sinnvoll Sammlungen gibt“): Teile einer Filmreihe
+@ROUTES.get('/api/film-collection')
+def get_film_collection(self,path):
+    import film_collections
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);name=q.get('name',[''])[0][:200]
+    if not name.strip():return self.send({'error':'Filmreihe fehlt'},400)
+    result=film_collections.collection(ROOT,name,q.get('tmdb',[''])[0][:12],str(settings().get('tmdb') or ''))
+    return self.send(result)
+
+# 0.6.212 (Björn 1.12.2026): Ton- und Untertitelspuren einer lokalen Datei (ffprobe, zwischengespeichert)
+@ROUTES.get('/api/lokal-media')
+def get_lokal_media(self,path):
+    import lokal_details
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);item=q.get('id',[''])[0]
+    try:result=lokal_details.media(ROOT,item)
+    except ValueError as e:return self.send({'error':str(e)},404)
+    if not result.get('cached'):diagnostics.event('lokal_media_probed',audio=len(result.get('audio') or []),subtitles=len(result.get('subtitles') or []))
+    return self.send({**result,'rows':lokal_details.rows(result)})
+
+# 0.6.212 (Björn 1.12.2026: „die falschen NFO korrigieren … eine Möglichkeit, diese zu erkennen und zu korrigieren“): nur auf Klick
+@ROUTES.post('/api/lokal-nfo')
+def post_lokal_nfo(self,path,d):
+    import lokal_details
+    item=str(d.get('id',''))
+    # 0.6.215 (BEFUND-06211-06213: „keine eindeutige Zuordnung“ stand als ERROR http_post_failed im Protokoll): eine erwartete
+    # Ablehnung ist eine Antwort an die Oberfläche, kein Fehler
+    try:result=lokal_details.write_nfo(ROOT,item)
+    except ValueError as e:
+        diagnostics.event('lokal_nfo_refused',reason=str(e)[:120])
+        return self.send({'error':str(e)},400)
+    try:
+        with SERVICE.provider_slots:lokal_enrichment.enrich(ROOT,item,settings(),force=True,user=True)
+    except Exception:pass
     unified_index.invalidate(soft=True)
     return self.send(result)
 
@@ -1352,8 +1700,10 @@ def get_kids_episodes(self,path):
     import watch_state
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
     try:
-        with db() as c:return self.send(kids_catalog.episodes(ROOT,c,_kids_shelf(),q.get('source',[''])[0][:20],q.get('series',[''])[0][:200],
-                                                             watch_state.overview(ROOT).get('progress',{})))
+        import kids_profiles
+        profile,_=_kids_profile(self)
+        marks=kids_profiles.marks(watch_state.overview(ROOT).get('progress',{}),profile)
+        with db() as c:return self.send(kids_catalog.episodes(ROOT,c,_kids_shelf(),q.get('source',[''])[0][:20],q.get('series',[''])[0][:200],marks))
     except ValueError as e:return self.send({'error':str(e)},404)
 
 @ROUTES.get('/api/kids-play')
@@ -1398,10 +1748,33 @@ def get_kids_image(self,path):
         if r:
             job=json.loads(r[0])
             found=youtube_abos.poster_file(job)   # 0.6.8: Vorschaubild neben jeder fertigen Datei (auch Ansehen-Modus)
+    elif q.get('lokal'):
+        import lokal
+        # 0.6.187 (Mac-Prüfung 0.6.186): gesperrte Kinderecke (Eltern-PIN) – nur Cover von Titeln, die sie gerade zeigt
+        if self.kids_locked() and not kids_catalog.local_visible(ROOT,q['lokal'][0][:40]):return self.send({'error':'Kein Bild'},404)
+        found=lokal.poster_file(ROOT,q['lokal'][0][:40])   # 0.6.185: Cover-Datei aus dem Archivordner (nur lesen)
     if not found:return self.send({'error':'Kein Bild'},404)
     data=found.read_bytes()
+    if q.get('lokal') and not (data[:3]==b'\xff\xd8\xff' or data.startswith(b'\x89PNG') or data[8:12]==b'WEBP'):return self.send({'error':'Kein Bild'},404)
     ctype='image/png' if data.startswith(b'\x89PNG') else 'image/webp' if data[8:12]==b'WEBP' else 'image/jpeg'
     return self.send(data,ctype=ctype)
+
+@ROUTES.get('/api/sender-image',stage='signed')
+def get_sender_image(self,path):
+    # 0.6.242: Senderbild (ARD/ZDF) vom eigenen Rechner (sender_images); fehlt es, einmal holen, sonst zur Senderadresse
+    import sender_images
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    # <img> trägt den Seitenschlüssel in der Adresse (wie /api/kids-image, /api/cast-photo)
+    if not secrets.compare_digest(q.get('token',[''])[0],TOKEN):return self.send({'error':'Sitzung abgelaufen'},403)
+    url=q.get('u',[''])[0]
+    if not sender_images.allowed(url):return self.send({'error':'Kein Bild'},404)
+    hit=sender_images.cached(ROOT,url) or sender_images.fetch(ROOT,url)
+    if not hit:
+        self.send_response(302);self.send_header('Location',url);self.send_header('Content-Length','0');self.send_header('Cache-Control','no-store');self.end_headers();return
+    data,ctype=hit
+    self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(data)))
+    self.send_header('Cache-Control','private, max-age=604800');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
+    self.end_headers();self.wfile.write(data)
 
 @ROUTES.get('/api/youtube-sources')
 def get_youtube_sources(self,path):
@@ -1533,7 +1906,8 @@ def get_diagnostics(self,path):
            'samsung':lambda:samsung_tvplus.summary(ROOT),'plex':lambda:plex.state(ROOT),'servustv':lambda:servustv.state(ROOT),'redbulltv':lambda:redbulltv.state(ROOT),'dmax':lambda:dmax.state(ROOT),'filmfriend':lambda:filmfriend.state(ROOT),'dailyme':lambda:dailyme.state(ROOT),'sender_live':lambda:sender_live.summary(ROOT),'rtlplus':lambda:rtlplus.state(ROOT),
            'youtube':lambda:{**youtube.state(ROOT),'offline_switch':youtube_downloads.status(ROOT)},'youtube_abos':lambda:youtube_abos.summary(ROOT),'youtube_discover':lambda:youtube_discover.summary(ROOT),
            'live_tv':live_tv_summary,'epg':lambda:epg.summary(ROOT),'watch':lambda:watch_state.summary(ROOT),'series_autoload':series_autoload_summary,'archive_works':lambda:archive_recognition.summary(ROOT),
-           'network':lambda:{'trust_store':netcheck.ensure_trust_store(),'hosts':netcheck.probe()},'reference_share':lambda:__import__('reference_share').stats(ROOT),'cast_photos':lambda:__import__('cast_photos').store_stats(ROOT)}
+           'network':lambda:{'trust_store':netcheck.ensure_trust_store(),'hosts':netcheck.probe()},'reference_share':lambda:__import__('reference_share').stats(ROOT),'cast_photos':lambda:__import__('cast_photos').store_stats(ROOT),
+           'lokal':lambda:lokal_enrichment.diagnosis(ROOT)}   # 0.6.193 (L4)
     found=_bounded_parts(parts)
     overview=found.pop('overview')
     if not isinstance(overview,dict) or 'catalog' not in overview:overview={'catalog_error':overview}
@@ -1684,7 +2058,11 @@ def get_portal_policy(self,path):
 @ROUTES.get('/api/watch')
 def get_watch(self,path):
     # 0.5.81: Merkliste, Weiterschauen and playback positions, kept on the server (watch_state).
-    return self.send(watch_state.overview(ROOT))
+    view=watch_state.overview(ROOT)
+    # 0.6.202: Fassungen eines lokalen Films sind ein Eintrag unter Weiterschauen (zuletzt gesehene führt)
+    if any(str(e.get('key','')).startswith('lokal:') for e in view.get('continue') or []) or any(str(k).startswith('lokal:') for k in view.get('progress') or {}):
+        view=watch_state.collapse_versions(view,lokal.version_groups(ROOT))
+    return self.send(view)
 
 @ROUTES.get('/api/archive-receipts')
 def get_archive_receipts(self,path):
@@ -2395,6 +2773,11 @@ def post_candidates(self,path,d):
 
 @ROUTES.post('/api/preview')
 def post_preview(self,path,d):
+    # 0.6.176 (Mac-Prüfung 0.6.175): die Vorschau beim Öffnen von „Prüfen & zuordnen“ (auto) meldet fehlende Angaben
+    # (Serie ohne Staffel/Folge) als Hinweis statt als Fehler im Protokoll
+    if d.get('auto') is True:
+        try:return self.send({'path':str(core.target(settings()['download_dir'],d['metadata'],d['id']))})
+        except ValueError as e:return self.send({'path':'','hint':core.safe_error(e)})
     return self.send({'path':str(core.target(settings()['download_dir'],d['metadata'],d['id']))})
 
 @ROUTES.post('/api/settings')
@@ -2530,6 +2913,7 @@ def post_download(self,path,d):
     with db() as c:duplicate=c.execute("SELECT 1 FROM jobs WHERE state IN ('queued','downloading','tagging','done') AND json_extract(payload,'$.target')=? LIMIT 1",(dest,)).fetchone()
     if duplicate:raise ValueError('Dieses Ziel ist bereits in der Warteschlange oder fertig')
     j={'id':secrets.token_hex(8),'source':row,'metadata':m,'root':settings()['download_dir'],'quality':d.get('quality','best'),'target':dest,'state':'queued','received':0,'total':0}
+    if o:j['work_id']=o[0]   # 0.6.220: Werk festhalten – Angebots-IDs verschwinden mit der Filmliste (BEFUND-06219)
     put_job(j);return self.send({'ok':True})
 
 @ROUTES.post('/api/imdb-update')
@@ -2554,6 +2938,43 @@ def get_cast_photo(self,path):
     found=cast_photos.photo(ROOT,q.get('p',[''])[0])
     if not found:return self.send({'error':'Kein Foto'},404)
     return self.send(found[0],ctype=found[1])
+
+@ROUTES.get('/api/person')
+def get_person(self,path):
+    # 0.6.219 (Björn 1.12.: Personenseite nach Vorbild Infuse/Jellyfin): Lebensdaten/Titel aus dem IMDb-Archiv und dem
+    # eigenen Personenindex, Biografie/Foto von TMDB. Identität nur über die IMDb-Kennung (people.py).
+    import people
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    return self.send(people.person(ROOT,db,q.get('nm',[''])[0].strip(),' '.join(q.get('name',[''])[0].split())[:120],settings().get('tmdb',''),
+                                    tconst=q.get('tt',[''])[0].strip()))
+
+def download_nfo_roots(s=None):
+    # 0.6.220 (BEFUND-06219 D1): geschrieben wird nur im aktuellen Download- und Zwischenspeicher-Ordner, nie in Archiven
+    s=s or settings()
+    # 0.6.221 (BEFUND-06220 D5): auch die Archivordner von „Lokale Medien“ (lokal.dirs) sind tabu
+    try:local_dirs=lokal.dirs(ROOT)
+    except Exception:local_dirs=[]
+    return [x for x in (s.get('download_dir',''),s.get('cache_dir') or '') if x],[x for x in list(s.get('library_dirs') or [])+local_dirs if x]
+
+@ROUTES.post('/api/download-nfo')
+def post_download_nfo(self,path,d):
+    # 0.6.219: „NFO prüfen“ in der Downloadliste; apply=false zeigt nur, was geschähe
+    import download_nfo
+    s=settings()
+    allowed,excluded=download_nfo_roots(s)
+    with db() as c:result=download_nfo.check(c,allowed,exclude=excluded,apply=d.get('apply') is True)
+    # 0.6.220 (BEFUND-06219 D2): nur echtes Schreiben protokollieren, die Vorschau nicht
+    if result['applied'] and (result['created'] or result['updated']):diagnostics.event('download_nfo_checked',**{k:v for k,v in result.items() if k not in ('samples','at')},manual=True)
+    return self.send(result)
+
+@ROUTES.get('/api/work-item')
+def get_work_item(self,path):
+    # 0.6.219: ein Katalogfilm als Kachel-Eintrag (Personenseite öffnet daraus die Filmseite)
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    with db() as c:
+        entry=catalog.item(c,c.execute('SELECT * FROM works WHERE id=?',(q.get('id',[''])[0],)).fetchone())
+    if not entry:return self.send({'error':'Titel nicht mehr im Katalog'},404)
+    return self.send({'item':entry})
 
 @ROUTES.post('/api/artwork-priority')
 def post_artwork_priority(self,path,d):
@@ -2673,7 +3094,14 @@ def post_retry(self,path,d):
 
 @ROUTES.post('/api/watch-progress')
 def post_watch_progress(self,path,d):
-    result=watch_state.progress(ROOT,d.get('key'),d.get('pos'),d.get('duration'),d.get('done') is True,d.get('info'))
+    key=d.get('key')
+    if d.get('kids_profile') not in (None,''):
+        # 0.6.170: Kinderecke mit Profil – eigener Stand je Kind (kids_profiles.key)
+        import kids_profiles
+        with db() as c:profile=kids_profiles.get(c,d.get('kids_profile'))
+        if profile is None:return self.send({'error':'Unbekanntes Kinderprofil'},400)
+        key=kids_profiles.key(profile,key)
+    result=watch_state.progress(ROOT,key,d.get('pos'),d.get('duration'),d.get('done') is True,d.get('info'))
     # 0.6.94: zu Ende gesehen → angefangene Serie gleich prüfen (series_autoload, sonst spätestens nach einer Minute)
     if result.get('done'):SERVICE.subscription_wake.set()
     return self.send(result)
@@ -2687,7 +3115,13 @@ def post_watch_mark(self,path,d):
 
 @ROUTES.post('/api/watch-forget')
 def post_watch_forget(self,path,d):
-    return self.send(watch_state.forget(ROOT,d.get('key')))
+    key=d.get('key');result=watch_state.forget(ROOT,key)
+    # 0.6.202: ein lokaler Film mit mehreren Fassungen ist ein Eintrag – „Entfernen“ nimmt alle Fassungen aus Weiterschauen
+    if isinstance(key,str) and key.startswith('lokal:'):
+        groups=lokal.version_groups(ROOT);tile=groups.get(key[6:],key[6:])
+        for fid in [f for f,t in groups.items() if t==tile]+[tile]:
+            if 'lokal:'+fid!=key:watch_state.forget(ROOT,'lokal:'+fid)
+    return self.send(result)
 
 @ROUTES.post('/api/storage-settings')
 def post_storage_settings(self,path,d):
@@ -2778,7 +3212,7 @@ def post_job_remove(self,path,d):
 
 # 0.5.73: the page's own scripts, also reachable as /code/<name> (see web/app.js)
 STREAM_RANGE_SPAN=1<<40   # Länge des umgewandelten Stroms ist vorab unbekannt (206 nach einer Byte-Anfrage, s. stream)
-SCRIPTS=('/app.js','/direct_start.js','/player.js','/pluto.js','/portal_categories.js','/portal_panel.js','/admin.js','/display.js','/justwatch.js','/rakuten.js','/joyn.js','/toggo.js','/plex.js','/servustv.js','/redbulltv.js','/dmax.js','/filmfriend.js','/dailyme.js','/rtlplus.js','/youtube.js','/youtube_abos.js','/youtube_discover.js','/kids_parents.js','/abo_shelf.js','/netzkino.js','/video_audit.js','/netzkino_detail.js','/netzkino_downloads.js','/unified_catalog.js','/portal_title.js','/offline_button.js','/live_tv.js','/backups.js','/series_autoload.js','/lokal_archive.js','/titleview.js','/watchlist.js','/storage.js','/storage_locations.js','/system.js','/crunchyroll.js','/watch_mode.js')
+SCRIPTS=('/app.js','/direct_start.js','/player.js','/pluto.js','/portal_categories.js','/portal_panel.js','/admin.js','/display.js','/justwatch.js','/rakuten.js','/joyn.js','/toggo.js','/plex.js','/servustv.js','/redbulltv.js','/dmax.js','/filmfriend.js','/dailyme.js','/rtlplus.js','/youtube.js','/youtube_abos.js','/youtube_discover.js','/kids_parents.js','/abo_shelf.js','/netzkino.js','/video_audit.js','/netzkino_detail.js','/netzkino_downloads.js','/unified_catalog.js','/portal_title.js','/offline_button.js','/live_tv.js','/backups.js','/series_autoload.js','/lokal_archive.js','/rating_icons.js','/titleview.js','/watchlist.js','/storage.js','/storage_locations.js','/folder_picker.js','/system.js','/crunchyroll.js','/watch_mode.js')
 
 class Server(ThreadingHTTPServer):
     # 0.5.73: the page opens some twenty connections at once (one per script, HTTP/1.0). With the default
@@ -2827,7 +3261,7 @@ if __name__=='__main__':
         PLANNER[0]=platform_registry.start_background(platform_context(),STOP,
             extra_catalog=[planner.CatalogJob('samsung',samsung_tvplus),planner.CatalogJob('youtube_abos',youtube_abos),planner.CatalogJob('epg',epg),planner.CatalogJob('lokal',lokal)],
             extra_enrichment=[planner.EnrichJob('archive',archive_recognition.background_pending(db),archive_recognition.enrich),
-                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich)])   # 0.6.151
+                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich,gap=2.0)])   # 0.6.151
     if not os.environ.get('MEDIATHEKATLAS_DISABLE_BACKGROUND'):
         portal_control.Scheduler(db,STOP).start()
         # 0.6.35: Die Erkennung (viele Schreibzugriffe) startet erst, wenn der einmalige Index steht.
@@ -2861,10 +3295,37 @@ if __name__=='__main__':
                 # 0.6.152: Sender pausiert/Stundenlimit erreicht → nach 10 min erneut statt erst nach einer Stunde
                 if STOP.wait(600 if kids_catalog.LAST_FETCH.get('stopped') else 3600):return
         threading.Thread(target=prewarm_listing,daemon=True,name='catalog_listing_prewarm').start()
+        # 0.6.215 (BEFUND-06214 A3): eigene Netzfreigaben gleich beim Start und danach alle 10 min wieder verbinden (Ruhezustand,
+        # Netzwechsel) – nicht erst vor dem nächsten Einlesen (bis zu 6 h offline)
+        def netshares_keepalive():
+            if STOP.wait(5):return
+            while True:
+                try:
+                    if netshares.load(ROOT):netshares.ensure(ROOT)
+                except Exception as e:diagnostics.error('netshare_keepalive_failed',e)
+                if STOP.wait(netshares.KEEPALIVE_SECONDS):return
+        threading.Thread(target=netshares_keepalive,daemon=True,name='netshares_keepalive').start()
         # 0.6.99: Altersfreigaben (FSK) erkannter Werke aus Wikidata für die Kinderecke
+        # 0.6.184: auch die IMDb-Nummern lokaler Filme/Serien (Björn: „Die Unglaublichen … keine FSK“)
+        def lokal_ages(ages):
+            # 0.6.188 (Mac-Prüfung 0.6.187: Abruf wartete 32 s nach der Wikidata-Runde): kein invalidate – der Stempel der
+            # Kinderecke sieht neu aufgenommene lokale Titel und übernimmt sie gebündelt
+            return lokal_enrichment.store_wiki_ages(ROOT,ages)
+        kids_rules.EXTRA_SOURCES[:]=[(lambda all_refs=False:lokal_enrichment.wiki_refs(ROOT,all_refs=all_refs),lokal_ages)]
         threading.Thread(target=kids_rules.loop,args=(db,STOP,VERSION,diagnostics.event,diagnostics.error),
                          kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='kids_ages').start()
         threading.Thread(target=IMDB.loop,daemon=True,name='imdb_archive').start()
+        # 0.6.219: Personenindex (Mitwirkende der Katalogtitel) für die Personenseite, inkrementell im Hintergrund
+        import people
+        threading.Thread(target=people.index_loop,args=(ROOT,db,STOP),daemon=True,name='people_index').start()
+        # 0.6.249 (Björn 1.12. 19:37): Ton-/Untertitelspuren des lokalen Archivs lesen, fehlende Spurangaben in vorhandene NFO
+        import lokal_tracks
+        threading.Thread(target=lokal_tracks.loop,args=(ROOT,STOP,diagnostics.event,diagnostics.error),
+                         kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='lokal_tracks').start()
+        # 0.6.219: NFO fertiger Film-Downloads anlegen bzw. um die heutige Erkennung ergänzen (download_nfo.py), täglich
+        import download_nfo
+        threading.Thread(target=download_nfo.loop,args=(db,STOP,download_nfo_roots,diagnostics.event,diagnostics.error),
+                         kwargs={'ready':lambda:getattr(SERVICE,'heals_done',None) is None or SERVICE.heals_done.is_set()},daemon=True,name='download_nfo').start()
         # Weekly verified catalog.db snapshot, 4 automatic ones kept (0.5.56).
         threading.Thread(target=db_backup.loop,args=(ROOT,STOP,diagnostics.event,diagnostics.error),daemon=True,name='db_backup').start()
         threading.Thread(target=ENCODER.loop,args=(STOP,),daemon=True,name='encoder').start()

@@ -18,6 +18,19 @@
   const call = path => window.api(path);
   const posterOkay = v => typeof v === 'string' && /^https:\/\/[a-z0-9.-]+\//i.test(v) && !/[\s<>'"]/.test(v);
   const local = (kind, id) => '/api/kids-image?' + new URLSearchParams({[kind]: id, token: pageToken()});
+  // 0.6.187: Cover-Datei eines lokalen Titels aus dem Archivordner (lokal.local_poster, /api/kids-image?lokal=…)
+  const LOKAL_ID = /^[fse][0-9a-f]{20}$/;
+  const lokalArt = item => {
+    const raw = ((item?.offers || [item]).find(o => o && o.source === 'lokal' && /^\/api\/kids-image\?lokal=/.test(o.raw?.local_poster || '')) || {}).raw;
+    const id = raw ? String(raw.local_poster).split('=').pop() : '';
+    return LOKAL_ID.test(id) ? local('lokal', id) : '';
+  };
+  // 0.6.217 (BEFUND-06216 B1: Senderbild nur Textkachel): wie die Filmliste (makeCard) das erste Bild aller Angebote, nicht nur des
+  // ersten – das Senderbild steht beim Mediatheken-Angebot, vorne kann ein Anbieter ohne Bild stehen
+  const offerArt = item => { const list = (item?.offers && item.offers.length ? item.offers : [item]).filter(Boolean);
+    return ((list.find(o => o.source !== 'youtube' && posterOkay(o.poster)) || list.find(o => posterOkay(o.poster)) || {}).poster) || ''; };
+  const art = item => posterOkay(item?.poster) ? item.poster : offerArt(item) || lokalArt(item);
+  const refArt = e => posterOkay(e?.poster) ? e.poster : e?.ref?.job ? local('job', e.ref.job) : LOKAL_ID.test(String(e?.ref?.lokal || '')) ? local('lokal', e.ref.lokal) : '';
   const clock = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' Std. ' + m + ' Min.' : m ? m + ' Min.' : ''; };
   const NAMES = {mediatheken: 'ARD, ZDF & Co.', lokal: 'Lokales Archiv', netzkino: 'Netzkino', pluto: 'Pluto TV', justwatch: 'JustWatch TV', rakuten: 'Rakuten TV',
     youtube: 'YouTube', joyn: 'Joyn', toggo: 'TOGGO', crunchyroll: 'Crunchyroll', plex: 'Plex', servustv: 'ServusTV', redbulltv: 'Red Bull TV', dmax: 'DMAX & TLC', filmfriend: 'filmfriend', dailyme: 'dailyme TV', rtlplus: 'RTL+', download: 'Offline'};
@@ -86,8 +99,14 @@
     const fallback = make('span', 'wm-fallback', (o.title || '?').trim().slice(0, 40));
     art.append(fallback);
     if (o.image) {
-      const img = make('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.src = o.image;
-      img.onload = () => fallback.remove(); img.onerror = () => img.remove(); art.append(img);
+      const img = make('img'); img.alt = ''; img.loading = o.eager ? 'eager' : 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+      // 0.6.219 (BEFUND-06218 Z2: Suchtreffer-Bild 6 s hinter ~170 Startseitenbildern): Suchtreffer laden zuerst
+      if (o.eager) img.fetchPriority = 'high';
+      img.src = (window.atlasArtUrl||(u=>u))(o.image);
+      img.onload = () => fallback.remove();
+      // 0.6.217 (BEFUND-06216 B1): ein Bild, das nicht lädt, steht in der Diagnose (Rechner der Adresse), statt still zu verschwinden
+      img.onerror = () => { img.remove(); try { window.atlasReportError?.('Ansehen-Modus: Bild nicht geladen (' + new URL(o.image, location.href).host + ')'); } catch (e) { /* ohne Meldung */ } };
+      art.append(img);
     }
     if (o.badge) art.append(make('span', 'wm-badge' + (o.badge === 'NEU' ? ' wm-new' : o.badge === 'LIVE' ? ' wm-live' : o.badge === '⬇ GELADEN' ? ' wm-local' : ''), o.badge));
     if (o.time) art.append(make('span', 'wm-time', o.time));
@@ -98,16 +117,16 @@
     b.onclick = o.action;
     return b;
   }
-  const fromCatalog = item => tile({
-    title: item.title, image: posterOkay(item.poster) ? item.poster : '', shape: 'poster', hover: 'ℹ', badge: item.local ? '⬇ GELADEN' : '',
+  const fromCatalog = (item, eager) => tile({
+    title: item.title, image: art(item), shape: 'poster', hover: 'ℹ', badge: item.local ? '⬇ GELADEN' : '', eager: eager === true,
     sub: [NAMES[item.source] || item.source, item.year, item.kind === 'series' || item.series_parent ? 'Serie' : null].filter(Boolean).join(' · '),
     action: () => openCatalog(item)});
   const fromContinue = e => tile({
-    title: e.title, shape: 'wide', image: posterOkay(e.poster) ? e.poster : e.ref?.job ? local('job', e.ref.job) : '',
+    title: e.title, shape: 'wide', image: refArt(e),
     sub: [NAMES[e.source] || '', e.duration ? 'noch ' + clock(e.duration - e.pos) : ''].filter(Boolean).join(' · '),
     progress: e.duration ? e.pos / e.duration : 0, action: () => resume(e)});
   const fromMarked = e => tile({
-    title: e.title, shape: 'poster', image: posterOkay(e.poster) ? e.poster : '', hover: 'ℹ',
+    title: e.title, shape: 'poster', image: refArt(e), hover: 'ℹ',
     sub: [NAMES[e.source] || '', e.year].filter(Boolean).join(' · '), action: () => openEntry(e)});
   const fromOffline = v => tile({
     title: v.title, shape: 'wide', image: v.local_poster ? local('job', v.job) : v.poster, badge: v.new ? 'NEU' : '',
@@ -225,21 +244,21 @@
     actions.append(play);
     if (pick.info) { const info = make('button', 'wm-secondary', 'ℹ Mehr Infos'); info.type = 'button'; info.onclick = pick.info; actions.append(info); }
     text.append(actions);
-    if (pick.image) { const art = make('img', 'wm-hero-poster'); art.alt = ''; art.src = pick.image; art.referrerPolicy = 'no-referrer'; art.onerror = () => art.remove(); box.append(art); }
+    if (pick.image) { const art = make('img', 'wm-hero-poster'); art.alt = ''; art.src = (window.atlasArtUrl||(u=>u))(pick.image); art.referrerPolicy = 'no-referrer'; art.onerror = () => art.remove(); box.append(art); }
     box.append(text);
     return box;
   }
   function heroPick(start) {
     const cont = (S.watch?.continue || [])[0];
-    if (cont) return {eyebrow: 'Weiterschauen', title: cont.title, image: posterOkay(cont.poster) ? cont.poster : cont.ref?.job ? local('job', cont.ref.job) : '',
+    if (cont) return {eyebrow: 'Weiterschauen', title: cont.title, image: refArt(cont),
       facts: [NAMES[cont.source], cont.duration ? 'noch ' + clock(cont.duration - cont.pos) : ''].filter(Boolean).join(' · '),
       progress: cont.duration ? cont.pos / cont.duration : 0, playLabel: '▶ Fortsetzen', play: () => resume(cont), info: cont.source && cont.source !== 'download' ? () => openEntry(cont) : null};
     const abos = S.home?.abos || {videos: [], channels: []};
     const fresh = abos.videos.find(v => v.new);
     if (fresh) return {eyebrow: 'Neu aus deinen Abos · ' + ((abos.channels.find(c => c.id === fresh.abo) || {}).name || 'YouTube'), title: fresh.title,
       image: fresh.poster ? local('job', fresh.job) : '', facts: [clock(fresh.duration), 'offline gespeichert'].filter(Boolean).join(' · '), play: () => playJobId(fresh.job, fresh.title)};
-    const film = (start?.movies || []).find(r => posterOkay(r.poster)) || (start?.movies || [])[0];
-    if (film) return {eyebrow: 'Neu im Katalog · ' + (NAMES[film.source] || film.source), title: film.title, image: posterOkay(film.poster) ? film.poster : '',
+    const film = (start?.movies || []).find(r => art(r)) || (start?.movies || [])[0];
+    if (film) return {eyebrow: 'Neu im Katalog · ' + (NAMES[film.source] || film.source), title: film.title, image: art(film),
       facts: [film.year, (film.genres || []).slice(0, 2).join(', '), film.offers && film.offers.length > 1 ? 'bei ' + film.offers.length + ' Anbietern' : NAMES[film.source]].filter(Boolean).join(' · '),
       text: film.description, playLabel: '▶ Ansehen', play: () => openCatalog(film), info: () => openCatalog(film)};
     return null;
@@ -249,9 +268,14 @@
   async function viewStart(main, seq) {
     if (!S.start) {
       const [movies, series] = await Promise.all([unified('movies').catch(() => null), unified('series').catch(() => null)]);
-      S.start = {movies: movies?.rows || [], series: series?.rows || [], counts: movies?.data?.counts || {}, names: movies?.data?.names || {}, perSource: {}};
+      S.start = {movies: movies?.rows || [], series: series?.rows || [], counts: movies?.data?.counts || {}, names: movies?.data?.names || {}, perSource: {}, local: {movies: [], series: []}};
+      // 0.6.182 (Björn 29.11.2026: lokale Serien und Filme auch im Ansehen-Modus): eigene Reihen „Lokale Medien“
+      if ((S.start.counts.lokal || 0) > 0 || (series?.data?.counts?.lokal || 0) > 0) {
+        const [lm, ls] = await Promise.all([unified('movies', {only: 'lokal'}).catch(() => null), unified('series', {only: 'lokal'}).catch(() => null)]);
+        S.start.local = {movies: (lm?.rows || []).slice(0, 30), series: (ls?.rows || []).slice(0, 30)};
+      }
       // Je Anbieter mit Titeln eine eigene Reihe (höchstens acht, die größten zuerst).
-      const sources = Object.entries(S.start.counts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const sources = Object.entries(S.start.counts).filter(([src, n]) => n > 0 && src !== 'lokal').sort((a, b) => b[1] - a[1]).slice(0, 8);
       await Promise.all(sources.map(async ([src]) => {
         try { S.start.perSource[src] = (await unified('movies', {only: src})).rows.slice(0, 30); } catch (e) { /* Reihe entfällt */ }
       }));
@@ -267,6 +291,8 @@
     parts.push(row('Neu aus deinen Abos', fresh.slice(0, 30).map(v => fromAbo(v, abos.channels)), () => setTab('offline')));
     parts.push(row('Meine Merkliste', (S.watch?.marked || []).map(fromMarked), () => setTab('marked')));
     parts.push(row('Offline gespeichert', (S.home?.offline || []).slice(0, 30).map(fromOffline), () => setTab('offline')));
+    parts.push(row('Lokale Medien · Filme', S.start.local.movies.map(fromCatalog), () => { S.genre = ''; S.only = 'lokal'; setTab('movies'); }));
+    parts.push(row('Lokale Medien · Serien', S.start.local.series.map(fromCatalog), () => { S.genre = ''; S.only = 'lokal'; setTab('series'); }));
     parts.push(row('Live-TV', liveFavourites(stations).slice(0, 30).map(fromStation), () => setTab('live')));
     parts.push(row('Neue Filme', S.start.movies.slice(0, 30).map(fromCatalog), () => setTab('movies')));
     parts.push(row('Neue Serien', S.start.series.slice(0, 30).map(fromCatalog), () => setTab('series')));
@@ -336,8 +362,9 @@
     const [m, s] = await Promise.all([unified('movies', {q: S.query, sort: 'title'}).catch(() => null), unified('series', {q: S.query, sort: 'title'}).catch(() => null)]);
     if (seq !== S.seq) return;
     const stations = (S.stations || []).filter(st => st.name.toLowerCase().includes(S.query.toLowerCase()));
-    const parts = [m?.rows.length ? grid('Filme', m.rows.map(fromCatalog), m.data.total + ' Treffer') : null,
-      s?.rows.length ? grid('Serien', s.rows.map(fromCatalog), s.data.total + ' Treffer') : null,
+    const hit = (row, i) => fromCatalog(row, i < 24);
+    const parts = [m?.rows.length ? grid('Filme', m.rows.map(hit), m.data.total + ' Treffer') : null,
+      s?.rows.length ? grid('Serien', s.rows.map(hit), s.data.total + ' Treffer') : null,
       stations.length ? grid('Live-Sender', stations.slice(0, 12).map(fromStation)) : null].filter(Boolean);
     main.replaceChildren(...(parts.length ? parts : [empty('Nichts gefunden für „' + S.query + '“.')]));
   }

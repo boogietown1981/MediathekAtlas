@@ -57,6 +57,29 @@ def norm(s):
     return ' '.join(re.sub(r'[^\w]+',' ',unicodedata.normalize('NFKC',s or '').casefold().replace('&',' und ')).split())
 def number(s):return None if s in (None,'\\N','') else int(s)
 
+# 0.6.246 (probe_06245_erkennung: DW-Beiträge „Deutschland“, 7–17 min, als IMDb tt4445154 „Deutschland 83“, Folgen 42 min,
+# erkannt – der Name kam nur über einen Kurznamen im Archiv): ein Sendername, der nur der Anfang des IMDb-Titels ist (weder
+# Haupt- noch Originaltitel), zählt nur, wenn die Laufzeit zur IMDb-Folgenlaufzeit passt. Beides zusammen ist das sichere
+# Merkmal; ein gleichnamiger Titel oder eine passende Laufzeit allein ändern nichts.
+SHORT_NAME_LOW=.5
+SHORT_NAME_HIGH=2.5
+def short_name_contradiction(name,basics,duration):
+    """True, wenn name nur ein Kurzname des IMDb-Titels basics (primaryTitle/originalTitle/runtimeMinutes) ist und die Dauer
+    des Angebots nicht zur Folgenlaufzeit passt (< SHORT_NAME_LOW oder > SHORT_NAME_HIGH mal)."""
+    try:
+        minutes=int(basics['runtimeMinutes'] or 0);duration=float(duration or 0)
+    except (TypeError,ValueError,KeyError,IndexError):return False
+    if not (1<=minutes<=240 and duration>0):return False
+    q=norm(name)
+    titles={norm(basics['primaryTitle']),norm(basics['originalTitle'])}-{''}
+    if not q or q in titles:return False
+    # 0.6.247 (BEFUND-06246: „Terra X“ → „Terra X – Rätsel alter Weltkulturen“, „Deville“ → „Deville Late Night“, „krass nass!“,
+    # „Einsame Herzen (Lonely Hearts)“ sind dieselben Sendungen mit Untertitel – 972 Terra-X-Werke wären zerfallen): nur ein
+    # reiner Nummern-Zusatz („Deutschland 83/86/89“) macht aus dem Kurznamen ein anderes Werk
+    if not any(t.startswith(q+' ') and re.fullmatch(r'\d{1,4}',t[len(q)+1:]) for t in titles):return False
+    ratio=duration/(minutes*60)
+    return ratio<SHORT_NAME_LOW or ratio>SHORT_NAME_HIGH
+
 NUMBERING=re.compile(r'(?i)\bS\d{1,3}[ /._-]*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b|\b(?:Staffel\s*\d+\W{0,3})?(?:Folge|Episode)\s*\d+(?:\s*/\s*\d+)?\b')
 
 def episode_name(raw):
@@ -148,6 +171,13 @@ AIR_DATE=re.compile(r'(?<![\d.])([0-3]?\d)\.([01]?\d)\.(\d{2}|(?:19|20)\d{2})(?!
 # Daily soaps count their episodes through: "Folge 4556", "Folge (4612)", "Sturm der Liebe (4602)", "… | Folge 1562".
 # 0.6.71 (Mac-Prüfung 0.6.70): repeats on ONE are titled „Episode 1140“ (934 open Sturm-der-Liebe episodes).
 ABSOLUTE_NUMBER=re.compile(r'(?i)\b(?:Folge|Episode)\s*\(?\s*(\d{1,5})\s*\)?(?!\s*/)|^[^()]{2,80}\((\d{3,5})\)\s*$')
+
+def _row_value(r,k):
+    try:return r[k]
+    except (KeyError,IndexError,TypeError):return None
+
+PLACEHOLDER_EPISODE=re.compile(r'(?i)^episode\s*#\s*\d')
+STALE_PLACEHOLDER_YEARS=15
 
 def numbered_title(e,row,meta):
     """IMDb's episode title; for a placeholder ("Episode #1.4556") the broadcaster's name or "Folge N"."""
@@ -583,6 +613,11 @@ class Archive:
                     named=not own.startswith('Folge ')
                     if not named or self._lookup('SELECT 1 FROM names WHERE name=? AND tconst=? LIMIT 1',(norm(own),found[0]['tconst']),('episode_name',norm(own),found[0]['tconst'])):
                         eps=found;number_fallback=True
+        # 0.6.202/0.6.203 (Mac-Probe 06202, BEFUND-06202 Weg 0.6.183 → 0.6.202: ZDF-Making-ofs „Backstage“ als IMDb „Backstage“
+        # 1999–2000 „Episode #1.n“ bestätigt – auch über die Folgenliste, nicht nur Staffel/Folge): eine Platzhalter-Folge einer seit
+        # über 15 Jahren beendeten Reihe ohne echte Folgentitel bestätigt auf keinem Weg etwas
+        if len(eps)==1 and PLACEHOLDER_EPISODE.match(_row_value(eps[0],'primaryTitle') or '') and self.stale_placeholder_series(series,row):
+            eps=[];number_fallback=False
         out={}
         if len(eps)==1:
             e=eps[0];season=e['seasonNumber'];episode=e['episodeNumber']
@@ -670,6 +705,22 @@ class Archive:
         rows=self._lookup('SELECT seasonNumber,MAX(episodeNumber) top FROM title_episode WHERE parentTconst=? AND seasonNumber IS NOT NULL GROUP BY seasonNumber LIMIT 2',
                           (series,),('seasons',series))
         return len(rows)==1 and rows[0]['seasonNumber']==1 and (rows[0]['top'] or 0)>=100
+    def stale_placeholder_series(self,series,row=None,year=None):
+        """0.6.202: True if IMDb names (almost) all episodes of the series only „Episode #s.e“ and the series ended more
+        than STALE_PLACEHOLDER_YEARS before the broadcast (offer timestamp or ``year``): its numbers alone prove no episode."""
+        if year is None:
+            # 0.6.203: ohne Sendezeit (Angebot ohne timestamp) gilt das laufende Jahr – ein Mediathek-Angebot läuft jetzt
+            try:year=time.gmtime(int((row or {}).get('timestamp'))).tm_year
+            except (TypeError,ValueError,OverflowError,OSError):year=time.gmtime().tm_year
+        info=self._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(series,),('series_years',series))
+        if not info:return False
+        # ohne Endjahr läuft die Reihe noch (Sturm der Liebe: nur „Episode #1.n“, seit 2005) – nie veraltet
+        ended=info[0]['endYear']
+        if not ended or year-ended<=STALE_PLACEHOLDER_YEARS:return False
+        rows=self._lookup("SELECT COUNT(*) n,SUM(b.primaryTitle LIKE 'Episode #%') p FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=?",
+                          (series,),('placeholder_share',series))
+        n=(rows[0]['n'] or 0) if rows else 0;p=(rows[0]['p'] or 0) if rows else 0
+        return n>0 and p*10>=n*9
     def has_episodes(self,series):
         return bool(self._lookup('SELECT 1 FROM title_episode WHERE parentTconst=? LIMIT 1',(series,),('has_episodes',series)))
     def series_has_episodes(self,meta):
@@ -763,7 +814,10 @@ class Archive:
             if kind=='movie' and h['runtimeMinutes'] and row.get('duration'):
                 delta=abs(h['runtimeMinutes']*60-row['duration']);m['runtime_agrees']=delta<=max(300,h['runtimeMinutes']*6);m['runtime_mismatch']=not m['runtime_agrees']
             if kind=='series':m.update(self._episode(row,meta,h['tconst'],title))
-            if kind=='series' and not m.get('episode_verified') and self.old_miniseries(h['tconst'],row):
+            if kind=='series' and not m.get('episode_verified') and short_name_contradiction(title,h,row.get('duration')):
+                m.update(identity_contradicted=True,confidence='possible',
+                         reason='Nur Kurzname der IMDb-Reihe „%s“ und Laufzeit passt nicht; nur mit bestätigter Folge'%h['primaryTitle'])
+            elif kind=='series' and not m.get('episode_verified') and self.old_miniseries(h['tconst'],row):
                 # 0.6.77 (Mac-Abfrage Runde 3): KiKA „stark!“ (2026, „S13/E05“) took IMDb „Stark“, a 3-part
                 # miniseries of 1993, from the title alone. Such a series needs an episode of its own as proof.
                 m.update(identity_contradicted=True,confidence='possible',

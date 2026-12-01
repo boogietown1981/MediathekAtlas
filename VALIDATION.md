@@ -1,5 +1,345 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.264 – Korrekturen Mac-Befund 0.6.263 (1. Dezember 2026)
+- Cloud: test_v06264 (abgeleitetes Genre breitet sich nicht aus, Widerspruch Kennung/abgeleitet, Sammelthemen, eigene Quelle + Rücknahme; Folgen-Kennzeichen bleibt an der Folge, Sendungs-Kennzeichen für die Reihe; Vorrang ohne Wortliste; Filter-Listen verworfen), volle Suite, Node-, Klicktests.
+- Mac: reihe_wenige_einhellig (Zahl, Stichproben; erwartet deutlich weniger als 2.002), Klassik ohne Kinder, Anna in den ersten Stunden, Filter = Baum direkt nach Nachtrag.
+
+## 0.6.263 – Nacharbeit Mac-Befund 0.6.262 (1. Dezember 2026)
+- Cloud: test_v06263 (Filter „Ohne Genre“/„einzelne Folgen“ mit 5.000-Folgen-Reihe < 2 s und gleich wie tree(); Celebrate Culture, widersprüchliche Folgen, Riesenreihe und Sammelthema bleiben offen; ARD-Reihenfolge; jahrloser IMDb-Eintrag), volle Suite, Node-, Klicktests.
+- Mac: Filter „Ohne Genre“ Reihen erster Aufruf (Sekunden), Zahl reihe_wenige_einhellig mit Stichproben, „einzelne Folgen“ vorher/nachher (395), Celebrate Culture, Anna im ersten Lauf, How to Tatort.
+
+## 0.6.262 – Genre-Rückfall Wikidata/ARD, Reihen-Genre für Folgen (1. Dezember 2026)
+- Cloud: test_v06262 (Genre-Zuordnung nur bekannte, mehrdeutige Kennung, Abfrageform, Kandidaten/Eintragen/Merker, vorhandene Regie bleibt, gescheiterter Stapel nicht gemerkt; ARD-Felder, Reihe bekommt „Kinder“ einmal je Reihe, Kinderecke-Quelle abgeleitet, Stundenlimit ohne Merker; Reihenkennung mit Kurzbeitrag-Ausnahme), volle Suite, Node-, Klicktests. Wikidata und ARD sind aus der Cloud gesperrt – echte Abfragen nicht geprüft.
+- Mac: Ereignisse catalog_genres_wikidata/catalog_genres_ard_kids an Kopie (Zahlen, Stichproben), Anna im Land der tausend Seen „Kinder“ + Zielgruppe, Billy Kuckuck Filmreihe/Wikipedia, Werkkatalog-Zahlen vorher/nachher.
+
+## 0.6.261 – Teile eines Titels, „Ohne Genre“, Genre-Nachtrag sichtbar (1. Dezember 2026)
+- Cloud: test_v06261 (Teile nummeriert/benannt/mit Fassungen/CD1-CD2, Zweifelsfälle getrennt, echtes Einlesen mit Titelseite und Weiterschauen; Kurzbeitrag ohne Erzählgenre, Kinderserie gleich lang mit Genre; Werkkatalog-Zählung und Filter; Status und Neuzählung; H1–H3), lokal_parts.cjs (Bildschirmfoto geprüft), lokal_unassigned.cjs, volle Suite, Node-, Klicktests.
+- Mac: Four-Seasons-Kachel am echten Archiv (Kopie), Werkkatalog „Ohne Genre“ Filme/Reihen und „einzelne Folgen“ an Kopie von Björns Datenordner, Zahl kurzbeitrag_ohne_fiktion, H1-Fälle (Kopflos, Nobody) nach Einlesen.
+
+## 0.6.260 – Lokal nur Eindeutiges online, NFO nur für Erkanntes (1. Dezember 2026)
+- Cloud: test_v06260 (Regel mit Archiv-Attrappe, Kamera-/Datumsnamen, Privatvideo ohne Abfrage bis zum Klick, Ordner-Klick, Titelseiten-Klick, zugeordneter Titel bleibt, früherer Bericht bleibt erhalten, Freigabe weg mit Ordner; Download-/Archiv-NFO nur mit Kennung; G2, Kopfzeile, Reise; Export-Schwärzung), Klicktest „Nicht zugeordnet“, volle Suite, Node-, Klicktests.
+- Mac: probe_06260_eindeutig.py an Kopie von Björns Datenordner mit IMDb-Archiv (zugeordnete ohne Verlust; Zahl „wird nicht zugeordnet“); 0.6.260 an Kopie: Gruppe „Nicht zugeordnet“, „Online suchen“ je Datei/Ordner, Download ohne Kennung ohne NFO, YouTube mit NFO; probe_06258_genres.py erneut (G2).
+
+## 0.6.259 – Wertungs-Symbole, Genre G1/G2, Datenschutz-Rest (1. Dezember 2026)
+- Cloud: test_v06259, test_v06258, rating_icons.cjs (Bildschirmfoto geprüft), volle Suite, Node-, Klicktests.
+- Mac: Titelseite eines Films mit Wikidata-Wertungen (z. B. „Marvel's The Avengers“) in Chrome ansehen; probe_06258_genres.py erneut (keine Nicht-Genres in kopfzeile, keine Spielfilme unter „Filme, Dokus, Kabarett“); Ausschluss-Szenario: Schlüssel nicht mehr in reference_share.sqlite3, Privattitel nicht mehr in diagnostic.jsonl und im Diagnose-Export.
+
+## 0.6.258 – Genre-Lücke (1. Dezember 2026)
+- Cloud: test_v06258 (Kopfzeile ja, freier Text nein; KiKA-Film/Reihe → Kinder vor Geschwistern; Rubrik/Sendungsname; TMDB-Kandidaten je Kennung einmal, alle Folgen, 30 Tage Ruhe, Abruf ohne offene DB), angepasste test_v06127/test_v06132, volle Suite, Node-, Klicktests.
+- Mac: probe_06258_genres.py an einer Katalogkopie (Regeltreffer und Stichproben je Regel prüfen, keine Fehlzuordnung), danach 0.6.258 an Kopie: Werkkatalog „Unbekannt“ kleiner, Diagnoseereignis catalog_genres_backfilled mit Regelzahlen.
+
+## 0.6.257 – Datenschutz beim Austragen (1. Dezember 2026)
+- Cloud: test_v06257 (geteilte Antworten nur der Privattitel weg, fremde Quelle bleibt; Berichte und ffprobe-Daten weg; Pfadtext nicht mehr in den Datenbankdateien; Kinderecke-Liste sofort ohne Kachel; reference_share nicht im Verbund), test_v06255 (Altname mit Kennung), test_0000_isolated_home, volle Suite, Node-, Klicktests.
+- Mac: Ausschluss-Szenario aus BEFUND-06256 wiederholen: reference_share.sqlite3 ohne Privattitel, lokal_media/lokal_reference_checks ohne sie, `strings` der Datenbanken ohne Privatpfad, /api/kids sofort ohne den Titel; Testlauf legt ~/Library/Application Support/MediathekAtlas nicht an.
+
+## 0.6.256 – Netzfreigabe-Ordnerbaum (1. Dezember 2026)
+- Cloud: test_v06256 (Ausschluss: Einträge weg, Ordner beim Einlesen nicht betreten, Verlauf/Kinderprofil/Kinderecke/Personen bereinigt, Ausschlüsse nur innerhalb, Spurenlauf meidet sie), netshare_more.cjs mit Bildschirmfoto, volle Suite, Node-, Klicktests.
+- Mac (Björns NAS): „Weitere …“ → „Filme“ → „Weiter: Ordner wählen …“ → zwei Ordner ankreuzen, einen Unterordner ausschließen → Zusammenfassung → bestätigen; Privatvideos tauchen nirgends auf; „Ordner wählen …“ an der ganz eingetragenen Freigabe → Unterordner abhaken → Titel weg aus Katalog, Weiterschauen, Kinderecke, Personenseite.
+
+## 0.6.255 – YouTube-Dateinamen (1. Dezember 2026)
+- Cloud: test_v06255 (Björns Titel → „2026-11-19 - LIVE Kinder lernen Schwimmen & Spielen im Pool - Wasserspaß, Lernvideo, Familie Vania.mp4“, gleicher Name anderes Video „(2)“/„(3)“, dasselbe Video bleibt erkannt, NFO-Kennung, Vorhanden-Prüfung „Teil 2“), volle Suite, Node-, Klicktests.
+- Mac: ein Abo-Video laden → Name ohne [Kennung], NFO mit <uniqueid type="youtube">; vorhandene Abo-Dateien unverändert und weiter als geladen erkannt. Download-NFO mit Ton ohne Untertitel → Untertitel ergänzt; Personenseite bei ausgehängter Freigabe zeigt Archivfilme; Avengers-Filmreihe: 2012 vorhanden.
+
+## 0.6.254 – ein NFO-Leser (1. Dezember 2026)
+- Cloud: test_v06254 (Latin-1 in allen Lesern, DOCTYPE überall abgewiesen, Adresse vor dem XML, falsche Deklaration, Sprachcodes), volle Suite, Node-, Klicktests.
+- Mac: Archiv mit Latin-1-NFO (Spurentest „Latin1 Film“) zeigt „Grüße aus München“; Download mit deutscher Tonspur → NFO „ger“.
+
+## 0.6.253 – NFO bytegenau, DW über TVDB, Netzfreigabe Weitere/Unterordner, Untertitel (1. Dezember 2026)
+- Cloud: Spurentest-Dateien des Mac-Threads (vorher) durch add_tracks: alle außer „Kaputt“/„Mit Spuren“ ergänzt, Rest bytegleich, Latin-1-Umlaute erhalten, CRLF+Tabs fortgeführt. test_v06253 (dieselben Fälle synthetisch, falsche Kodierung unberührt, mehrdeutige Stelle unberührt; Kurzname-Sperre gegen TVDB 294801; Filmreihe nach Jahr; Sperre mit Rechner; add=false, Trennen trägt Unterordner aus), netshare_more.cjs (Freigabe-Endpunkte nachgebildet, Archivordner und Auswahlfenster echt; Bildschirmfotos geprüft), volle Suite, Node-, Klicktests.
+- Mac: Spurentest wiederholen (nachher bytegleich bis auf den Block); frische Kopie: DW „Deutschland“ nach dem Start nicht unter TVDB 294801; Filmreihe Avengers 2012 vorhanden; an Björns NAS „Weitere …“ auf „Serien“ → Freigaben ohne Passwort; „Filme“ → „Unterordner wählen …“ → Unterordner einlesen; Seitenleiste mit neuem Untertitel.
+
+## 0.6.252 – CI-Fix dns-sd, Download-Sperre (1. Dezember 2026)
+- Cloud: test_v06252 (dns-sd als echter Prozess nachgebildet: Tippfehler < 2 s, Zeitüberschreitung in der Grenze, Antwort von dns-sd genutzt; Sperre leer/alt, toter Prozess, laufender Download, uralte Sperre), test_v06217/v06246/v06216, volle Suite, Node-, Klicktests.
+- Mac/CI: macos-15-Lauf von PR #110 muss grün werden; am Mac ein abgebrochener Download (App während des Ladens beenden) lädt nach dem Neustart.
+
+## 0.6.251 – Besetzung/Crew (1. Dezember 2026)
+- Cloud: cast_photos.cjs (Gruppen, Reihenfolge, Fotos, „Weitere“), lokal_filmseite.cjs, Bildschirmfoto geprüft (umbrechend, zwei Gruppen), volle Suite, Node-, Klicktests.
+- Mac: Toy Story 4 bzw. Avengers aus dem Archiv – Producer stehen unter Crew als „Produktion“, „(Stimme)“, kein Scrollbalken.
+
+## 0.6.250 – Bewertungen, Filmreihen (1. Dezember 2026)
+- Cloud: test_v06250 (NFO-Bewertungen und set_id, Unsinn/ohne Quelle weg, Vorrang beim Zusammenführen, Wikidata-Auswertung mit Tomatometer/Publikum/Metascore, Zwischenspeicher und Pause, Teile aus dem Archiv, TMDB-Sammlung mit Archiv zusammengeführt, ohne Schlüssel/ohne Netz, eindeutige Suche), volle Suite, Node-, Klicktests. Wikidata selbst ist aus der Cloud nicht erreichbar – die SPARQL-Abfrage ist ungeprüft.
+- Mac (echtes Netz): Filmseite Avengers: Endgame (Archiv) – Bewertungszeile mit RT/Metacritic nach ~1 s; Filmreihe mit 4 Teilen (Archiv vorhanden/fehlt), Klick öffnet; Mediathek-Film mit IMDb-Kennung ebenso; einmaliges Neulesen der NFO ohne Fehler, Dauer.
+
+## 0.6.249 – Spurenlauf Archiv (1. Dezember 2026)
+- Cloud: test_v06249 (nur fehlende Spuren, Felder und Kommentare bleiben, vorhandene nie überschrieben, Sonderfälle unberührt, Lauf zählt und schreibt .nfo.bak, ohne NFO nichts, fremde NFO nichts, Merker nachgezogen, nicht beschreibbar gezählt, ausgehängt übersprungen, Fehler/ffprobe fehlt, nur ein Lauf), volle Suite, Node-, Klicktests.
+- Mac (an Kopie eines Archivordners, nie am Original ohne Björns Ja): Fortschritt unter „Lokale Medien“, NFO ergänzt mit .nfo.bak, Einlesen danach ohne „geändert“; Freigabe als eine Zeile; Plakat oben bündig.
+
+## 0.6.248 – SMB-Schlüsselbund, NFO-Spuren, DW-Vorlage (1. Dezember 2026)
+- Cloud: test_v06248 (Spuren schreiben/lesen, Rückfall auf NFO, fremde NFO nicht, write_nfo mit Spuren, Download-NFO ergänzen einmal, ffprobe-Grenze, Archiv unberührt, Vorlage mit Kurzname verworfen, „zu groß“ und ein Ereignis), test_v06246 KeychainPrompt (zustandsbehaftet, „quit: returned 1“ = gespeichert, Auflisten trotz Speicherfehler), volle Suite, Node-, Klicktests.
+- Mac SMB (nur mit Björns Ja): „Freigaben anzeigen“ mit Passwort an 192.168.1.14 – keine Fehlermeldung, Freigaben erscheinen, netshare_listed mit keychain saved true.
+- Mac Erkennung: DW „Deutschland“ nach dem Start nicht wieder tt4445154 (Grund nicht „Serienidentität aus bereits bestätigter Folge“); catalog_short_name_reseeded nur einmal.
+- Mac NFO: Download-NFO ohne Tonspuren werden ergänzt (.nfo.bak daneben), Archivordner unberührt; „NFO anlegen“ auf Klick enthält audio/subtitle.
+
+## 0.6.247 – YouTube-Abo-Budget (1. Dezember 2026)
+- Cloud: test_v06246 AboBudgetBigVideo (zu großes Video wartet mit Grund, drei kleinere eingereiht; alter Code: eines), YouTube-Budget-Tests 0.6.45/0.6.60, volle Suite, Node-, Klicktests.
+- Mac Kurzname: Vorschau wie probe_06246_kurzname mit 0.6.247 – erwartet nur Deutschland (DW 8, SRF 1); Terra X, Deville, Einsame Herzen, krass nass! unverändert. SMB wie Prüfliste 0.6.246.
+- Mac: an Kopie von Björns Stand My Little Pony / Zig & Sharko – nach der nächsten Prüfung neue Aufträge bis nahe 10 GB, youtube_abo_budget_skip nennt das große Video.
+
+## 0.6.246 – SMB-Schlüsselbund, Kurzname + Laufzeit (1. Dezember 2026)
+- Cloud SMB: test_v06246 KeychainPrompt (neuer Eintrag ohne -U, vorhandener wird gelöscht und neu angelegt, alter bleibt bei Fehlschlag, ohne Eintrag klare Meldung, 180 s Zeitlimit, Kennwort nie in Argumenten, Fehler mit Schritten im Protokoll, dns-sd-Adresse); alte Netzfreigabe-Tests 06214–06243 grün.
+- Mac SMB (nur mit Björns Ja, kein Passwort durch uns): echte Anmeldung an 192.168.1.14 bzw. ITSO-Home.local mit vorhandenem altem Eintrag – keine Abfrage „Zugriffsrechte ändern“ mehr bzw. App wartet; Freigaben erscheinen; Ereignis netshare_listed/netshare_list_failed mit Schritten.
+- Cloud: test_v06246 (Regel mit Grenzfällen, echtes Archiv mit Kurzname „Deutschland“ → Kandidat widersprochen, passende Laufzeit unverändert, Einmal-Lauf nur für unbestätigte, nur einmal, ohne Archiv nichts), volle Suite, Node-, Klicktests.
+- Mac: Ereignis catalog_short_name_reseeded (Zahl, Beispiele) am echten Bestand mit IMDb-Archiv; danach „Deutschland“ DW ohne tt4445154; matched unverändert; Liste aller umgestellten Werke prüfen (keine echten Folgen).
+
+## 0.6.245 – „foreign“-Tempo (1. Dezember 2026)
+- Cloud: test_v06245 (work_channels gleich der Unterabfrage inkl. inaktiver Angebote und Werke ohne Angebot, bestätigte Kennungen lesen keine Angebote, Rundschau unverändert), volle Suite, Node-, Klicktests; synthetisch foreign 3,2 → 2,0 s, gleiche Züge.
+- Mac: catalog_tile_pass_seconds zweimal, „foreign“ deutlich unter 8,5 s bei gleichen 40 Zügen (PULS 31, Rundschau 8, Operation Autsch! 1).
+
+## 0.6.244 – Kachel-Lauf-Tempo (1. Dezember 2026)
+- Cloud: test_v06244 (Gastgeber-Abfragen über work_listing, keine Zählung ohne Kandidat, Kachel-Lesung mit/ohne work_tile gleich und ohne Sortierung, Index erst nach dem Serverstart, kaputte Metadaten brechen kein Schreiben ab, Ferien-Werk mit Jahr kehrt zurück), volle Suite, Node-, Klicktests; synthetische 620k-DB: Lesung 1,1 → 0,3 s, gleiche Kacheln.
+- Mac: catalog_tile_pass_seconds zweimal (nach Update und nach Neustart), Ereignis catalog_index_build bzw. Index work_tile vorhanden; Doppelkacheln/Reihenfilme unverändert.
+
+## 0.6.243 – Härtung, Messung (1. Dezember 2026)
+- Cloud: test_v06243 (Port nur 443, Umleitungen nur zu Sender-Bildservern, Standard-Opener eingeschränkt, catalog_tile_pass_seconds mit allen Abschnitten, Dialog-Meldung), volle Suite, Node-, Klicktests.
+- Mac: S1/S2 wie in BEFUND-06242 erneut; Ereignis catalog_tile_pass_seconds im ersten Lauf (Werte je Abschnitt bitte in den Befund).
+
+## 0.6.242 – Senderbilder-Zwischenspeicher (1. Dezember 2026)
+- Cloud: test_v06242 (erlaubte Server, einmal laden, keine Nicht-Bilder/zu große, Aufräumen, Vorladen fehlender Filmbilder, Route über echten HTTP-Weg: 200 aus Zwischenspeicher, 302 bei Fehlschlag, 404 fremde Adresse; Oberfläche verdrahtet), volle Suite, Node-, Klicktests.
+- Mac: Ansehen-Modus „10 Fakten zum Christentum“ ohne Browser-Zwischenspeicher – Bild aus /api/sender-image; Ereignis film_sender_pictures_cached; Größe des Ordners cache/sender_images.
+
+## 0.6.241 – Reihenfilm-Doppel, V2, NFS (1. Dezember 2026)
+- Cloud: test_v06241 (Film-Kern, ein Film je Kachel und Kern, andere Kachel bleibt, zweiter Lauf 0; V2 Bergdoktor/Kafka erlaubt, Tagesgespräch/Puls mit eigener Sendung fremd; NFS ohne rdonly, Export-Feld nur als Rückfall), volle Suite, Node-, Klicktests.
+- Mac: probe_06241_reihenfilme.py und probe_06225_vorlagen.py an DB-Kopie (Stand nach 0.6.240-Update).
+
+## 0.6.240 – NFS (1. Dezember 2026)
+- Cloud: test_v06240 (Export-Namen, showmount, mount-Tabelle, macOS nobrowse und Finder-Rückfall, Fehlertext privilegierte Ports, Linux gio, Windows-Hinweis, Server-Route), volle Suite, Node-, Klicktests.
+- NICHT ausgeführt: echter NFS-Server (macOS/Linux). Am Mac nur, wenn ein NFS-Export vorhanden ist (ITSO-Home?), sonst nur Dialog-Regression.
+
+## 0.6.239 – Netzfreigaben Windows/Linux (1. Dezember 2026)
+- Kacheln: Formel-1-Fall (BEFUND-06238) als Test, scheitert mit 0.6.238, grün mit 0.6.239. Mac: probe_06238_kacheln.py erneut – weggefallen 0, neu wie 0.6.238 (10 Paare).
+- Cloud (Linux): test_v06239 (mDNS-Paket, Namenskompression, kaputte Pakete, Suche mit Ersatz-Socket; Windows: Anmeldeinformationsverwaltung, net view deutsch, net use ohne Passwort, Gast, Fehler 1219/53/1326, Trennen ohne Löschen, UNC als Ordner; Linux: secret-tool über Standardeingabe, gio mount/info/list, smbclient mit PASSWD in der Umgebung, fehlendes Passwort, Verfügbarkeit nur mit GVfs-Sitzung), macOS-Tests 0.6.214–0.6.217 unverändert grün; echte mDNS-Abfrage im Container ohne Absturz (keine Server).
+- NICHT ausgeführt: echter Windows-Rechner (ctypes CredWriteW/NetShareEnum, net use), echter Linux-Desktop mit GVfs/Samba-Server; mDNS gegen echtes NAS.
+
+## 0.6.238 – Rest Doppelkacheln (1. Dezember 2026)
+- Cloud: test_v06238 (Schreibweise, Senderthema, Rubrikthema, Gegenfälle Nordmagazin/Rubrik-Mehrheit, beendete Reihe mit/ohne Bestätigung, zweiter Lauf leer), volle Suite, Node-, Klicktests; Vorschau-Skript an 322k-Synthese lauffähig.
+- Mac: probe_06238_kacheln.py an DB-Kopie mit IMDb-Klon; jeden neuen Fall prüfen.
+
+## 0.6.237 – Reihenfilm-Name (1. Dezember 2026)
+- Cloud: test_v06237 (Namensbildung, Berichtigung gespeicherter Namen, Player-Titel, zweiter Lauf ohne Änderung), volle Suite, Node-, Klicktests.
+- Mac: probe_06237_reihenfilme.py an DB-Kopie; Filme-Liste „Brokenwood“ ohne „… Neuseeland – Mord in Neuseeland: …“.
+
+## 0.6.236 – Mehrteiler und Korrektur BEFUND-06235 (1. Dezember 2026)
+- Automatisch: tests/test_v06235.py angepasst (Brokenwood mit Reihenfilm-Markierung wird Folge), tests/test_v06236.py (Nils Holgersson aus den echten Beschreibungen: ein Mehrteiler, Teile 1–4, zweiter Lauf 0; nicht bei nur zwei Teilen, Lücke, abweichender Laufzeit, zu großem Abstand, fehlendem gemeinsamen Namen, Sendungsthema, erkannten Werken), gesamte Suite, Node- und Browsertests. Am Mac: probe_06236_filmteile.py, PRUEFLISTE in releases/0.6.236.
+
+## 0.6.235 – Korrektur Mac-Befund 0.6.234 (1. Dezember 2026)
+- Automatisch: tests/test_v06235.py (Brokenwood-Folgen werden Folgen mit Folgentitel, zweiter Lauf 0, Altfall Mordshunger unberührt; Toni Costa ohne Serienwerke, Bremerhaven-Krimi mit Reihenfilm-Markierung, Annika Bengtzon mit erkanntem Film, Neu in unserer Familie mit 2 Serienwerken bleiben Filme; film_shaped/unknown_role unverändert; classify_unknown in beide Richtungen), gesamte Suite, Node- und Browsertests. Am Mac: probe_06235_filmteile.py, PRUEFLISTE in releases/0.6.235.
+
+## 0.6.234 – Brokenwood-Folgen (1. Dezember 2026)
+- Automatisch: tests/test_v06234.py (drei Brokenwood-Schreibweisen sind Folgen, auch mit Filmwort; Rubrik-Thema, fremde Reihe, kein eigener Folgentitel und echte Filme bleiben Filme; einmaliger Neu-Seed ändert nur die Folge), gesamte Suite, Node- und Browsertests. Am Mac: probe_06234_filmteile.py, PRUEFLISTE in releases/0.6.234.
+
+## 0.6.233 – Kachel-Lauf (1. Dezember 2026)
+- Automatisch: tests/test_v06233.py (nach jeder der acht Kachel-Regeln ist die eingetragene Lesung gleich einer frischen; leere Kachel fällt weg), test_v06228 angepasst, gesamte Suite, Node- und Browsertests. Synthetische DB (322k Serienwerke): eingetragene Lesung nach allen Regeln gleich der frischen. Am Mac: catalog_tile_rules_seconds und Dauer des Kachel-Laufs gegen 0.6.232 (59 s), PRUEFLISTE in releases/0.6.233.
+
+## 0.6.232 – Z1 und tiny_beside (1. Dezember 2026)
+- Automatisch: tests/test_v06232.py (verwaister Gast zieht zu den umgezogenen Gastgebern, bleibt Gast, kein Pendeln; mehrdeutig/familienfremd → wie bisher gelöst; winzige Datenbank-Kachel in große Kachel bei gleichem Thema, bei Rubrik-Thema nur mit Beleg, stabil gegen alle Kachel-Regeln; nicht bei anderem echtem Thema, zu kleiner großer Kachel, kurzem Namen, manuell, drei Kacheln, familienfremd), gesamte Suite, Node- und Browsertests. Am Mac: probe_06232_kacheln.py, PRUEFLISTE in releases/0.6.232.
+
+## 0.6.231 – kennungen (1. Dezember 2026)
+- Automatisch: tests/test_v06231.py (Archiv-Ausgaben in der Laufzeit → eine Kachel in beide Richtungen, stabil gegen alle Kachel-Regeln und die Helix-Regel, Kennung bleibt; neue Ausgaben neben alter Reihe und familienfremd bleiben getrennt; zwei Datenbank-Kacheln verschiedener Datenbanken mit Beleg → eine, nicht bei gleicher Datenbank, Jahresabstand > 4, ohne Beleg, familienfremd), test_v06226 unverändert grün, gesamte Suite, Node- und Browsertests. Am Mac: probe_06231_kacheln.py, PRUEFLISTE in releases/0.6.231.
+
+## 0.6.230 – sender_db und B1 (1. Dezember 2026)
+- Automatisch: tests/test_v06230.py (Aktuelle Stunde eine Kachel, stabil gegen alle Kachel-Regeln, Kennung bleibt; größere Datenbank-Kachel nimmt Senderkachel mit Splitter; nicht bei Reporter, Extra 3, anderem Thema, familienfremd, manuell, ohne führende Senderkennung; B1 Fassungswörter kein Beleg), gesamte Suite, Node- und Browsertests. Am Mac: probe_06230_kacheln.py, PRUEFLISTE in releases/0.6.230.
+
+## 0.6.229 – Korrektur Mac-Befund 0.6.228 (1. Dezember 2026)
+- Automatisch: tests/test_v06229.py (G1 Die ersten Menschen und G2 Mythos Kongo bleiben getrennt; gleicher Folgentitel bei verschiedener Laufzeit und gleiche Laufzeit ±0,5 % werden eine Kachel), tests/test_v06228.py unverändert grün, gesamte Suite, Node- und Browsertests. Am Mac: probe_06229_kacheln.py, PRUEFLISTE in releases/0.6.229.
+
+## 0.6.228 – Rubrik-Themen und Kachel-Lauf (1. Dezember 2026)
+- Automatisch: tests/test_v06228.py (Wildes Indochina, Irlands Küsten in beide Richtungen, stabil gegen alle Kachel-Regeln; nicht bei kurzem Namen, zwei echten Themen, zwei Datenbank-Kacheln, familienfremd, manuell; gemeinsame Lesung im Lauf), angepasste Quelltext-Tests 0.6.222/0.6.224/0.6.227, gesamte Suite, Node- und Browsertests. Am Mac: probe_06228_kacheln.py, PRUEFLISTE in releases/0.6.228.
+
+## 0.6.227 – Korrektur Mac-Befund 0.6.226 (1. Dezember 2026)
+- Automatisch: tests/test_v06227.py (ganze Reihe nach ended_db_tile_moves behält Kennung; identified-Gäste neben bestätigten Folgen behalten sie; Helix weiter gelöst; Tagesgespräch BR ← SRF abgewiesen), test_v06226 angepasst, gesamte Suite, Node- und Browsertests; Laufzeit foreign_identity_moves an synthetischer DB (322k Serienwerke) 3,4 s. Am Mac: probe_06227_kacheln.py, PRUEFLISTE in releases/0.6.227.
+
+## 0.6.226 – V2 und Doppelkacheln (1. Dezember 2026)
+- Automatisch: tests/test_v06226.py (Bergdoktor/Kafka-Übernahme erlaubt, eigene Sendung/Mehrheit abgewiesen; beendete IMDb-Kachel in Ausgaben-Kachel, stabil gegen alle Kachel-Regeln, nicht bei laufender/kürzlich beendeter Reihe, ohne Archiv, manuell, familienfremd, anderem Thema; Wikidata-Kachel ENE MENE BU, familienfremd bleibt), test_v06225 angepasst, gesamte Suite, Node- und Browsertests. Am Mac: probe_06226_kacheln.py und probe_06225_vorlagen.py, PRUEFLISTE in releases/0.6.226.
+
+## 0.6.225 – Serienvorlage nachgeschärft (1. Dezember 2026)
+- Automatisch: tests/test_v06225.py (Senderkennung nur für die eigene Familie, 7 Fälle aus BEFUND-06224; gemeinsame/unbekannte Sender; Tatort ORF/SRF; eigene Sendung braucht bestätigte Werke; mehrere Vorlagen je Thema → keine), test_v06224 angepasst, gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06225_vorlagen.py, PRUEFLISTE in releases/0.6.225.
+
+## 0.6.224 – Nachbesserung Mac-Befund 0.6.223 (1. Dezember 2026)
+- Automatisch: tests/test_v06224.py (Vorlage bleibt für 10 Koproduktions-/Übernahme-Fälle der 56er-Vorschau; abgewiesen nur mit eigener gleichnamiger Sendung ≥ 3 Werke derselben Familie; Reihenfolge H1; Ereignisnamen L1), tests/test_v06223.py angepasst, gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06224_vorlagen.py, PRUEFLISTE in releases/0.6.224.
+
+## 0.6.223 – Erkennungsfehler fremde Senderkennung (1. Dezember 2026)
+- Automatisch: tests/test_v06223.py (BR-Rundschau unter SRF-TVDB und BR/ARD-PULS unter SRF-TMDB werden Beitrag der eigenen Sendung, stabil; nicht ohne/zu kleine Schwester-Sendung, nicht bei echter Serie mit bestätigten Folgen, gemeinsamem Sender 3sat oder zu großem Anteil; Vorlage in Erkennung und Import nur für die eigene Familie, Werk-IDs beim zweiten Import gleich; Helix-Gäste mit beendeter IMDb-Reihe, nicht bei laufender/kürzlich beendeter Reihe oder ohne Archiv), gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06223_fremdkennung.py vor dem Start, PRUEFLISTE in releases/0.6.223.
+
+## 0.6.222 – Serien-Doppelkacheln (1. Dezember 2026)
+- Automatisch: tests/test_v06222.py (winzige Datenbank-Kachel in große Ausgaben-Kachel, stabil gegen alle Kachel-Regeln, keine verwaisten Gäste; nicht bei anderem Thema, ≥ 5 Werken, familienfremd, manuell, nicht größerem Ziel; Themen-Schreibweise/Gebärdensprache; kleine Reihe nimmt gleich viele Ausgaben), gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06222_kacheln.py vor dem Start, PRUEFLISTE in releases/0.6.222.
+
+## 0.6.221 – Nachträge Mac-Befund 0.6.220 (1. Dezember 2026)
+- Automatisch: tests/test_v06221.py (neue Werke folgen Geschwistern; nicht bei fremder Kennung, Mehrheit in eigener Kachel, zwei Gastkacheln, unbestätigtem Werk; keine verwaisten Gäste; lokal.dirs ausgeschlossen; Personenindex „pending“), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.221.
+
+## 0.6.220 – Nachbesserung Mac-Befund 0.6.219 (1. Dezember 2026)
+- Automatisch: tests/test_v06220.py (nur im Download-Ordner schreiben: verknüpft/alt/Archiv im Download-Ordner/Symlink/keine Ordner; Kennung aus Auftrag tmdb/imdb/guid; Werk über job.work_id und downloaded_items; Konflikt einmal protokolliert; Serien-Regie „einzelne Folgen“; unbekannte Kennung), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.220.
+
+## 0.6.219 – Personenseite, NFO für Downloads, Z1/Z2 (1. Dezember 2026)
+- Automatisch: tests/test_v06219.py (ZDF ~original, Suchtreffer eager; Personenindex mit echtem imdb_archive.Archive, Person mit TMDB-Attrappe und Zwischenspeicher, Zuordnung ohne Kennung nur im Titel, ohne Archiv; Download-NFO: anlegen, ergänzen mit .nfo.bak, abweichend/unlesbar unangetastet, Folgen ausgenommen), gesamte Suite, Node- und Browsertests; Browser-Nachbau Personenseite (Filmseite → Person → Titel öffnen, Person ohne Kennung, Regie über Titel). Am Mac: PRUEFLISTE in releases/0.6.219.
+
+## 0.6.218 – Nachbesserung Mac-Befund 0.6.217 (1. Dezember 2026)
+- Automatisch: tests/test_v06218.py (ZDF-Bildgröße, Ausschnitt kein Film, echte Kurzfilme und ganze Filme bleiben, Heilung nur nicht bestätigter Werke), gesamte Suite, Node- und Browsertests. Am Mac: Probe probe_06218_clips.py vor dem Start, PRUEFLISTE in releases/0.6.218.
+
+## 0.6.217 – Nachbesserung Mac-Befund 0.6.216 (1. Dezember 2026)
+- Automatisch: tests/test_v06217.py (Tippfehler-Name schnell „nicht gefunden“, keine zweite Namensauflösung, Port-Prüfung an der Adresse; Ansehen-Modus-Bild), gesamte Suite, Node- und Browsertests; Nachbau Ansehen-Modus-Suche mit Senderbild im Browser. Am Mac: PRUEFLISTE in releases/0.6.217.
+
+## 0.6.216 – Nachbesserung Mac-Befund 0.6.215 (1. Dezember 2026)
+- Automatisch: tests/test_v06216.py (Netzkino zweiter Durchgang und Slug, 4 Versuche; ZDF-Adressen und Seitenbild; keine Markierung ohne Abfrage; Brokenwood-Gäste folgen dem umbenannten Gastgeber, verwaiste Gäste; Netzfreigabe-Name nicht gefunden), gesamte Suite, Node- und Browsertests. ZDF ist aus der Cloud gesperrt (HTTP 403): Bildabruf nur am Mac prüfbar. Am Mac: PRUEFLISTE in releases/0.6.216.
+
+## 0.6.215 – Nachbesserung Mac-Befund 0.6.211–0.6.213 (1. Dezember 2026)
+- Automatisch: tests/test_v06215.py (PersistedQueryNotFound ohne Code wiederholt, IMDb Offline/OMDb eine Kachel, NFO-Ablehnung 400 ohne ERROR, Zürich-Krimi/Vogelperspektiven zusammen, kurze Titel nicht), tests/test_v06213.py (Senderbild-Durchgang), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.215.
+
+## 0.6.214 – Netzfreigaben einbinden, macOS (1. Dezember 2026)
+- Automatisch: tests/test_v06214.py (Mac-Befehle nachgestellt), gesamte Suite, Node- und Browsertests. Echte SMB-Anmeldung und mount_smbfs nur am Mac prüfbar: PRUEFLISTE in releases/0.6.214 (Björn meldet sich selbst an).
+
+## 0.6.213 – Mediathek-Filme: Doppel, Folgen, Senderbilder (1. Dezember 2026)
+- Automatisch: tests/test_v06213.py (Fälle der M4-Probe: zusammen 3 ½ Stunden, 12 heißt, Seitensprung, Alles Schwindel, Deep thought, Weihnachtsschnitzel-crid, Rikkis Hörfassung, beim Erkennen sofort; getrennt Zwei im falschen Film, Aschenputtel, Medicus, Todesengel mit anderem Jahr, Politik, Schlips zeigt, Tatort Matterhorn, zwei IMDb-Nummern, zwei manuelle; „NN. Titel“ unter Sendung kein Film, unter „Filme“ schon; Senderbild nur ARD/ZDF, Datenbank-Poster hat Vorrang, Stundenlimit), Probe-Nachbau aller 85 Titel (76 zusammen, 11 getrennt), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.213.
+
+## 0.6.212 – Filmseite lokal, falsche NFO (1. Dezember 2026)
+- Automatisch: tests/test_v06212.py (drei NFO-Fälle vom M4, alter Abgleich verworfen, „NFO prüfen“, Dateiangaben/Erreichbarkeit, Spuren aus ffprobe echt und zwischengespeichert, NFO schreiben mit Sicherung, nur im Archivordner), tests/browser/lokal_filmseite.cjs (echter Server, Filmseite, Cover-Klick, Routen), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.212.
+
+## 0.6.211 – Netzkino-Wiederholung, Kinderecke-Gedächtnis über Neustart (1. Dezember 2026)
+- Automatisch: tests/test_v06211.py (Netzkino-Wiederholung, Kategorie bei Teilabgleich, „geändert“), tests/test_v06211_kinder.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.211.
+
+## 0.6.210 – Ausgaben-Kacheln mit Senderfamilien (1. Dezember 2026)
+- Automatisch: tests/test_v06210.py (Rundschau gesperrt, Familien MDR Garten/Sesamstraße/Kurzstrecke/funk/DW, Serienregeln ohne Senderprüfung: Schloss Einstein, Robin Hood; Sportschau; keine Reparatur), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.210.
+
+## 0.6.208 – Sendungsausgaben in der Kachel ihrer Sendung (1. Dezember 2026)
+- Automatisch: tests/test_v06208.py (Ausgaben-Kachel zur Datenbank-Kachel, kleine Datenbank-Kachel als Gastgeber, größte Datenbank-Kachel bei mehreren, Gegenproben, zweiter Lauf still, Gäste behalten Kennung, Namen nur für gezeigte Kacheln), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.208.
+
+## 0.6.207 – Kachel-Lauf wieder in Sekunden (1. Dezember 2026)
+- Automatisch: tests/test_v06207.py (Abfrageplan work_topic, 4.800 Kachel-Züge in Sekunden ohne Doppelte, Leerlauf nur bei Änderung, abgebrochener Lauf ohne Abdruck), gesamte Suite, Node- und Browsertests. Zeitmessung an synthetischer Groß-DB (CHANGELOG). Am Mac: PRUEFLISTE in releases/0.6.207.
+
+## 0.6.206 – Sendungseinträge ziehen mit, Doppelkacheln wie die Oberfläche (1. Dezember 2026)
+- Automatisch: tests/test_v06206.py (Einträge der alten ZDF-Kachel ziehen mit, Weg nach 0.6.205, fremde Kennung bleibt, anderes Thema bleibt, zweiter Lauf still, Oberflächen-Zählung, Schlüssel je Version), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.206.
+
+## 0.6.205 – Doppelkacheln nach Probe 06205, alle Namen unter „Alle“ (1. Dezember 2026)
+- Automatisch: tests/test_v06205.py (Größte-Kennung-Kachel mit echtem Archiv, Gegenproben, zweiter Lauf still, Gäste behalten Kennung, Robin Hood unter „Alle“; jeweils gegen 0.6.204 rot), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.205.
+
+## 0.6.204 – Korrektur BEFUND-06203 (30. November 2026)
+- Automatisch: tests/test_v06202.py IdentityTiles (Brokenwood eine Kachel, Gegenproben Staffel/Sender/fremder Name, Gäste ohne Pendeln), gesamte Suite, Node- und Browsertests. Am Mac: beide Wege, PRUEFLISTE in releases/0.6.204.
+
+## 0.6.203 (nicht bestanden) – Korrektur BEFUND-06202 (30. November 2026)
+- Automatisch: tests/test_v06202.py erweitert (Platzhalter auf allen Wegen, Neubeginn von Senderdaten, Handwerkskunst, erster Leerlauf, Brokenwood eine Kachel; jeweils gegen 0.6.202 rot), gesamte Suite, Node- und Browsertests. Am Mac: beide Wege (0.6.183 direkt, 0.6.201 → 0.6.203), PRUEFLISTE in releases/0.6.203.
+
+## 0.6.202 (nicht bestanden) – Doppelkacheln, Platzhalterfolgen, Weiterschauen je Film (30. November 2026)
+- Automatisch: tests/test_v06202.py (Kachel-Züge mit Gegenproben, Gast-Schutz End-to-End, Heureka/Backstage, Platzhalter mit echtem Archiv, Brokenwood), gesamte Suite, Node- und Browsertests. Offline-Vorschau am Mac: werkzeuge/probe_06202_kacheln.py (020c9230b: 176 → 100). Am Mac: PRUEFLISTE in releases/0.6.202.
+
+## 0.6.201 – NFO-IMDb-Datei führt die lokale Kachel (30. November 2026)
+- Automatisch: tests/test_v06200.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.201.
+
+## 0.6.200 – Mehrheitsregel bei Leerlauf (30. November 2026)
+- Automatisch: tests/test_v06200.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.200.
+
+## 0.6.199 – lokale Doppel mit zwei Kennungs-Schreibweisen (30. November 2026)
+- Automatisch: tests/test_v06199.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.199.
+
+## 0.6.198 – eine Kennung je Sendung, Reihenfolgen statt Kinofilm (30. November 2026)
+- Automatisch: tests/test_v06198.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.198.
+
+## 0.6.197 – Henke’s Corner, Hinweise 0.6.196 (30. November 2026)
+- Automatisch: tests/test_v06197.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.197.
+
+## 0.6.196 – Fassungen nach Laufzeit, NFO-Änderung (30. November 2026)
+- Automatisch: tests/test_v06196.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.196.
+
+## 0.6.195 – Lokale Doppel, Kinderecke-Reihen (30. November 2026)
+- Automatisch: tests/test_v06195.py, Klicktest kids_corner, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.195.
+
+## 0.6.194 – Hinweise BEFUND-06193 (30. November 2026)
+- Automatisch: tests/test_v06193.py, Klicktest lokal_archive.cjs (Karte „Lokale Medien“), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.194.
+
+## 0.6.193 – Lokale Medien L1–L6 (30. November 2026)
+- Automatisch: tests/test_v06193.py (u. a. 7 Ordner kurz nacheinander gespeichert → alle eingelesen), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.193.
+
+## 0.6.192 – Korrektur BEFUND-06191 (30. November 2026)
+- Automatisch: tests/test_v06192.py (gegen den alten Stand geprüft: 4 von 5 Tests rot mit 0.6.191), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.192.
+
+## 0.6.191 – Korrektur BEFUND-06190 (30. November 2026)
+- Automatisch: tests/test_v06191.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.191.
+
+## 0.6.190 – Erkennung Reihen/Mehrteiler, Wikidata-Alter (30. November 2026)
+- Automatisch: tests/test_v06190.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.190.
+
+## 0.6.189 – Korrektur kids-rules (29. November 2026)
+- Automatisch: tests/test_v06189.py (HTTP, gegen 0.6.188 rot), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.189.
+
+## 0.6.188 – Befunde 0.6.187 (29. November 2026)
+- Automatisch: tests/test_v06185.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.188.
+
+## 0.6.187 – Kinderecke K3 Teil 2, Finder-Fenster, Befunde 0.6.184 (29. November 2026)
+- Automatisch: tests/test_v06185.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.187.
+
+## 0.6.186 – Lokale Cover-Dateien, US-Freigabe (29. November 2026)
+- Automatisch: tests/test_v06185.py (Cover-Datei, US-Freigabe), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.186.
+
+## 0.6.185 – Korrektur Kinderecke-Neuaufbau (29. November 2026)
+- Automatisch: tests/test_v06185.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.185 (Kinderecke 15 min offen, höchstens ein Neuaufbau ohne echte Änderung).
+
+## 0.6.184 – Lokale Medien Cover/FSK, Reihenfilme, Mehrteiler, Magazin-Genres (29. November 2026)
+- Automatisch: tests/test_v06184.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.184.
+
+## 0.6.183 – Befunde 0.6.181, Diagnose 0.6.180 (29. November 2026)
+- Automatisch: tests/test_v06183.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.183.
+
+## 0.6.182 – Lokale Medien (29. November 2026)
+- Automatisch: tests/test_v06182.py, Gegenrechnung der Fassungsregeln gegen probe_lokal_doppel-pro.json, gesamte Suite (2.489, eine Altprüfung „jede Aufgabe startbar“ nach Korrektur grün), Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.182 (Kachelzahl, Fehlfälle, Kinderecke-Freigabe, Weiterschauen, Aufgabe).
+
+## 0.6.181 – Erkennung Mehrteiler/TV-Fassung, Kinderecke nach Freigabe (29. November 2026)
+- Automatisch: tests/test_v06181.py, tests/test_v06181_runtime.py, Gegenrechnung gegen probe_0679-pro.json (36/600 neu, alle plausibel), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.181.
+
+## 0.6.180 – Korrekturen nach Mac-Prüfung 0.6.176–0.6.178 (29. November 2026)
+- Automatisch: tests/test_v06179.py und tests/test_v06180.py (gegen den Vorstand jeweils rot), catalog_cards.cjs mit Breitenprüfung, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.180.
+
+## 0.6.179 – Korrekturen nach Mac-Prüfung 0.6.176 (29. November 2026)
+- Automatisch: tests/test_v06179.py (gegen 0.6.178 geprüft: 4 von 6 rot), test_v06175/06176, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.179 (Kinderecke 30 min offen, probe_0675 erneut).
+
+## 0.6.178 – Katalogkarten Variante A (29. November 2026)
+- Automatisch: tests/browser/catalog_cards.cjs (16 Fälle bei 235 px Kartenbreite, alle Karten 450 px hoch), Klicktests (Filmreihen, Lokale Medien, Red Bull TV, Klick-alles …), Node-Smoke, gesamte Suite. Am Mac: PRUEFLISTE in releases/0.6.178 (echte Kataloge, Chrome, Kartengrößen klein/groß).
+
+## 0.6.177 – ARD-Fernsehfilmreihen (29. November 2026)
+- Automatisch: tests/test_v06177.py (Folge der Reihe, Reihe vorn mit Audiodeskription, nur Serie/zwei gleichnamige Serien/kein Trenner/drei Teile/keine Archivdaten unverändert, Auswahl der Neusuche), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.177.
+
+## 0.6.176 – Kinderecke-Laufzeit (29. November 2026)
+- Automatisch: tests/test_v06176.py (Inhaltsstempel, Liste bleibt bei gleichen Eingaben, Obergrenze 15 min, unfertig/unbekannt baut, invalidate, Gedächtnis je Reihe mit Änderung einer Reihe, Ablauf, gleicher Stempel mit und ohne Gedächtnis, Mac-Befunde 0.6.175: Dauer-Abweichung hält offen, Zählfeld namesake, Knopfname im Grund, Vorschau-Hinweis), gesamte Suite, Node-Tests, Klicktests. Synthetische Messung `_kids_shows` 3,79 → 0,21 s. Am Mac: PRUEFLISTE in releases/0.6.176 (Diagnose über 30 min mit Downloads).
+
+## 0.6.175 – Erkennung ARD/ZDF & Co., Befunde Lokale Medien (29. November 2026)
+- Automatisch: tests/test_v06175.py (Suchtitel-Rauschen und Einmal-Neusuche, gleichnamige Serien ab 10 Werken, Film/Folgenbeleg hält offen, Sendung vorn im Titel unter ARTE-Rubrik, Rubrik-Serie „Sport“, ARTE Concert, abgelaufene getrennt, `lokal.state` nach Entfernen), Klicktest lokal_archive.cjs („/“ bleibt im Fenster mit Meldung, Entfernen leert die Liste, Quellen-Knopf), gesamte Suite, Node-Tests, Klicktests. Am Mac: probe_0675.py an DB-Kopie mit IMDb-Klon, PRUEFLISTE in releases/0.6.175.
+
+## 0.6.174 – Ordner-Auswahlfenster, „Lokale Medien“ unter Plattformen, „Mehr davon“ (29. November 2026)
+- Automatisch: tests/test_v06174.py (Ordnerliste, versteckte Einträge, Dateimodus, Abschneiden, Fehlertexte, Orte, Finder-Dialog mit Ersatz-Aufrufer, Adressen und Kinderecken-Sperre, Verdrahtung), Klicktest tests/browser/lokal_archive.cjs (Verweis aus den Einstellungen, Reiter „Lokale Medien“, Ordner per Auswahlfenster hinzufügen und einlesen, Dateimodus mit .nfo-Filter, Knöpfe an Bibliotheks-/Verbund-/Speicherort-Feldern), Klicktest tests/browser/kids_corner.cjs (Scroll-Einstellungen an „Mehr davon“; am 0.6.173-CSS rot, jetzt grün), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.174.
+
+## 0.6.173 – Kinderecke Titel, Scrollen, Weiterschauen (29. November 2026)
+- Automatisch: Klicktest tests/browser/kids_corner.cjs (kidsLayout: Titelfelder genau zwei Zeilen ohne Innenabstand unten, sehr langer Titel gekürzt, Weiterschauen ohne Hochformat und gleich hoch, Reihen proximity/contain/eigene Balkenfarbe; Bildschirmfoto), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.173 (Sichtprüfung in Chrome mit „Bildlaufleisten immer anzeigen“, Trackpad).
+
+## 0.6.172 – PIN für den Elternbereich (28. November 2026)
+- Automatisch: tests/test_v06172.py (8: Profil-Hinweise – nur Stände des entfernten Profils gelöscht, ungültige Präfixe abgelehnt, Folgenliste nach Wechsel; dazu PIN-Regeln inkl. Zeilenumbruch/Unicode-Ziffern, nur Salz+Hash, Sperre nur mit PIN, entfernte PIN gibt frei, Fehlversuche und wachsende Pause, erlaubte Pfade, Cookie, Verdrahtung, keine PIN in Ereignissen), Klicktest tests/browser/kids_corner.cjs (kidsPin: Sperre per Cookie, 423, Umleitung der Hauptansicht, PIN-Feld falsch/richtig, Entsperren, Entfernen), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.172. Netzwerkmodus (Anmeldung vor dem Zurücksetzen) nur über die bestehende Anmeldeprüfung abgedeckt, nicht eigens am NAS geprüft.
+
+## 0.6.171 – Unfertige Kinderliste baut sich selbst fertig (28. November 2026)
+- Automatisch: tests/test_v06171.py (3: zweimal unfertig, dann fertig – ohne weiteren Aufruf entsteht die volle Liste; Grenze 30 min; nur ein Nachlauf gleichzeitig), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.171.
+
+## 0.6.170 – Kinderprofile (28. November 2026)
+- Automatisch: tests/test_v06170.py (6: Anlegen/Ändern/Entfernen mit Prüfungen, Grenze 8, Schlüssel-Präfix und Stände je Profil, Kanalfilter, Hauptansicht ohne fremde Profile, Verdrahtung/Paket), Klicktest tests/browser/kids_corner.cjs erweitert (zwei Profile, „Wer schaut?“, ausgeblendeter Kanal, Stand unter kp2:, unbekanntes Profil 400, Wechsel), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.170.
+
+## 0.6.169 – Reihenprüfung stückweise (28. November 2026)
+- Automatisch: tests/test_v06169.py (3: Antwort gleich der Vollbewertung bei alter Folge hinter 250 neueren, mehrere Stücke nötig; Stichprobe liest nur 100; Sperre/ohne Grundlage), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.169.
+
+## 0.6.168 – Kinderecke ohne Wartezeit, Teilzeiten (28. November 2026)
+- Automatisch: tests/test_v06168.py (7: Werk-Fakten gleich der 0.6.167-Abfrage mit und ohne MATERIALIZED, Teilzeiten gefüllt, unfertige Liste nur ein Hintergrund-Aufbau ohne Warten, ohne Liste wartend, wartender Aufbau meldet kids_shelf_refreshed, Undo ohne Grund), gesamte Suite, Node-Tests, Klicktests. Synthetische Messung 1,20 → 0,88 s (300 Reihen). Am Mac: PRUEFLISTE in releases/0.6.168.
+
+## 0.6.167 – Veraltete Katalogliste, schnellere Reihenprüfung (28. November 2026)
+- Automatisch: tests/test_v06167.py (4: Ergebnis mit und ohne Zwischenspeicher gleich, Themen einmal je Aufbau, Aggregation von vor der Änderung nicht gespeichert, Wartender bekommt neuen Aufbau – beide Listen-Tests am alten Code rot), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.167.
+
+## 0.6.166 – Netzkino-Beschreibungen, Doppel in einer Reihe (27. November 2026)
+- Automatisch: tests/test_v06166.py (4: kids_undo_result, Doppel innerhalb einer Reihe, Grund weggefallener Kacheln, Beschreibung aus Details ohne Überschreiben), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.166.
+
+## 0.6.165 – Kinderecke verschobene Nummern, Zurücknehmen (27. November 2026)
+- Automatisch: tests/test_v06165.py (7: Stillstand mit n-challenge erneuert yt-dlp, Schrittzeiten; verschobene Nummer gleiche Dauer einmal, andere Dauer/Nummern-Titel/Reihenname bleiben, Freigabe→Sperre→Zurücknehmen stellt Freigabe her, Teile ebenso, alte Tabelle bekommt Spalte), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.165.
+
+## 0.6.164 – Kinderecke Befunde 0.6.162 (27. November 2026)
+- Automatisch: tests/test_v06164.py (7: Grenze je Teil, Einzelreihe unverändert, Doppel ohne Nummern, verschiedene Nummern/Dauer bleiben, Sperren/Zurücknehmen aller Teile, Sperrziel in Zwillingen und Verdrahtung, TVDB-Platzhalter), gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.164.
+
+## 0.6.163 – YouTube-Anfragen und Meldungen (27. November 2026)
+- Automatisch: tests/test_v06163.py (8: Rückstand ohne neue Liste, Liste nach Abstand/„Jetzt prüfen“/Einstellungsänderung, kein yt-dlp-Aufruf bei Rückstand, Spalte in bestehender DB, Meldungen ohne „Bot“, echte Bot-Prüfung pausiert weiter, Serie zweier Videos pausiert, Erfolg/Zugangsprüfung beendet die Pause), gesamte Suite, Node-Tests, Klicktests. Nicht hier geprüft: echter YouTube-Abruf. Am Mac: PRUEFLISTE in releases/0.6.163.
+
+## 0.6.162 – Kinderecke gleichnamige Reihen (27. November 2026)
+- Automatisch: tests/test_v06162.py (4: Zusammenführen nur bei gleichem Namen, Folgen aller Zwillinge einmal, Fehler eines Zwillings, Einbindung), angepasster Bildtest 0.6.121, gesamte Suite, Node-Tests, Klicktests. Am Mac: PRUEFLISTE in releases/0.6.162.
+
 ## 0.6.161 – YouTube-Zugang prüfen (27. November 2026)
 - Automatisch: tests/test_v06161.py (7: Simulation statt Download, sofortige Erneuerung, ohne neuere Ausgabe, ohne Deno, Eingabe, force, Auftragssuche, Verdrahtung), gesamte Suite, Node-Tests, Klicktests. Nicht hier geprüft: echter YouTube-Abruf. Am Mac: PRUEFLISTE in releases/0.6.161.
 

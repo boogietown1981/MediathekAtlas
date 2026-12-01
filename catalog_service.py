@@ -3,7 +3,7 @@ import hashlib,json,random,time,threading,secrets,sqlite3
 from collections import deque
 import platform
 from pathlib import Path
-import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts
+import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts,version
 
 def retry_delay(attempts,result):
     """Back off stable non-matches; retry genuine network failures sooner."""
@@ -51,6 +51,10 @@ def sqlite_busy(exc):
 
 LEASE_BUSY=('busy',None)   # 0.6.114: lease_work found work but could not claim it (busy database/races)
 REFILE_RETRY=120   # 0.6.114: seconds until an undecided B2 refiling (sendung_refile_v06113) is tried again
+
+# 0.6.181: Aufrufe nach jedem fertigen Filmlisten-Import (der Server zählt dann die Senderstatistik neu)
+AFTER_IMPORT=[]
+AFTER_GENRES=[]   # 0.6.261: z. B. Genre-Zählung des Werkkatalogs sofort neu (Björn 1.12.: „Unbekannt“ blieb 10 min alt)
 
 class _Skip(Exception):
     """Durchlauf auslassen (kein Fehler)."""
@@ -176,6 +180,63 @@ class Service:
         state={'works':done[0],'restored':restored[0] if old_ran else 0,'at':time.time()}
         with self.db() as c:catalog.set_state(c,'film_seed_v06125',state);catalog.set_state(c,'film_seed_v06128',state);catalog.set_state(c,'film_seed_v06132',state)
         return done[0]
+    def reseed_numbered_episodes(self):
+        """0.6.213, once: „NN. Titel“ unter einer Sendung (catalog.NUMBERED_EPISODE, Björn 1.12.: „22. Rikkis Geheimnis“) –
+        offene Film-Werke, die film_shaped jetzt ablehnt, bekommen ihren Sender-Seed neu (wie 0.6.123/0.6.132)."""
+        with self.db() as c:
+            if catalog.get_state(c,'film_seed_v06213',False):return None
+        done=self.batched(catalog.reseed_non_films,'film_seed_v06213')
+        if done is None:return None
+        if done[0]:diagnostics.event('catalog_non_films_reseeded',works=done[0],samples=done[1],rule='numbered_episode_v06213');catalog.invalidate_listings()
+        with self.db() as c:catalog.set_state(c,'film_seed_v06213',{'works':done[0],'at':time.time()})
+        return done[0]
+    def reseed_pipe_episodes(self):
+        """0.6.235 (BEFUND-06234: der einmalige Neu-Seed 0.6.234 über reseed_non_films nahm echte Reihenfilme und Altfälle mit):
+        nur offene Film-Werke „Folgentitel | Reihe“ unter einer belegten Serie (catalog.reseed_pipe_episodes, pipe_series), bei
+        jedem Start – neue Angebote kommen mit Filmwort wieder als Film an."""
+        cache={}
+        done=self.batched(lambda c,after:catalog.reseed_pipe_episodes(c,after,cache=cache),'pipe_episode_v06235')
+        if done is None:return None
+        if done[0]:diagnostics.event('catalog_pipe_episodes_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
+        return done[0]
+    def file_multipart_parts(self):
+        """0.6.236: „1. …“ – „n. …“ unter einer Filmrubrik als Teile eines Mehrteilers (catalog.multipart_film_parts), bei jedem Start."""
+        try:
+            with self.db() as c:
+                parts=catalog.multipart_film_parts(c)
+                done=catalog.file_multipart_parts(c,parts) if parts else 0
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('multipart_v06236');return None
+        if done:
+            diagnostics.event('catalog_multipart_filed',works=done,names=sorted({p[1] for p in parts})[:20]);catalog.invalidate_listings()
+        return done
+    def reseed_clip_films(self):
+        """0.6.218, once: kurze Ausschnitte, die als Film-Werk erkannt waren (catalog.reseed_clip_films)."""
+        with self.db() as c:
+            if catalog.get_state(c,'clip_films_v06218',False):return None
+        done=self.batched(catalog.reseed_clip_films,'clip_films_v06218')
+        if done is None:return None
+        if done[0]:diagnostics.event('catalog_clip_films_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
+        with self.db() as c:catalog.set_state(c,'clip_films_v06218',{'works':done[0],'at':time.time()})
+        return done[0]
+    def reseed_short_name_series(self):
+        """0.6.246, einmal nach dem IMDb-Archiv: Kurzname + falsche Laufzeit (catalog.reseed_short_name_series)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return None
+        # 0.6.248 (BEFUND-06247: lief aus early_heals und film_heals gleichzeitig, 9 + 5): nur ein Lauf zur Zeit; der zweite
+        # Aufruf sieht danach den Merker. Neuer Merker, weil die Vorlage die 8 DW-Werke in 0.6.247 zurückgeholt hat.
+        lock=self.__dict__.setdefault('_short_name_lock',threading.Lock())
+        if not lock.acquire(blocking=False):return None
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'short_name_v06248',False):return None
+            done=self.batched(catalog.reseed_short_name_series,'short_name_v06248')
+            if done is None:return None
+            if done[0]:diagnostics.event('catalog_short_name_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
+            with self.db() as c:catalog.set_state(c,'short_name_v06248',{'works':done[0],'at':time.time()})
+            return done[0]
+        finally:lock.release()
     def batched(self,fn,label):
         """Runs fn(c,after) -> (n, samples, last id) in short transactions until done; (total, samples) or None on stop."""
         after='';total=0;samples=[]
@@ -203,10 +264,296 @@ class Service:
             self.busy('truncated_notes');return 0
         if ids:diagnostics.event('catalog_truncated_notes_requeued',works=len(ids))
         return len(ids)
+    def requeue_query_noise(self):
+        """0.6.175, once: films/unknown works with a language version, a cut 3sat genre, „| Märchen“ or «…» in the title
+        are searched again with the cleaned search title (Mac-Abfrage 29.11.2026, metadata.query_noise_v06175)."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'query_noise_v06175',False):return 0
+                ids=catalog.query_noise_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'query_noise_v06175',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('query_noise');return 0
+        if ids:diagnostics.event('catalog_query_noise_requeued',works=len(ids))
+        return len(ids)
+    def requeue_reihen(self):
+        """0.6.177, once with the IMDb archive ready: films „Folge – Reihe“ in prüfen/erneut are searched again, now
+        also as an episode of the Reihe (catalog.reihe_episode)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'reihe_episode_v06177',False):return 0
+                ids=catalog.reihe_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'reihe_episode_v06177',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('reihe_episode');return 0
+        if ids:diagnostics.event('catalog_reihe_requeued',works=len(ids))
+        return len(ids)
+    def requeue_runtime(self):
+        """0.6.181, once with the IMDb archive ready: films „(k/n)“ and 3sat-style „- Spielfilm, Land Jahr“ in
+        prüfen/erneut are searched again with catalog.runtime_explained (Mehrteiler-Teil, TV-Fassung)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'runtime_explained_v06181',False):return 0
+                ids=catalog.runtime_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'runtime_explained_v06181',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('runtime_explained');return 0
+        if ids:diagnostics.event('catalog_runtime_requeued',works=len(ids))
+        return len(ids)
+    def requeue_runtime_short(self):
+        """0.6.183, once with the IMDb archive ready: films with the short part form „Titel (1)“ in prüfen/erneut are
+        searched again (catalog.runtime_explained derives the number of parts from the IMDb running time)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'runtime_short_v06183',False):return 0
+                ids=catalog.runtime_short_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'runtime_short_v06183',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('runtime_short');return 0
+        if ids:diagnostics.event('catalog_runtime_short_requeued',works=len(ids))
+        return len(ids)
+    def requeue_reihen_v06184(self):
+        """0.6.184, once with the IMDb archive ready: open films in the new Reihe spellings or with „(k/n)“ are searched
+        again (catalog.reihe_pairs, catalog.miniseries_part)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'reihen_v06184',False):return 0
+                ids=catalog.reihe_v06184_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'reihen_v06184',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('reihen_v06184');return 0
+        if ids:diagnostics.event('catalog_reihen_v06184_requeued',works=len(ids))
+        return len(ids)
+    def requeue_reihen_v06198(self):
+        """0.6.198, once with the IMDb archive ready: open films with a Reihe pair searched again (catalog.reihe_v06198_works)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'reihen_v06198',False):return 0
+                ids=catalog.reihe_v06198_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'reihen_v06198',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('reihen_v06198');return 0
+        if ids:diagnostics.event('catalog_reihen_v06198_requeued',works=len(ids))
+        return len(ids)
+    def requeue_placeholder_v06202(self):
+        """0.6.202, once with the IMDb archive ready: works confirmed only through an „Episode #s.e“ placeholder of a long ended
+        IMDb series are searched again (catalog.placeholder_v06202_works; Backstage)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'placeholder_v06203',False):return 0
+                ids=catalog.placeholder_v06202_works(c)
+                # 0.6.203 (BEFUND-06202 Weg 0.6.183 → 0.6.202: mit der alten IMDb-Kennung neu gesucht, kam die Platzhalterfolge über
+                # die Folgenliste zurück): die Werke beginnen von den Senderdaten, die Vorlage der Platzhalter-Reihe geht
+                ids=catalog.reseed_placeholder_works(c,ids)
+                catalog.set_state(c,'placeholder_v06203',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('placeholder_v06203');return 0
+        if ids:diagnostics.event('catalog_placeholder_v06202_requeued',works=len(ids))
+        return len(ids)
+    def requeue_miniseries_v06190(self):
+        """0.6.190 (Diagnose Air 0.6.189, E1), once with the IMDb archive ready: films the miniseries rule matched under the
+        English IMDb title and without runtime/age check are searched again (catalog.miniseries_part)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'miniseries_v06190',False):return 0
+                ids=catalog.miniseries_v06190_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'miniseries_v06190',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('miniseries_v06190');return 0
+        if ids:diagnostics.event('catalog_miniseries_v06190_requeued',works=len(ids))
+        return len(ids)
+    def heal_topic_majority(self):
+        """0.6.198, once with the IMDb archive ready: unverified series works of a weaker identity join the leading identity
+        of their Sendung (same topic and name; catalog.topic_majority_moves) – written directly, in small batches."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        with self.db() as c:
+            if catalog.get_state(c,'topic_majority_v06198',False):return 0
+        return self._topic_majority_pass('v06198')
+    def _release_foreign(self,moves,label):
+        """0.6.223: schreibt catalog.release_foreign_identity in Stücken; None bei Abbruch. 0.6.224 (BEFUND-06223 L1): Namen als
+        Liste [Sendung, Kennung, Werke] – Schlüssel mit „TMDB“/„TVDB“ schwärzt die Diagnose."""
+        freed=0
+        for start in range(0,len(moves),300):
+            with self.db() as c:freed+=catalog.release_foreign_identity(c,moves[start:start+300])
+            if self.stop.is_set():return None
+        if freed:
+            counts={}
+            for _,fmt,_,ident in moves:counts[(fmt,ident)]=counts.get((fmt,ident),0)+1
+            diagnostics.event('catalog_foreign_identity_released',works=freed,run=label,
+                              names=[[f,i,n] for (f,i),n in sorted(counts.items(),key=lambda x:-x[1])[:30]])
+            catalog.invalidate_listings()
+        return freed
+    def _topic_majority_pass(self,label):
+        self._topic_pass_complete=False
+        # 0.6.243 (Laufzeit je Schritt, Koordinator 1.12.: Kachel-Lauf 46–50 s, die Regeln nur ~16 s): Dauer jedes Abschnitts
+        phase={};mark=[time.monotonic()]
+        def lap(name):
+            now=time.monotonic();phase[name]=round(phase.get(name,0)+now-mark[0],1);mark[0]=now
+        try:
+            with self.db() as c:
+                moves=catalog.topic_majority_moves(c)
+            lap('majority_read')
+            done=0
+            for start in range(0,len(moves),300):
+                with self.db() as c:done+=catalog.apply_topic_majority(c,moves[start:start+300])
+                if self.stop.is_set():return done
+            lap('majority_write')
+            # 0.6.223 (BEFUND-06222 R1/R2/Helix): fremde Kennungen lösen – familienfremde Werke unter einer Datenbank-Kennung und
+            # Gäste mit lange beendeter IMDb-Reihe werden Beitrag ihrer gleichnamigen Sendung
+            with self.db() as c:foreign=catalog.foreign_identity_moves(c)
+            if self._release_foreign(foreign,label) is None:return done
+            lap('foreign')
+            # 0.6.216 (Brokenwood): verwaiste Gäste zuerst zurück zu ihrer Kennung; die Läufe unten setzen sie neu zu
+            # 0.6.232 (BEFUND-06231 Z1): zuerst direkt zu den umgezogenen Gastgebern (gleicher Titel, gleiches Thema, eine Kachel)
+            with self.db() as c:
+                rehomed,orphans=catalog.rehome_orphans(c,catalog.orphan_guests(c))
+                released=catalog.release_guests(c,orphans)
+            if rehomed:diagnostics.event('catalog_orphan_guests_rehomed',works=rehomed,run=label)
+            if released:diagnostics.event('catalog_orphan_guests_released',works=released,run=label)
+            lap('orphans')
+            # 0.6.202: danach bestätigte Folgen weichender Kennungen in die Kachel der führenden (Kennung bleibt)
+            with self.db() as c:tiles=catalog.topic_tile_moves(c)
+            lap('topic_tiles_read')
+            tiled=0
+            for start in range(0,len(tiles),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiles[start:start+300])
+                if self.stop.is_set():return done
+            lap('topic_tiles_write')
+            # 0.6.204 (BEFUND-06203, Brokenwood): danach eine Kachel je Datenbank-Serienkennung
+            with self.db() as c:same=catalog.identity_tile_moves(c)
+            for start in range(0,len(same),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,same[start:start+300])
+                if self.stop.is_set():return done
+            # 0.6.208 edition, 0.6.222 tiny, 0.6.226 ended/wikidata, 0.6.228 generic: Kachel-Regeln auf Sendungsebene.
+            # 0.6.228 (BEFUND-06227: jede Regel las den Bestand einzeln, 7–11 s je Regel): eine gemeinsame Lesung der Serienkacheln,
+            # neu gelesen nur, nachdem eine Regel etwas umgehängt hat; Dauer je Regel im Ereignis catalog_tile_rules_seconds
+            lap('identity')
+            more=[];fresh=None;seconds={}
+            for rule in (catalog.edition_tile_moves,catalog.small_db_tile_moves,catalog.ended_db_tile_moves,
+                         catalog.wikidata_tile_moves,catalog.generic_topic_tile_moves,catalog.sender_db_tile_moves,
+                         catalog.db_pair_tile_moves,catalog.tiny_beside_tile_moves):
+                started=time.monotonic()
+                with self.db() as c:
+                    if fresh is None:fresh=catalog._series_tiles(c)
+                    found=rule(c,fresh)
+                    # 0.6.233 (BEFUND-06232 L1): wenige Züge in die gemeinsame Lesung eintragen statt alles neu zu lesen; bei sehr
+                    # vielen (erster Lauf nach einem Update) ist die neue Lesung schneller
+                    if len(found)>catalog.PATCH_TILES_MAX:fresh=None
+                    elif found:catalog.patch_tiles(c,fresh,found)
+                for start in range(0,len(found),300):
+                    with self.db() as c:tiled+=catalog.apply_topic_tiles(c,found[start:start+300])
+                    if self.stop.is_set():return done
+                more+=found
+                seconds[rule.__name__.replace('_tile_moves','')]=round(time.monotonic()-started,1)
+            diagnostics.event('catalog_tile_rules_seconds',run=label,seconds=seconds,moves=len(more))
+            lap('rules')
+            tiles=tiles+same+more
+            # 0.6.224 (BEFUND-06223 H1): Gäste mit lange beendeter IMDb-Reihe erst NACH den Kachel-Läufen, die sie zu Gästen machen
+            with self.db() as c:stale=catalog.stale_guest_identity_moves(c)
+            if self._release_foreign(stale,label) is None:return done
+            lap('stale')
+            diagnostics.event('catalog_tile_pass_seconds',run=label,seconds=phase,total=round(sum(phase.values()),1),
+                              majority=len(moves),foreign=len(foreign),tiles=len(tiles),same=len(same),rules=len(more))
+            if tiled:
+                tnames={}
+                with self.db() as c:
+                    for (t,) in c.execute('SELECT title FROM works WHERE id IN (%s)'%','.join('?'*min(len(tiles),500)),[w for w,_ in tiles[:500]]):
+                        tnames[t]=tnames.get(t,0)+1
+                diagnostics.event('catalog_topic_tiles_joined',works=tiled,run=label,names=dict(sorted(tnames.items(),key=lambda x:-x[1])[:30]))
+                catalog.invalidate_listings()
+            names={}
+            for _,m,_ in moves:names[m.get('title')]=names.get(m.get('title'),0)+1
+            if label=='v06198':
+                with self.db() as c:catalog.set_state(c,'topic_majority_v06198',{'moved':done,'planned':len(moves),'at':time.time()})
+            self._topic_pass_complete=True
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('topic_majority_'+label);return 0
+        if done:
+            diagnostics.event('catalog_topic_majority_joined',works=done,run=label,names=dict(sorted(names.items(),key=lambda x:-x[1])[:30]))
+            catalog.invalidate_listings()
+        return done
+    def requeue_sender_majority(self):
+        """0.6.197, once with the IMDb archive ready: series works under an IMDb series without episodes next to the sender
+        series of the same name and topic (Henke’s Corner) – searched again (catalog.prefer_sender_series)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'sender_majority_v06197',False):return 0
+                ids=catalog.sender_majority_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'sender_majority_v06197',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('sender_majority_v06197');return 0
+        if ids:diagnostics.event('catalog_sender_majority_requeued',works=len(ids))
+        return len(ids)
+    def requeue_multipart_unknown(self):
+        """0.6.193/0.6.194, once with the IMDb archive ready: open works of unknown kind with a part number (k/n) – searched again
+        (0.6.194: now as miniseries part, catalog.unknown_multipart; the 0.6.193 run had no rule for them)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'multipart_unknown_v06194',False):return 0
+                ids=catalog.multipart_unknown_v06193_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'multipart_unknown_v06194',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('multipart_unknown_v06194');return 0
+        if ids:diagnostics.event('catalog_multipart_unknown_requeued',works=len(ids))
+        return len(ids)
+    def requeue_sender_series(self):
+        """0.6.183, once: series works under a sender-only identity next to a database series of the same name and topic
+        (Usedom-Krimi „Engelmacher (3)“) are searched again and join it (catalog.prefer_database_series)."""
+        try:
+            with self.db() as c:
+                # 0.6.190/0.6.192: noch einmal (die Vorlage ging in 0.6.183 an prefer_database_series vorbei), nur ungeprüfte
+                if catalog.get_state(c,'sender_series_v06192',False):return 0
+                ids=catalog.sender_series_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=0 WHERE id=?",[(w,) for w in ids])
+                catalog.set_state(c,'sender_series_v06192',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('sender_series');return 0
+        if ids:diagnostics.event('catalog_sender_series_requeued',works=len(ids))
+        return len(ids)
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -282,6 +629,8 @@ class Service:
         0.6.108 (Mac-Prüfung 0.6.97 B3/B4: 730 films requeued, none recognised): 0.6.97 only moved next_try, but the
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
+        self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
+        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -343,8 +692,20 @@ class Service:
                 return
             except Exception as e:diagnostics.error('background_worker_failed',e,worker=fn.__name__)
             if self.stop.wait(5):return
+    def merge_movie_twins(self,reason):
+        """0.6.213: doppelte Film-Werke (catalog.merge_movie_twins) – nach dem Start und nach jedem Import."""
+        started=time.monotonic()
+        try:
+            with self.db() as c:n,samples=catalog.merge_movie_twins(c)
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('movie_twins');return None
+        diagnostics.event('movie_twins_merged',merged=n,samples=samples,reason=reason,seconds=round(time.monotonic()-started,2))
+        return n
     def movie_dedup_loop(self):
         """Reconcile historical confirmed movie duplicates in small persisted batches."""
+        if self.stop.wait(20):return     # nach den Start-Heilungen, nicht gleichzeitig mit ihnen
+        self.merge_movie_twins('start')
         scanned=0;merged=0
         while not self.stop.is_set():
             with self.db() as c:
@@ -416,9 +777,13 @@ class Service:
             catalog.set_state(c,'last_complete',time.time())
             return done
         changes=self.write_retry('sync_finish',finish)
+        self.merge_movie_twins('import')
         catalog.invalidate_listings()
         self.format_wake.set();self.subscription_wake.set()
         diagnostics.event('catalog_snapshot_diff',**changes,processed=count,import_seconds=round(time.monotonic()-import_started,2))
+        for hook in list(AFTER_IMPORT):   # 0.6.181: z. B. Senderstatistik neu zählen (Diagnose Pro 29.11. mittags, S1)
+            try:hook()
+            except Exception as e:diagnostics.error('catalog_after_import_failed',e)
         self.status(phase='complete',processed=count,changes=changes);return count
     FEED_NET_BACKOFF=(600,1800,3600)
     def feed_retry_delay(self,error):
@@ -743,7 +1108,70 @@ class Service:
         selectable=sum(v.get('selectable',0) for v in blockers.values())
         diagnostics.event('recognition_idle',level='WARNING' if selectable else 'INFO',selectable=selectable,blockers=blockers,
                           lease_busy=getattr(self,'lease_busy_count',0))
+        self.topic_majority_idle(now)
         return blockers
+    TOPIC_MAJORITY_IDLE_SECONDS=6*3600
+    def topic_majority_idle(self,now=None):
+        """0.6.200 (Mac-Prüfung 0.6.198/0.6.199: Forum am Freitag, Berlin und wir! weiter doppelt – die Einmal-Läufe davor hatten
+        deren Werke auf „pending“ gesetzt, der einmalige Lauf sah sie nicht): bei Leerlauf der Erkennung die Regel „eine Sendung –
+        eine Kennung“ erneut, höchstens alle 6 Stunden (gleiche Regel, idempotent)."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        now=time.time() if now is None else now
+        self.sibling_tiles(now)
+        try:
+            with self.db() as c:
+                # 0.6.203 (BEFUND-06202 Weg 0.6.201 → 0.6.202: die Kachel-Regel kam erst beim nächsten 6-h-Lauf): der erste Leerlauf
+                # nach dem Update läuft sofort, einmal
+                first=not catalog.get_state(c,'topic_tiles_'+version.VERSION,False)
+                if not first and now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
+                catalog.set_state(c,'topic_majority_idle_at',now)
+                # 0.6.207 (BEFUND-06206: Lauf 3,5–6 min, alle 6 h): Wiederholung nur bei geänderten Eingaben (Serienwerke, IMDb-Archiv)
+                sig=[getattr(imdb_archive.ACTIVE,'updated',0)]+catalog.tile_inputs_signature(c)
+                if not first and catalog.get_state(c,'topic_majority_idle_sig',None)==sig:
+                    diagnostics.event('catalog_topic_majority_unchanged',run='idle');return 0
+                if first:catalog.set_state(c,'topic_tiles_'+version.VERSION,{'at':now})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            return 0
+        done=self._topic_majority_pass('idle')
+        if not getattr(self,'_topic_pass_complete',False):return done   # abgebrochen/belegt: nächstes Mal voll
+        try:
+            with self.db() as c:catalog.set_state(c,'topic_majority_idle_sig',[getattr(imdb_archive.ACTIVE,'updated',0)]+catalog.tile_inputs_signature(c))
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+        return done
+    SIBLING_TILES_SECONDS=20*60
+    def sibling_tiles(self,now=None):
+        """0.6.221: neue Werke einer schon zusammengeführten Reihe folgen ihren Geschwistern (catalog.sibling_tile_moves), bei
+        Leerlauf höchstens alle 20 min – nicht erst beim nächsten 6-h-Kachel-Lauf."""
+        now=time.time() if now is None else now
+        if now-getattr(self,'_sibling_at',0)<self.SIBLING_TILES_SECONDS:return 0
+        self._sibling_at=now
+        try:
+            # 0.6.222 (BEFUND-06221: 2,4–3,1 s je Lauf): nur bei geänderten Eingaben – neue Werke (höchste rowid), Zahl erkannter/
+            # bestätigter Serienwerke (Index work_queue) oder ein Kachel-Lauf dazwischen; das Lesen hält keine Schreibsperre
+            with self.db() as c:
+                sig=[c.execute('SELECT MAX(rowid) FROM works').fetchone()[0],
+                     *[c.execute("SELECT COUNT(*) FROM works WHERE kind='series' AND state=?",(st,)).fetchone()[0] for st in ('matched','identified','manual')],
+                     catalog.get_state(c,'topic_majority_idle_at',0)]
+            if sig==getattr(self,'_sibling_sig',None):return 0
+            with self.db() as c:moves=catalog.sibling_tile_moves(c)
+            self._sibling_sig=sig
+            if not moves:return 0
+            with self.db() as c:
+                done=catalog.apply_topic_tiles(c,moves)
+                names={}
+                if done:
+                    for (t,) in c.execute('SELECT title FROM works WHERE id IN (%s)'%','.join('?'*min(len(moves),300)),[w for w,_ in moves[:300]]):
+                        names[t]=names.get(t,0)+1
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            return 0
+        if done:
+            diagnostics.event('catalog_sibling_tiles_joined',works=done,names=dict(sorted(names.items(),key=lambda x:-x[1])[:20]))
+            catalog.invalidate_listings()
+        return done
     def pick(self,c,now=None):
         """User priority, bounded show completion, new work, then due retries.
 
@@ -952,10 +1380,19 @@ class Service:
                 if (metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title'])
                         and catalog.template_topic(entry['source'].get('topic')) and not catalog.portal_identity(recognized)):
                     c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(catalog.key(entry['source']['topic']),recognized['provider'],recognized['reference_id'],json.dumps(recognized)))
-                if row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)
+                # 0.6.216 (Brokenwood): festgehalten wird nur in einer Kachel, die noch einen Gastgeber hat – sonst ist die Kachel
+                # verwaist (Gastgeber umbenannt) und der Gast folgt seiner eigenen Kennung
+                if (row['show_key'] and catalog.tile_guest(row['show_key'],catalog.row_meta(row),recognized)
+                        and c.execute(catalog.GUEST_HOSTED,(row['show_key'],dest)).fetchone()):
+                    # 0.6.202: Gast-Folge bleibt in der Kachel der führenden Kennung und schiebt ihre Kennung nicht auf die Gastgeber
+                    c.execute("UPDATE works SET show_key=?,meta=json_set(meta,'$.tile_guest',1) WHERE id=? AND kind='series' AND json_valid(meta)",(row['show_key'],dest))
+                elif row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)
                 elif metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title']) and not catalog.portal_identity(recognized):
-                    peers=c.execute("SELECT * FROM works WHERE topic=? AND kind='unknown' AND state NOT IN ('manual','matched')",(entry['source']['topic'],)).fetchall()
+                    peers=c.execute("SELECT *,"+catalog.WORK_CHANNEL_SQL+" AS lead_channel FROM works WHERE topic=? AND kind='unknown' AND state NOT IN ('manual','matched')",(entry['source']['topic'],)).fetchall()
+                    home=catalog.channel_families(entry['source'].get('channel'))
                     for peer in peers:
+                        # 0.6.223 (R1/R2): gleichnamige Sendung einer anderen Senderfamilie bekommt die Kennung nicht
+                        if home and catalog.family_foreign(peer['lead_channel'],home):continue
                         own=json.loads(peer['meta']);own.update(kind='series',episode_title=own['title'])
                         for key in ('title','year','provider','reference_id','poster','genres','genre_source','reference_runtime_seconds'):own[key]=recognized.get(key)
                         catalog.save_metadata(c,peer['id'],own,'identified')
@@ -1488,6 +1925,10 @@ class Service:
             numbered=isinstance(m.get('season'),int) and isinstance(m.get('episode'),int)
             if entry and not priority and not numbered and row['state'] in ('pending','retry','review','identified'):
                 known=catalog.series_template_candidate(c,row,entry['source'])
+                # 0.6.190 (Probe 06188 C: 271 Werke „deep und deutlich“ … blieben bei der Sender-Kennung): auch die
+                # Serienvorlage tritt der Datenbank-Reihe gleichen Namens und Themas bei (wie prefer_database_series unten)
+                joined=catalog.prefer_database_series(c,known,entry['source']) if known else None
+                if joined:known=joined
                 if known:
                     import imdb_archive
                     verified=None
@@ -1534,7 +1975,29 @@ class Service:
             # 0.6.84: a portal („Planet Schule“ at TVDB/ARD) is never the automatic identity of a programme; it stays a suggestion.
             usable=[x for x in result['candidates'] if not catalog.portal_identity(x,entry['source'].get('topic'))]
             judged=catalog.match_meta(m,entry['source'])
+            usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
+            if not chosen and m.get('kind')=='unknown' and catalog.unknown_multipart(m,entry['source']):
+                # 0.6.194 (Mac-Prüfung 0.6.193: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (2/2)“ – Art unbekannt, nie
+                # als Mehrteiler gesucht): ein Spielfilm-langes Werk mit Teilnummer (k/n) wird als Mehrteiler-Teil geprüft
+                hit=catalog.miniseries_part(dict(m,kind='movie'),entry['source'])
+                if hit:
+                    judged,chosen=hit;recognized=chosen
+                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
+                                      season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
+                                      verified=True,unknown_kind=True)
+            if not chosen and m.get('kind')=='movie':
+                hit=catalog.reihe_episode(m,entry['source'])   # 0.6.177/0.6.184
+                if not hit or hit[1].get('reihe_unverified'):
+                    # 0.6.191 (Mac-Prüfung 0.6.190: „Das Sacher – In bester Gesellschaft (1/2)“ nahm die Reihe „In bester
+                    # Gesellschaft“ statt der Miniserie): ein bestätigter Mehrteiler geht der bloßen Reihe vor
+                    hit=catalog.miniseries_part(m,entry['source']) or hit
+                if hit:
+                    judged,chosen=hit;recognized=chosen
+                    if chosen.get('reihe_unverified'):chosen=None   # 0.6.190: Reihe sicher, Folge ungeprüft → „erkannt“
+                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
+                                      season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
+                                      verified=bool(chosen))
             outcome='retry' if result['warnings'] or result.get('deferred_providers') else 'review'
             if not chosen and usable:self.log_film_review(m,entry['source'],judged,usable)
             for write_attempt in range(4):
@@ -1542,6 +2005,33 @@ class Service:
                     with self.db() as c:
                         now=c.execute('SELECT meta,state FROM works WHERE id=?',(wid,)).fetchone()
                         if not now or now['meta']!=original or now['state']=='manual':return True
+                        joined=catalog.prefer_database_series(c,recognized,entry['source'],verified_ok=True)   # 0.6.183: keine zweite Reihe
+                        # 0.6.191 (Mac-Prüfung 0.6.190: Serien matched 33.892 → 33.818 nach dem Beitritt): die Folge wird
+                        # in der Datenbank-Reihe gleich nachgeprüft (wie im Vorlagenweg), statt nur „erkannt“ zu bleiben
+                        verified=self.join_episode(entry['source'],joined) if joined else None
+                        # 0.6.192 (Mac-Prüfung 0.6.191: matched 33.895 → 33.831): eine vom Sender bestätigte Folge tritt nur bei,
+                        # wenn IMDb sie in der Reihe bestätigt – sonst bleibt sie unter der Senderkennung erkannt (matched)
+                        if joined and recognized.get('episode_verified') and not verified:joined=None
+                        if joined:
+                            recognized,chosen=joined,None
+                            if verified:recognized=chosen=verified
+                            diagnostics.event('catalog_sender_series_joined',title=str(joined.get('title') or '')[:90],
+                                              reference_id=joined.get('reference_id'))
+                        elif not chosen:
+                            # 0.6.197 (Mac-Probe Henke’s Corner: 159 Werke unter der funk-Kennung, 3 unter IMDb tt31307530 ohne
+                            # IMDb-Folgen): eine ungeprüfte IMDb-Reihe ohne Folgen tritt der Senderreihe gleichen Namens und Themas bei
+                            kept=catalog.prefer_sender_series(c,recognized,entry['source'])
+                            if kept:
+                                recognized=kept
+                                diagnostics.event('catalog_sender_series_kept',title=str(kept.get('title') or '')[:90],
+                                                  reference_id=kept.get('reference_id'))
+                            else:
+                                # 0.6.198 (Probe 06198: NDR Info, Forum am Freitag, Berlin und wir!): eine Sendung – eine Kennung
+                                led=catalog.prefer_topic_majority(c,recognized,entry['source'])
+                                if led:
+                                    recognized=led
+                                    diagnostics.event('catalog_topic_majority_kept',title=str(led.get('title') or '')[:90],
+                                                      reference_id=led.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)
@@ -1564,6 +2054,17 @@ class Service:
                 self.sqlite_busy_count+=1
             self.metadata_state(phase='error',title=m['title'],error=core.safe_error(e),providers=providers)
         return True
+    def join_episode(self,source,joined):
+        """0.6.191: verified IMDb episode of a work that joined a database series (prefer_database_series), else None."""
+        import imdb_archive
+        if joined.get('provider')!='IMDb Offline' or not (imdb_archive.ACTIVE and imdb_archive.ACTIVE.updated):return None
+        try:
+            import video_causality
+            local=imdb_archive.ACTIVE.episode_evidence(source,joined)['candidates']
+            for candidate in local:video_causality.annotate(source,candidate)
+            return catalog.auto_choice(joined,local)
+        except Exception as e:
+            diagnostics.error('join_episode_failed',e);return None
     def cache_result(self,ck,result):
         """0.6.61: the provider cache is only a shortcut. When the database stays locked beyond the busy
         timeout (backup, index build, Verbund import), the fetched result is still stored for the work instead
@@ -1624,6 +2125,7 @@ class Service:
             self.merge_year_editions()
             self.unify_show_spelling()
             self.backfill_genres()
+            self.ard_kids_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -1686,14 +2188,121 @@ class Service:
         import imdb_archive
         archive=imdb_archive.ACTIVE
         lookup=archive.genres if archive is not None and getattr(archive,'updated',None) and hasattr(archive,'genres') else None
-        if self.heal_derived_genres() is None:return None
-        if self.undo_genre_backfill() is None:return None
-        cache={}
-        done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache),'genre_backfill')
-        if done and done[0]:
-            diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10])
-            catalog.invalidate_listings();catalog.kids_signal_invalidate()
-        return done
+        # 0.6.261 (Björn 1.12.: „warum hat sich … nichts geändert“): Stand des Nachtrags für die Oberfläche
+        self.genre_status={**getattr(self,'genre_status',{}),'running':True,'started':time.time()}
+        try:
+            if self.heal_derived_genres() is None:return None
+            if self.undo_genre_backfill() is None:return None
+            with self.db() as c:healed=catalog.heal_header_canon(c)
+            if healed:diagnostics.event('catalog_header_genres_healed',works=healed)
+            cache={};stats={};started=time.monotonic()
+            done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
+            seconds=round(time.monotonic()-started,1)
+            tmdb=self.backfill_tmdb_genres()
+            # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
+            wiki=ard=0
+            try:wiki=self.backfill_wikidata_genres()
+            except Exception as e:diagnostics.error('wikidata_genres_failed',e)
+            try:ard=self.backfill_ard_kids();self.ard_kids_at=time.monotonic()
+            except Exception as e:diagnostics.error('ard_kids_failed',e)
+            if done and done[0]:
+                diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
+            if (done and done[0]) or tmdb or wiki or ard:
+                catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+                for hook in list(AFTER_GENRES):
+                    try:hook()
+                    except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+            if done is not None:
+                self.genre_status.update(at=time.time(),works=done[0],tmdb=tmdb or 0,wikidata=wiki or 0,ard=ard or 0,seconds=seconds,
+                                         next=time.time()+self.GENRES_EVERY)
+            return done
+        finally:
+            self.genre_status['running']=False
+    # 0.6.260 (BEFUND-06259: 143 offene Kennungen hätten ~4 Läufe à 6 h gebraucht): 200 je Lauf, 0,3 s Abstand (~1 min)
+    TMDB_GENRE_BATCH=200
+    def backfill_tmdb_genres(self,fetch=None,pause=0.3):
+        """0.6.258: Genres für Werke mit TMDB-Kennung ohne Genre bei TMDB nachfragen (mit Björns TMDB-Zugang, höchstens
+        TMDB_GENRE_BATCH Kennungen je Lauf, jede höchstens alle 30 Tage). Keine Datenbankverbindung während der Abrufe."""
+        key=str((self.settings() or {}).get('tmdb') or '')
+        if not key:return 0
+        with self.db() as c:todo=catalog.tmdb_genre_candidates(c,self.TMDB_GENRE_BATCH)
+        if not todo:return 0
+        import core
+        fetch=fetch or core.tmdb
+        answers={};started=time.monotonic()
+        for _,_,path in todo:
+            if self.stop.is_set():break
+            try:data=fetch(path,key)
+            except Exception:answers[path]=None;continue
+            answers[path]=[str(g.get('name') or '') for g in (data or {}).get('genres') or [] if isinstance(g,dict)]
+            if pause and self.stop.wait(pause):break
+        with self.db() as c:n,samples=catalog.apply_tmdb_genres(c,answers)
+        if answers:diagnostics.event('catalog_genres_tmdb',works=n,asked=len(answers),samples=samples[:10],seconds=round(time.monotonic()-started,1))
+        return n
+    # 0.6.262: Wikidata über Kennung – je Lauf höchstens 600 Kennungen in Stapeln zu 120, 2 s Abstand; Netzfehler → Pause
+    WIKIDATA_GENRE_LIMIT=600
+    def backfill_wikidata_genres(self,fetch=None,pause=2.0):
+        """Genre/Regie/Drehbuch/Reihe/Wikipedia-Link aus Wikidata für Werke ohne Genre mit TMDB-/IMDb-/Wikidata-Kennung
+        (genre_sources). Keine Datenbankverbindung während der Abrufe; ein Stapel, der scheitert, wird nicht gemerkt."""
+        import genre_sources
+        if time.time()<getattr(self,'wikidata_pause_until',0):return 0
+        with self.db() as c:todo=genre_sources.candidates(c,self.WIKIDATA_GENRE_LIMIT)
+        if not todo:return 0
+        fetch=fetch or (lambda prop,ids:genre_sources.fetch(prop,ids,version.VERSION))
+        groups={}
+        for (prop,ref),kind in todo.items():groups.setdefault(prop,[]).append(ref)
+        asked={};answers={};failed=0;started=time.monotonic()
+        for prop,refs in groups.items():
+            for i in range(0,len(refs),genre_sources.BATCH):
+                if self.stop.is_set():break
+                chunk=refs[i:i+genre_sources.BATCH]
+                try:found=genre_sources.parse(fetch(prop,chunk))
+                except Exception as e:
+                    failed+=1;self.wikidata_pause_until=time.time()+3600
+                    diagnostics.event('wikidata_genres_unavailable','WARNING',reason=str(e)[:160]);break
+                answers.update(found)
+                for ref in chunk:asked[(prop,ref)]=todo[(prop,ref)]
+                if pause and self.stop.wait(pause):break
+            if failed:break
+        if not asked:return 0
+        with self.db() as c:n,touched,samples=genre_sources.apply(c,asked,answers)
+        diagnostics.event('catalog_genres_wikidata',works=n,touched=touched,asked=len(asked),objects=len(answers),
+                          samples=samples[:10],seconds=round(time.monotonic()-started,1))
+        return n
+    # 0.6.262: ARD-Kinderkennzeichen – je Lauf höchstens 60 Seiten im Stundenlimit von broadcaster (Zweck „genres“)
+    ARD_KIDS_LIMIT=60
+    # 0.6.264 (BEFUND-06263 K1: 1.250 Reihen/Filme, im Stundenlimit je Lauf ~40–60 Seiten – alle 6 h hätte über eine Woche
+    # gedauert): zwischen den Genre-Nachträgen stündlich ein Durchgang
+    ARD_KIDS_EVERY=3600
+    def ard_kids_hourly(self):
+        if time.monotonic()-getattr(self,'ard_kids_at',-1e9)<self.ARD_KIDS_EVERY:return None
+        self.ard_kids_at=time.monotonic()
+        try:n=self.backfill_ard_kids()
+        except Exception as e:
+            diagnostics.error('ard_kids_failed',e);return None
+        if n:
+            catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+            for hook in list(AFTER_GENRES):
+                try:hook()
+                except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+        return n
+    def backfill_ard_kids(self,lookup=None):
+        import genre_sources
+        with self.db() as c:todo=genre_sources.ard_candidates(c,self.ARD_KIDS_LIMIT)
+        if not todo:return 0
+        lookup=lookup or (lambda row:broadcaster.lookup_limited(row,purpose='genres'))
+        answers={};started=time.monotonic()
+        for key,kind,show,wid,row in todo:
+            if self.stop.is_set():break
+            try:info=lookup(row)
+            except broadcaster.Unavailable:break        # Stundenlimit oder Pause: im nächsten Lauf weiter
+            except Exception:continue
+            answers[key]=(kind,show,wid,(info or {}).get('audience') if info else None)
+        if not answers:return 0
+        with self.db() as c:n,samples=genre_sources.ard_apply(c,answers)
+        diagnostics.event('catalog_genres_ard_kids',works=n,asked=len(answers),samples=samples[:10],
+                          seconds=round(time.monotonic()-started,1))
+        return n
     SERIES_FILMS_EVERY=6*3600
     def mark_series_films(self,force=False):
         """0.6.137, at start and then every 6 h in the format pass: Reihenfilme also under Filme (catalog.mark_series_films)."""
@@ -1712,16 +2321,29 @@ class Service:
         """0.6.135, once (Merker derived_genres_v06135): catalog.heal_derived_genres in short batches; afterwards the
         series genres taken from the Reihe are judged again (undo_genre_backfill with its own Merker)."""
         with self.db() as c:
-            if catalog.get_state(c,'derived_genres_v06138',False):return 0
+            # 0.6.183: once more with the wider regional news names (Hallo Niedersachsen, Hamburg Journal …)
+            # 0.6.184: and with the known science/technology magazines (SRF „Einstein“, DW „Shift“)
+            if catalog.get_state(c,'derived_genres_v06184',False):return 0
         done=self.batched(catalog.heal_derived_genres,'derived_genres')
         if done is None:return None
+        news=self.batched(catalog.news_backfill_heal,'news_backfill')   # 0.6.183: „Kultur“ aus der Reihe → Nachrichten
+        if news is None:return None
+        magazines=self.batched(catalog.magazine_backfill_heal,'magazine_backfill')   # 0.6.184 (G2)
+        if magazines is None:return None
+        if magazines[0]:
+            diagnostics.event('catalog_magazine_backfill_healed',works=magazines[0],samples=magazines[1][:15])
+            news=(news[0]+magazines[0],news[1])
         if done[0]:
             diagnostics.event('catalog_derived_genres_healed',works=done[0],samples=done[1][:15])
+        if news[0]:
+            diagnostics.event('catalog_news_backfill_healed',works=news[0],samples=news[1][:15])
+        if done[0] or news[0]:
             catalog.invalidate_listings();catalog.kids_signal_invalidate()
         with self.db() as c:
-            state={'works':done[0],'at':time.time()}
-            catalog.set_state(c,'derived_genres_v06135',state);catalog.set_state(c,'derived_genres_v06136',state);catalog.set_state(c,'derived_genres_v06138',state)
-        return done[0]
+            state={'works':done[0],'news':news[0],'at':time.time()}
+            for key in ('derived_genres_v06135','derived_genres_v06136','derived_genres_v06138','derived_genres_v06183','derived_genres_v06184'):
+                catalog.set_state(c,key,state)
+        return done[0]+news[0]
     def undo_genre_backfill(self):
         """0.6.132, once (Merker genre_backfill_v06132): series genres taken from the Reihe up to 0.6.131 are removed in
         short batches and judged again by the stricter catalog.backfill_genres. Returns the count or None if postponed.
@@ -1816,14 +2438,16 @@ class Service:
                        total_changed=int(last.get('total_changed') or 0)+changed)
         with self.db() as c:
             summary['unknown_by_state']=catalog.unknown_overview(c)
-            remaining=sum(summary['unknown_by_state'].values())
+            # 0.6.175: „noch offen“ nur mit aktivem Angebot; abgelaufene getrennt (Diagnose V5)
+            remaining=catalog.unknown_active(summary['unknown_by_state'])
             summary['unknown_left']=remaining
+            summary['unknown_expired']=sum(summary['unknown_by_state'].values())-remaining
             catalog.set_state(c,'unknown_sweep',summary)
         if changed or reopened or restored:catalog.invalidate_listings()
         diagnostics.event('unknown_classified',changed=changed,candidates=len(ids),unknown_left=remaining,
                           classified=summary.get('classified',{}),remaining=summary.get('remaining',{}),
                           set_aside=summary.get('set_aside',{}),rubric_reopened=reopened,set_aside_restored=restored,
-                          set_aside_kept=summary.get('set_aside_kept',0),wikidata_old_set_aside=summary.get('wikidata_old_set_aside',0),set_aside_kept_samples=summary.get('set_aside_kept_samples',[]),
+                          set_aside_kept=summary.get('set_aside_kept',0),namesake=summary.get('namesake',0),wikidata_old_set_aside=summary.get('wikidata_old_set_aside',0),set_aside_kept_samples=summary.get('set_aside_kept_samples',[]),
                           blocking_samples=summary.get('blocking_samples',[]),
                           remaining_channels=summary.get('remaining_channels',{}),
                           remaining_topics=summary.get('remaining_topics',[])[:20],
@@ -2236,7 +2860,9 @@ class Service:
         import artwork
         while not self.stop.is_set():
             if not task_control.wait_if_paused('artwork',self.stop):return
-            try:artwork.run_once(self)
+            try:
+                artwork.run_once(self)
+                if artwork.sender_pictures_due():artwork.sender_pictures(self)   # 0.6.215: Filme ohne Bild (ARD/ZDF)
             except sqlite3.OperationalError as e:
                 if not sqlite_busy(e):raise
                 # Only the short artwork claim is postponed; keep this worker alive.

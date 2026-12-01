@@ -40,6 +40,8 @@ def add(wid, title, genres, kind='movie', show=None, season=None, episode=None, 
               ('o-' + wid, wid, json.dumps({'title': title, 'channel': channel, 'topic': topic, 'duration': 3, 'url_video': 'https://media.example.org/%s.mp4' % wid})))
     for g in genres: c.execute('INSERT INTO work_genres VALUES(?,?)', (wid, g))
 add('rabe', 'Der kleine Rabe Socke', ['Kinder'])
+# 0.6.173: sehr langer Titel (Kürzung auf zwei Zeilen)
+add('lang', 'Ein sehr langer Kinderfilmtitel mit vielen Wörtern, der auf keinen Fall in zwei Zeilen passt, weil er so lang ist', ['Kinder'])
 add('trick', 'Trickfilm für alle', ['Familie', 'Animation'])
 add('kidskrimi', 'Kinderkrimi', ['Kinder', 'Krimi'])
 add('drama', 'Familiendrama', ['Familie', 'Drama'])
@@ -215,6 +217,10 @@ async function kidsCorner(browser, url, clip, problems) {
   check('nächste Folge wird angeboten', (await page.locator('#kids-next-title').textContent()) === 'Die Maus am Meer');
   // 0.6.147: „Mehr davon“ zeigt nie die laufende Folge oder die nächste doppelt
   const more = await page.locator('#kids-suggest-list .kids-title').allTextContents();
+  // 0.6.174 (Mac-Prüfung 0.6.173): „Mehr davon“ scrollt wie die Reihen (schmaler dunkler Balken, kein Zurückblättern)
+  const sug = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('kids-suggest-list'));
+    return { snap: s.scrollSnapType, over: s.overscrollBehaviorX, color: s.scrollbarColor, width: s.scrollbarWidth }; });
+  check('„Mehr davon“ mit Reihen-Balken: ' + JSON.stringify(sug), sug.over === 'contain' && sug.width === 'thin' && sug.color && sug.color !== 'auto' && (sug.snap === 'x' || sug.snap.includes('proximity')));
   check('Vorschläge ohne laufende/nächste Folge: ' + more.join(' | '), !more.some(t => t.includes('Die Maus im Zoo') || t.includes('Die Maus am Meer')));
   // 0.6.152 (Mac-Prüfung 0.6.147): die eigene Serie nie in „Mehr davon“; Maus über den Vorschlägen hält den Countdown an
   check('Vorschläge ohne die eigene Serie: ' + more.join(' | '), !more.some(t => t === 'Die Maus'));
@@ -324,7 +330,7 @@ async function scrolling(page, check) {
   check('„Alle …“-Kachel am Ende sichtbar', await more.isVisible());
   const total = await page.evaluate(async () => { const token = document.querySelector('meta[name=atlas-token]').content;
     return (await (await fetch('/api/kids', { headers: { 'X-Atlas-Token': token } })).json()).catalog.movies.length; });
-  check('Liste nicht nach 240 abgeschnitten: ' + total, total === 268);
+  check('Liste nicht nach 240 abgeschnitten: ' + total, total === 269);
   await more.click();
   await page.waitForFunction(() => document.querySelectorAll('.kids-grid .kids-tile').length >= 262, null, { timeout: 10000 })
     .catch(() => check('„Alle …“ zeigt die ganze Gruppe', false));
@@ -397,6 +403,155 @@ async function providerFullscreen(browser, clip, problems) {
   await off.close();
 }
 
+// 0.6.170: Kinderprofile – zwei Profile, „Wer schaut?“, Kanal je Kind ausblenden, eigener Abspielstand
+async function kidsProfiles(browser, url, problems) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', e => problems.push('Skriptfehler (Profile): ' + String(e)));
+  const check = (what, ok) => { if (!ok) problems.push('Erwartung nicht erfüllt (Profile): ' + what); };
+  await page.goto(url + 'kinder');
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  const call = (p, data) => page.evaluate(async ([p, data]) => {
+    const token = document.querySelector('meta[name=atlas-token]').content;
+    const r = await fetch('/api/' + p, data ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Atlas-Token': token }, body: JSON.stringify(data) }
+      : { headers: { 'X-Atlas-Token': token } });
+    return { status: r.status, body: await r.json() };
+  }, [p, data]);
+  check('ohne Profil keine Auswahl', (await page.locator('#kids-who').isHidden()) && (await page.locator('#kids-profile').isHidden()));
+  const mia = (await call('kids-profiles', { name: 'Mia' })).body.profile;
+  const ben = (await call('kids-profiles', { name: 'Ben' })).body.profile;
+  check('zwei Profile angelegt', mia && ben && mia.id === 1 && ben.id === 2);
+  check('doppelter Name abgelehnt', (await call('kids-profiles', { name: 'mia' })).status === 400);
+  const abos = (await call('kids-profiles')).body.abos || [];
+  const channel = abos.find(a => a.name === 'Testkanal');
+  check('Abo-Liste für die Eltern: ' + JSON.stringify(abos), !!channel);
+  if (channel) await call('kids-profiles', { id: ben.id, hidden: [channel.id] });
+  await page.evaluate(() => localStorage.removeItem('atlas-kids-profile'));
+  await page.reload();
+  await page.waitForSelector('#kids-who:not([hidden]) .kids-who-card', { timeout: 15000 }).catch(() => check('„Wer schaut?“ erscheint', false));
+  const names = await page.locator('.kids-who-card strong').allTextContents();
+  check('Auswahl zeigt beide Kinder: ' + names.join(','), names.join(',') === 'Mia,Ben');
+  await page.locator('.kids-who-card', { hasText: 'Ben' }).click();
+  await page.waitForFunction(() => document.getElementById('kids-who').hidden && document.querySelectorAll('.kids-tile').length > 0, null, { timeout: 15000 })
+    .catch(() => check('nach der Wahl erscheint die Kinderecke', false));
+  check('Namenschip zeigt Ben', (await page.locator('#kids-profile').textContent()) === 'Ben');
+  const chips = await page.locator('.kids-chip-name').allTextContents();
+  check('Ben sieht den ausgeblendeten Kanal nicht: ' + chips.join(','), !chips.includes('Testkanal'));
+  // Abspielstand landet bei Ben (kp2:), Mia bleibt unberührt
+  await page.evaluate(async () => {
+    const token = document.querySelector('meta[name=atlas-token]').content;
+    await fetch('/api/watch-progress', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Atlas-Token': token },
+      body: JSON.stringify({ key: 'job:profiltest', pos: 120, duration: 600, kids_profile: '2', info: { title: 'Profiltest', source: 'download', kind: 'movie' } }) });
+  });
+  const state = (await call('watch')).body || {};
+  const progress = state.progress || {};
+  check('Stand unter kp2:job:profiltest: ' + Object.keys(progress).join(','), !!progress['kp2:job:profiltest'] && !progress['job:profiltest']);
+  check('Ben-Stand nicht unter „Weiterschauen“ der Hauptansicht', !(state.continue || []).some(e => String(e.key || '').startsWith('kp')));
+  check('unbekanntes Profil beim Speichern abgelehnt', (await page.evaluate(async () => {
+    const token = document.querySelector('meta[name=atlas-token]').content;
+    return (await fetch('/api/watch-progress', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Atlas-Token': token },
+      body: JSON.stringify({ key: 'job:x', pos: 120, duration: 600, kids_profile: '99' }) })).status;
+  })) === 400);
+  await page.locator('#kids-profile').click();
+  await page.locator('.kids-who-card', { hasText: 'Mia' }).click();
+  await page.waitForFunction(() => document.getElementById('kids-profile').textContent === 'Mia', null, { timeout: 15000 }).catch(() => check('Wechsel zu Mia', false));
+  const miaChips = await page.locator('.kids-chip-name').allTextContents();
+  check('Mia sieht den Kanal: ' + miaChips.join(','), miaChips.includes('Testkanal'));
+  for (const p of [mia, ben]) if (p) await call('kids-profiles', { action: 'delete', id: p.id });
+  const after = ((await call('watch')).body || {}).progress || {};
+  check('Stand des entfernten Profils gelöscht (0.6.172)', !after['kp2:job:profiltest']);
+  await page.close();
+}
+
+// 0.6.171: PIN – Kinderecke sperrt den Browser, Hauptansicht leitet um, andere Aufrufe 423, Eltern-Knopf fragt PIN
+async function kidsPin(browser, url, problems) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  page.on('pageerror', e => problems.push('Skriptfehler (PIN): ' + String(e)));
+  const check = (what, ok) => { if (!ok) problems.push('Erwartung nicht erfüllt (PIN): ' + what); };
+  const call = (p, data) => page.evaluate(async ([p, data]) => {
+    const token = document.querySelector('meta[name=atlas-token]').content;
+    const r = await fetch('/api/' + p, data ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Atlas-Token': token }, body: JSON.stringify(data) }
+      : { headers: { 'X-Atlas-Token': token } });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  }, [p, data]);
+  await page.goto(url + 'kinder');
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  check('zu kurze PIN abgelehnt', (await call('kids-pin', { pin: '12' })).status === 400);
+  check('PIN gesetzt', (await call('kids-pin', { pin: '4711' })).body.pin === true);
+  await page.reload();
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  await page.waitForFunction(async () => (await (await fetch('/api/kids-lock', { headers: { 'X-Atlas-Token': document.querySelector('meta[name=atlas-token]').content } })).json()).locked, null, { timeout: 10000 })
+    .catch(() => check('Kinderecke sperrt den Browser', false));
+  const cookies = await context.cookies();
+  const c = cookies.find(x => x.name === 'atlas_kids_lock');
+  check('Sperr-Cookie HttpOnly/Strict', c && c.httpOnly && c.sameSite === 'Strict');
+  check('andere Aufrufe gesperrt (423)', (await call('watch')).status === 423 && (await call('kids-pin', { action: 'clear' })).status === 423);
+  check('Kinderecke selbst geht weiter', (await call('kids')).status === 200);
+  const main = await context.newPage();
+  await main.goto(url);
+  check('Hauptansicht leitet auf die Kinderecke um: ' + main.url(), main.url().endsWith('/kinder'));
+  await main.close();
+  const hold = async () => { const b = page.locator('#kids-parents'); const box = await b.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); };
+  await hold();
+  await page.waitForSelector('#kids-pin:not([hidden])', { timeout: 5000 }).catch(() => check('Eltern-Knopf fragt die PIN ab', false));
+  for (const k of ['1', '2', '3', '4', 'OK']) await page.locator('.kids-pin-key', { hasText: new RegExp('^' + k + '$') }).click();
+  await page.waitForFunction(() => document.getElementById('kids-pin-msg').textContent.includes('Falsche PIN'), null, { timeout: 5000 })
+    .catch(() => check('falsche PIN wird gemeldet', false));
+  for (const k of ['4', '7', '1', '1', 'OK']) await page.locator('.kids-pin-key', { hasText: new RegExp('^' + k + '$') }).click();
+  await page.waitForURL(u => !String(u).endsWith('/kinder'), { timeout: 10000 }).catch(() => check('richtige PIN öffnet die Hauptansicht', false));
+  await page.waitForSelector('meta[name=atlas-token]', { state: 'attached', timeout: 10000 });
+  check('nach dem Entsperren frei', (await call('watch')).status === 200);
+  check('PIN entfernt', (await call('kids-pin', { action: 'clear' })).body.pin === false);
+  await context.close();
+}
+
+// 0.6.173 (Björn 29.11.2026): Titel sauber auf zwei Zeilen, Weiterschauen einheitlich im Querformat, Reihen-Scrollen
+async function kidsLayout(browser, url, problems) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', e => problems.push('Skriptfehler (Layout): ' + String(e)));
+  const check = (what, ok) => { if (!ok) problems.push('Erwartung nicht erfüllt (Layout): ' + what); };
+  await page.goto(url + 'kinder');
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  const keys = await page.evaluate(async () => {
+    const token = document.querySelector('meta[name=atlas-token]').content;
+    const d = await (await fetch('/api/kids', { headers: { 'X-Atlas-Token': token } })).json();
+    const movie = (d.catalog.movies || []).find(m => m.title === 'Der kleine Rabe Socke');
+    const post = body => fetch('/api/watch-progress', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Atlas-Token': token }, body: JSON.stringify(body) });
+    if (movie) await post({ key: movie.key, pos: 120, duration: 600, info: { title: movie.title, source: movie.source, kind: 'movie', ref: movie.ref } });
+    await post({ key: 'job:abojob1', pos: 120, duration: 600, info: { title: 'Testvideo Eins', source: 'download', kind: 'movie' } });
+    return movie ? movie.key : '';
+  });
+  check('Film für Weiterschauen gefunden', !!keys);
+  await page.reload();
+  await page.waitForSelector('.kids-tile', { timeout: 30000 });
+  const cont = await page.evaluate(() => {
+    const sec = [...document.querySelectorAll('.kids-row')].find(r => (r.querySelector('h2') || {}).textContent === 'Weiterschauen');
+    if (!sec) return null;
+    const tiles = [...sec.querySelectorAll('.kids-tile')];
+    return { n: tiles.length, posters: tiles.filter(t => t.classList.contains('is-poster')).length,
+             heights: tiles.map(t => Math.round(t.getBoundingClientRect().height)), strip: sec.querySelector('.kids-strip').classList.contains('is-posters') };
+  });
+  check('Weiterschauen vorhanden: ' + JSON.stringify(cont), cont && cont.n >= 2);
+  if (cont) {
+    check('Weiterschauen ohne Hochformat-Kacheln', cont.posters === 0 && !cont.strip);
+    check('Weiterschauen-Kacheln gleich hoch: ' + cont.heights.join(','), Math.max(...cont.heights) - Math.min(...cont.heights) <= 1);
+  }
+  const titles = await page.evaluate(() => [...document.querySelectorAll('#kids-main .kids-title')].map(t => {
+    const cs = getComputedStyle(t), line = parseFloat(cs.lineHeight), r = t.getBoundingClientRect();
+    return { text: t.textContent, h: r.height, max: 2 * line + parseFloat(cs.paddingTop) + 0.5, pb: parseFloat(cs.paddingBottom), clipped: t.scrollHeight > t.clientHeight + 1 };
+  }));
+  const bad = titles.filter(t => t.h > t.max || t.pb > 0);
+  check('Titelfelder genau zwei Zeilen ohne Innenabstand unten: ' + bad.slice(0, 3).map(t => t.text + ' ' + t.h + '/' + t.max).join(' | '), titles.length > 0 && !bad.length);
+  check('langer Titel wird gekürzt', titles.some(t => t.text.startsWith('Ein sehr langer') && t.clipped));
+  const strip = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.kids-strip'));
+    return { snap: s.scrollSnapType, over: s.overscrollBehaviorX, color: s.scrollbarColor }; });
+  check('Reihen: Einrasten weich, kein Zurückblättern, dunkler Balken: ' + JSON.stringify(strip),
+    (strip.snap === 'x' || strip.snap.includes('proximity')) && strip.over === 'contain' && strip.color && strip.color !== 'auto');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '0.6.173-kinderecke.png') });
+  await page.close();
+}
+
 (async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-kids-'));
   fs.mkdirSync(path.join(home, 'data')); fs.mkdirSync(path.join(home, 'downloads'));
@@ -415,6 +570,9 @@ async function providerFullscreen(browser, clip, problems) {
     await waitFor(url, 40);
     browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
     await kidsCorner(browser, url, clip, problems);
+    await kidsLayout(browser, url, problems);
+    await kidsProfiles(browser, url, problems);
+    await kidsPin(browser, url, problems);
     await providerFullscreen(browser, clip, problems);
   } catch (e) {
     problems.push('Abbruch: ' + (e && e.stack || e));

@@ -1,5 +1,8 @@
 """0.6.123 (Björn 23.11.2026, Bildschirmfoto „Filme > Unbekannt 2008“): Sendungsausgaben, nummerierte Teile und
 Kurzbeiträge als Film."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import json
 import sqlite3
 import sys

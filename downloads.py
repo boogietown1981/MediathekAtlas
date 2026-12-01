@@ -4,6 +4,12 @@ import core,artwork
 
 from runtime_tools import resolve as tool
 
+
+def nfo_allowed(meta,video_id=''):
+    """0.6.260: NFO nur für erkannte Titel (Kennung wie core.nfo sie schreibt) oder YouTube-Videos (Video-ID)."""
+    import download_nfo
+    return bool(video_id) or bool(download_nfo._identity(meta or {}))
+
 def probe(path):
     binary=tool('ffprobe')
     if not binary:raise ValueError('ffprobe konnte nicht gestartet werden. Unter Einstellungen die Werkzeugprüfung öffnen.')
@@ -192,6 +198,57 @@ def planned_target(root,meta,row):
         raise ValueError('Ungültiges Downloadziel')
     return dest
 
+LOCK_STALE_SECONDS=12*3600
+
+
+def _pid_alive(pid):
+    if pid<=0:return False
+    if pid==os.getpid():return True
+    try:os.kill(pid,0)
+    except ProcessLookupError:return False
+    except (PermissionError,OSError):return True
+    return True
+
+
+def _host():
+    import socket
+    try:name=socket.gethostname()
+    except OSError:name=''
+    return (name or 'rechner').split('.')[0][:60]
+
+
+def take_lock(lock,now=None):
+    """0.6.252 (Diagnose Pro 1.12. 19:10, 7× seit 23.11.): eine Sperrdatei, die ein beendeter Lauf (App beendet, Absturz,
+    Rechner schlief) liegen ließ, blockierte den Download für immer mit „FileExistsError“. Die Sperre trägt jetzt
+    „Prozessnummer@Rechner“ (0.6.253, Mac-Prüfung: geteilter Download-Ordner zweier Macs). Auf diesem Rechner wird eine Sperre
+    ohne laufenden Prozess ersetzt; die eines anderen Rechners (oder ohne Angabe) erst nach 12 h bzw. 1 min für eine leere."""
+    me=_host()
+    for attempt in (0,1):
+        try:
+            fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+        except FileExistsError:
+            if attempt:break
+            try:
+                text=Path(lock).read_text(encoding='utf-8',errors='replace').strip()
+                age=(now or time.time())-os.path.getmtime(lock)
+            except OSError:
+                continue
+            pid_text,_,host=text.partition('@')
+            pid=int(pid_text) if pid_text.isdigit() else 0
+            if age<LOCK_STALE_SECONDS:
+                if host and host!=me:
+                    raise ValueError('Dieser Titel wird gerade auf einem anderen Rechner (%s) heruntergeladen'%host)
+                if pid and _pid_alive(pid):break
+                if not pid and age<60:break      # gerade erst angelegt, Nummer noch nicht geschrieben
+            try:Path(lock).unlink()
+            except FileNotFoundError:pass
+            continue
+        try:os.write(fd,('%d@%s'%(os.getpid(),me)).encode())
+        finally:os.close(fd)
+        return
+    raise ValueError('Dieser Titel wird gerade schon heruntergeladen (Sperrdatei %s)'%Path(lock).name)
+
+
 def run(row,meta,root,quality,update,cancelled):
     # The catalogue already records most offer runtimes. Reject obvious extras
     # before any download or FFmpeg process; FFprobe is not a catalog scanner.
@@ -209,7 +266,7 @@ def run(row,meta,root,quality,update,cancelled):
     if (not row.get('_target') and core.existing_for(root,meta,row['_id'])) or core.existing_download(dest) or any(p.exists() for p in (dest.with_suffix('.nfo'),dest.with_suffix('.metadata.json'))):raise FileExistsError('Zieldatei oder Metadaten existieren bereits – nichts überschrieben')
     # Every staged name ends in .partial: MeshSync and similar tools skip these until publication.
     lock=dest.with_suffix('.lock.partial')
-    fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY);os.close(fd)
+    take_lock(lock)
     try:
         with tempfile.TemporaryDirectory(prefix='.mediathekatlas-',suffix='.partial',dir=dest.parent) as work:
             src=Path(work)/'original.bin.partial';out=Path(work)/'tagged.mkv.partial';checked={}
@@ -265,16 +322,21 @@ def run(row,meta,root,quality,update,cancelled):
             dest=core.final_target(dest,details)
             if any(p.exists() for p in (dest,dest.with_suffix('.nfo'),dest.with_suffix('.metadata.json'))):raise FileExistsError('Zieldatei oder Metadaten existieren bereits – nichts überschrieben')
             # Stage all mandatory sidecars before publishing any file.
-            nfo=Path(work)/'video.nfo.partial';nfo.write_bytes(core.nfo(meta,streams,duration))
+            # 0.6.260 (Björn 1.12.2026 22:18: „ein NFO soll erst angelegt werden, wenn auch ein Film erkannt wurde“): eine NFO nur
+            # mit Kennung (IMDb/TMDB/TVDB) bzw. YouTube-Video-ID; sonst bleibt die metadata.json mit allen Angaben
+            video_id=row.get('_video_id') if row.get('_resolver')=='youtube' else ''
+            recognized=nfo_allowed(meta,video_id)
+            nfo=Path(work)/'video.nfo.partial'
+            if recognized:nfo.write_bytes(core.nfo(meta,streams,duration,video_id))
             metadata=Path(work)/'video.json.partial';metadata.write_text(json.dumps({'schema':'MediathekAtlas/1','metadata':meta,'source':row,'streams':streams,'duration':duration,'download_url':public_url(row,url)},ensure_ascii=False,indent=2))
             published=[]
             try:
-                for a,b in [(nfo,dest.with_suffix('.nfo')),(metadata,dest.with_suffix('.metadata.json')),(out,dest)]:
+                for a,b in ([(nfo,dest.with_suffix('.nfo'))] if recognized else [])+[(metadata,dest.with_suffix('.metadata.json')),(out,dest)]:
                     core.publish_exclusive(a,b);published.append(b) # exclusive creation; rename fallback on exFAT/SMB
             except Exception:
                 for p in published:p.unlink(missing_ok=True)
                 raise
-            if meta['kind']=='series':
+            if meta['kind']=='series' and recognized:
                 show=dest.parent.parent/'tvshow.nfo'
                 if not show.exists():
                     try:

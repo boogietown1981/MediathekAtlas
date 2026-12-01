@@ -102,7 +102,7 @@
   function tile(entry, mode) {
     const card = el('article', undefined, 'atlas-watch-tile');
     const art = el('div', undefined, 'atlas-watch-art');
-    if (posterOkay(entry.poster)) { const img = el('img'); img.src = entry.poster; img.loading = 'lazy'; img.alt = ''; img.referrerPolicy = 'no-referrer'; art.append(img); }
+    if (posterOkay(entry.poster)) { const img = el('img'); img.src = (window.atlasArtUrl||(u=>u))(entry.poster); img.loading = 'lazy'; img.alt = ''; img.referrerPolicy = 'no-referrer'; art.append(img); }
     else art.append(el('span', (entry.title || '?').slice(0, 1).toUpperCase()));
     const text = el('div', undefined, 'atlas-watch-text');
     text.append(el('small', [SOURCE_LABEL[entry.source], KIND_LABEL[entry.kind], entry.year].filter(Boolean).join(' · ')));

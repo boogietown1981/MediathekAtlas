@@ -14,7 +14,7 @@ function providerLabel(p){return p==='IMDb Offline'?'IMDb':(p||'');}
 function matchInfo(state,provider,ref){if(['matched','manual','identified'].includes(state))return ['Datenquelle',provider?providerLabel(provider)+(ref?' · '+ref:''):''];return ['Zuordnung',stateLabel(state).replace(/^[^A-Za-zÄÖÜ]+/,'')];}
 function stateLabel(state){return ({identified:'◐ Werk erkannt · Folge offen',matched:'✓ Zugeordnet',manual:'✓ Manuell geprüft',review:'◌ Zuordnung prüfen',pending:'◌ Vorgemerkt',retry:'◌ Wird wiederholt',format:'◇ Sendungsbeitrag'})[state]||'◌ Offen';}
 function playButton(item,label,primary,list){const b=el('button','▶ '+(label||'Abspielen'),(primary?'primary ':'')+'play-button');b.title='Im Browser abspielen';b.onclick=e=>{e.stopPropagation();list?playMedia(item,list):playMedia(item);};return b;}
-function artImage(url,alt,cls){if(!safeArt(url))return null;const img=el('img',undefined,cls);img.src=url;img.alt=alt||'';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();return img;}
+function artImage(url,alt,cls){if(!safeArt(url))return null;const img=el('img',undefined,cls);img.src=(window.atlasArtUrl||(u=>u))(url);img.alt=alt||'';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();return img;}
 
 let titleReturn='discover';
 // Title pages open from the catalogue or from a platform tab (0.5.42) and return there.
@@ -43,19 +43,48 @@ function castPeople(cast,crew){
 function castNote(sec,text,settingsLink){sec.querySelector('.tv-cast-note')?.remove();const note=el('p',text,'muted tv-cast-note');if(settingsLink){const b=el('button','Einstellungen öffnen','tv-more');b.onclick=()=>{closeTitleView();document.querySelector('[data-view="settings"]')?.click();};note.append(' ',b);}sec.append(note);}
 // 0.6.57: one card builder for the given people and for further people from TMDB ("Alle anzeigen", pages without own cast).
 const CAST_VISIBLE=14;
+// 0.6.251 (Björn 1.12.2026: „die Liste zum Scrollen ist nicht so schön … aufteilen zwischen Crew und Schauspielern“):
+// Rollen deutsch, Crew (Regie, Drehbuch, Produktion …) und Besetzung getrennt, umbrechend statt waagerecht zu scrollen
+const CREW_ROLES={'director':'Regie','co-director':'Co-Regie','producer':'Produktion','executive producer':'Ausführende Produktion','co-producer':'Co-Produktion',
+ 'associate producer':'Produktion','line producer':'Produktion','writer':'Drehbuch','screenplay':'Drehbuch','story':'Idee','novel':'Romanvorlage','characters':'Figuren',
+ 'original music composer':'Musik','composer':'Musik','music':'Musik','editor':'Schnitt','director of photography':'Kamera','cinematography':'Kamera',
+ 'casting':'Casting','production design':'Szenenbild','costume design':'Kostüm','creator':'Idee','regie':'Regie','drehbuch':'Drehbuch','produzent':'Produktion','produktion':'Produktion'};
+function crewRole(role){const parts=String(role||'').split(/\s*[·,\/]\s*/).filter(Boolean);if(!parts.length)return '';
+ const de=parts.map(x=>CREW_ROLES[x.trim().toLowerCase()]);return de.every(Boolean)?[...new Set(de)].join(' · '):'';}
+function roleText(role){return String(role||'').replace(/\s*\(voice\)/gi,' (Stimme)').replace(/\s*\(uncredited\)/gi,' (ungenannt)').replace(/\s*\(archive footage\)/gi,' (Archivaufnahmen)');}
+function isCrew(p){return p.crew===true||!!crewRole(p.role);}
 function castCard(p){const c=el('div',undefined,'tv-person'),ini=(p.name||'?').split(/\s+/).map(x=>x[0]).slice(0,2).join('');c.dataset.name=p.name||'';c.dataset.initials=ini;
+ if(isCrew(p)){c.dataset.crew='1';p={...p,role:roleText(crewRole(p.role)||p.role)};}else p={...p,role:roleText(p.role)};
+ // 0.6.219: Klick öffnet die Personenseite (openPerson)
+ if(/^nm\d+$/.test(p.imdb_id||''))c.dataset.nm=p.imdb_id;c.tabIndex=0;c.setAttribute('role','button');c.title=(p.name||'')+' – Personenseite öffnen';
  const img=p.file?el('img',undefined,'tv-avatar tv-photo'):null;
  if(img){img.alt=p.name;img.loading='lazy';img.decoding='async';img.src=castPhotoUrl(p.file);img.onerror=()=>img.replaceWith(el('span',ini,'tv-avatar'));}
  c.append(img||el('span',ini,'tv-avatar'),el('strong',p.name),p.role?el('small',p.role):'');return c;}
-function castHeading(sec){const boxes=[...sec.querySelectorAll('.tv-person')],crew=boxes.filter(b=>b.dataset.crew==='1').length;sec.querySelector('h2').textContent=crew?(crew<boxes.length?'Besetzung & Regie':'Regie'):'Besetzung';}
+// 0.6.261 (Björn 1.12.: „Billy Kuckuck“ – Regie stand nur unter „Crew“, nicht in den Kopfdaten wie auf der lokalen Filmseite):
+// fehlen die Zeilen Regie/Drehbuch, kommen sie aus den nachgeladenen Crew-Karten
+function crewInfo(sec){const host=sec.closest('#title-view')||document,dl0=host.querySelector('.tv-hero .tv-info'),text=host.querySelector('.tv-herotext');if(!text)return;
+ const have=new Set([...(dl0?.querySelectorAll('dt')||[])].map(d=>d.textContent));let dl=dl0;
+ for(const role of ['Regie','Drehbuch']){if(have.has(role))continue;
+  const names=[...sec.querySelectorAll('.tv-person[data-crew="1"]')].filter(c=>String(c.querySelector('small')?.textContent||'').split(' · ').includes(role)).map(c=>c.dataset.name).filter(Boolean);
+  if(!names.length)continue;if(!dl){dl=el('dl',undefined,'tv-info');text.append(dl);}
+  const dt=el('dt',role);dt.dataset.fromCrew='1';dl.append(dt,el('dd',[...new Set(names)].join(', ')));}}
+function castHeading(sec){crewInfo(sec);const boxes=[...sec.querySelectorAll('.tv-person')],crew=boxes.filter(b=>b.dataset.crew==='1').length;sec.querySelector('h2').textContent=crew?(crew<boxes.length?'Besetzung & Crew':'Crew'):'Besetzung';
+ for(const g of sec.querySelectorAll('.tv-cast-group'))g.hidden=!g.querySelector('.tv-person');
+ // Untertitel nur, wenn beide Gruppen da sind
+ const both=crew&&crew<boxes.length;for(const h of sec.querySelectorAll('.tv-cast-group h3'))h.hidden=!both;}
+function castPlace(sec,card){const g=sec.querySelector('.tv-cast-group[data-group="'+(card.dataset.crew==='1'?'crew':'cast')+'"] .tv-cast');(g||sec.querySelector('.tv-cast')).append(card);}
+function castGroups(sec,tt){const out={};for(const [key,label] of [['cast','Besetzung'],['crew','Crew']]){const g=el('div',undefined,'tv-cast-group');g.dataset.group=key;
+ const row=el('div',undefined,'tv-cast');if(tt)row.dataset.tt=tt;g.append(el('h3',label),row);sec.append(g);out[key]=row;}return out;}
 function castMore(sec,row,more){
  sec.querySelector('.tv-cast-more')?.remove();if(!more?.length)return;
- const add=list=>{for(const p of list){const c=castCard(p);if(p.crew)c.dataset.crew='1';row.append(c);}castHeading(sec);};
- const shown=row.querySelectorAll('.tv-person').length;
+ const add=list=>{for(const p of list){const c=castCard(p);if(p.crew)c.dataset.crew='1';castPlace(sec,c);}castHeading(sec);};
+ // 0.6.212 (Björn 1.12.: Abschnitt „Regie“ mit einer Person und „Weitere 40 anzeigen“ darüber): sind nur Regie-Karten da,
+ // erscheinen die ersten Schauspieler gleich; nur der Rest bleibt hinter dem Knopf
+ const before=row.querySelectorAll('.tv-person').length,shown=row.querySelectorAll('.tv-person:not([data-crew="1"])').length;
  if(!shown){add(more.slice(0,CAST_VISIBLE));more=more.slice(CAST_VISIBLE);}
  if(!more.length)return;
- const b=el('button',(shown?'Weitere ':'Alle ')+more.length+' anzeigen','tv-more tv-cast-more');b.title='Vollständige Besetzung laut TMDB';
- b.onclick=()=>{b.remove();add(more);};sec.querySelector('h2').after(b);
+ const b=el('button',(before?'Weitere ':'Alle ')+more.length+' anzeigen','tv-more tv-cast-more');b.title='Vollständige Besetzung laut TMDB';
+ b.onclick=()=>{b.remove();add(more);};(sec.querySelector('.tv-cast-group[data-group="cast"]')||row).after(b);
 }
 async function castPhotos(row,cast,context){
  const sec=row.closest('.tv-section-cast');
@@ -64,20 +93,83 @@ async function castPhotos(row,cast,context){
  const seq=titleSequence;let d;
  try{d=await api('cast-photos',{people:(cast||[]).slice(0,24).map(p=>({name:p.name,imdb_id:p.imdb_id||''})),context,more:true});}catch{if(sec&&row.isConnected&&cast?.length)castNote(sec,'Fotos sind gerade nicht abrufbar. Es werden die Namen angezeigt.');return;}
  if(seq!==titleSequence||!row.isConnected)return;
- for(const box of row.querySelectorAll('.tv-person')){const name=box.dataset.name,file=d.files?.[name],url=d.photos?.[name];
+ for(const box of (sec||row).querySelectorAll('.tv-person')){const name=box.dataset.name,file=d.files?.[name],url=d.photos?.[name];
   const src=file?castPhotoUrl(file):(url&&safeArt(url)?url:'');
   if(src){const img=el('img',undefined,'tv-avatar tv-photo');img.alt=name;img.loading='lazy';img.decoding='async';img.src=src;img.onerror=()=>img.replaceWith(el('span',box.dataset.initials,'tv-avatar'));box.querySelector('.tv-avatar')?.replaceWith(img);}
-  const role=d.roles?.[name];if(role&&!box.querySelector('small'))box.append(el('small',role));}
- if(sec){castMore(sec,row,d.more);if(row.childElementCount)sec.hidden=false;}
- if(sec&&d.error&&!Object.keys(d.photos||{}).length&&row.childElementCount)castNote(sec,'TMDB ist gerade nicht erreichbar. Fotos folgen beim nächsten Öffnen.');
+  const role=d.roles?.[name];if(role&&!box.querySelector('small'))box.append(el('small',box.dataset.crew==='1'?(crewRole(role)||role):roleText(role)));}
+ const any=()=>!!(sec||row).querySelector('.tv-person');
+ if(sec){castMore(sec,row,d.more);crewInfo(sec);if(any())sec.hidden=false;}
+ if(sec&&d.error&&!Object.keys(d.photos||{}).length&&any())castNote(sec,'TMDB ist gerade nicht erreichbar. Fotos folgen beim nächsten Öffnen.');
 }
-function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,crew,image,castRef}){
+// 0.6.219 (Björn 1.12.2026: „mehr Infos zu Schauspielern/Regie nach Vorbild Infuse/Jellyfin“): Personenseite als
+// Fenster über der Titelseite – Foto, Lebensdaten, Biografie (TMDB), Titel mit dieser Person hier im Katalog und im
+// lokalen Archiv, „Bekannt für“. Personen ohne IMDb-Kennung werden nur innerhalb des geöffneten Titels zugeordnet.
+function personTitleRef(ctx){if(!ctx)return '';for(const v of [ctx.imdb_id,ctx.reference_id])if(/^tt\d+$/.test(v||''))return v;return '';}
+function personArt(url,alt){
+ if(typeof url==='string'&&/^\/api\/kids-image\?lokal=[fse][0-9a-f]{20}$/.test(url)){const img=el('img');img.src=url+'&token='+encodeURIComponent(castToken());img.alt=alt||'';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();return img;}
+ return artImage(url,alt);}
+function personDate(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'}):'';}
+function personLife(d){
+ const born=personDate(d.birthday)||(d.birth_year?String(d.birth_year):''),died=personDate(d.deathday)||(d.death_year?String(d.death_year):'');
+ const out=[];if(born)out.push('* '+born+(d.place_of_birth?' in '+d.place_of_birth:''));if(died)out.push('† '+died);
+ if(born&&!died&&/^\d{4}/.test(d.birthday||String(d.birth_year||''))){const y=parseInt(d.birthday||d.birth_year,10),age=new Date().getFullYear()-y;if(age>0&&age<120)out.push('etwa '+age+' Jahre');}
+ return out.join(' · ');}
+function personDialog(){let dlg=$('person-dialog');if(dlg)return dlg;dlg=document.createElement('dialog');dlg.id='person-dialog';dlg.className='person-dialog';dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});document.body.append(dlg);return dlg;}
+async function openPersonTitle(t,dlg){
+ dlg.close();
+ if(t.source==='show')return openShow(t.id);
+ if(t.source==='lokal')return window.AtlasPortalTitle?.open('lokal',t.id);
+ try{const d=await api('work-item?'+new URLSearchParams({id:t.id}));openMovie(d.item);}catch(e){notice(e.message,'error');}
+}
+async function openPerson(name,nm,tt){
+ const dlg=personDialog(),seq=(dlg._seq=(dlg._seq||0)+1);
+ const head=el('div',undefined,'modalhead'),close=el('button','Schließen','tv-more');close.onclick=()=>dlg.close();head.append(el('p','Person','eyebrow'),close);
+ dlg.replaceChildren(head,el('h2',name||'Person'),el('p','Wird geladen …','muted'));if(!dlg.open)dlg.showModal();
+ let d;try{d=await api('person?'+new URLSearchParams({nm:nm||'',name:name||'',tt:tt||''}));}catch(e){if(seq===dlg._seq)dlg.replaceChildren(head,el('h2',name||'Person'),el('p','Angaben sind gerade nicht abrufbar: '+e.message,'muted'));return;}
+ if(seq!==dlg._seq||!dlg.open)return;
+ const top=el('div',undefined,'person-top'),ini=(d.name||name||'?').split(/\s+/).map(x=>x[0]).slice(0,2).join('');
+ let photo=el('span',ini,'tv-avatar person-photo');
+ if(d.photo_file){const img=el('img',undefined,'tv-avatar tv-photo person-photo');img.alt=d.name||name;img.src=castPhotoUrl(d.photo_file);img.onerror=()=>img.replaceWith(el('span',ini,'tv-avatar person-photo'));photo=img;}
+ const text=el('div',undefined,'person-text');text.append(el('h2',d.name||name||'Person'));
+ if(d.professions?.length)text.append(el('p',d.professions.join(' · '),'person-jobs'));
+ const life=personLife(d);if(life)text.append(el('p',life,'muted'));
+ if(d.biography){const bio=el('p',d.biography,'person-bio'+(d.biography.length>600?' clamped':''));text.append(bio);
+  if(d.biography.length>600){const more=el('button','Mehr anzeigen','tv-more');more.onclick=()=>{const c=bio.classList.toggle('clamped');more.textContent=c?'Mehr anzeigen':'Weniger anzeigen';};text.append(more);}
+  text.append(el('p','Biografie: TMDB'+(d.biography_language==='en'?' (auf Deutsch nicht vorhanden, englisch)':''),'muted person-source'));}
+ else if(d.imdb_id&&!d.tmdb_configured)text.append(el('p','Biografie und Foto erscheinen, sobald in den Einstellungen ein TMDB-Zugang hinterlegt ist.','muted'));
+ if(d.note)text.append(el('p',d.note,'muted'));
+ if(d.imdb_id){const a=el('a','Bei IMDb ansehen','tv-more person-imdb');a.href='https://www.imdb.com/name/'+d.imdb_id+'/';a.target='_blank';a.rel='noopener noreferrer';text.append(a);}
+ top.append(photo,text);
+ const parts=[head,top];
+ if(d.imdb_id){
+  const sec=el('section',undefined,'person-section');sec.append(el('h3',d.titles?.length?'Hier verfügbar ('+d.titles.length+')':'Hier verfügbar'));
+  if(d.titles?.length&&d.index?.pending)sec.append(el('p','Die Titelübersicht wird gerade aktualisiert – neue Titel erscheinen in einigen Minuten.','muted'));
+  if(d.titles?.length){const grid=el('div',undefined,'person-titles');
+   for(const t of d.titles){const b=el('button',undefined,'person-title');b.type='button';b.title=t.title+(t.year?' ('+t.year+')':'')+' öffnen';
+    const art=el('div',undefined,'person-art'),img=personArt(t.poster,'');if(img)art.append(img);else art.append(el('span',t.kind==='series'?'SERIE':'FILM'));
+    if(t.source==='lokal')art.append(el('em','Lokal','person-badge'));else if(t.kind==='series')art.append(el('em','Serie','person-badge'));
+    b.append(art,el('strong',t.title||'Ohne Titel'),el('small',[t.year,(t.roles||[]).join(' · ')].filter(Boolean).join(' · ')));b.onclick=()=>openPersonTitle(t,dlg);grid.append(b);}
+   sec.append(grid);}
+  else sec.append(el('p',d.index?.running||d.index?.pending?'Die Titelübersicht wird nach dem Start im Hintergrund aufgebaut (etwa 3 Minuten). Bitte danach erneut öffnen.':d.index?.at?'Keine weiteren Titel mit dieser Person im Katalog oder im lokalen Archiv.':'Die Titelübersicht wird nach dem Start im Hintergrund aufgebaut (IMDb-Archiv nötig).','muted'));
+  parts.push(sec);
+  const known=(d.known_for||[]).filter(k=>k.title);
+  if(known.length){const ks=el('section',undefined,'person-section');ks.append(el('h3','Bekannt für'));const row=el('div',undefined,'person-known');
+   for(const k of known){const a=el('a',k.title+(k.year?' ('+k.year+')':''),'tv-chip'+(k.in_catalog?' person-here':''));a.href='https://www.imdb.com/title/'+k.imdb_id+'/';a.target='_blank';a.rel='noopener noreferrer';a.title=k.in_catalog?'Auch hier verfügbar (siehe oben) · bei IMDb ansehen':'Bei IMDb ansehen';row.append(a);}
+   ks.append(row);parts.push(ks);}
+ }
+ dlg.replaceChildren(...parts);
+}
+document.addEventListener('click',e=>{const box=e.target.closest?.('.tv-cast .tv-person');if(!box||e.target.closest('button'))return;openPerson(box.dataset.name,box.dataset.nm||'',box.closest('.tv-cast')?.dataset.tt||'');});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const box=e.target.closest?.('.tv-cast .tv-person');if(!box||e.target!==box)return;e.preventDefault();box.click();});
+function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,crew,image,castRef,onPoster,posterTitle}){
  const art=image||artImage;
  const wrap=el('div',undefined,'tv-hero'),back=el('div',undefined,'tv-backdrop'),bg=art(meta.fanart||meta.poster,'');
  if(bg){if(!meta.fanart)back.classList.add('blurred');back.append(bg);}wrap.append(back);
  const top=el('div',undefined,'tv-topbar'),close=el('button',titleReturn==='portals'?'← Zurück zur Plattform':titleReturn==='discover'?'← Zurück zum Dashboard':'← Zurück','tv-back');close.onclick=()=>closeTitleView();top.append(close);wrap.append(top);
  const body=el('div',undefined,'tv-herobody'),cover=el('div',undefined,'tv-poster'),img=art(poster||meta.poster,'Poster: '+(meta.title||''));
  if(img)cover.append(img);else cover.append(el('span',/^Serie\b/.test(type)?'SERIE':/^Live/.test(type)?'LIVE':/^Folge/.test(type)?'FOLGE':'FILM'));
+ // 0.6.212 (Björn 1.12.2026: „mit einem Klick … auf das Bild“ den Film starten): das Cover spielt ab wie „▶ Abspielen“
+ if(typeof onPoster==='function'){cover.classList.add('playable');cover.style.position='relative';const b=el('button','▶','tv-tileplay route-local tv-posterplay');b.type='button';b.title=posterTitle||'Abspielen';b.setAttribute('aria-label',b.title+(meta.title?': '+meta.title:''));b.onclick=ev=>{ev.stopPropagation();onPoster();};cover.append(b);cover.title=b.title;cover.addEventListener('click',()=>onPoster());}
  const text=el('div',undefined,'tv-herotext');const h1=el('h1',undefined,'tv-title'),logo=meta.logo?artImage(meta.logo,meta.title||'Ohne Titel','tv-logo'):null;
  // Fanart.tv logo (0.5.56) replaces the plain title; the title stays as alt text and tooltip.
  if(logo){logo.onerror=()=>{logo.remove();h1.textContent=meta.title||'Ohne Titel';};logo.title=meta.title||'';h1.append(logo);}else h1.textContent=meta.title||'Ohne Titel';
@@ -86,17 +178,40 @@ function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,cr
  const buttons=el('div',undefined,'tv-actions');buttons.append(...actions.filter(Boolean));text.append(buttons);
  const plot=el('p',overview||overviewHint,'tv-overview'+(overview?'':' muted'));text.append(plot);
  if(overview&&overview.length>420){plot.classList.add('clamped');const more=el('button','Mehr anzeigen','tv-more');more.onclick=()=>{const open=plot.classList.toggle('clamped');more.textContent=open?'Mehr anzeigen':'Weniger anzeigen';};text.append(more);}
- const dl=el('dl',undefined,'tv-info');for(const [k,v] of info){if(v)dl.append(el('dt',k),el('dd',v));}if(dl.childElementCount)text.append(dl);
+ const dl=el('dl',undefined,'tv-info');for(const [k,v] of info){if(!v)continue;const dd=el('dd');if(v instanceof Node)dd.append(v);else dd.textContent=v;dl.append(el('dt',k),dd);}if(dl.childElementCount)text.append(dl);
  body.append(cover,text);wrap.append(body);
  const out=[wrap];
  const people=castPeople(cast,crew),ctx=castRef===undefined?castContext(meta):castRef;
  // 0.6.57: a page without own cast (Plex, series without credits) gets a hidden section that TMDB may fill.
- if(people.length||(ctx&&latestSettings?.tmdb_set)){const sec=el('section',undefined,'tv-section tv-section-cast');sec.append(el('h2','Besetzung'));const row=el('div',undefined,'tv-cast');for(const p of people){const c=castCard(p);if(p.crew)c.dataset.crew='1';row.append(c);}sec.append(row);castHeading(sec);sec.hidden=!people.length;out.push(sec);castPhotos(row,people,ctx);}
+ if(people.length||(ctx&&latestSettings?.tmdb_set)){const sec=el('section',undefined,'tv-section tv-section-cast');sec.append(el('h2','Besetzung'));const tt=personTitleRef(ctx);const rows=castGroups(sec,tt);for(const p of people){const c=castCard(p);if(p.crew)c.dataset.crew='1';castPlace(sec,c);}castHeading(sec);sec.hidden=!people.length;out.push(sec);castPhotos(rows.cast,people,ctx);}
  return out;
 }
-function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r))return null;const s=el('span','★ '+r.toLocaleString('de-DE',{maximumFractionDigits:1}),'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
-function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const s=el('span',r.source.replace('Internet Movie Database','IMDb')+' '+r.value,'tv-chip');s.title='via OMDb';return s;});}
+// 0.6.259: Symbol + Wert (web/rating_icons.js, selbst gezeichnet); Quellen ohne Symbol wie bisher als ★/Kürzel
+function iconBadge(r,extra){return window.AtlasRatingIcons?.badge(r,extra)||null;}
+function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r)||r<=0)return null;const value=r.toLocaleString('de-DE',{maximumFractionDigits:1});
+ const b=iconBadge({source:ratingSource(m),value,score:Math.round(r*10),votes:m.votes!=null?Number(m.votes):0});if(b){b.classList.add('tv-rating');return b;}
+ const s=el('span','★ '+value,'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
+function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const name=r.source.replace('Internet Movie Database','IMDb');const b=iconBadge({source:name,value:r.value},'via OMDb');if(b)return b;
+ const s=el('span',name.replace('Rotten Tomatoes','RT')+' '+r.value,'tv-chip tv-score');s.dataset.ratingSource=name;s.title=name+' · via OMDb';return s;});}
+// 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“, Vorbild Infuse): Bewertungen mehrerer Quellen als Kürzel
+// mit Wert (keine fremden Logos; seit 0.6.259 eigene Symbole); Rotten Tomatoes/Metacritic lädt die Seite aus Wikidata nach (/api/title-ratings)
+function scoreChips(list){return (list||[]).filter(r=>r&&r.source&&r.value).map(r=>{const main=r.source==='IMDb'||r.source==='TMDB';
+ const b=iconBadge(r);if(b){if(main)b.classList.add('tv-rating');return b;}
+ const s=el('span',(main?'★ ':'')+(main?r.value+' '+r.short:r.short+' '+r.value),main?'tv-rating':'tv-chip tv-score');s.dataset.ratingSource=r.source;
+ s.title=r.source+(r.votes?' · '+Number(r.votes).toLocaleString('de-DE')+' Stimmen':'')+(r.origin?' · Quelle: '+r.origin:'');return s;});}
+async function loadRatings(host,imdb,current){
+ if(!/^tt\d{5,10}$/.test(imdb||''))return;let d;try{d=await api('title-ratings?'+new URLSearchParams({imdb}));}catch{return;}
+ if(current&&!current())return;const line=host.querySelector('.tv-facts');if(!line)return;
+ const have=new Set([...line.querySelectorAll('[data-rating-source]')].map(n=>n.dataset.ratingSource));
+ for(const chip of scoreChips(d.ratings)){if(!have.has(chip.dataset.ratingSource))line.append(chip);}}
+window.atlasScoreChips=scoreChips;window.atlasLoadRatings=loadRatings;
 function creditInfo(credits){return [['Regie',(credits.directors||[]).join(', ')],['Drehbuch',(credits.writers||[]).join(', ')]];}
+// 0.6.262 (Björn 1.12.: „Rückfall auf Wiki … gibt es direkt bei ARD“): Filmreihe, Zielgruppe des Senders und der deutsche
+// Wikipedia-Artikel als Beleg (genre_sources.py); nur, was eine Quelle wirklich nennt
+function sourceInfo(m){const rows=[['Filmreihe',m.film_series||''],['Zielgruppe',m.sender_audience||'']];
+ if(/^https:\/\/de\.wikipedia\.org\//.test(m.wikipedia_de||'')){const a=el('a','Artikel öffnen');a.href=m.wikipedia_de;a.target='_blank';a.rel='noopener noreferrer';rows.push(['Wikipedia',a]);}
+ if(m.genre_source==='Wikidata (nachgetragen)'||m.genre_source==='ARD (Kinderinhalt)')rows.push(['Genre-Quelle',m.genre_source.replace(' (nachgetragen)','')]);
+ return rows;}
 
 async function openShow(show,focusWork){
  if(!show)return;const seq=++titleSequence;showTitleView();pushTitle();const host=$('title-view');host.replaceChildren(el('p','Serie wird geladen …','muted tv-loading'));
@@ -118,7 +233,7 @@ function renderShow(){
  const years=s.year?String(s.year):'';const nSeasons=s.seasons.filter(x=>x.season!==null).length;
  const facts=[years,ratingFact(s),...extraRatings(s),nSeasons?nSeasons+(nSeasons===1?' Staffel':' Staffeln'):'',s.episode_count+(s.episode_count===1?' Folge':' Folgen')+' verfügbar',s.downloaded?s.downloaded+' heruntergeladen (Dateipfade ggf. prüfen)':'',(s.genres||[]).slice(0,3).join(' · '),AtlasLanguages.chip(s.languages)];
  const hint=s.state==='format'?'Sendung mit einzelnen Beiträgen. Sendungsbeiträge werden nicht mit Filmdatenbanken abgeglichen.':!latestSettings.tmdb_set&&!latestSettings.tvdb_set?'Noch keine Serienbeschreibung. Mit einem TMDB- oder TVDB-Zugang in den Einstellungen werden Beschreibung und Hintergrundbild ergänzt.':'Serienbeschreibung wird beim nächsten Abgleich ergänzt.';
- const info=[['Genres',(s.genres||[]).join(', ')],['Sender',s.channels.join(', ')],['Netzwerk',(s.networks||[]).join(', ')],['Studios',(s.studios||[]).join(', ')],...creditInfo(credits),...AtlasLanguages.rows(s.languages),matchInfo(s.state,s.provider,s.reference_id)];
+ const info=[['Genres',(s.genres||[]).join(', ')],['Sender',s.channels.join(', ')],['Netzwerk',(s.networks||[]).join(', ')],['Studios',(s.studios||[]).join(', ')],...creditInfo(credits),...sourceInfo(s),...AtlasLanguages.rows(s.languages),matchInfo(s.state,s.provider,s.reference_id)];
  host.replaceChildren(...hero({meta:s,type:'Serie',facts,overview:s.show_description,overviewHint:hint,actions,info,cast:credits.cast,crew:credits.directors,castRef:{...castContext(s),kind:'series'}}));
  const sec=el('section',undefined,'tv-section');const head=el('div',undefined,'tv-sectionhead');head.append(el('h2','Staffeln & Folgen'));
  const tabs=el('div',undefined,'tv-tabs');tabs.setAttribute('role','tablist');
@@ -224,8 +339,9 @@ function renderMovie(){
  if(versions&&versions.length>1){const label=el('label',undefined,'tv-select');label.append('Fassung ');const sel=el('select');sel.setAttribute('aria-label','Fassung wählen');versions.forEach((a,i)=>{const o=el('option',versionLabel(a));o.value=String(i);if(a.id===selected.id)o.selected=true;sel.append(o);});sel.onchange=()=>{titleState.selected=versions[Number(sel.value)];renderMovie();};label.append(sel);actions.push(label);}
  const facts=[m.year?String(m.year):'',minutes(r.duration),ratingFact(m),...extraRatings(m),(m.genres||[]).slice(0,3).join(' · '),item.downloaded?(item.file_state==='missing'?'⚠ Lokale Datei verschoben':'✓ Heruntergeladen'):'',pickLabel(m,item.state)?pickLabel(m,item.state):'',AtlasLanguages.chip(item.languages)];
  const hint=item.state==='format'?'Beitrag einer Sendung.':(r.description?'':'Noch keine Beschreibung vorhanden.');
- const info=[['Genres',(m.genres||[]).join(', ')],...creditInfo(m),['Studios',(m.studios||[]).join(', ')],['Sender',r.channel],['Fassung',(selected.special||'Regulär')+(selected.available===false?' · nicht mehr gelistet':'')],...AtlasLanguages.rows(item.languages),matchInfo(item.state,m.provider,m.reference_id)];
+ const info=[['Genres',(m.genres||[]).join(', ')],...creditInfo(m),...sourceInfo(m),['Studios',(m.studios||[]).join(', ')],['Sender',r.channel],['Fassung',(selected.special||'Regulär')+(selected.available===false?' · nicht mehr gelistet':'')],...AtlasLanguages.rows(item.languages),matchInfo(item.state,m.provider,m.reference_id)];
  host.replaceChildren(...hero({meta:m,type:'Film',facts,overview:m.description||r.description||'',overviewHint:hint,actions,info,cast:m.cast,crew:m.directors}));
+ const ratingSeq=titleSequence;loadRatings(host,m.imdb_id||(/^tt\d+$/.test(m.reference_id||'')?m.reference_id:''),()=>ratingSeq===titleSequence);
  const sec=el('section',undefined,'tv-section tv-section-versions');sec.append(el('h2','Fassungen & Dateien'));
  if(selected.available!==false){const quick=downloadVersions({...item,...selected,metadata:m});if(quick)sec.append(quick);}
  if(versions){const list=el('div',undefined,'tv-versionlist');for(const a of versions)list.append(versionRow(a,a.id===selected.id?null:x=>{titleState.selected=x;renderMovie();window.scrollTo(0,0);}));sec.append(list);}

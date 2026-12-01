@@ -14,10 +14,39 @@ CHUNK = 500
 
 _CACHE = {}
 TTL = 30.0
+# 0.6.185 (Mac 0.6.182, K3: der lokale Teil des gemeinsamen Index kostete nach jedem fertigen Download die Prüfung
+# aller geladenen Dateien): eine einmal geprüfte Datei gilt RESTAT Sekunden; neue Pfade werden sofort geprüft. Die
+# Reihen zu den geladenen Werken werden nur neu gesucht, wenn sich die geladenen Werke geändert haben.
+RESTAT = 600.0
+_STAT = {}      # Pfad -> (monotonic der Prüfung, vorhanden)
+_SERIES = {}    # 'series' -> (frozenset geladener Werke, Ergebnis)
+STAT_MAX = 200000
 
 
 def invalidate():
     _CACHE.clear()
+
+
+def forget_files():
+    """Alle Dateiprüfungen verwerfen (Tests; Umzug des Datenordners)."""
+    _STAT.clear()
+    _SERIES.clear()
+
+
+def _is_file(path):
+    import time
+    now = time.monotonic()
+    hit = _STAT.get(path)
+    if hit and now - hit[0] < RESTAT:
+        return hit[1]
+    try:
+        found = Path(path).is_file()
+    except (OSError, ValueError):
+        found = False
+    if len(_STAT) >= STAT_MAX:
+        _STAT.clear()
+    _STAT[path] = (now, found)
+    return found
 
 
 def portal_copies_cached(c):
@@ -50,11 +79,8 @@ def portal_copies(c):
             continue
         item = str(job.get(origin + '_id') or '')
         path = job.get('path') or job.get('target') or ''
-        try:
-            if item and path and Path(path).is_file():
-                out.add((origin, item))
-        except OSError:
-            continue
+        if item and path and _is_file(str(path)):
+            out.add((origin, item))
     return out
 
 
@@ -67,11 +93,8 @@ def present_downloads(c):
         return hit[1]
     out = set()
     for identity, path in c.execute('SELECT identity, path FROM downloaded_items'):
-        try:
-            if path and Path(path).is_file():
-                out.add(identity)
-        except (OSError, ValueError):
-            continue
+        if path and _is_file(str(path)):
+            out.add(identity)
     _CACHE['downloads'] = (time.monotonic(), out)
     return out
 
@@ -83,6 +106,11 @@ def local_works(c, series=False):
         done = present_downloads(c)
         if not done or not series:
             return set(done)
+        frozen = frozenset(done)
+        memo = _SERIES.get('series')
+        import time
+        if memo and memo[0] == frozen and time.monotonic() - memo[2] < RESTAT:   # neue Folgen geladener Reihen: ≤ RESTAT
+            return set(memo[1])
         found = list(done)
         shows = set()
         for i in range(0, len(found), CHUNK):
@@ -94,6 +122,7 @@ def local_works(c, series=False):
         for i in range(0, len(shows), CHUNK):
             part = shows[i:i + CHUNK]
             out |= {r[0] for r in c.execute('SELECT id FROM works WHERE show_key IN (%s)' % ','.join('?' * len(part)), part)}
+        _SERIES['series'] = (frozen, frozenset(out), time.monotonic())
         return out
     except Exception:
         return set()

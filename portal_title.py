@@ -133,6 +133,61 @@ def _portal(root, source, item_id):
         m['notes'] += [_text(n, 300) for n in it.get('notes') or []]
         if it.get('nfo'):
             m['provider_facts'].append(['Angaben', 'NFO-Datei im Archiv'])
+        # 0.6.184 (Björn 29.11.2026: „keine FSK bzw. Daten, ab wann der Film geschaut werden sollte“)
+        if isinstance(it.get('fsk'), int) and not isinstance(it.get('fsk'), bool):
+            m['age_rating'] = 'FSK %d' % it['fsk']
+            if it.get('age_source'):       # 0.6.187 (Mac-Prüfung 0.6.184): Quelle auch in der Zeile „Altersfreigabe“
+                m['age_rating'] += ' · laut ' + _text(it['age_source'], 60)
+                m['provider_facts'].append(['Altersfreigabe laut', _text(it['age_source'], 60)])
+        elif isinstance(it.get('us_age'), int) and not isinstance(it.get('us_age'), bool):
+            # 0.6.185: US-Freigabe (z. B. „PG“) ist keine FSK – als Hinweis, Kinderecke nur nach Freigabe der Eltern
+            m['age_rating'] = 'US-Freigabe ab %d (keine FSK)' % it['us_age']
+        if it.get('poster_source') and m.get('poster'):
+            m['provider_facts'].append(['Cover', 'aus dem Abgleich nachgeladen'])
+            m['cover_note'] = 'aus dem Abgleich nachgeladen'
+        local = str(it.get('local_poster') or '')
+        if not m.get('poster') and re.fullmatch(r'/api/kids-image\?lokal=[fse][0-9a-f]{20}', local):
+            m['local_poster'] = local          # 0.6.185: Cover-Datei aus dem Archivordner
+            m['provider_facts'].append(['Cover', 'Datei im Archivordner'])
+            # 0.6.187 (Mac-Prüfung 0.6.186): Anbieterangaben stehen eingeklappt – die Herkunft des Covers in der Infozeile
+            m['cover_note'] = 'Datei im Archivordner'
+        # 0.6.182: gleiche Filme in mehreren Dateien (Auflösung, Codec, Ton) – eine Kachel, Fassung wählbar
+        m['versions'] = [{'id': _text(v.get('id'), 40), 'label': _text(v.get('label'), 120), 'file': _text(v.get('file'), 200),
+                          'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0}
+                         for v in it.get('versions') or [] if isinstance(v, dict) and v.get('id')]
+        # 0.6.261 (Björn 1.12.2026: Blu-ray-Rip „The Four Seasons“ in vier Teilen): Teile eines Titels in Reihenfolge
+        m['parts'] = [{'id': _text(p.get('id'), 40), 'number': int(p.get('number') or 0), 'name': _text(p.get('name'), 80),
+                       'file': _text(p.get('file'), 200), 'playable': bool(p.get('playable')), 'duration': p.get('duration') or 0,
+                       'versions': [{'id': _text(v.get('id'), 40)} for v in p.get('versions') or [] if isinstance(v, dict) and v.get('id')]}
+                      for p in it.get('parts') or [] if isinstance(p, dict) and p.get('id')]
+        if it.get('version_label'):
+            m['provider_facts'].append(['Datei', _text(it['version_label'], 120)])
+        # 0.6.212 (Björn 1.12.: Dateiangaben „gleich dort“ in den Kopfdaten, Dateiname immer sichtbar, Tonspuren per ffprobe,
+        # Schauspieler aus der NFO, falsche NFO erkennen und berichtigen)
+        f = it.get('file') or None
+        if f:
+            m['file'] = {k: f.get(k) for k in ('name', 'folder', 'relative', 'path', 'ext', 'size_label', 'label', 'reachable', 'problem')}
+        m['media'] = it.get('media') or None
+        if it.get('nfo_note'):
+            m['nfo_note'] = _text(it['nfo_note'], 300)
+        m['nfo'] = bool(it.get('nfo'))
+        people = it.get('people') or {}
+        if people.get('cast') and not m['cast']:
+            m['cast'] = [_text(p.get('name'), 120) for p in people['cast'] if isinstance(p, dict) and p.get('name')][:40]
+        m['cast_roles'] = {_text(p.get('name'), 120): _text(p.get('role'), 120) for p in people.get('cast') or []
+                           if isinstance(p, dict) and p.get('name') and p.get('role')}
+        for key in ('directors', 'writers'):
+            if people.get(key) and not m[key]:
+                m[key] = [_text(n, 120) for n in people[key]][:12]
+        for key, label in (('tagline', 'Leitsatz'), ('studio', 'Studio')):
+            if people.get(key):
+                m.setdefault('extra_facts', []).append([label, _text(people[key], 200)])
+        if people.get('set'):
+            # 0.6.250 (Björn 1.12.: „Sammlungen von Filmen … wo es sinnvoll Sammlungen gibt“): Filmreihe anklickbar
+            m['collection'] = {'name': _text(people['set'], 200), 'tmdb_id': _text(people.get('set_id'), 12)}
+        m['nfo_ratings'] = people.get('ratings') or []
+        if not m.get('country') and people.get('country'):
+            m['country'] = _text(people['country'], 80)
     facts = m['provider_facts']
     if it.get('genre'):
         facts.append([PROVIDERS[source] + '-Genre', _text(it['genre'], 200)])
@@ -343,7 +398,8 @@ def _episode(source, e, series_poster=''):
             'year': _year(e.get('year')), 'summary': _text(e.get('summary') or e.get('description'), 1200),
             'poster': _https(e.get('poster')) or series_poster, 'playable': playable,
             'offline': bool(e.get('offline')) if source == 'youtube' else False if source in ('toggo', 'crunchyroll', 'dmax', 'filmfriend', 'dailyme', 'rtlplus') else (playable or night), 'night': night, 'protected': source == 'justwatch' and not playable and not night,
-            'web_url': _https(e.get('web_url')), 'badge': _text(e.get('badge'), 40)}
+            'web_url': _https(e.get('web_url')), 'badge': _text(e.get('badge'), 40),
+            'file_name': _text(e.get('file_name'), 240) if source == 'lokal' else ''}
 
 
 def _sort_episodes(rows):
@@ -408,6 +464,14 @@ def model(root, source, item_id):
         m.pop('_row', None)
         m['languages'] = None
     m['kind_label'] = KIND_LABEL.get(m['kind'], 'Titel')
+    # 0.6.250: Bewertungen mehrerer Quellen (Abgleich, NFO; Wikidata lädt die Seite nach: /api/title-ratings)
+    import ratings
+    r = m.get('rating') or {}
+    m['ratings'] = ratings.merge([ratings.entry(r.get('source') or 'IMDb', r.get('value'), 10, r.get('votes'), 'Abgleich')] if r else [],
+                                 ratings.from_nfo(m.pop('nfo_ratings', None)))
+    ref = m.get('cast_ref') or {}
+    imdb = ref.get('imdb_id') or (ref.get('reference_id') if ref.get('provider') in ('IMDb Offline', 'OMDb') else '')
+    m['imdb_id'] = imdb if re.fullmatch(r'tt\d{5,10}', str(imdb or '')) else ''
     if m['original_title'] and m['original_title'] != m['title']:
         m['provider_facts'].insert(0, ['Originaltitel', m['original_title']])
     return m

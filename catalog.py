@@ -236,7 +236,75 @@ def portal_reseed(c,limit=500,after=''):
 SHORT_FILM=re.compile(r'(?i)\b(?:kurzfilm\w*|short|animationsfilm\w*|trickfilm\w*)\b')
 FILM_SHORTEST=1200
 FILM_FEATURE=60*60   # 0.6.125: Spielfilmlänge
+NUMBERED_EPISODE=re.compile(r'^\s*\d{1,3}\.\s+(?!(?:Jänner|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)\S',re.I)
 SERIES_PARTS=re.compile(r'\(\s*(\d{1,3})\s*/\s*(\d{1,3})\s*\)')
+PIPE_EPISODE=re.compile(r'^\s*(.+?)\s+\|\s+(.+?)\s*(?:\(\s*\d{1,3}\s*\))?\s*$')
+
+def pipe_episode(title,topic):
+    """0.6.234: „Folgentitel | Reihe“ (ZDF/MediathekView: „Der letzte Wille | Brokenwood – Mord in Neuseeland“, „Tödliche Niederlage
+    | Brokenwood – Mord in Neuseeland (5)“), wobei die Reihe das Thema des Angebots ist (Schreibweise und Zähler egal) und das
+    Thema eine Sendung, keine Rubrik – eine Folge dieser Reihe, kein eigener Film. Reihenfilme (Tatort …) bleiben über
+    mark_series_films in der Filmliste."""
+    import metadata
+    m=PIPE_EPISODE.match(str(title or ''))
+    if not m or not topic or metadata.generic_topic(topic):return False
+    reihe=key(m.group(2));episode=key(m.group(1))
+    return bool(reihe) and reihe==key(topic) and bool(episode) and episode!=reihe
+
+PIPE_SERIES_MIN=3   # erkannte Serienwerke der Reihe mit Datenbank-Kennung
+
+def pipe_series(c,topic,cache=None):
+    """0.6.235 (BEFUND-06234: 0.6.234 nahm mit pipe_episode auch echte Reihenfilme aus der Filmliste – „Der rote Regen | Toni Costa –
+    Kommissar auf Ibiza“, „Ein Baby für alle | Neu in unserer Familie (1)“, „Geschäft mit dem Tod | Der Bremerhaven-Krimi“, „Prime Time
+    | Ein Fall für Annika Bengtzon“): „Folgentitel | Reihe“ ist nur dann eine Folge, wenn die Reihe als Serie belegt ist –
+    ≥ PIPE_SERIES_MIN erkannte Serienwerke dieses Namens mit Datenbank-Kennung (Brokenwood: IMDb tt3640276; Reihenfilm-Markierung
+    egal, 0.6.236) und kein Werk des Themas schon als Film erkannt. Auch „LOVEMOBIL … | STRG_F“ (Folge der Reportagereihe) zählt."""
+    k=key(topic)
+    if cache is not None and k in cache:return cache[k]
+    first=str(topic or '').strip()[:4]
+    n=0
+    for title,meta in c.execute("""SELECT title,meta FROM works WHERE kind='series' AND state IN ('identified','matched','manual')
+            AND substr(title,1,4)=? AND json_valid(meta)""",(first,)):
+        if key(title)!=k:continue
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        # 0.6.236 (BEFUND-06235): keine Reihenfilm-Sperre – Brokenwood-Folgen in Spielfilmlänge tragen selbst series_film/reihe_episode;
+        # echte Reihenfilme (Toni Costa, Bremerhaven-Krimi) haben keine erkannten Serienwerke oder schon ein erkanntes Film-Werk
+        if m.get('provider') in DATABASE_SERIES_PROVIDERS and m.get('reference_id'):n+=1
+    ok=n>=PIPE_SERIES_MIN
+    if ok and c.execute("""SELECT 1 FROM works w JOIN offers o ON o.work_id=w.id WHERE w.kind='movie'
+            AND w.state IN ('identified','matched','manual') AND json_valid(o.payload) AND json_extract(o.payload,'$.topic')=? LIMIT 1""",
+            (topic,)).fetchone():ok=False
+    if cache is not None:cache[k]=ok
+    return ok
+
+PIPE_EPISODE_REASON='Folge der Serie (Titel „Folge | Reihe“, Reihe als Serie belegt); neu einordnen (0.6.235)'
+
+def reseed_pipe_episodes(c,after='',limit=500,cache=None):
+    """0.6.235: offene Film-Werke „Folgentitel | Reihe“ unter dem Thema einer belegten Serie (pipe_series) werden als Folge dieser
+    Serie neu erkannt (Art Serie, Titel = Reihe, Folgentitel bleibt). Nur diese Werke – keine anderen Film-Regeln. Läuft bei jedem
+    Format-Durchgang (neue Angebote kommen mit Filmwort als Film an). Returns (changed, samples, last id)."""
+    cache={} if cache is None else cache
+    rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='movie' AND state IN ('pending','retry','review') AND title LIKE '% | %'
+        ORDER BY id LIMIT ?""",(after,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        try:m=json.loads(row['meta'] or '{}')
+        except (TypeError,ValueError):continue
+        if m.get('scan_requested'):continue
+        source=best_source(c,row['id'])
+        if not source:continue
+        title=str(source.get('title') or '');topic=str(source.get('topic') or row['topic'] or '')
+        if not pipe_episode(title,topic) or not pipe_series(c,topic,cache):continue
+        fresh=seed(source,shape=False)
+        part=PIPE_EPISODE.match(title)
+        fresh.update(kind='series',title=cleaned(topic),year=None,episode_title=part.group(1).strip() if part else title,reason=PIPE_EPISODE_REASON)
+        if c.execute("""UPDATE works SET title=?,kind='series',show_key=?,meta=?,state='pending',attempts=0,next_try=0
+                WHERE id=? AND state IN ('pending','retry','review')""",(fresh['title'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
+            changed+=1
+            if len(samples)<20:samples.append(title[:80])
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
 def film_shaped(row,title,topic,desc):
     """0.6.123 (Björn 23.11.2026, Bildschirmfoto „Filme > Unbekannt“): a film word in the broadcaster's text made
     „10 vor 10 vom 02.06.2022“ (25 min), „18.00 Uhr (22.01.2019)“, „67. Nordische Filmtage starten in Lübeck“ (4 min)
@@ -255,6 +323,12 @@ def film_shaped(row,title,topic,desc):
     parts=SERIES_PARTS.search(title)
     if parts and int(parts.group(2))>=3:return False
     if duration>=FILM_FEATURE:return True
+    # 0.6.213 (Björn 1.12.2026, „ARD, ZDF & Co. → Filme“: „22. Rikkis Geheimnis“ aus „H2O - Plötzlich Meerjungfrau“, 23 min):
+    # „NN. Titel“ unter dem Namen einer Sendung ist eine Folge dieser Sendung, kein Film. Unter Film-Rubriken
+    # („Filme“, „Fernsehfilm“, „Filme in der ARD“) bleibt es ein Film (KiKA „1. Der Aufbruch“ …).
+    if NUMBERED_EPISODE.match(title) and topic and key(topic)!=key(title) and not metadata.generic_topic(topic):
+        import broadcaster
+        if not broadcaster.CONTAINER.search(topic):return False
     if EDITION_NUMBERING.search(title) or metadata.PART.search(title):return False
     if 0<duration<FILM_SHORTEST and not SHORT_FILM.search(' '.join((title,topic,desc[:200]))):return False
     return True
@@ -331,12 +405,16 @@ def mark_explicit_extra(c,w,source):
     return True
 
 
-def origin_meta(c,row):
-    """Seed metadata of an offer as on import (including a unique series template) and the template used."""
+def origin_meta(c,row,families=None):
+    """Seed metadata of an offer as on import (including a unique series template) and the template used.
+    0.6.223 (R1/R2): no template of a broadcaster family foreign to the offer's channel. families: cache dict, or False for
+    offers already known (their work exists; skips the check on every import)."""
     m=seed(row);template=None
     if m['kind'] in ('unknown','series') and 300<=int(row.get('duration') or 0)<=3900 and template_topic(row.get('topic'),cleaned(row.get('title'))):
         options=c.execute('SELECT meta FROM series_templates WHERE topic=? LIMIT 2',(key(row.get('topic')),)).fetchall()
         if len(options)==1:template=json.loads(options[0][0])
+        if template and families is not False and foreign_to_identity(c,row.get('channel'),template,families):template=None
+        if template and short_name_conflict(template,row):template=None      # 0.6.248 (BEFUND-06247)
     if template and not m.get('video_role'):
         m.update(kind='series',episode_title=m.get('episode_title') or row['title'])
         for k in ('title','year','provider','reference_id','poster','genres','genre_source','reference_runtime_seconds'):m[k]=template.get(k)
@@ -387,6 +465,8 @@ def series_template_candidate(c,row,source):
     known=json.loads(templates[0][0])
     if known.get('kind')!='series' or key(known.get('title'))!=key(topic):return None
     if not known.get('reference_id') or not known.get('provider'):return None
+    if foreign_to_identity(c,source.get('channel'),known):return None     # 0.6.223 (R1/R2)
+    if short_name_conflict(known,source):return None     # 0.6.248 (BEFUND-06247: DW „Deutschland“ kam über die Vorlage zurück)
     own=json.loads(row['meta'])
     if own.get('year') and known.get('year') and own['year']!=known['year']:return None
     for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
@@ -423,15 +503,14 @@ def get_state(c,k,default=None):
     r=c.execute('SELECT value FROM catalog_state WHERE key=?',(k,)).fetchone();return json.loads(r[0]) if r else default
 
 def ingest(c,rows,seen=None):
-    seen=time.time() if seen is None else seen;ids=[]
+    seen=time.time() if seen is None else seen;ids=[];families={}
     for raw in rows:
         row=dict(raw)
         if not links(row) or not row.get('title'):continue
         oid=digest(str(row.get('channel'))+'|'+str(row.get('url_video') or row.get('url_video_hd') or row.get('url_website'))+'|'+row['title']);row['_id']=oid
-        m,template=origin_meta(c,row)
-        wid=identity(row,m)
         old=c.execute('SELECT work_id FROM offers WHERE id=?',(oid,)).fetchone()
-        if old:wid=old[0]
+        m,template=origin_meta(c,row,False if old else families)
+        wid=old[0] if old else identity(row,m)
         cur=c.execute('INSERT OR IGNORE INTO works(id,title,kind,year,show_key,meta,updated) VALUES(?,?,?,?,?,?,?)',(wid,m['title'],m['kind'],m.get('year'),showkey(m),json.dumps(m),seen))
         if cur.rowcount:update_film_hint(c,wid,m,row)
         c.execute('UPDATE works SET topic=? WHERE id=?',(row.get('topic',''),wid))
@@ -594,7 +673,8 @@ def alternatives(c,wid):
         out.append(entry)
     return out
 
-SHOW_FIELDS=('title','year','kind','provider','reference_id','imdb_id','poster','fanart','genres','genre_source','rating','votes','rating_source','ratings','networks','studios','show_credits','artwork_provider','show_description')
+SHOW_FIELDS=('title','year','kind','provider','reference_id','imdb_id','poster','fanart','genres','genre_source','rating','votes','rating_source','ratings','networks','studios','show_credits','artwork_provider','show_description',
+           'sender_audience','film_series','wikipedia_de','wikidata_qid')   # 0.6.262: genre_sources
 STATE_ORDER={'manual':0,'matched':1,'identified':2,'review':3,'retry':4,'pending':5,'format':6}
 
 def series_credits_from_works(metas,limit=40):
@@ -689,6 +769,10 @@ LISTING_WAIT=0.6           # seconds a caller with wait=False gives a first aggr
 _LISTING_KEEP=6
 _LISTING_QUEUED={}         # key -> Event, first aggregations running in the background
 _LISTING_FAILED={}         # key -> (monotonic, exception) of a failed background aggregation
+# 0.6.167 (Mac-Prüfung 0.6.165/0.6.166, Heidi: nach Sperren und Zurücknehmen blieb die Reihe bis zu 10 min bzw. bis zum
+# Neustart weg; HEIDI-EINGRENZUNG-06166): eine Aggregation, die VOR invalidate_listings() begann (während der Sperre),
+# speicherte ihr Ergebnis danach als frisch – LISTING_TTL lang. Stand je Änderung; ältere Ergebnisse werden verworfen.
+_LISTING_GEN=[0]
 
 class ListingPending(Exception):
     """The grouped list is being computed in the background; ask again in a moment."""
@@ -732,27 +816,37 @@ def load_listings(path):
     _LISTING_STATS['restored']=count
     return count
 
-def _listing_store(key,rows,seconds,search=False):
+def _listing_store(key,rows,seconds,search=False,gen=None):
     now=time.monotonic()
     with _LISTING_LOCK:
+        if gen is not None and gen!=_LISTING_GEN[0]:
+            if key in _LISTING:_LISTING[key]['busy']=False
+            return False                # begun before a change: never stored as fresh
         _LISTING[key]={'rows':rows,'built':now,'busy':False,'used':now,'seconds':seconds,'search':search}
         while len(_LISTING)>_LISTING_MAX:
             _LISTING.pop(min(_LISTING,key=lambda k:_LISTING[k]['used']))
     if seconds>=LISTING_SLOW and not search:_listing_persist()
+    return True
 
-def _listing_refresh(key,where,args,grouping,order,search=False):
+def _listing_refresh(key,where,args,grouping,order,search=False,gen=None,done=None):
+    gen=_LISTING_GEN[0] if gen is None else gen
     try:
         import contextlib
         with (contextlib.nullcontext() if search else _LISTING_BUILD):   # 0.6.148: Suchen ohne Build-Sperre
+            if gen!=_LISTING_GEN[0]:return   # 0.6.167: changed while waiting for the build lock – a newer build follows
             with LISTING_DB() as c:rows,seconds=_listing_build(c,where,args,grouping,order)
-        _listing_store(key,rows,seconds,search);_LISTING_STATS['background']+=1
+        if _listing_store(key,rows,seconds,search,gen):_LISTING_STATS['background']+=1
     except Exception as exc:
         with _LISTING_LOCK:
             if key in _LISTING:_LISTING[key]['busy']=False
-            _LISTING_FAILED[key]=(time.monotonic(),exc)   # shown to a caller that does not wait
-            while len(_LISTING_FAILED)>_LISTING_MAX:_LISTING_FAILED.pop(next(iter(_LISTING_FAILED)))
+            if gen==_LISTING_GEN[0]:
+                _LISTING_FAILED[key]=(time.monotonic(),exc)   # shown to a caller that does not wait
+                while len(_LISTING_FAILED)>_LISTING_MAX:_LISTING_FAILED.pop(next(iter(_LISTING_FAILED)))
     finally:
-        with _LISTING_LOCK:done=_LISTING_QUEUED.pop(key,None)
+        with _LISTING_LOCK:
+            if key in _LISTING and gen!=_LISTING_GEN[0]:_LISTING[key]['busy']=False
+            # 0.6.167: only remove our own marker – after a change a newer first build may be queued under the key
+            if done is None or _LISTING_QUEUED.get(key) is done:done=_LISTING_QUEUED.pop(key,None) or done
         if done:done.set()
 
 def _listing_groups(c,where,args,grouping,order,search=False,wait=True):
@@ -776,7 +870,7 @@ def _listing_groups(c,where,args,grouping,order,search=False,wait=True):
             if entry['seconds']>=LISTING_SLOW or (not search and (aged or _LISTING_BUILD.locked())):
                 if not entry['busy']:
                     entry['busy']=True
-                    threading.Thread(target=_listing_refresh,args=(key,where,list(args),grouping,order,search),daemon=True,name='catalog_listing_refresh').start()
+                    threading.Thread(target=_listing_refresh,args=(key,where,list(args),grouping,order,search,_LISTING_GEN[0]),daemon=True,name='catalog_listing_refresh').start()
                 _LISTING_STATS['hits']+=1;return entry['rows']
         if not wait and not search:   # 0.6.148: eine Suche wird gleich gebaut (klein, ohne _LISTING_BUILD)
             failed=_LISTING_FAILED.get(key)
@@ -786,7 +880,7 @@ def _listing_groups(c,where,args,grouping,order,search=False,wait=True):
             done=_LISTING_QUEUED.get(key)
             if done is None:
                 done=_LISTING_QUEUED[key]=threading.Event()
-                threading.Thread(target=_listing_refresh,args=(key,where,list(args),grouping,order,search),daemon=True,name='catalog_listing_first').start()
+                threading.Thread(target=_listing_refresh,args=(key,where,list(args),grouping,order,search,_LISTING_GEN[0],done),daemon=True,name='catalog_listing_first').start()
     if not wait and not search:
         done.wait(LISTING_WAIT)
         with _LISTING_LOCK:
@@ -796,18 +890,20 @@ def _listing_groups(c,where,args,grouping,order,search=False,wait=True):
         if failed and failed[0]>=now:raise failed[1]
         _LISTING_STATS['pending']+=1
         raise ListingPending()
+    gen=_LISTING_GEN[0]
     if search:
         # 0.6.144 (Mac-Prüfung 0.6.142, Air: erste Suche 6,5–10 s): a search is a small, selective aggregation on the
         # caller's connection; it no longer waits for a heavy one (Kinderecke, ganze Filmliste) to finish.
         rows,seconds=_listing_build(c,where,args,grouping,order)
-        _listing_store(key,rows,seconds,search)
+        _listing_store(key,rows,seconds,search,gen)
         return rows
     with _LISTING_BUILD:
         with _LISTING_LOCK:
             entry=_LISTING.get(key)
-            if entry and entry['built']>now:return entry['rows']   # built while waiting
+            if entry and entry['built']>now and gen==_LISTING_GEN[0]:return entry['rows']   # built while waiting
+        gen=_LISTING_GEN[0]
         rows,seconds=_listing_build(c,where,args,grouping,order)
-    _listing_store(key,rows,seconds,search)
+    _listing_store(key,rows,seconds,search,gen)
     return rows
 
 def invalidate_listings(drop=False):
@@ -817,7 +913,11 @@ def invalidate_listings(drop=False):
         import languages
         languages.forget_filters()   # 0.6.5: language filter of the unified catalogue
     with _LISTING_LOCK:
+        _LISTING_GEN[0]+=1               # 0.6.167: aggregations begun before this change are not stored
         _LISTING_FAILED.clear()
+        # waiting callers wake up; a new request starts a fresh first build instead of waiting for the old one
+        for done in _LISTING_QUEUED.values():done.set()
+        _LISTING_QUEUED.clear()
         if drop:_LISTING.clear()
         else:
             for key,entry in list(_LISTING.items()):
@@ -825,6 +925,14 @@ def invalidate_listings(drop=False):
                 # gebaut (ohne _LISTING_BUILD), statt veraltet aus dem Speicher zu kommen
                 if entry.get('search'):_LISTING.pop(key)
                 else:entry['built']=float('-inf')
+
+def drop_genre_listings():
+    """0.6.264 (BEFUND-06263: Filter „Ohne Genre“ zeigte nach dem Nachtrag noch 414 statt 383 – langsame Listen antworten nach
+    invalidate_listings einmal aus dem Speicher): nach einem Genre-Nachtrag werden die Listen mit Genre-Filter verworfen und
+    beim nächsten Aufruf neu gebaut (wenige Sekunden), alle übrigen bleiben."""
+    with _LISTING_LOCK:
+        for key in [k for k in _LISTING if 'work_genres' in str(k[0])]:
+            _LISTING.pop(key,None)
 
 def listing_cache_stats():
     with _LISTING_LOCK:return {**_LISTING_STATS,'entries':len(_LISTING)}
@@ -908,6 +1016,42 @@ def series_film_part(title,reihe):
     if reihe_key and key(film).startswith(reihe_key+' '):film=film[len(reihe):].strip(' -–:')
     return re.sub(r'\s+',' ',film).strip()
 
+SERIES_FILM_OVERLAP_MIN=2
+
+def series_film_name(reihe,film):
+    """0.6.237 (Mac-Prüfung 0.6.236: „Brokenwood - Mord in Neuseeland – Mord in Neuseeland: Die Vogelscheuche“): Reihe and
+    film name joined once. A film name that begins with the whole Reihe or with its last words (≥ 2 words, any dash or
+    colon spelling) loses that repeat; a film name equal to the Reihe stays the Reihe."""
+    reihe=re.sub(r'\s+',' ',str(reihe or '')).strip();film=re.sub(r'\s+',' ',str(film or '')).strip()
+    if not reihe:return film
+    if not film or key(film)==key(reihe) or key(reihe).startswith(key(film)+' '):return reihe
+    words=[w for w in re.split(r'[\s\-–—:,|·]+',reihe) if w]
+    for n in range(len(words),0,-1):
+        if n<len(words) and n<SERIES_FILM_OVERLAP_MIN:break
+        pattern=r'(?i)^\W*'+r'[\s\-–—:,|·]+'.join(re.escape(w) for w in words[-n:])+r'(?!\w)[\s\-–—:,|·]*'
+        m=re.match(pattern,film)
+        if m and key(film[m.end():]):film=film[m.end():].strip();break
+    return reihe if key(film)==key(reihe) else reihe+' – '+film
+
+def series_film_core(name,reihe):
+    """0.6.241: Schlüssel des Film-Namens ohne führende Wörter der Reihe („brokenwood mord in neuseeland blutiges pink“ und
+    „brokenwood blutiges pink“ → „blutiges pink“); Teil-Angabe „(1/2)“ bleibt."""
+    words=set(key(reihe or '').split())
+    toks=key(name).split()
+    i=0
+    while i<len(toks)-1 and toks[i] in words:i+=1
+    return ' '.join(toks[i:])
+
+def series_film_repair(name,reihe):
+    """0.6.237: a stored Filme name „<Reihe> – <rest>“ rebuilt with series_film_name (older works keep their own name)."""
+    name=str(name or '');reihe_key=key(reihe or '')
+    if not reihe_key:return name
+    at=name.find(' – ')
+    while at>0:
+        if key(name[:at])==reihe_key:return series_film_name(name[:at],name[at+3:])
+        at=name.find(' – ',at+3)
+    return name
+
 def series_film(c,wid,meta=None,cache=None):
     """0.6.137: a recognized series work is a Reihenfilm when the broadcaster calls it a (zweiteiliger) Spiel- or
     Fernsehfilm (start of its text, or 3sat's „- Spielfilm, Land Jahr“), its longest offer runs ≥ 80 min and film_shaped
@@ -944,11 +1088,12 @@ def series_film(c,wid,meta=None,cache=None):
     padded=' '+key(film)+' '
     if key(film)!=key(reihe) and len(key(film))>=4 and any(padded in m for m in cache['movies']):return None   # „Kassensturz“ is a film work of its own
     found=SERIES_FILM_YEAR.search(desc) or SERIES_FILM_YEAR.search(title) or SERIES_FILM_TITLE_YEAR.search(title)   # 0.6.141: „Abbruchkante (2023)“
-    name=(film if key(film)==key(reihe) else reihe+' – '+film)+part
+    name=series_film_name(reihe,film)+part
     return {'title':name[:200],'year':int(found.group(1)) if found else None,'key':film_key}
 
 SERIES_FILM_CANDIDATES="""(w.state IN ('identified','matched','manual') AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id
-    AND CAST(json_extract(o.payload,'$.duration') AS INTEGER)>=?) OR json_valid(w.meta) AND json_extract(w.meta,'$.series_film')=1)"""
+    AND CAST(json_extract(o.payload,'$.duration') AS INTEGER)>=?) OR json_valid(w.meta) AND (json_extract(w.meta,'$.series_film')=1
+    OR json_extract(w.meta,'$.reihe_episode')=1))"""
 
 def mark_series_films(c,after='',limit=500,cache=None):
     """0.6.137, every format pass with the genre backfill: sets or clears meta.series_film (with series_film_title and
@@ -966,12 +1111,26 @@ def mark_series_films(c,after='',limit=500,cache=None):
         except (TypeError,ValueError):continue
         was=(m.get('series_film_title'),m.get('series_film_year')) if m.get('series_film') else None
         info=series_film(c,row['id'],m,cache) if row['state'] in SERIES_FILM_STATES else None
+        if not info and m.get('reihe_episode') and row['state'] in SERIES_FILM_STATES:
+            # 0.6.180: ein Film, der als IMDb-Folge seiner Reihe erkannt wurde (reihe_episode), bleibt Reihenfilm – auch ohne
+            # „Spielfilm“-Text des Senders; Werke aus 0.6.177/0.6.178 ohne Filmeintrag bekommen ihn hier nachträglich
+            reihe=str(m.get('title') or '').strip()
+            name=(series_film_repair(m.get('series_film_title'),reihe) if m.get('series_film_title') else
+                  series_film_name(reihe,str(m.get('episode_title') or '')) if reihe else str(m.get('episode_title') or ''))
+            info={'title':name[:200],'year':m.get('series_film_year'),'key':key(name)}
         if info:
             # 0.6.141 (Mac-Prüfung 0.6.140: Praxis mit Meerblick „Die Kämpferin (20) (S04/E02)“ und „(S01/E20)“ in zwei
             # Serienwerken verschiedener Reihenschlüssel): one film per Reihe name and film name (with part), not per show_key
             unit=(key(info['title']),)
-            if unit in seen and seen[unit]!=row['id']:info=None
-            else:seen[unit]=row['id']
+            # 0.6.241 (BEFUND-06237: „Brokenwood – Blutiges Pink“ neben „Brokenwood - Mord in Neuseeland – Blutiges Pink“ – Werke
+            # derselben Kachel mit verschieden langem Reihennamen): je Kachel auch nur ein Film je Film-Name ohne Reihenwörter
+            film_unit=('show',row['show_key'],series_film_core(info['title'],m.get('title'))) if row['show_key'] else None
+            if film_unit and not film_unit[2]:film_unit=None
+            taken=[u for u in (unit,film_unit) if u and u in seen and seen[u]!=row['id']]
+            if taken:info=None
+            else:
+                seen[unit]=row['id']
+                if film_unit:seen[film_unit]=row['id']
         now=(info['title'],info['year']) if info else None
         if now==was:continue
         for k in ('series_film','series_film_title','series_film_year'):m.pop(k,None)
@@ -1105,13 +1264,25 @@ def category_labels(c):
         for name in categories.of_label(raw):out.setdefault(name,[]).append(raw)
     return out
 
+# 0.6.263 (Mac-Befund 0.6.262 L1: Filter „Ohne Genre“ bei Reihen 188–240 s – die korrelierte Unterabfrage prüfte je
+# genrelosem Werk alle Folgen seiner Reihe, bei SR info mit ~3.000 Folgen quadratisch): die Menge der Reihen mit Genre
+# einmal je Abfrage bilden (nicht korreliert, SQLite legt sie einmal als Zwischenindex an), wie tree()
+SHOWS_WITH_GENRE=("SELECT s.show_key FROM work_genres g JOIN works s ON s.id=g.work_id "
+                  "WHERE s.kind='series' AND COALESCE(s.show_key,'')!=''")
+
 def category_clause(c,genre):
     """SQL filter for a fixed category, 'Unklassifiziert', 'Sonstige' or (classic tree in
     Verwaltung → Werkkatalog) one raw genre exactly as stored."""
     import categories
     text=str(genre).strip()
-    if text==categories.LEGACY_UNKNOWN:
-        return 'NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)',[]
+    if text==categories.LEGACY_UNKNOWN or text==NO_GENRE:
+        # 0.6.261 (Björn 1.12.: „Unbekannt“ bei Reihen änderte sich nach dem Genre-Nachtrag kaum): eine Reihe ist nur
+        # unbekannt, wenn keine ihrer Folgen ein Genre trägt – wie tree() zählt
+        return ("NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND (w.kind!='series' OR COALESCE(w.show_key,'')='' OR "
+                "w.show_key NOT IN ("+SHOWS_WITH_GENRE+"))"),[]
+    if text==UNKNOWN_EPISODES:
+        return ("NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND w.kind='series' AND COALESCE(w.show_key,'')!='' AND "
+                "w.show_key IN ("+SHOWS_WITH_GENRE+")"),[]
     if text==categories.UNCLASSIFIED:
         return 'NOT '+CLASSIFIED_SQL,[]
     labels=category_labels(c)
@@ -1170,8 +1341,26 @@ def category_tree(c):
     out.sort(key=lambda r:(r['kind'],categories.sort_key(r['genre'])))
     return out
 
+NO_GENRE='Ohne Genre'   # 0.6.261 (Björn 1.12.: ein erkannter Titel ohne Genre ist nicht „Unbekannt“)
+UNKNOWN_EPISODES='Ohne Genre (einzelne Folgen)'
+
 def tree(c):
-    return [dict(r) for r in c.execute("SELECT w.kind,COALESCE(g.genre,'Unbekannt') genre,COUNT(DISTINCT CASE WHEN w.kind='series' THEN w.show_key ELSE w.id END) n FROM works w LEFT JOIN work_genres g ON g.work_id=w.id WHERE EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.kind,g.genre")]
+    """[{kind, genre, n}] der Rohgenres (Verwaltung → Werkkatalog), Reihen einmal je Kachel (show_key).
+    0.6.261 (Björn 1.12.2026: „warum hat sich an den unbekannten Serien nichts geändert“ – 3.586 Reihen „Unbekannt“, weil
+    jede Reihe mit auch nur einer Folge ohne Genre zählte): eine Reihe ist „Ohne Genre“, wenn keine ihrer Folgen ein Genre
+    trägt; Reihen mit Genre, aber einzelnen Folgen ohne, stehen getrennt unter „Ohne Genre (einzelne Folgen)“. Der Name
+    „Unbekannt“ entfällt (ein erkannter Titel ohne Genre ist nicht unbekannt); alte Links mit „Unbekannt“ gehen weiter."""
+    rows=[dict(r) for r in c.execute("SELECT w.kind,COALESCE(g.genre,'"+NO_GENRE+"') genre,COUNT(DISTINCT CASE WHEN w.kind='series' THEN w.show_key ELSE w.id END) n FROM works w LEFT JOIN work_genres g ON g.work_id=w.id WHERE EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.kind,g.genre")]
+    series_unknown=next((r for r in rows if r['kind']=='series' and r['genre']==NO_GENRE),None)
+    if series_unknown:
+        known={k for (k,) in c.execute("SELECT DISTINCT w.show_key FROM works w JOIN work_genres g ON g.work_id=w.id WHERE w.kind='series' AND COALESCE(w.show_key,'')!=''")}
+        open_shows={k for (k,) in c.execute("""SELECT DISTINCT COALESCE(w.show_key,'') FROM works w WHERE w.kind='series'
+            AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id) AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)""")}
+        partial=sum(1 for k in open_shows if k and k in known)
+        series_unknown['n']=len(open_shows)-partial
+        if not series_unknown['n']:rows.remove(series_unknown)
+        if partial:rows.append({'kind':'series','genre':UNKNOWN_EPISODES,'n':partial})
+    return rows
 
 def queue_blockers(c,now=None):
     """0.6.113 (Mac-Prüfung 0.6.108: Arbeiter „waiting“ bei 4.854 pending): open works (pending/retry) per kind and the
@@ -1230,6 +1419,8 @@ def canonical(m):
     if m['kind']=='series':
         if m.get('season') is None or m.get('episode') is None:return None
         base+='|s%s-e%s'%(m['season'],m['episode'])
+    elif isinstance(m.get('film_part'),int) and not isinstance(m.get('film_part'),bool):
+        base+='|t%d'%m['film_part']   # 0.6.181: Teil eines Mehrteilers, dem IMDb nur einen Film zuordnet
     return digest(base)
 
 def _letters(text):return [ch for ch in str(text or '') if ch.isalpha()]
@@ -1392,27 +1583,147 @@ def _merge_confirmed_movie(c,a,b):
     c.execute('DELETE FROM works WHERE id=?',(old,))
     return target
 
+# 0.6.213 (Björn 1.12.2026, Bildschirmfoto „ARD, ZDF & Co. → Filme“: „3 1/2 Stunden“ und „12 heißt: Ich liebe dich“ doppelt;
+# Probe vom M4, 85 Titel mit mehreren Film-Werken): dieselbe Fernsehfassung lag in zwei Werken, weil
+#  - die Titel nur in Satzzeichen abweichen („3 ½ Stunden“/„3 1/2 Stunden“, „Zielfahnder: …“/„Zielfahnder - …“) – gesucht
+#    wurde nur nach genau gleichem Titel,
+#  - IMDb und TMDB ein Jahr auseinanderliegen (12 heißt … 2007/2008, Der Waldmacher 2021/2022) – bei gleicher Laufzeit auf
+#    wenige Sekunden,
+#  - ein Werk noch „prüfen“ ist (3sat-Angebot ohne Treffer) und das andere schon erkannt (ARD), bei sekundengleicher Laufzeit,
+#  - zwei Werke denselben Eintrag tragen (Wikidata Q…, TMDB-Nummer, ARD-crid mit „/audiodeskription“) oder
+#  - eine Hör-/Audiodeskriptionsfassung desselben Senders und derselben Sendung eine andere Beschreibung hat.
+# Lieber offen lassen als falsch verbinden: immer gleicher Titelschlüssel, nie zwei verschiedene Einträge desselben
+# Anbieters oder zwei IMDb-Nummern, Laufzeiten müssen passen (je unsicherer die Werke, desto enger).
+TWIN_STATES=('matched','manual','identified','review','retry','pending')
+TWIN_NEAR_YEAR_SECONDS=10      # Jahr ±1 zwischen zwei erkannten Werken
+TWIN_OPEN_SECONDS=6            # ein Werk noch ohne bestätigten Eintrag
+TWIN_OPEN_MIN=40*60            # … nur bei Filmlänge
+TWIN_LONG_TITLE=15          # 0.6.215: Titelschlüssel ab 15 Zeichen …
+TWIN_LONG_MIN=60*60         # … ab Spielfilmlänge …
+TWIN_LONG_SHARE=.02         # … ±2 % Laufzeit für ein noch offenes Werk
+TWIN_SPECIAL_SECONDS=3         # Hörfassung/Audiodeskription desselben Senders und derselben Sendung
+TWIN_GROUP_MAX=12
+ARD_VERSION_SUFFIX=re.compile(r'/(?:audiodeskription|gebaerdensprache|gebärdensprache|originalversion|untertitel)$',re.I)
+
+def twin_reference(provider,ref):
+    """ARD-crids der Fassungen tragen die crid des Films plus „/audiodeskription“ (base64) – gleiche Kennung des Films."""
+    ref=str(ref or '')
+    if provider!='ARD Mediathek' or not ref:return ref
+    import base64,binascii
+    try:raw=base64.urlsafe_b64decode(ref+'='*(-len(ref)%4)).decode('utf-8')
+    except (binascii.Error,UnicodeDecodeError,ValueError):return ref
+    if not raw.startswith('crid://'):return ref
+    return ARD_VERSION_SUFFIX.sub('',raw)
+
+def _twin_evidence(c,w):
+    if not w or w['kind']!='movie' or w['state'] not in TWIN_STATES:return None
+    try:m=json.loads(w['meta'] or '{}')
+    except (TypeError,ValueError):return None
+    if m.get('kind')!='movie' or m.get('video_role') or m.get('live'):return None
+    offers=[]
+    for payload,special_kind in c.execute('SELECT payload,special FROM offers WHERE work_id=? AND active=1',(w['id'],)):
+        try:offers.append((json.loads(payload),special_kind or ''))
+        except (TypeError,ValueError):continue
+    if not offers:return None
+    durations=sorted({int(r.get('duration')) for r,_ in offers if isinstance(r.get('duration'),(int,float)) and r.get('duration')>=300})
+    provider=str(m.get('provider') or '')
+    ref=str(m.get('reference_id') or '') if provider not in ('MediathekViewWeb','') else ''
+    imdb=str(m.get('imdb_id') or (ref if provider in ('IMDb Offline','OMDb') else '') or '').strip()
+    year=w['year'] if isinstance(w['year'],int) else None
+    return {'row':w,'meta':m,'title_key':key(w['title']),'durations':durations,'imdb_id':imdb,'year':year,
+            'ref':twin_reference(provider,ref),'provider':provider,
+            'verified':w['state'] in ('matched','manual') and bool(ref),
+            'all_special':all(sp for _,sp in offers),
+            'senders':{(key(r.get('channel')),key(r.get('topic'))) for r,_ in offers}}
+
+def _close(a,b,limit):
+    return any(abs(x-y)<=(limit(x,y) if callable(limit) else limit) for x in a['durations'] for y in b['durations'])
+def _usual(x,y):return min(300,max(x,y)*.05)
+
+def same_movie_twin(a,b):
+    """Gleiche Fernsehfassung eines Films in zwei Werken? Regeln siehe oben; im Zweifel False."""
+    if not a or not b or a['row']['id']==b['row']['id'] or a['title_key']!=b['title_key'] or not a['title_key']:return False
+    if a['row']['state']=='manual' and b['row']['state']=='manual':return False
+    if a['provider']==b['provider'] and a['ref'] and b['ref'] and a['ref']!=b['ref']:return False
+    if a['imdb_id'] and b['imdb_id'] and a['imdb_id']!=b['imdb_id']:return False
+    ya,yb=a['year'],b['year']
+    if ya and yb and abs(ya-yb)>1:return False
+    if not a['durations'] or not b['durations']:
+        # ohne Laufzeit nur bei derselben Kennung und demselben Jahr
+        return bool(ya and ya==yb and ((a['imdb_id'] and a['imdb_id']==b['imdb_id']) or
+                                       (a['provider']==b['provider'] and a['ref'] and a['ref']==b['ref'])))
+    if (a['imdb_id'] and a['imdb_id']==b['imdb_id']) or (a['provider']==b['provider'] and a['ref'] and a['ref']==b['ref']):
+        return _close(a,b,_usual) if not (ya and ya==yb) else True
+    if a['verified'] and b['verified']:
+        if ya and ya==yb:return _close(a,b,_usual)
+        return bool(ya and yb) and _close(a,b,TWIN_NEAR_YEAR_SECONDS)
+    if ya and yb and ya!=yb:return False
+    if (a['all_special'] or b['all_special']) and a['senders']&b['senders'] and _close(a,b,TWIN_SPECIAL_SECONDS):
+        return True
+    if min(a['durations'])<TWIN_OPEN_MIN or min(b['durations'])<TWIN_OPEN_MIN:return False
+    if _close(a,b,TWIN_OPEN_SECONDS):return True
+    # 0.6.215 (BEFUND-06211-06213, Doppel-Rest: „Der Zürich-Krimi: Borchert und der fatale Irrtum“ 5367/5281 s,
+    # „Vogelperspektiven“ 5394/5308 s – Sender schneiden Vor-/Abspann verschieden): bei einem langen, unverwechselbaren
+    # Titel und Spielfilmlänge genügen ±2 %
+    return (len(a['title_key'])>=TWIN_LONG_TITLE and min(a['durations'])>=TWIN_LONG_MIN and min(b['durations'])>=TWIN_LONG_MIN
+            and _close(a,b,lambda x,y:max(x,y)*TWIN_LONG_SHARE))
+
+def _merge_twin_group(c,rows):
+    """Werke einer Titelgruppe paarweise zusammenführen, bis nichts mehr passt. Gibt [(behalten, Titel)] zurück."""
+    merged=[];ev=[_twin_evidence(c,r) for r in rows];ev=[e for e in ev if e]
+    changed=True
+    while changed and len(ev)>1:
+        changed=False
+        for i in range(len(ev)):
+            for j in range(i+1,len(ev)):
+                if same_movie_twin(ev[i],ev[j]):
+                    target=_merge_confirmed_movie(c,ev[i],ev[j])
+                    merged.append((target,ev[i]['row']['title']))
+                    gone={ev[i]['row']['id'],ev[j]['row']['id']}-{target}
+                    keep=c.execute('SELECT * FROM works WHERE id=?',(target,)).fetchone()
+                    ev=[e for k,e in enumerate(ev) if k not in (i,j) and e['row']['id'] not in gone]
+                    fresh=_twin_evidence(c,keep)
+                    if fresh:ev.append(fresh)
+                    changed=True;break
+            if changed:break
+    return merged
+
 def reconcile_movie_duplicates(c,wid,max_candidates=40):
     """Merge conservative, independently verified duplicates of one movie.
 
     Ambiguous films (missing year/runtime, different years, mismatched provider
-    references) remain separate. Small indexed candidate lookup, no full scan.
+    references) remain separate. 0.6.213: candidates by title key (Satzzeichen) and year ±1 over the movie index;
+    open works without year are left to merge_movie_twins after the import.
     """
     w=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
-    a=_movie_evidence(c,w)
-    if not a:return wid
-    rows=c.execute("""SELECT * FROM works
-        WHERE kind='movie' AND year=? AND title=? COLLATE NOCASE
-          AND state IN ('matched','manual','identified') AND id<>?
-        LIMIT ?""",(w['year'],w['title'],wid,max_candidates+1)).fetchall()
-    if len(rows)>max_candidates:return wid  # too ambiguous, leave intact
-    for other in rows:
-        b=_movie_evidence(c,other)
-        if _same_confirmed_movie(a,b):
-            wid=_merge_confirmed_movie(c,a,b)
-            w=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
-            a=_movie_evidence(c,w)
-    return wid
+    if not w or w['kind']!='movie' or not w['year']:return wid
+    k=key(w['title'])
+    ids=[r[0] for r in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND year BETWEEN ? AND ?
+          AND state IN ('matched','manual','identified','review','retry','pending') AND id<>?""",
+          (w['year']-1,w['year']+1,wid)) if key(r[1])==k]
+    if not ids or len(ids)>max_candidates:return wid  # too ambiguous, leave intact
+    rows=[w]+[c.execute('SELECT * FROM works WHERE id=?',(i,)).fetchone() for i in ids]
+    done=_merge_twin_group(c,rows)
+    if not done:return wid
+    # the work that holds the original offers now
+    alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(wid,)).fetchone()
+    return alias[0] if alias and not c.execute('SELECT 1 FROM works WHERE id=?',(wid,)).fetchone() else wid
+
+def merge_movie_twins(c,limit_groups=None):
+    """0.6.213: one pass over all film works, grouped by title key (no network, ~0.2 s for 20,000 works).
+    Returns (merged, samples)."""
+    groups={}
+    for wid,title in c.execute("SELECT id,title FROM works WHERE kind='movie' AND state IN ('matched','manual','identified','review','retry','pending')"):
+        groups.setdefault(key(title),[]).append(wid)
+    merged=[];checked=0
+    for k,ids in groups.items():
+        if len(ids)<2 or len(ids)>TWIN_GROUP_MAX or not k:continue
+        checked+=1
+        if limit_groups and checked>limit_groups:break
+        rows=[r for r in (c.execute('SELECT * FROM works WHERE id=?',(i,)).fetchone() for i in ids) if r]
+        merged+=_merge_twin_group(c,rows)
+    if merged:invalidate_listings()
+    return len(merged),[t for _,t in merged[:20]]
 
 def deduplicate_movie_batch(c,limit=200):
     """Incremental one-time upgrade of older catalogues, bounded per transaction."""
@@ -1439,6 +1750,69 @@ def match_meta(meta,source=None):
     year=metadata.film_suffix_year(meta.get('title')) or metadata.film_suffix_year((source or {}).get('title'))
     return dict(meta,year=year) if year else meta
 
+# 0.6.181 (Probelauf probe_0679 Teil B, Diagnose Pro 29.11.2026 V6/V9): zwei harmlose Laufzeit-Widersprüche bei Filmen.
+# Mehrteiler: „Spuren der Rache (1/2)“ 87 min, IMDb-Film „Spuren der Rache“ 176 min – jeder Teil ist ein Teil des Films
+# (IMDb führt die Gesamtlänge). TV-Fassung: „Der weite Himmel - Spielfilm, USA 1952“ 115 min, IMDb 140 min – Titel und
+# Jahr nennt der Sender selbst; Fernsehfassungen sind gekürzt, Dokumentarfilme oft auf 52 min (Die Giacomettis 52/104).
+RUNTIME_PART=re.compile(r'\(\s*0?(\d)\s*/\s*0?(\d)\s*\)')
+# 0.6.183 (Mac-Prüfung 0.6.181, b): die ARD nennt dieselben Teile auch kurz „Spuren der Rache (1)“, „Das Konto (2)“ – die
+# Zahl der Teile ergibt dann allein die IMDb-Gesamtlänge (genau ein n von 2 bis 4 passt, ±15 %).
+RUNTIME_PART_SHORT=re.compile(r'\(\s*0?([1-4])\s*\)')
+RUNTIME_PART_TOLERANCE=.15
+RUNTIME_CUT=(.7,1.3)
+RUNTIME_CUT_DOC=(.45,1.3)
+RUNTIME_EXPLAIN_MIN=40*60
+def runtime_explained(meta,source,rows):
+    """``rows`` with the running-time contradiction of at most one IMDb film cleared when a Mehrteiler part or the
+    broadcaster's own title and year explain it (marked ``runtime_explained``); otherwise ``rows`` unchanged."""
+    import metadata
+    source=source or {};meta=meta or {}
+    if meta.get('kind') not in ('movie','unknown'):return rows
+    title=str(source.get('title') or meta.get('title') or '')
+    try:duration=int(float(source.get('duration') or 0))
+    except (TypeError,ValueError):return rows
+    if duration<RUNTIME_EXPLAIN_MIN:return rows
+    part=RUNTIME_PART.search(title)
+    parts=int(part.group(2)) if part and 1<=int(part.group(1))<=int(part.group(2))<=4 and int(part.group(2))>=2 else 0
+    short=None if part else (RUNTIME_PART_SHORT.search(title) or metadata.PART_ORDINAL.search(title))
+    number=int(part.group(1)) if parts else (int(next(g for g in short.groups() if g)) if short else 0)
+    year=metadata.film_suffix_year(title) or metadata.film_suffix_year(meta.get('title'))
+    doc=bool(re.search(r'(?i)\bDokumentarfilm\b',title))
+    found=[]
+    for i,c in enumerate(rows):
+        if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or not c.get('runtime_mismatch'):continue
+        try:ref=float(c.get('imdb_runtime_seconds') or 0);similarity=float(c.get('similarity') or 0)
+        except (TypeError,ValueError):continue
+        # 0.6.183 (Mac-Prüfung 0.6.181, a: „Die Giacomettis – Eine außergewöhnliche Künstlerfamilie – Dokumentarfilm von
+        # Susanna Fanzun, Schweiz 2023“): der Treffer über einen Titelteil (metadata.film_part_candidates) wurde nur wegen
+        # der Laufzeit auf 0,9 gesetzt; mit Senderjahr = IMDb-Jahr zählt er für die Fassungsregel wie ein exakter Titel
+        part_hit=bool(c.get('title_part')) and not parts and not short and year and str(c.get('year'))==str(year)
+        if not ref or (similarity<.999 and not part_hit):continue
+        if short:
+            # Teilezahl aus der Gesamtlänge; Jahr ±1 (ARD „Das Konto“ 2003, IMDb 2004) – die Länge belegt den Film
+            if meta.get('year') and c.get('year') and abs(int(meta['year'])-int(c['year']))>1:continue
+            fits=[n for n in range(max(2,number),5) if abs(n*duration-ref)<=RUNTIME_PART_TOLERANCE*ref]
+            if len(fits)==1:found.append((i,'mehrteiler',fits[0]))
+            continue
+        if meta.get('year') and c.get('year') and str(meta['year'])!=str(c['year']):continue
+        if parts and abs(parts*duration-ref)<=RUNTIME_PART_TOLERANCE*ref:found.append((i,'mehrteiler',parts))
+        elif not parts and year and str(c.get('year'))==str(year):
+            lo,hi=RUNTIME_CUT_DOC if doc else RUNTIME_CUT
+            if lo<=duration/ref<=hi:found.append((i,'fassung',0))
+    if len(found)!=1:return rows
+    # a second film of the same title and year without contradiction would make the choice ambiguous: leave it to matching
+    i,why,parts=found[0]
+    out=list(rows)
+    fixed=dict(out[i],runtime_mismatch=False,runtime_agrees=True,runtime_explained=why)
+    if out[i].get('title_part') and float(out[i].get('similarity') or 0)<.999:
+        fixed.update(similarity=1.0,confidence='high')
+    if why=='mehrteiler':
+        # each part stays a work of its own (canonical id with the part), named with its part for the Mehrteiler tile
+        fixed.pop('video_role_needs_review',None)
+        fixed.update(film_part=number,film_parts=parts,title='%s (%d/%d)'%(fixed.get('title') or '',number,parts))
+    out[i]=fixed
+    return out
+
 def auto_choice(meta,rows):
     import matching
     return matching.choose(meta,rows)
@@ -1450,8 +1824,12 @@ def work_choice(meta,rows):
 def propagate_series(c,old_show,m):
     # Transfer work metadata, never a sibling's episode number or episode plot.
     common={k:m[k] for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds') if k in m}
+    moved_to=set()
     for row in c.execute("SELECT * FROM works WHERE show_key=? AND state NOT IN ('manual','matched')",(old_show,)).fetchall():
         own=json.loads(row['meta'])
+        # 0.6.205: a guest of the tile (apply_topic_tiles marks it tile_guest) keeps its own identity; the tile's own works and
+        # works without identity follow as before
+        if own.get('tile_guest') and (own.get('provider'),str(own.get('reference_id') or ''))!=(m.get('provider'),str(m.get('reference_id') or '')):continue
         # Every recognised episode propagates again; rewriting unchanged siblings made this quadratic per series.
         unchanged=all(own.get(k)==v for k,v in common.items())
         # 0.6.58 (Björns Diagnose 20.11. nachts: „BR retro“ 399-mal in 4,5 min neu eingeordnet, 165.000
@@ -1462,6 +1840,77 @@ def propagate_series(c,old_show,m):
         if row['state'] in ('identified','format') and unchanged:continue
         own.update(common)
         save_metadata(c,row['id'],own,'format' if row['state']=='format' else 'identified')
+        if not own.get('tile_guest') and own.get('kind')=='series':moved_to.add(showkey(own))
+    follow_host(c,old_show,moved_to)
+
+GUEST_HOSTED="""SELECT 1 FROM works WHERE show_key=? AND (NOT json_valid(meta) OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+    AND id!=? LIMIT 1"""
+
+def follow_host(c,old_show,moved_to=()):
+    """0.6.216 (BEFUND-06215, Brokenwood: 6 Gäste in einer eigenen Kachel „Brokenwood“ 2014, die Gastgeber unter „Brokenwood –
+    Mord in Neuseeland“): bekommt die Gastgeber-Kennung einen neuen Titel/ein neues Jahr, wandert die Kachel (show_key) der
+    Gastgeber mit – Gäste (tile_guest) blieben bisher in der alten, nun leeren Kachel zurück. Hat die alte Kachel keinen Gastgeber
+    mehr, ziehen sie mit, wenn die Gastgeber gemeinsam in genau eine neue Kachel gingen (Gast bleibt Gast), sonst zurück zu ihrer
+    eigenen Kennung."""
+    if not old_show or c.execute(GUEST_HOSTED,(old_show,'')).fetchone():return 0
+    guests=[r[0] for r in c.execute("SELECT id FROM works WHERE show_key=? AND json_valid(meta) AND json_extract(meta,'$.tile_guest')=1",(old_show,))]
+    if not guests:return 0
+    targets={t for t in moved_to if t and t!=old_show}
+    if len(targets)==1:
+        target=targets.pop()
+        return sum(c.execute('UPDATE works SET show_key=? WHERE id=?',(target,w)).rowcount for w in guests)
+    return release_guests(c,guests)
+
+def release_guests(c,wids):
+    """Gäste einer Kachel ohne Gastgeber: zurück in die Kachel ihrer eigenen Kennung (Titel/Jahr), Gast-Markierung weg. Die
+    Kachel-Läufe (topic_tile_moves, identity_tile_moves) setzen sie danach wieder richtig zu."""
+    done=0
+    for wid in wids:
+        row=c.execute('SELECT meta,show_key FROM works WHERE id=?',(wid,)).fetchone()
+        if not row:continue
+        try:m=json.loads(row[0] or '{}')
+        except ValueError:continue
+        m.pop('tile_guest',None)
+        own=showkey(dict(m,kind='series')) if m.get('title') else row[1]
+        done+=c.execute('UPDATE works SET show_key=?,meta=? WHERE id=?',(own or row[1],json.dumps(m),wid)).rowcount
+    return done
+
+def rehome_orphans(c,wids):
+    """0.6.232 (BEFUND-06231 Z1, „Vanished – Vertraust du ihm“: die Gastgeber wechselten durch die Erkennung die Kachel, ohne dass
+    der Gast mitzog; der Lauf löste ihn als verwaist und ended_db_tile_moves setzte ihn gleich wieder zu – Pendeln): ein verwaister
+    Gast zieht direkt (als Gast) in die Kachel seiner Gastgeber, wenn es genau eine andere Kachel mit Nicht-Gästen gleichen Titels und
+    gleichen führenden Themas gibt und die Sender passen (channel_fits). Sonst bleibt er für release_guests. → (umgezogen, Rest)."""
+    by_show={}
+    for wid in wids:
+        row=c.execute('SELECT show_key,title,topic FROM works WHERE id=?',(wid,)).fetchone()
+        if row:by_show.setdefault(row[0],[]).append((wid,row[1],row[2]))
+    moved=0;rest=[]
+    for old,items in by_show.items():
+        titles=sorted({t for _,t,_ in items if t})
+        topics={topic_key(tp) for _,_,tp in items}
+        target=None
+        if titles and len(topics)==1:
+            cands={show for show,topic in c.execute("""SELECT show_key,topic FROM works WHERE kind='series' AND show_key!=?
+                    AND COALESCE(show_key,'')!='' AND (NOT json_valid(meta) OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+                    AND title IN (%s)"""%','.join('?'*len(titles)),(old,*titles)) if topic_key(topic) in topics}
+            if len(cands)==1:
+                target=cands.pop()
+                channels=_tile_channels(c,{old,target})
+                if not channel_fits(channels.get(old),channels.get(target)):target=None
+        if not target:
+            rest+=[w for w,_,_ in items];continue
+        for wid,_,_ in items:moved+=c.execute('UPDATE works SET show_key=? WHERE id=?',(target,wid)).rowcount
+    return moved,rest
+
+def orphan_guests(c):
+    """0.6.216: Gäste in Kacheln ohne einen einzigen Gastgeber (Brokenwood seit 0.6.207). [work id]."""
+    out=[]
+    shows=[r[0] for r in c.execute("SELECT DISTINCT show_key FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' AND json_valid(meta) "
+                                   "AND json_extract(meta,'$.tile_guest')=1")]
+    for show in shows:
+        if c.execute(GUEST_HOSTED,(show,'')).fetchone():continue
+        out+=[r[0] for r in c.execute("SELECT id FROM works WHERE show_key=? AND json_valid(meta) AND json_extract(meta,'$.tile_guest')=1",(show,))]
+    return out
 
 def focus_series(c,show_key,limit=24,cooldown=1800):
     """Boost a *bounded* number of sibling episodes after verified show recognition.
@@ -1889,6 +2338,96 @@ def reseed_non_films(c,after='',limit=500):
     return changed,samples,(rows[-1]['id'] if rows else None)
 NON_FILM_REASON='Kein Film (Ausgabe, nummerierter Teil oder Kurzbeitrag); neu einordnen (0.6.123)'
 
+CLIP_FILM_REASON='Kurzer Ausschnitt unter 10 min, kein vollständiger Film; neu einordnen (0.6.218)'
+
+def reseed_clip_films(c,after='',limit=500):
+    """0.6.218, once (BEFUND-06217, ZDF „Jurassic Park“ 168 s als Film identified): automatisch erkannte Film-Werke (nicht
+    bestätigt, nicht vom Nutzer), deren längstes Angebot unter matching.CLIP_MAX_SECONDS läuft und deren Quelle keinen kurzen
+    Film nennt, werden aus den Senderdaten neu erkannt. Returns (changed, samples, last id)."""
+    import matching
+    rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='movie' AND state IN ('identified','pending','retry','review') ORDER BY id LIMIT ?""",
+                   (after,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        try:m=json.loads(row['meta'] or '{}')
+        except (TypeError,ValueError):continue
+        if m.get('scan_requested') or not m.get('reference_id'):continue
+        source=film_source(c,row['id'])
+        if not source:continue
+        try:duration=int(source.get('duration') or 0)
+        except (TypeError,ValueError):continue
+        if not matching.clip_as_film(dict(m,kind='movie',source_duration_seconds=duration)):continue
+        if SHORT_FILM.search(' '.join(str(source.get(k) or '') for k in ('title','topic','description'))[:600]):continue
+        fresh=seed(source);fresh['reason']=CLIP_FILM_REASON
+        if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=0
+                WHERE id=? AND state IN ('identified','pending','retry','review')""",
+                (fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
+            changed+=1
+            if len(samples)<20:samples.append('%s (%d s)'%(str(source.get('title') or '')[:80],duration))
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
+SHORT_NAME_REASON='Sendername ist nur ein Kurzname der IMDb-Reihe und die Laufzeit passt nicht; neu einordnen (0.6.246)'
+
+def short_name_conflict(known,source):
+    """0.6.248: dieselbe Prüfung wie imdb_archive.candidates/reseed_short_name_series für übernommene Identitäten (Vorlage):
+    IMDb-Kennung, deren Titel nur Name + Nummer ist („Deutschland“ → „Deutschland 83“), und das Angebot passt nicht zur
+    Folgenlaufzeit. Ohne IMDb-Archiv False (nichts verwerfen, was sich nicht belegen lässt)."""
+    if known.get('provider')!='IMDb Offline' or not str(known.get('reference_id') or '').startswith('tt'):return False
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return False
+    ref=str(known['reference_id'])
+    try:basics=archive._lookup('SELECT * FROM title_basics WHERE tconst=?',(ref,),('basics',ref))
+    except Exception:return False
+    if not basics:return False
+    name=str(known.get('title') or source.get('topic') or source.get('title') or '')
+    try:return bool(imdb_archive.short_name_contradiction(name,basics[0],source.get('duration')))
+    except Exception:return False
+
+def reseed_short_name_series(c,after='',limit=500):
+    """0.6.246, einmal (probe_06245_erkennung, DW „Deutschland“ → „Deutschland 83“): automatisch erkannte, unbestätigte IMDb-Serienwerke,
+    deren Sendername nur ein Kurzname des IMDb-Titels ist und deren Angebot nicht zur Folgenlaufzeit passt
+    (imdb_archive.short_name_contradiction), werden aus den Senderdaten neu erkannt. Ohne IMDb-Archiv nichts.
+    Returns (changed, samples, last id)."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return 0,[],None
+    rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='series' AND state='identified' ORDER BY id LIMIT ?""",(after,limit)).fetchall()
+    changed=0;samples=[];confirmed={}
+    for row in rows:
+        try:m=json.loads(row['meta'] or '{}')
+        except (TypeError,ValueError):continue
+        if m.get('provider')!='IMDb Offline' or not str(m.get('reference_id') or '').startswith('tt'):continue
+        if m.get('episode_verified') or m.get('scan_requested'):continue
+        source=best_source(c,row['id'])
+        if not source:continue
+        try:basics=archive._lookup('SELECT * FROM title_basics WHERE tconst=?',(str(m['reference_id']),),('basics',str(m['reference_id'])))
+        except Exception:basics=None
+        if not basics:continue
+        name=str(m.get('title') or source.get('topic') or source.get('title') or '')   # wie imdb_archive.candidates
+        if not imdb_archive.short_name_contradiction(name,basics[0],source.get('duration')):continue
+        # 0.6.247 (BEFUND-06246): eine Kennung mit bestätigten oder abgeglichenen Folgen bleibt ganz unberührt
+        ref=str(m['reference_id'])
+        if ref not in confirmed:
+            confirmed[ref]=c.execute("""SELECT 1 FROM works WHERE kind='series' AND json_valid(meta)
+                AND json_extract(meta,'$.provider') IN ('IMDb Offline','OMDb') AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?
+                AND (state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) LIMIT 1""",(ref,)).fetchone() is not None
+        if confirmed[ref]:continue
+        fresh=seed(source);fresh['reason']=SHORT_NAME_REASON
+        # 0.6.253 (BEFUND-06251-06252 D1: danach fand die Neu-Erkennung TVDB 294801 „Deutschland“ (2015) = dieselbe Reihe
+        # „Deutschland 83“): Name und Startjahr der widerlegten Reihe bleiben am Werk; matching.issues lässt keinen Kandidaten
+        # dieser Reihe (gleicher Name, gleiches Startjahr) aus TVDB/TMDB/Wikidata ohne bestätigte Folge mehr zu
+        b=basics[0]
+        try:start=int(b['startYear']) if b['startYear'] not in (None,'','\\N') else None
+        except (TypeError,ValueError,IndexError,KeyError):start=None
+        fresh['short_name_block']={'ref':ref,'year':start,'names':sorted({imdb_archive.norm(name),imdb_archive.norm(b['primaryTitle']),imdb_archive.norm(b['originalTitle'])}-{''})}
+        if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=0
+                WHERE id=? AND state='identified'""",(fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
+            c.execute('DELETE FROM episode_queue WHERE work_id=?',(row['id'],))
+            changed+=1
+            if len(samples)<20:samples.append('%s → %s (%s s)'%(str(source.get('title') or '')[:60],basics[0]['primaryTitle'],source.get('duration')))
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
 def film_source(c,wid):
     """0.6.128 (Diagnose Pro 0.6.127: „Kurzer Prozess – Righteous Kill – Spielfilm, USA 2008“ fiel aus den Filmen,
     weil das beste Angebot ein kurzer Ausschnitt mit vollem Titel war): the best offer, with the running time of the
@@ -2098,6 +2637,82 @@ def parent_sendung(c,fmt,source):
                     "GROUP BY show_key ORDER BY 3 DESC LIMIT 1",(prefix,)).fetchone()
         if r and r[2]>=SPIN_OFF_MIN:return r[0],r[1]
     return None
+
+MULTIPART_MIN=3          # Teile „1.“ … „n.“
+MULTIPART_DAYS=70        # alle Teile innerhalb dieser Tage gesendet
+MULTIPART_SPREAD=0.15    # Laufzeit je Teil höchstens so weit vom Median
+_NAME_STOP={'der','die','das','ein','eine','einer','als','doch','dabei','in','im','am','auf','mit','nach','vor','bei','und','aber',
+            'auch','jetzt','dann','zu','zum','zur','vom','von','für','über','unter','sie','er','es','wir','ihr','sein','seine','ihre'}
+_NAME_RUN=re.compile(r'\b([A-ZÄÖÜ][\wäöüßÅåØøÆæ\'-]+(?:\s+[A-ZÄÖÜ][\wäöüßÅåØøÆæ\'-]+)+)')
+
+def _multipart_name(descs):
+    """Name der Reihe aus den Beschreibungen: die früheste Folge großgeschriebener Wörter (≥ 2) in der Beschreibung des ersten
+    Teils, deren erstes Wort in JEDER Beschreibung vorkommt (Nils Holgersson: „Nils Holgersson ist 13 …“, sonst „Nils …“).
+    Kein Name → None (dann bleibt alles, wie es ist)."""
+    first,others=descs[0],descs[1:]
+    for m in _NAME_RUN.finditer(first):
+        words=m.group(1).split()
+        while words and words[0].lower() in _NAME_STOP:words=words[1:]
+        if len(words)<2:continue
+        head=re.compile(r'\b'+re.escape(words[0])+r'\b')
+        if all(head.search(d) for d in others):return ' '.join(words[:4])
+    return None
+
+def multipart_film_parts(c):
+    """0.6.236 (Björns Liste, probe_06234_filmteile: KiKA unter „Filme“ „1. Der Aufbruch“, „2. Die Reise“, „3. Die Bewährung“, „4. Die
+    Heimkehr“, je ~57 min, wöchentlich gesendet, als vier einzelne Filme zum Prüfen): offene Film-Werke „N. Titel“ unter einer
+    Film-Rubrik desselben Senders, durchnummeriert 1 … n (n ≥ MULTIPART_MIN, jede Nummer einmal), Laufzeiten ähnlich, alle innerhalb
+    MULTIPART_DAYS Tagen gesendet, und die Beschreibungen nennen dieselbe Reihe (_multipart_name) – das sind Teile eines Mehrteilers,
+    keine Filme. → [(work id, Reihe, Teil)]. Read only."""
+    import metadata
+    groups={}
+    for row in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('pending','retry','review')
+            AND title GLOB '[0-9]*. *'""").fetchall():
+        if not NUMBERED_EPISODE.match(row['title'] or ''):continue
+        source=best_source(c,row['id'])
+        if not source:continue
+        topic=str(source.get('topic') or '')
+        if not (FILM_TOPIC.search(topic) or metadata.generic_topic(topic)):continue
+        groups.setdefault((str(source.get('channel') or '').lower(),key(topic)),[]).append((row['id'],source))
+    out=[]
+    for items in groups.values():
+        parts={}
+        for wid,source in items:
+            n=int(re.match(r'\s*(\d+)',str(source.get('title') or '')).group(1))
+            parts.setdefault(n,[]).append((wid,source))
+        numbers=sorted(parts)
+        if len(numbers)<MULTIPART_MIN or numbers!=list(range(1,len(numbers)+1)) or any(len(v)!=1 for v in parts.values()):continue
+        seq=[parts[n][0] for n in numbers]
+        try:
+            durations=sorted(int(s.get('duration') or 0) for _,s in seq)
+            stamps=[int(s.get('timestamp') or 0) for _,s in seq]
+        except (TypeError,ValueError):continue
+        median=durations[len(durations)//2]
+        if not median or any(abs(d-median)>MULTIPART_SPREAD*median for d in durations):continue
+        if min(stamps)<=0 or max(stamps)-min(stamps)>MULTIPART_DAYS*86400:continue
+        name=_multipart_name([str(s.get('description') or '') for _,s in seq])
+        if not name:continue
+        out+=[(wid,name,n) for n,(wid,_) in zip(numbers,seq)]
+    return out
+
+MULTIPART_REASON='Teil {n} des Mehrteilers „{name}“ (Teile 1–{total} unter einer Filmrubrik, Beschreibungen nennen die Reihe); kein eigener Film (0.6.236).'
+
+def file_multipart_parts(c,parts):
+    """Legt die Teile aus multipart_film_parts als Teile ihres Mehrteilers ab (Sendung, Art Serie, Folge = Teil). Kein
+    Datenbankabgleich – ein gleichnamiger Zeichentrick o. ä. bekäme sonst die Kennung. Gibt die Zahl geänderter Werke."""
+    total={}
+    for _,name,n in parts:total[name]=max(total.get(name,0),n)
+    done=0
+    for wid,name,n in parts:
+        row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
+        if not row or row['state'] not in ('pending','retry','review') or row['kind']!='movie':continue
+        source=best_source(c,wid)
+        try:m=json.loads(row['meta'] or '{}')
+        except ValueError:m={}
+        m.update(season=1,episode=n)
+        file_under_sendung(c,row,m,source,name,grouping='part',reason=MULTIPART_REASON.format(n=n,name=name,total=total[name]))
+        done+=1
+    return done
 
 def file_under_sendung(c,row,m,source,fmt,grouping=None,reason=None):
     """File one offer's work as contribution of the Sendung ``fmt`` (state 'format', provider 'Sendung')."""
@@ -2518,7 +3133,7 @@ def unknown_hard_reason(row,m):
 # this title) keeps the work open. Einzelsendungen and films are never decided against a suggestion.
 # 0.6.78 (Mac-Prüfung 0.6.77): rev 6 for the Wikidata rule of 0.6.77; without the raise the sweep waited up to
 # UNKNOWN_SWEEP_INTERVAL (6 h) after the update, so the check saw no effect within 30 minutes.
-UNKNOWN_RULES_REV=8              # 0.6.108: re-pass for 0.6.97 rules (Mac-Prüfung B2: never ran on existing works); 0.6.88: Sendungsvorschlag → Folge; raise when the rules change: the next sweep then runs at once
+UNKNOWN_RULES_REV=9              # 0.6.175: gleichnamige Serien (namesake_sendung), Sendung vorn im Titel unter einer Rubrik (title_sendung), Rubrikname als Serie; 0.6.108: re-pass for 0.6.97 rules (Mac-Prüfung B2: never ran on existing works); 0.6.88: Sendungsvorschlag → Folge; raise when the rules change: the next sweep then runs at once
 SENDUNG_GROUPINGS=('edition','segment','part','contribution')
 UNKNOWN_SUGGESTION_MIN_WORKS=3   # a Sendung with at least this many works outweighs weak suggestions
 UNKNOWN_WARNING_ATTEMPTS=3       # a provider error that came back on this many checks no longer blocks
@@ -2623,7 +3238,15 @@ def unknown_soft_check(row,m,source,grouping,name,topic_works):
             # 4,684 works) and TVDB/TMDB with fuzzy names ("Politik" → "POLITI", "Politika"). Series hits of that
             # kind say nothing about the work itself; an Einzelsendung may be decided against them. A film
             # suggestion still keeps it open (it may be the programme itself).
-            if grouping=='single' and all(isinstance(x,dict) and x.get('kind')=='series' and suggestion_weak(x,source,'',cleaned(source.get('title')))
+            # 0.6.175 (Mac-Abfrage: ZDF „Sport“ 306 Werke, IMDb-Serien „Sport“ 2001/2013): eine Serie, die nur so heißt wie
+            # die Rubrik selbst, sagt über den Beitrag nichts
+            rubric=key(cleaned(source.get('topic')))
+            # 0.6.175 (Diagnose V4): unter „ARTE Concert - …“ ein Konzert; TMDB nennt dafür ungenau benannte „Filme“
+            # (französische Konzerttitel, Ähnlichkeit 0,86–0,96) – kein Beleg gegen die Einzelsendung
+            concert=rubric.startswith('arte concert')
+            if grouping=='single' and all(isinstance(x,dict) and ((x.get('kind')=='series' and (suggestion_weak(x,source,'',cleaned(source.get('title')))
+                                                                                              or (rubric and key(x.get('title'))==rubric)))
+                                                                   or (concert and x.get('kind')=='movie' and float(x.get('similarity') or 0)<.985))
                                           for x in suggestions):
                 pass
             else:return 'suggestions_no_sendung'
@@ -2680,6 +3303,75 @@ def sendung_suggestion(m,source,sendung):
     if not usable:return None
     rank={p:i for i,p in enumerate(SENDUNG_SUGGESTION_ORDER)}
     return sorted(usable,key=lambda x:rank.get(x.get('provider'),len(rank)))[0]
+
+# 0.6.175 (Diagnose Pro 29.11.2026 E1, Mac-Abfrage ohne-art-vorschlaege-0675: 8.416 Werke ohne Art seit einer Woche
+# unverändert). Was SRF „Arena“ (290 Werke), „Club“ (265), „DOK“, „1 gegen 100“, „Einstein“, DW „Made in Germany“, ZDF
+# „frontal“, „Teletubbies“, ARTE „In Therapie“, „Catastrophe“, „The Paradise“ … festhält, sind gleichnamige Serien: IMDb
+# kennt acht Serien „Arena“ (1954 … 2023), fünf „Einstein“, drei „Club“. Keine davon lässt sich automatisch wählen
+# (sendung_suggestion: Namensvettern bleiben offen) – aber jede sagt nur: es gibt eine Sendung dieses Namens. Gegen das
+# Ablegen als Folge der Sendung des Senders spricht keine. Ab NAMESAKE_MIN_WORKS Werken unter dem Thema wird die Folge
+# deshalb unter der Sendung abgelegt, ohne Datenbankkennung; die Vorschläge bleiben in unknown_before („Erneut prüfen“).
+# Offen bleibt, was ein Film oder eine andere Serie sein könnte oder eine belegte Folge (Staffel/Folge) hat.
+NAMESAKE_MIN_WORKS=10
+
+def topic_median(c,topic,memo):
+    """Median duration (s) of the active offers of a topic (up to 400 works), cached per sweep; None if unknown."""
+    if topic in memo:return memo[topic]
+    values=[]
+    for r in c.execute(
+        "SELECT json_extract(o.payload,'$.duration') FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1 "
+        "WHERE w.topic=? AND json_extract(o.payload,'$.duration')>0 LIMIT 400",(topic,)):
+        try:values.append(int(float(r[0])))
+        except (TypeError,ValueError):pass
+    values=sorted(v for v in values if v>0)
+    memo[topic]=values[len(values)//2] if len(values)>=3 else None
+    return memo[topic]
+
+NAMESAKE_SPREAD=3.0
+NAMESAKE_LONG=60*60
+def namesake_sendung(m,source,sendung,topic_works,median=None):
+    """True if the only suggestions that hold a work open are series of the Sendung's own name (namesakes).
+
+    0.6.176 (Mac-Prüfung 0.6.175: ORF „History“ mit 89-/94-min-Dokus, ZDF „Panorama“ mit 33-s-Clip neben 95-min-Doku):
+    eine Folge dauert ungefähr so lange wie die anderen Werke des Themas (``median`` in s, Faktor NAMESAKE_SPREAD);
+    sonst ist das Thema eher eine Rubrik und das Werk bleibt offen."""
+    if not sendung or topic_works<NAMESAKE_MIN_WORKS or sender_topic(source):return False
+    duration=int(source.get('duration') or 0)
+    # 0.6.179 (Mac-Prüfung 0.6.176: DW „Made in Germany“ 118 → 4, „Shift“ 74 → 0, ARTE-Serien-Rubriken → 0 – kürzere oder
+    # längere Folgen neben Clips bzw. anderen Serien der Rubrik): nur ein abendfüllendes Werk weit über dem Themen-Median
+    # (Dokumentation oder Film unter einem Sendungsnamen) bleibt offen; kürzere Werke sind Folgen oder Clips der Sendung.
+    if median and duration>=NAMESAKE_LONG and duration>median*NAMESAKE_SPREAD:return False
+    work_title=cleaned(source.get('title'))
+    strong=[x for x in (m.get('suggestions') or []) if isinstance(x,dict) and not suggestion_weak(x,source,sendung,work_title)]
+    if not strong:return False
+    want=key(sendung);exact=False
+    import metadata
+    numbered=bool(metadata.RUBRIC_SERIES.match(cleaned(source.get('topic'))) and metadata.PART.search(str(source.get('title') or '')))
+    for x in strong:
+        # eine nummerierte Folge („The Paradise - Staffel 2 (7/8)“) unter einer Serienrubrik ist kein gleichnamiger Film
+        if x.get('kind')=='movie' and numbered:continue
+        if x.get('kind')!='series':return False
+        if x.get('episode_verified') or (x.get('season') is not None and x.get('episode') is not None):return False
+        name=key(x.get('title'))
+        if name==want:exact=True
+        # „Twin Peaks“ neben „Twin Peaks: The Return“: dieselbe Sendung in kürzerer oder längerer Schreibweise
+        elif not (name and want and (name.startswith(want+' ') or want.startswith(name+' '))):return False
+    return exact
+
+# 0.6.175 (Mac-Abfrage: ARTE.DE „Kino – Rund um den Film“ 318 Werke „Blow up - …“, „Entdeckung der Welt – Kulinarik“
+# 225 Werke „Küchen der Welt - …“): unter einer ARTE-Rubrik steht der Name der Sendung vorn im Titel. Nennen die
+# Filmdatenbanken eine Serie genau dieses Namens, ist das Werk ein Beitrag dieser Sendung, keine Einzelsendung.
+TITLE_SENDUNG=re.compile(r'^(.{3,60}?)\s+[-–]\s+\S')
+def title_sendung(m,source):
+    """Name of the Sendung at the start of the title, when a database names a series of exactly that name."""
+    found=TITLE_SENDUNG.match(cleaned(source.get('title')))
+    if not found:return ''
+    name=found.group(1).strip()
+    import metadata
+    if metadata.generic_topic(name) or key(name) in FORMAT_GENERIC or key(name) in TEMPLATE_GENERIC:return ''
+    for x in m.get('suggestions') or []:
+        if isinstance(x,dict) and x.get('kind')=='series' and key(x.get('title'))==key(name):return name
+    return ''
 
 YEAR_CLOSE_REASON='Film: Titel und Laufzeit stimmen, Jahr ein Jahr versetzt (Produktions-/Erscheinungsjahr)'
 YEAR_TWO_REASON='Film: Titel exakt und Laufzeit stimmen, Jahr zwei Jahre versetzt (Produktions-/Erscheinungsjahr, 0.6.135)'
@@ -2769,6 +3461,1722 @@ def truncated_note_works(c):
     rows=c.execute("""SELECT id,title FROM works WHERE kind IN ('movie','unknown','series') AND state IN ('review','retry','pending')
         AND (title LIKE '%(%' OR title LIKE '%[%')""").fetchall()
     return [r[0] for r in rows if metadata.TRUNCATED_NOTE.search(str(r[1] or ''))]
+
+def query_noise_works(c):
+    """0.6.175: ids of open films/unknown works the new search-title rules search differently (searched again once)."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if metadata.query_noise_v06175(r[1])]
+
+# 0.6.177 (Diagnose Pro 29.11.2026, Probelauf probe_0675 Teil C: 370 ARD-Filme „prüfen“ sind Folgen einer IMDb-Serie –
+# „Bretonisches Gold – Kommissar Dupin“, „Der Geheimcode – Harter Brocken“, „Hotel Heidelberg – Kommen und Gehen“,
+# „Die Zweitgeborenen (9) - Daheim in den Bergen“): eine Fernsehfilmreihe steht bei IMDb als Serie mit dem Film als
+# Folge. Findet sich ohne bestätigten Film genau EINE belegte Folge (Reihe und Folgentitel exakt, beide Reihenfolgen),
+# wird das Werk diese Folge; als Reihenfilm (mark_series_films) bleibt es unter Filme und steht zugleich in der Reihe.
+REIHE_SPLIT=re.compile(r'\s+[–|-]\s+')
+# 0.6.184 (Diagnose Pro 29.11.2026 nachmittags, R2: 381 Reihenfilme „später erneut“, dieselben Reihen in anderer
+# Schreibweise erkannt): „Daheim in den Bergen: Alte Pfade – Neue Wege“ (Reihe vor dem Doppelpunkt), „Donna Leon 82) –
+# Venezianische Scharade“ (Tippfehler im Sendertitel), „Offene Rechnungen – Mankells Wallander“ (Vorsatz „Mankells“),
+# „Maria Wern, Kripo Gotland - Eine andere Welt“ (Komma-Zusatz). Die Belegregel bleibt: genau EINE IMDb-Folge mit
+# exaktem Folgentitel unter exaktem Reihennamen.
+REIHE_STRAY=re.compile(r'\s*\(?\s*\d{1,3}\s*\)\s*$')
+REIHE_POSSESSIVE=re.compile(r'^([A-ZÄÖÜ][a-zäöüß]{3,}s)\s+(\S.{2,})$')
+REIHE_NOT_POSSESSIVE=frozenset('eines keines meines alles altes neues gutes böses gross großes kleines letztes erstes anders bis'.split())
+def reihe_names(name):
+    """The Reihe name and its spelling variants (stray number, comma addition, possessive author prefix)."""
+    out=[]
+    for value in (name,REIHE_STRAY.sub('',name).strip()):
+        for cut in (value,value.split(',')[0].strip()):
+            if len(cut)>=3 and cut not in out:out.append(cut)
+    for value in list(out):
+        m=REIHE_POSSESSIVE.match(value)
+        if m and not m.group(1).endswith('es') and m.group(1).casefold() not in REIHE_NOT_POSSESSIVE and m.group(2) not in out:out.append(m.group(2))
+    return out
+def reihe_pairs(title):
+    """(Reihe, Folge) pairs a film title can name: „A – B“ both ways, „Reihe: Folge“, each with the name variants."""
+    import metadata
+    text=metadata.query_title(title or '')
+    raw=[]
+    parts=[x.strip() for x in REIHE_SPLIT.split(text) if x.strip()]
+    if len(parts)==2:raw+=[(parts[1],parts[0]),(parts[0],parts[1])]
+    head,sep,tail=text.partition(': ')
+    if sep and head.strip() and tail.strip() and ': ' not in tail:raw.append((head.strip(),tail.strip()))
+    out=[]
+    for series,ep in raw:
+        ep=REIHE_STRAY.sub('',ep).strip() or ep
+        for name in reihe_names(series):
+            if (name,ep) not in out:out.append((name,ep))
+    return out
+def reihe_episode(m,source):
+    """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None."""
+    import imdb_archive,matching,metadata
+    if (m or {}).get('kind')!='movie' or not getattr(imdb_archive.ACTIVE,'updated',0):return None
+    pairs=reihe_pairs(m.get('title'))
+    if not pairs:return None
+    source=source or {}
+    row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
+         'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
+    found={}
+    for series,ep in pairs:
+        if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
+        meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
+        for cand in imdb_archive.ACTIVE.candidates(row,meta):
+            if cand.get('episode_verified') and matching.verified(meta,cand):
+                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(meta,cand))
+    if not found:
+        # 0.6.190 (Probe 06188 A): „Der Prag-Krimi: Wasserleiche“ (IMDb-Folge heißt „Der Prag-Krimi - Wasserleiche“),
+        # „Blutiger Schnee (1) – Mordach“ (IMDb „Blutiger Schnee – Teil 1“), dann Reihe ohne passenden Folgentitel
+        # („Offene Rechnungen – Mankells Wallander“, „Maria Wern, Kripo Gotland – Totenwache“: IMDb kennt nur die
+        # schwedischen Folgentitel) → erkannt als Reihenfilm dieser Reihe, Folge ungeprüft
+        return _reihe_extended(m,row,pairs)
+    if len(found)!=1:return None
+    meta,cand=next(iter(found.values()))
+    return _reihe_result(m,meta,cand)
+
+# 0.6.193 (Mac-Prüfung 0.6.192: „Largo Winch: Die Burma Verschwörung – Spielfilm“, „Homo Sapiens – Dokumentarfilm von
+# Nikolaus Geyrhalter“, „Ein Schloss am Wörthersee – Der Film – Kinofilm, Österreich 1992“ als Folge einer Serie): ein Titel,
+# der sich selbst Film nennt, ist kein ungeprüfter Reihenfilm
+REIHE_FILM_MARK=re.compile(r'(?i)\b(?:spielfilm|kinofilm|dokumentarfilm|der film)\b')
+REIHE_PART=re.compile(r'\(\s*0?(\d{1,2})\s*(?:/\s*0?\d{1,2}\s*)?\)')
+REIHE_SERIES_MIN_SECONDS=40*60   # 0.6.192: 40 statt 50 min (Maria Wern 45 min bei IMDb)
+# Fassungsangaben sind weder Reihe noch Folge („Pakt der Wölfe – Director's Cut“, „Apocalypse Now – Final Cut“)
+REIHE_EDITION=re.compile(r"(?i)\b(?:director'?s cut|final cut|extended|redux|kinofassung|langfassung|fassung|originalversion|"
+                         r"audiodeskription|untertitel|omu|ov|remastered|restaurierte?)\b")
+def _reihe_result(m,meta,cand):
+    # 0.6.180 (Mac-Prüfung 0.6.177: Hotel Heidelberg 11 → 1 unter Filme, alle „… – Kommissar Dupin“ weg): der Reihenfilm
+    # trägt seinen Filmeintrag gleich mit (Björn 26.11.: einzeln unter Filme UND in der Reihe); mark_series_films behält ihn
+    import metadata as _md
+    year=m.get('year') or _md.film_suffix_year(m.get('title'))
+    return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=series_film_name(meta['title'],meta['episode_title'])[:200],
+                     series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
+
+def _reihe_ep_is_film(archive,ep,duration,series_runtime=0):
+    """0.6.193 (Mac-Prüfung 0.6.192: „Edgar Wallace: Der Zinker“ (1963) → Serie „The Edgar Wallace Mystery Theatre“,
+    „Largo Winch: Die Burma Verschwörung“ → Serie „Largo Winch“): der Folgenteil ist bei IMDb ein Kinofilm gleichen Namens
+    mit passender Laufzeit (±15 %) – dann ist es dieser Film, keine Folge einer Reihe."""
+    if not ep or not duration:return False
+    # 0.6.198 (Probe 06198: „Eifersucht – Mankells Wallander“, „Inspector Mathias – Mord in Wales: Treibjagd“, „Gefahr im
+    # Verzug – Der Kroatien-Krimi“ offen – irgendein Kinofilm „Eifersucht“ passt immer): passt die Laufzeit der Reihe zum Film
+    # (±25 %), ist es eine Folge der Reihe; nur sonst entscheidet der gleichnamige Kinofilm
+    if series_runtime and abs(series_runtime-duration)<=duration*.25:return False
+    import imdb_archive
+    name=imdb_archive.norm(ep)
+    rows=archive._lookup("SELECT DISTINCT b.runtimeMinutes FROM names n JOIN title_basics b ON b.tconst=n.tconst WHERE n.name=? AND b.titleType='movie'",
+                         (name,),('reihe_ep_film',name))
+    return any(r[0] and abs(r[0]*60-duration)<=duration*.15 for r in rows)
+
+def _reihe_extended(m,row,pairs):
+    """0.6.190: (meta, candidate) by series-name + episode name, by part number, or the Reihe alone (unverified); else None."""
+    import imdb_archive,metadata
+    archive=imdb_archive.ACTIVE;norm=imdb_archive.norm
+    part=REIHE_PART.search(str(m.get('title') or ''))
+    k=int(part.group(1)) if part else None
+    found={};series_only={};seen=[];readings={}
+    topic_key=key(str(row.get('topic') or ''))
+    for series,ep in pairs:
+        if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
+        if REIHE_EDITION.search(series) or REIHE_EDITION.search(ep):continue
+        meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
+        cands=[c for c in archive.candidates(row,meta) if c.get('kind')=='series']
+        if len(cands)>1 and topic_key and topic_key in {key(n) for n in reihe_names(series)}:
+            # 0.6.194 (Mac-Prüfung 0.6.193: „Sherlock – Das letzte Problem“ unter Thema „Sherlock“ blieb offen – drei Reihen
+            # „Sherlock“): nennt das Thema die Reihe, gilt unter gleichnamigen die eine mit Folgen und passender Laufzeit (±25 %)
+            duration=row.get('duration') or 0
+            fit=[c for c in cands if duration and c.get('reference_runtime_seconds')
+                 and abs(c['reference_runtime_seconds']-duration)<=duration*.25 and archive.has_episodes(c.get('reference_id'))]
+            if len(fit)==1:cands=fit
+        if cands:seen.append('%s:%d:%s'%(series[:40],len(cands),','.join(str((c.get('reference_runtime_seconds') or 0)//60) for c in cands[:3])))
+        if len(cands)!=1:continue                     # nur ein eindeutiger Reihenname
+        cand=cands[0];sid=cand.get('reference_id')
+        eps=archive._lookup('SELECT DISTINCT e.tconst,e.seasonNumber,e.episodeNumber FROM names n JOIN title_episode e ON e.tconst=n.tconst WHERE n.name=? AND e.parentTconst=? LIMIT 3',
+                            (norm(series+' '+ep),sid),('reihe_combined',norm(series+' '+ep),sid))
+        how='Reihe und Folge als ein IMDb-Folgentitel'
+        if not eps and k:
+            start=norm(ep)
+            rows=archive._lookup('SELECT DISTINCT e.tconst,e.seasonNumber,e.episodeNumber,n.name FROM names n JOIN title_episode e ON e.tconst=n.tconst WHERE n.name>? AND n.name<? AND e.parentTconst=? LIMIT 40',
+                                 (start+' ',start+' \uffff',sid),('reihe_prefix',start,sid))
+            hit={}
+            for r in rows:
+                rest=r['name'][len(start):].split()
+                digits=[t for t in rest if t.isdigit()]
+                if digits==[str(k)]:hit[r['tconst']]=r
+            eps=list(hit.values());how='Folgentitel mit Teil %d'%k
+        if len(eps)==1 and eps[0]['episodeNumber']:
+            e=eps[0]
+            found.setdefault(e['tconst'],(meta,dict(cand,season=e['seasonNumber'],episode=e['episodeNumber'],episode_verified=True,
+                                                    episode_reference_id=e['tconst'],episode_title=ep,
+                                                    reason='IMDb-Folge eindeutig (%s)'%how)))
+        elif not eps and archive.has_episodes(sid):
+            # 0.6.191 (Mac-Prüfung 0.6.190: „Das Sacher – In bester Gesellschaft (1/2)“ → „Symphonie“ 1986, ohne Folgen):
+            # nur eine Reihe, die IMDb mit Folgen führt
+            series_only.setdefault(sid,(meta,cand))
+            # 0.6.202 (Probe 06198 B: „Brokenwood - Mord in Neuseeland: Im Freien Fall“ unter Thema „Brokenwood – Mord in
+            # Neuseeland“ offen als thema_andere_reihe – dieselbe Reihe auch als „Brokenwood“ gefunden, nur diese Lesart blieb)
+            readings.setdefault(sid,[]).append((meta,cand))
+    if len(found)==1:
+        meta,cand=next(iter(found.values()))
+        return _reihe_result(m,meta,cand)
+    why=''
+    duration=row.get('duration') or 0
+    topic=str(row.get('topic') or '')
+    if series_only and topic and any(key(topic) in {key(n) for n in reihe_names(series)} for series,_ in pairs):
+        # 0.6.193 (Mac-Prüfung 0.6.192: „Frischer Wind (1) – Schule am Meer“ unter Thema „Schule am Meer“ → Reihe „Frischer
+        # Wind“; „Studio 6 – Ein Fall für Annika Bengtzon“ → „Studio 6“; „Sherlock – Das letzte Problem“ → Miniserie „Das
+        # letzte Problem“): nennt das Sender-Thema eine Seite des Titels, ist nur diese Seite die Reihe
+        named={k for n in reihe_names(topic) for k in (key(n),)}
+        # 0.6.203 (BEFUND-06202: zwei Kacheln „Brokenwood“ 28 / „Brokenwood – Mord in Neuseeland“ 9, gleiche Kennung): der
+        # Kandidat (Name der Reihe) bleibt der der ersten Lesart, nur der Folgentitel kommt aus der Lesart, die das Thema nennt
+        kept={}
+        for sid in series_only:
+            named_reading=next((v for v in readings.get(sid,[series_only[sid]]) if key(v[0]['title']) in named),None)
+            if named_reading is None:continue
+            first=series_only[sid]
+            ep=named_reading[0]['episode_title']
+            kept[sid]=(dict(first[0],episode_title=ep),dict(first[1],episode_title=ep))
+        series_only=kept
+        if not series_only and not found:why='thema_andere_reihe'
+    if len(series_only)>1 and duration:
+        # 0.6.192 (Mac-Prüfung 0.6.191: „Mörder ohne Gesicht – Kommissar Wallander“ → Reihe „Kommissar Wallander“ 90 min und
+        # gleichnamige Miniserie „Mörder ohne Gesicht“ 208 min): es gilt die eine Reihe, deren Laufzeit zum Film passt (±25 %)
+        fitting={sid:v for sid,v in series_only.items()
+                 if v[1].get('reference_runtime_seconds') and abs(v[1]['reference_runtime_seconds']-duration)<=duration*.25}
+        if len(fitting)==1:series_only=fitting
+    if why:pass
+    elif found:why='mehrere_folgen'
+    elif len(series_only)!=1:why='reihe_%d'%len(series_only)
+    elif REIHE_FILM_MARK.search('%s %s'%(m.get('title') or '',row.get('source_title') or '')):why='film_angabe'
+    else:
+        meta,cand=next(iter(series_only.values()))
+        runtime=cand.get('reference_runtime_seconds') or 0
+        # 0.6.192 („Maria Wern, Kripo Gotland“ IMDb 45 min – in Deutschland als 90-min-Filme; „Die Inselärztin“ ohne
+        # Laufzeit): Reihen ab 40 min, ohne IMDb-Laufzeit nur mit mehrwortigem Namen
+        if duration<3600:why='film_kurz'
+        elif runtime and runtime<REIHE_SERIES_MIN_SECONDS:why='reihe_kurz'
+        elif not runtime and len(meta['title'].split())<2:why='reihe_ohne_laufzeit'
+        elif len(meta['title'])<6:why='name_kurz'
+        elif _reihe_ep_is_film(archive,meta.get('episode_title'),duration,runtime):why='folge_ist_film'
+        # 0.6.194 (Mac-Prüfung 0.6.193: „Steve McQueen – Król luzu“ → Miniserie „Steve McQueen“ ohne Jahr mit 1 Folge):
+        # eine Reihe hat mindestens zwei IMDb-Folgen
+        elif len(archive._lookup('SELECT tconst FROM title_episode WHERE parentTconst=? LIMIT 2',(cand.get('reference_id'),),
+                                 ('reihe_two_episodes',cand.get('reference_id'))))<2:why='reihe_eine_folge'
+    if why:
+        if seen:
+            # 0.6.191 (Mac-Prüfung 0.6.190: „Mörder ohne Gesicht – Kommissar Wallander“, „Maria Wern, Kripo Gotland –
+            # Totenwache“ offen, Ursache aus der Cloud nicht erkennbar): Grund im Protokoll
+            try:
+                import diagnostics
+                diagnostics.event('catalog_reihe_open',title=str(m.get('title') or '')[:90],why=why,
+                                  duration_min=int((row.get('duration') or 0)//60),series=seen[:4])
+            except Exception:pass
+        return None
+    meta,out=_reihe_result(m,meta,dict(cand,season=None,episode=None,episode_verified=False,episode_reference_id=None,
+                                         reason='Reihe „%s“ eindeutig; Folge bei IMDb nicht unter diesem Titel'%meta['title']))
+    out['reihe_unverified']=True
+    return meta,out
+
+# 0.6.183 (Mac-Abfrage 29.11.2026: „Der Usedom-Krimi“ zweimal unter Serien – „Engelmacher (3)“ hing an der ARD-Kennung der
+# Reihe mit eigenem Jahr, 27 Reihenfilme an tt7845932): trägt eine Reihe desselben Namens und Themas schon eine
+# Datenbank-Kennung (IMDb, TVDB, TMDB), wird ein Werk, für das nur die Sender-Kennung spricht, ihr Teil (erkannt, die
+# Folge bleibt ungeprüft) statt einer zweiten Reihe.
+DATABASE_SERIES_PROVIDERS=('IMDb Offline','TVDB','TMDB','OMDb')
+def topic_database_series(c,title,topic):
+    """meta of the matched series of this name and topic with a database identity (most works), else None."""
+    if not title or not topic:return None
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    row=c.execute("""SELECT meta,COUNT(*) n FROM works WHERE kind='series' AND topic=? AND state IN ('matched','manual')
+        AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) GROUP BY json_extract(meta,'$.reference_id')
+        ORDER BY n DESC LIMIT 2"""%marks,(topic,*DATABASE_SERIES_PROVIDERS)).fetchall()
+    if len(row)!=1:return None
+    m=json.loads(row[0][0])
+    return m if key(m.get('title'))==key(title) else None
+
+def prefer_database_series(c,recognized,source,verified_ok=False):
+    """A sender-only series identity (ARD/ZDF Mediathek) joins the database series of the same name and topic.
+    Returns the adjusted candidate (episode unverified) or None when nothing changes."""
+    import broadcaster
+    if not recognized or recognized.get('kind')!='series' or recognized.get('provider') not in broadcaster.PROVIDERS:return None
+    # 0.6.192 (Mac-Prüfung 0.6.191: Serien matched 33.895 → 33.831 – PUR+, Werkel-Ferkel, logo!, Leschs Kosmos …): eine vom
+    # Sender eindeutig bestätigte Folge bleibt, wie sie ist; nur ungeprüfte Sender-Werke treten der Datenbank-Reihe bei
+    # (verified_ok: der Dienst lässt eine neu bestätigte Folge nur beitreten, wenn IMDb die Folge in der Reihe bestätigt)
+    if recognized.get('episode_verified') and not verified_ok:return None
+    found=topic_database_series(c,recognized.get('title'),(source or {}).get('topic'))
+    if not found:return None
+    out=dict(recognized)
+    for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
+        if k in found:out[k]=found[k]
+    out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,
+               reason='Reihe mit Datenbank-Kennung (%s); Folge ungeprüft'%found.get('reference_id'))
+    return out
+
+SENDER_MAJORITY_MIN=5
+def topic_sender_series(c,title,topic):
+    """0.6.197: (meta, works) of the one sender series (ARD/ZDF Mediathek identity) of this name and topic, else None."""
+    import broadcaster
+    if not title or not topic:return None
+    rows=c.execute("""SELECT meta,COUNT(*) n FROM works WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual')
+        AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) GROUP BY json_extract(meta,'$.reference_id')
+        ORDER BY n DESC LIMIT 2"""%','.join('?'*len(broadcaster.PROVIDERS)),(topic,*broadcaster.PROVIDERS)).fetchall()
+    if len(rows)!=1 or rows[0][1]<SENDER_MAJORITY_MIN:return None
+    m=json.loads(rows[0][0])
+    return (m,rows[0][1]) if key(m.get('title'))==key(title) else None
+
+def _imdb_series_without_episodes(recognized):
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    ref=str(recognized.get('reference_id') or '')
+    if recognized.get('provider')!='IMDb Offline' or not ref.startswith('tt') or not getattr(archive,'updated',0):return False
+    try:return not archive.has_episodes(ref)
+    except Exception:return False
+
+def prefer_sender_series(c,recognized,source):
+    """0.6.197 (Mac-Probe Henke’s Corner): an unverified IMDb series without any IMDb episodes – no episode can ever be
+    confirmed there – joins the sender series of the same name and topic that already holds most works. None otherwise."""
+    if not recognized or recognized.get('kind')!='series' or recognized.get('episode_verified'):return None
+    if not _imdb_series_without_episodes(recognized):return None
+    found=topic_sender_series(c,recognized.get('title'),(source or {}).get('topic'))
+    if not found:return None
+    meta,count=found
+    own=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.reference_id')=?""",
+                  (recognized.get('reference_id'),)).fetchone()[0]
+    if own>=count:return None
+    out=dict(recognized)
+    for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description'):
+        if k in meta:out[k]=meta[k]
+    out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,
+               reason='Senderreihe (%d Werke); IMDb %s ohne Folgen'%(count,recognized.get('reference_id')))
+    return out
+
+def sender_majority_works(c):
+    """0.6.197: ids of identified series works under an IMDb series without episodes beside a sender series of the same
+    name and topic (one grouped read of the sender series, then only the works of those topics)."""
+    import broadcaster
+    topics={}
+    for topic,meta,n in c.execute("""SELECT topic,meta,COUNT(*) n FROM works WHERE kind='series' AND topic!='' AND state IN ('matched','identified','manual')
+            AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) GROUP BY topic,json_extract(meta,'$.reference_id')
+            HAVING n>=?"""%','.join('?'*len(broadcaster.PROVIDERS)),(*broadcaster.PROVIDERS,SENDER_MAJORITY_MIN)).fetchall():
+        topics.setdefault(topic,[]).append(json.loads(meta))
+    out=[];empty={}
+    for topic,found in topics.items():
+        if len(found)!=1:continue
+        for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND topic=? AND state='identified' AND json_valid(meta)
+                AND json_extract(meta,'$.provider')='IMDb Offline' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,)).fetchall():
+            m=json.loads(meta)
+            if key(m.get('title'))!=key(found[0].get('title')):continue
+            ref=m.get('reference_id')
+            if ref not in empty:empty[ref]=_imdb_series_without_episodes(m)
+            if empty[ref]:out.append(wid)
+    return out
+
+# 0.6.198 (Probe 06198 am Mac: 477 Titel mit mehreren Serienkennungen gleichen Namens und Themas – „NDR Info“ IMDb 5.590 +
+# ARD 481, „Forum am Freitag“ IMDb ohne Folgen 489 + ZDF 85 mit bestätigten Folgen, „Berlin und wir!“ TVDB 49 + ZDF 34 + IMDb 3):
+# eine Sendung (gleiches Thema, gleicher Name) hat eine Kennung. Ungeprüfte Werke („identified“, keine bestätigte Folge) einer
+# schwächeren Kennung treten der führenden bei; bestätigte Folgen und Handzuordnungen bleiben, wie sie sind.
+TOPIC_MAJORITY_MIN=5          # führende Kennung: mindestens so viele Werke
+TOPIC_MAJORITY_RATIO=3        # ohne besonderen Grund: mindestens dreimal so viele Werke wie die beitretende Kennung
+
+def _identity_stats(rows):
+    """[(meta, n, confirmed)] grouped by (provider, reference_id) → list of dicts."""
+    out={}
+    for meta,n,confirmed in rows:
+        try:m=json.loads(meta)
+        except (TypeError,ValueError):continue
+        ref=(m.get('provider') or '',str(m.get('reference_id') or ''))
+        if not ref[1]:continue
+        e=out.setdefault(ref,{'meta':m,'provider':ref[0],'reference_id':ref[1],'works':0,'confirmed':0})
+        e['works']+=int(n or 0);e['confirmed']+=int(confirmed or 0)
+    return list(out.values())
+
+def _topic_target(ids,no_episodes):
+    """The leading identity of one Sendung: one with confirmed episodes (most works), else the one with most works –
+    an IMDb series without IMDb episodes leads only when nothing else is there."""
+    usable=[e for e in ids if not no_episodes(e)] or ids
+    # 0.6.202: eine Kennung mit bestätigten Folgen führt nur mit mindestens TOPIC_MAJORITY_MIN Werken (Kulturzeit: TVDB mit 1
+    # bestätigten Folge neben IMDb mit 4.242 Werken)
+    confirmed=[e for e in usable if e['confirmed'] and e['works']>=TOPIC_MAJORITY_MIN]
+    # zwei bestätigte Datenbank-Reihen mit verschiedenen Jahren (auch kleine): nicht entscheidbar, alles bleibt
+    years=set()
+    for e in usable:
+        if not e['confirmed']:continue
+        if e['provider'] not in DATABASE_SERIES_PROVIDERS:continue
+        try:years.add(int(e['meta'].get('year')))
+        except (TypeError,ValueError):pass
+    if years and max(years)-min(years)>1:return None
+    return max(confirmed or usable,key=lambda e:(e['works'],e['confirmed'],e['reference_id']))
+
+def _topic_may_join(src,dst,no_episodes):
+    """May the unverified works of identity src join dst? Never between two entries of the same database (two „Heidi“), never
+    between database series whose years lie apart; a sender identity joins a database series with confirmed episodes,
+    an IMDb series without episodes joins any leading identity, otherwise only a clear majority (×3)."""
+    import broadcaster
+    if dst is None or src is dst or src['provider']==dst['provider']:return False
+    if dst['works']<TOPIC_MAJORITY_MIN:return False
+    sender=src['provider'] in broadcaster.PROVIDERS
+    if not sender and dst['provider'] not in broadcaster.PROVIDERS:
+        a,b=src['meta'].get('year'),dst['meta'].get('year')
+        try:
+            if a and b and abs(int(a)-int(b))>1:return False
+        except (TypeError,ValueError):pass
+    if sender and dst['provider'] in DATABASE_SERIES_PROVIDERS and dst['confirmed']:return True
+    if no_episodes(src):return True
+    return dst['works']>=TOPIC_MAJORITY_RATIO*max(1,src['works'])
+
+def _no_episodes_check():
+    cache={}
+    def check(e):
+        k=(e['provider'],e['reference_id'])
+        if k not in cache:
+            cache[k]=_imdb_series_without_episodes({'provider':e['provider'],'reference_id':e['reference_id']})
+            if not cache[k] and e['provider']=='IMDb Offline':
+                # 0.6.203 (BEFUND-06202, Backstage): eine lange beendete IMDb-Reihe nur mit „Episode #s.e“-Platzhaltern kann keine
+                # aktuelle Folge bestätigen – sie zählt wie eine Reihe ohne Folgen (führt nicht, tritt bei)
+                import imdb_archive
+                archive=imdb_archive.ACTIVE
+                try:cache[k]=bool(getattr(archive,'updated',0) and hasattr(archive,'stale_placeholder_series')
+                                  and archive.stale_placeholder_series(e['reference_id']))
+                except Exception:cache[k]=False
+        return cache[k]
+    return check
+
+def _topic_identities(c,topic,title):
+    rows=c.execute("""SELECT meta,COUNT(*),SUM(CASE WHEN state IN ('matched','manual') THEN 1 ELSE 0 END) FROM works
+        WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual') AND json_valid(meta)
+        GROUP BY json_extract(meta,'$.provider'),json_extract(meta,'$.reference_id')""",(topic,)).fetchall()
+    k=key(title)
+    return [e for e in _identity_stats(rows) if key(e['meta'].get('title'))==k]
+
+def _joined_meta(m,dst,reason):
+    out=dict(m)
+    for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
+        if k in dst['meta']:out[k]=dst['meta'][k]
+        elif k in ('poster','show_description','reference_runtime_seconds'):out.pop(k,None)
+    out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,reason=reason,topic_majority_v06198=True)
+    return out
+
+CHANNEL_SHARE=0.25
+_ARD_FAMILY={'ard','das erste','br','hr','mdr','ndr','rbb','sr','swr','wdr','radio bremen','rb','ard-alpha','tagesschau24','one','dw'}
+_SHARED={'kika','funk','funk.net','phoenix','arte','arte.de','arte.fr','3sat'}
+CHANNEL_FAMILIES={
+    'ard':_ARD_FAMILY|_SHARED,
+    'zdf':{'zdf','zdfneo','zdfinfo','zdf-tivi','zdftivi'}|_SHARED,
+    'orf':{'orf','orf1','orf 1','orf2','orf 2','orf iii','3sat'},
+    'srf':{'srf','srf 1','srf1','srf zwei','srf info','3sat'},
+}
+
+def channel_families(ch):
+    """0.6.210: Senderfamilien (Mac-Vorschlag zu 0.6.209): ARD = Das Erste, Dritte, ARD-alpha, tagesschau24, ONE, DW; ZDF = ZDF,
+    ZDFneo, ZDFinfo, ZDF-tivi; gemeinsam KiKA, funk, phoenix, ARTE, 3sat; ORF und SRF je mit 3sat. Unbekannter Sender → leer."""
+    ch=str(ch or '').strip().lower()
+    return {f for f,members in CHANNEL_FAMILIES.items() if ch in members}
+
+def channel_fits(guest,host):
+    """0.6.209/0.6.210: passen die Sender der Gast-Werke zur Gastgeber-Seite? Gesperrt wird nur familienfremd: der häufigste Sender
+    der Gäste und die Sender, die beim Gastgeber führen oder ≥ CHANNEL_SHARE seiner Angebote halten, haben keine gemeinsame Familie
+    (BR-/ARD-„Rundschau“ in der SRF-Kachel). Gleiche Familie (MDR Garten ARD/MDR, Sesamstraße NDR/KiKA), unbekannte Sender oder fehlende
+    Angaben → passt."""
+    if not guest or not host:return True
+    lead=max(guest.items(),key=lambda x:(x[1],x[0]))[0]
+    total=sum(host.values());hlead=max(host.items(),key=lambda x:(x[1],x[0]))[0]
+    if lead==hlead or host.get(lead,0)>=CHANNEL_SHARE*total:return True
+    mine=channel_families(lead)
+    theirs=set()
+    for ch,n in host.items():
+        if ch==hlead or n>=CHANNEL_SHARE*total:
+            fam=channel_families(ch)
+            if not fam:return True
+            theirs|=fam
+    return not mine or bool(mine&theirs)
+
+# 0.6.223 (BEFUND-06222 R1/R2): eine Datenbank-Kennung gehört der Senderfamilie, die ihre Werke führt. Gleichnamige Sendungen
+# anderer Familien (BR-„Rundschau“ neben SRF-„Rundschau“ TVDB 323197, BR-„PULS“ neben SRF-„Puls“ TMDB 206710) bekommen sie nicht
+# über Vorlage, Themen-Mehrheit oder Themen-Geschwister.
+WORK_CHANNEL_SQL="""(SELECT lower(trim(json_extract(o.payload,'$.channel'))) FROM offers o WHERE o.work_id=works.id AND o.active=1
+    AND json_valid(o.payload) GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1)"""
+
+def work_channels(c,wids,chunk=500):
+    """{work id: führender Sender} wie WORK_CHANNEL_SQL (häufigster Sender der aktiven Angebote, kleingeschrieben), für viele Werke
+    in wenigen Abfragen. Bei Gleichstand der alphabetisch erste. 0.6.245."""
+    out={};wids=list(wids)
+    for start in range(0,len(wids),chunk):
+        part=wids[start:start+chunk];best={}
+        for wid,ch,n in c.execute("""SELECT work_id,lower(trim(json_extract(payload,'$.channel'))),COUNT(*) FROM offers
+                WHERE work_id IN (%s) AND active=1 AND json_valid(payload) GROUP BY 1,2"""%','.join('?'*len(part)),part):
+            b=best.get(wid)
+            if b is None or n>b[1] or n==b[1] and (ch or '')<(b[0] or ''):best[wid]=(ch,n)
+        for wid,(ch,_) in best.items():out[wid]=ch
+    return out
+
+def host_families(channels):
+    """{sender: Zahl} → Familien des führenden Senders und der Sender mit ≥ CHANNEL_SHARE (wie channel_fits); ein unbekannter
+    darunter oder keine Angaben → leer (dann gilt nichts als fremd)."""
+    channels={k:v for k,v in (channels or {}).items() if k}
+    if not channels:return set()
+    total=sum(channels.values());lead=max(channels.items(),key=lambda x:(x[1],x[0]))[0]
+    out=set()
+    for ch,n in channels.items():
+        if ch==lead or n>=CHANNEL_SHARE*total:
+            fam=channel_families(ch)
+            if not fam:return set()
+            out|=fam
+    return out
+
+def family_foreign(channel,families):
+    """Sender gehört bekannt keiner der Familien (beide Seiten bekannt)."""
+    mine=channel_families(channel)
+    return bool(mine and families and not mine&set(families))
+
+def identity_channels(c,meta,cache=None):
+    """0.6.225: {sender: [Werke, bestätigte]} der Werke unter dieser Kennung in ihrer Kachel (show_key-Index). cache: dict je Lauf."""
+    provider=meta.get('provider');ref=str(meta.get('reference_id') or '')
+    if not provider or not ref or not meta.get('title'):return {}
+    show=showkey(dict(meta,kind='series'))
+    if cache is not None and (show,provider,ref) in cache:return cache[(show,provider,ref)]
+    counts={}
+    for ch,n,ok in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*),TOTAL(state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1)
+            FROM works WHERE show_key=? AND kind='series' AND json_valid(meta)
+            AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=? GROUP BY 1""",(show,provider,ref)):
+        if ch:counts[ch]=[n,int(ok)]
+    if cache is not None:cache[(show,provider,ref)]=counts
+    return counts
+
+def identity_families(c,meta,cache=None):
+    """Familien einer Serienkennung aus den Werken ihrer Kachel (host_families)."""
+    return host_families({ch:v[0] for ch,v in identity_channels(c,meta,cache).items()})
+
+# 0.6.225 (BEFUND-06224): Senderkennungen gehören der Familie ihres Anbieters (ARD-Mediathek-Kennung „Panorama“ nicht für ZDF).
+SENDER_PROVIDER_FAMILIES={'ARD Mediathek':'ard','ZDF Mediathek':'zdf'}
+
+def own_sister_sendung(c,title,mine,cache=None,exclude=None):
+    """0.6.224: hat die Senderfamilie ``mine`` eine eigene gleichnamige Sendung ohne Datenbank-Kennung (Kachel des Namens ohne Jahr,
+    ≥ FOREIGN_SISTER_MIN Werke ihrer Sender)? show_key-Index. exclude: (Anbieter, Kennung), deren Werke nicht zählen (0.6.226:
+    die Senderkennung selbst liegt in derselben Kachel)."""
+    show=showkey({'title':title,'kind':'series'})
+    ck=('sister',show,tuple(sorted(mine)),exclude)
+    if cache is not None and ck in cache:return cache[ck]
+    n=0
+    prov,ref=exclude or ('','')
+    for ch,k in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*) FROM works WHERE show_key=? AND kind='series' AND NOT (json_valid(meta)
+            AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='')
+            AND NOT (json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) GROUP BY 1"""
+            %','.join('?'*len(DATABASE_SERIES_PROVIDERS)),(show,*DATABASE_SERIES_PROVIDERS,prov,str(ref))):
+        if ch and channel_families(ch)&mine:n+=k
+    out=n>=FOREIGN_SISTER_MIN
+    if cache is not None:cache[ck]=out
+    return out
+
+def foreign_to_identity(c,channel,meta,cache=None):
+    """Passt der Sender eines Angebots nicht zur Kennung ``meta`` (Serienvorlage beim Import und in der Erkennung)?
+    0.6.223: fremd = Senderfamilie außerhalb der Familien, die die Kennung führen (BR-„Rundschau“ ← SRF-TVDB).
+    0.6.224 (BEFUND-06223 V1): Koproduktionen/Übernahmen nicht abweisen.
+    0.6.225 (BEFUND-06224):
+    – Senderkennung (ARD/ZDF Mediathek): fremd, wenn der Sender nicht zur Familie des Anbieters gehört (Panorama ARD ← ZDF,
+      Klartext ZDF ← ARD, Prisma hr ← ORF, Tagesgespräch BR ← SRF, Aufgeklärt ZDF ← SRF, Reporter funk ← SRF).
+    – Datenbank-Kennung: nicht fremd, wenn die Familie die Kennung führt; sonst
+      · hat die Familie eine eigene gleichnamige Sendung ohne Datenbank-Kennung: fremd, außer ≥ FOREIGN_SISTER_MIN ihrer Werke unter
+        der Kennung sind bestätigt (Puls, Rundschau, Operation Autsch!, Ein Sommer in …),
+      · sonst nur dann zugehörig, wenn die Familie unter dieser Kennung schon in der Kachel steht (Tatort ← SRF/ORF, Sturm der Liebe ←
+        ORF, Bergdoktor/ESC ← SRF …); kommt sie dort gar nicht vor: fremd."""
+    provider=(meta or {}).get('provider')
+    if not channel or not provider:return False
+    ch=str(channel).strip().lower();mine=channel_families(ch)
+    if not mine:return False
+    if provider in SENDER_PROVIDER_FAMILIES:
+        if not meta.get('reference_id'):return False
+        # 0.6.227 (BEFUND-06226): die Minderheits-Ausnahme aus 0.6.226 (V2) übernahm alte Erkennungsfehler (Tagesgespräch BR ← SRF 9)
+        # und half Kafka (ORF 32 %) nicht – zurückgenommen. Übernahmen fremder Sender werden ohne Vorlage normal gesucht.
+        if SENDER_PROVIDER_FAMILIES[provider] in mine:return False
+        # 0.6.241 (V2 neu, BEFUND-06225: Der Bergdoktor ZDF ← SRF 8, Kafka NDR ← ORF 6 alle matched): Übernahme/Koproduktion, wenn die
+        # Familie unter der Kennung schon mit ≥ FOREIGN_SISTER_MIN bestätigten Folgen steht und mindestens die Hälfte ihrer Werke
+        # dort bestätigt ist – ohne Anteilsgrenze (Kafka 32 %). Ein alter Erkennungsfehler (Tagesgespräch BR ← SRF 9, nur erkannt,
+        # nicht bestätigt) erfüllt das nicht; eigene gleichnamige Sendung der Familie bleibt ein Ausschluss.
+        chans=identity_channels(c,meta,cache)
+        n=sum(v[0] for k,v in chans.items() if channel_families(k)&mine)
+        ok=sum(v[1] for k,v in chans.items() if channel_families(k)&mine)
+        if ok>=FOREIGN_SISTER_MIN and 2*ok>=n and not own_sister_sendung(c,meta.get('title'),mine,cache,(provider,str(meta['reference_id']))):
+            return False
+        return True
+    if provider not in DATABASE_SERIES_PROVIDERS:return False
+    chans=identity_channels(c,meta,cache)
+    fams=host_families({k:v[0] for k,v in chans.items()})
+    if not fams or not family_foreign(ch,fams):return False
+    n=confirmed=0
+    for k,(works,ok) in chans.items():
+        if channel_families(k)&mine:n+=works;confirmed+=ok
+    if own_sister_sendung(c,meta.get('title'),mine,cache):return confirmed<FOREIGN_SISTER_MIN
+    return n==0
+
+def prefer_topic_majority(c,recognized,source):
+    """0.6.198, live path: an unverified series result joins the leading identity of the same name and topic. None otherwise."""
+    if not recognized or recognized.get('kind')!='series' or recognized.get('episode_verified'):return None
+    topic=(source or {}).get('topic');ref=str(recognized.get('reference_id') or '')
+    if not topic or not ref or not recognized.get('provider'):return None
+    ids=_topic_identities(c,topic,recognized.get('title'))
+    if not ids:return None
+    own=next((e for e in ids if e['provider']==recognized.get('provider') and e['reference_id']==ref),None)
+    if own is None:
+        own={'meta':recognized,'provider':recognized.get('provider'),'reference_id':ref,'works':0,'confirmed':0};ids.append(own)
+    no_eps=_no_episodes_check()
+    dst=_topic_target(ids,no_eps)
+    if not _topic_may_join(own,dst,no_eps):return None
+    return _joined_meta(recognized,dst,'Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works']))
+
+def topic_majority_moves(c,tiles=None):
+    """0.6.198, once: [(work id, new meta)] of unverified series works whose identity yields to the leading identity of
+    their Sendung (same topic, same name). Read only; one grouped read over all series works."""
+    rows=c.execute("""SELECT topic,meta,COUNT(*),SUM(CASE WHEN state IN ('matched','manual') THEN 1 ELSE 0 END) FROM works
+        WHERE kind='series' AND topic!='' AND state IN ('matched','identified','manual') AND json_valid(meta)
+        GROUP BY topic,json_extract(meta,'$.provider'),json_extract(meta,'$.reference_id')""").fetchall()
+    by_topic={}
+    for topic,meta,n,confirmed in rows:by_topic.setdefault(topic,[]).append((meta,n,confirmed))
+    no_eps=_no_episodes_check();moves=[];host_cache={}
+    largest={}
+    if tiles is not None:
+        # 0.6.203 (BEFUND-06202: „Handwerkskunst!“ – unter Thema „Handwerkskunst“ ging ARD zu TMDB (492), unter „Handwerkskunst!“
+        # führte ARD (60) und bekam die bestätigten IMDb/TVDB-Folgen – zwei Kacheln): Kachel-Züge nur in die größte Kennung des
+        # Namens über alle Themen
+        totals={}
+        for e in _identity_stats([(meta,n,confirmed) for _,meta,n,confirmed in rows]):
+            k=key(e['meta'].get('title'))
+            if k:totals[(k,e['provider'],e['reference_id'])]=e['works']
+        for (k,p,r),n in totals.items():
+            if n>largest.get(k,(0,None))[0]:largest[k]=(n,(p,r))
+    for topic,group in by_topic.items():
+        if len(group)<2:continue
+        clusters={}
+        for e in _identity_stats(group):clusters.setdefault(key(e['meta'].get('title')),[]).append(e)
+        for k,ids in clusters.items():
+            if len(ids)<2 or not k:continue
+            dst=_topic_target(ids,no_eps)
+            for src in ids:
+                if not _topic_may_join(src,dst,no_eps):continue
+                reason='Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works'])
+                for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND topic=? AND state='identified'
+                        AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
+                        AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,src['provider'],src['reference_id'])).fetchall():
+                    moves.append((wid,_joined_meta(json.loads(meta),dst,reason),(topic,src['provider'],src['reference_id'])))
+                if (tiles is not None and largest.get(k,(0,None))[1]==(dst['provider'],dst['reference_id'])
+                        and _tile_host_ok(c,topic,src,dst,host_cache)):
+                    # 0.6.202 (Probe 06198 nach 0.6.200: Kulturzeit, Eisenbahn-Romantik, In aller Freundschaft, Biene Maja – die
+                    # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
+                    # Kachel der führenden Kennung (show_key)
+                    target=showkey(dict(dst['meta'],kind='series'));moved=False
+                    for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND json_valid(meta)
+                            AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+                            AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
+                            AND (state IN ('matched','manual') OR (state='identified' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1))""",
+                            (topic,target,src['provider'],src['reference_id'])).fetchall():
+                        tiles.add(wid,target)
+                        moved=True
+                    # 0.6.206: auch wenn die bestätigten Folgen schon (seit 0.6.202–0.6.205) in der Kachel stehen
+                    if moved or c.execute("""SELECT 1 FROM works WHERE kind='series' AND topic=? AND show_key=? AND json_valid(meta)
+                            AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=? LIMIT 1""",
+                            (topic,target,src['provider'],src['reference_id'])).fetchone():_carry_tile(c,topic,src,target,tiles)
+            if tiles is not None:_size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles)
+    return moves
+
+TILE_HOST_ENDED_YEARS=5
+def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles):
+    """0.6.205 (Probe 06205 nach 0.6.204: heute journal update IMDb 1060 / ZDF 9 bestätigt, ZDFzeit IMDb 121 / ZDF 25, TRU DOKU,
+    hallo deutschland, Wahre Verbrechen TVDB 391 / ZDF 36, Dein Song): führt keine Kennung die andere (bestätigte Senderfolgen, aber
+    eine viel größere Datenbank-Reihe), stehen alle Werke der kleineren Kennungen in der Kachel der größten – Kennung, Staffel,
+    Folge bleiben. Die größte ist eine Datenbank-Reihe mit ≥ TOPIC_MAJORITY_MIN Werken und ≥ ×3 jeder kleineren, die größte des
+    Namens über alle Themen, keine IMDb-Reihe ohne (echte) Folgen und für Senderfolgen keine seit über 5 Jahren beendete IMDb-Reihe
+    (Heureka 1986–1991). Nie dieselbe Datenbank, nie Datenbank-Reihen mehr als ein Jahr auseinander."""
+    import broadcaster
+    host=max(ids,key=lambda e:(e['works'],e['confirmed'],e['reference_id']))
+    if host['provider'] in broadcaster.PROVIDERS or host['works']<TOPIC_MAJORITY_MIN or no_eps(host):return
+    if largest.get(k,(0,None))[1]!=(host['provider'],host['reference_id']):return
+    ended=None;known=host['provider']!='IMDb Offline'
+    if host['provider']=='IMDb Offline':
+        import imdb_archive
+        archive=imdb_archive.ACTIVE
+        try:
+            if getattr(archive,'updated',0) and hasattr(archive,'_lookup'):
+                info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(host['reference_id'],),('series_years',host['reference_id']))
+                ended=info[0]['endYear'] if info else None;known=bool(info)
+        except Exception:ended=None
+    target=showkey(dict(host['meta'],kind='series'))
+    for src in ids:
+        if src is host or src['provider']==host['provider']:continue
+        if host['works']<TOPIC_MAJORITY_RATIO*max(1,src['works']):continue
+        sender=src['provider'] in broadcaster.PROVIDERS
+        if sender and (not known or (ended and ended<time.gmtime().tm_year-TILE_HOST_ENDED_YEARS)):continue
+        if not sender:
+            a,b=src['meta'].get('year'),host['meta'].get('year')
+            try:
+                if a and b and abs(int(a)-int(b))>1:continue
+            except (TypeError,ValueError):pass
+        for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual')
+                AND json_valid(meta) AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
+                AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
+                (topic,target,src['provider'],src['reference_id'])).fetchall():
+            tiles.add(wid,target)
+        _carry_tile(c,topic,src,target,tiles)
+
+def _carry_tile(c,topic,src,target,tiles):
+    """0.6.206 (BEFUND-06205: ZDFzeit, hallo deutschland, heute journal update – die Sendungseinträge („format“) blieben unter der
+    alten ZDF-Kachel, zwei Kacheln in der Oberfläche): die übrigen Werke der alten Kachel(n) der weichenden Kennung ziehen mit, wenn
+    diese Kachel keine fremde Kennung hält – nur Werke desselben Themas (dieselbe Kennung unter anderem Thema bleibt, IAF)."""
+    # 0.6.207 (BEFUND-06206: Kachel-Lauf 3,5–6 min): „+kind“ – sonst nimmt SQLite den Index work_listing(kind,…) und liest
+    # je Aufruf alle Serienwerke statt der des Themas
+    olds=[r[0] for r in c.execute("""SELECT DISTINCT show_key FROM works WHERE +kind='series' AND topic=? AND COALESCE(show_key,'')!='' AND show_key!=?
+            AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
+            (topic,target,src['provider'],str(src['reference_id'])))]
+    for show in olds:
+        if c.execute("""SELECT 1 FROM works WHERE kind='series' AND show_key=? AND json_valid(meta)
+                AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' AND NOT (json_extract(meta,'$.provider')=?
+                AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,src['provider'],str(src['reference_id']))).fetchone():continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=? AND topic=?",(show,topic)).fetchall():
+            if wid not in tiles.wids:tiles.add(wid,target)
+
+def row_meta(row):
+    try:return json.loads(row['meta'] or '{}')
+    except (KeyError,IndexError,TypeError,ValueError):return {}
+
+def tile_guest(show,prior,recognized):
+    """0.6.202: did the work stand as a guest in another identity's tile (apply_topic_tiles, Kinder-Ableger) and keeps
+    its own identity? Then a new recognition must not push that identity onto the hosts of the tile (propagate_series)."""
+    try:
+        if not show or (prior.get('provider'),str(prior.get('reference_id') or ''))!=(recognized.get('provider'),str(recognized.get('reference_id') or '')):return False
+        if not prior.get('reference_id'):return False
+        own=showkey(dict(prior,kind='series'))
+        return show!=own and show!=showkey(dict(recognized,kind='series'))
+    except (KeyError,TypeError):return False
+
+def _tile_host_ok(c,topic,src,dst,cache):
+    """0.6.202 (Mac-Probe 06202: ZDF „Heureka“ (aktuell, 1 bestätigte Folge) → IMDb „Heureka!“ 1986–1991 ohne eine bestätigte
+    Folge; ZDF-Making-of „Backstage“ → IMDb „Backstage“ 1999–2000, dort nur über „Episode #1.x“-Platzhalter bestätigt):
+    vom Sender bestätigte Folgen ziehen nur in die Kachel einer Datenbank-Reihe mit mindestens einer echt bestätigten Folge –
+    bei IMDb einer mit eigenem Folgentitel."""
+    import broadcaster
+    if src['provider'] not in broadcaster.PROVIDERS or dst['provider'] in broadcaster.PROVIDERS:return True
+    k=(topic,dst['provider'],dst['reference_id'])
+    if k in cache:return cache[k]
+    ok=bool(dst['confirmed'])
+    if ok and dst['provider'] in ('IMDb Offline','OMDb'):
+        import imdb_archive
+        archive=imdb_archive.ACTIVE
+        refs=[r[0] for r in c.execute("""SELECT DISTINCT json_extract(meta,'$.episode_reference_id') FROM works WHERE kind='series' AND topic=?
+                AND state IN ('matched','manual') AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
+                AND json_extract(meta,'$.episode_reference_id') IS NOT NULL LIMIT 200""",(topic,dst['provider'],dst['reference_id'])) if r[0]]
+        if refs and getattr(archive,'updated',0):
+            try:
+                archive._reader()
+                named=archive._reader_local.opened[1].execute('SELECT COUNT(*) FROM title_basics WHERE tconst IN (%s) AND primaryTitle NOT LIKE ?'%','.join('?'*len(refs)),
+                                                             (*refs,'Episode #%')).fetchone()[0]
+                ok=named>0
+            except Exception:pass
+    cache[k]=ok
+    return ok
+
+def placeholder_v06202_works(c):
+    """0.6.202, once: ids of works matched to an IMDb episode that IMDb names only „Episode #s.e“ of a series that ended more
+    than 15 years before the offer and has no real episode titles (Backstage: ZDF-Making-ofs als „Backstage“ 1999–2000)."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not getattr(archive,'updated',0):return []
+    rows=c.execute("""SELECT w.id,json_extract(w.meta,'$.reference_id'),json_extract(w.meta,'$.episode_reference_id') FROM works w
+            WHERE w.kind='series' AND w.state='matched' AND json_valid(w.meta) AND json_extract(w.meta,'$.provider')='IMDb Offline'
+            AND json_extract(w.meta,'$.episode_reference_id') IS NOT NULL""").fetchall()
+    if not rows or not hasattr(archive,'_reader'):return []
+    out=[];archive._reader();ix=archive._reader_local.opened[1]
+    for wid,series,ep in rows:
+        if not series:continue
+        t=ix.execute('SELECT primaryTitle FROM title_basics WHERE tconst=?',(ep,)).fetchone()
+        if not t or not imdb_archive.PLACEHOLDER_EPISODE.match(t[0] or ''):continue
+        stamp=c.execute("SELECT MAX(CAST(json_extract(payload,'$.timestamp') AS INTEGER)) FROM offers WHERE work_id=?",(wid,)).fetchone()[0]
+        if archive.stale_placeholder_series(series,{'timestamp':stamp}):out.append(wid)
+    return out
+
+def reseed_placeholder_works(c,ids):
+    """0.6.203: the works from placeholder_v06202_works start again from the sender data (seed), first in the queue; the series
+    template of their topic that names the placeholder series goes. Returns the ids changed."""
+    done=[]
+    for i,wid in enumerate(ids):
+        row=c.execute("SELECT id,meta,topic FROM works WHERE id=? AND state='matched'",(wid,)).fetchone()
+        source=best_source(c,wid)
+        if not row or not source:continue
+        try:old=json.loads(row[1] or '{}')
+        except (TypeError,ValueError):old={}
+        if old.get('provider')=='IMDb Offline' and old.get('reference_id'):
+            c.execute("DELETE FROM series_templates WHERE provider='IMDb Offline' AND reference=?",(str(old['reference_id']),))
+        fresh=seed(source);fresh['reason']='IMDb-Platzhalterfolge einer lange beendeten Reihe verworfen; neu erkennen (0.6.203)'
+        if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=? AND state='matched'""",
+                     (fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),i-1e6,wid)).rowcount:done.append(wid)
+    return done
+
+IDENTITY_TILE_KEEP=re.compile(r'(?i)\b(?:staffel|season|teil|part)\s*\d')
+_TILE_NAMES={'gen':None,'at':0.0,'titles':{}}
+def tile_names(c,ids=None):
+    """0.6.205: {work id: [titles]} for every work of a series tile (show_key) that holds works under more than one title
+    (Kachel-Züge: „Robin Hood“ / „Robin Hood – Schlitzohr von Sherwood“) – unified_index merges with every name. The titles per
+    tile are cached until the listings change (invalidate_listings) or 60 s.
+    0.6.208 (BEFUND-06207: Kinderecke-Erstaufbau 6,1 s statt 3,9 s): with ids only those works are looked up (primary key) instead
+    of mapping every work of every such tile."""
+    now=time.monotonic()
+    cached=LISTING_DB is not None
+    if cached and _TILE_NAMES['gen']==_LISTING_GEN[0] and now-_TILE_NAMES['at']<60:titles=_TILE_NAMES['titles']
+    else:
+        titles={}
+        for show,title in c.execute("""SELECT show_key,title FROM works WHERE kind='series' AND show_key IN (SELECT show_key FROM works
+                WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key HAVING COUNT(DISTINCT title)>1) GROUP BY show_key,title"""):
+            if title:titles.setdefault(show,[]).append(title)
+        if cached:_TILE_NAMES.update(gen=_LISTING_GEN[0],at=now,titles=titles)
+    names={}
+    if not titles:return names
+    if ids is None:
+        marks=list(titles)
+        for start in range(0,len(marks),500):
+            part=marks[start:start+500]
+            for wid,show in c.execute("SELECT id,show_key FROM works WHERE kind='series' AND show_key IN (%s)"%','.join('?'*len(part)),part):
+                names[wid]=titles[show]
+        return names
+    ids=list(ids)
+    for start in range(0,len(ids),500):
+        part=ids[start:start+500]
+        for wid,show in c.execute("SELECT id,show_key FROM works WHERE id IN (%s)"%','.join('?'*len(part)),part):
+            if show in titles:names[wid]=titles[show]
+    return names
+
+def ui_double_tiles(c):
+    """0.6.206 (BEFUND-06205: Probe und Tests zählten nur matched/identified – die Oberfläche zeigt jede Serienkachel mit aktivem
+    Angebot in jedem Zustand): {Titelschlüssel: Zahl der Kacheln} wie die Serienliste sie bildet (show_key, Titel des ersten Werks),
+    nur Schlüssel mit ≥ 2 Kacheln."""
+    shows={}
+    for show,title in c.execute("""SELECT g.show_key,w.title FROM (SELECT show_key,MIN(id) id FROM works WHERE kind='series'
+            AND COALESCE(show_key,'')!='' AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1) GROUP BY show_key) g
+            JOIN works w ON w.id=g.id"""):
+        k=key(title)
+        if k:shows.setdefault(k,set()).add(show)
+    return {k:len(v) for k,v in shows.items() if len(v)>1}
+
+def identity_tile_moves(c):
+    """0.6.204 (BEFUND-06203: „Brokenwood“ 31 und „Brokenwood – Mord in Neuseeland“ 6, beide IMDb tt3640276): zwei Kacheln mit
+    derselben Datenbank-Serienkennung soll es nicht geben. [(work id, show_key)] der kleineren Kacheln in die größte, wenn ihre
+    Namen zusammengehören (gleich oder einer ist der Anfang des anderen). Bleibt: Sender- und Portal-Kennungen, „Staffel n“-/
+    „Teil n“-Kacheln, Namen ohne Bezug (eine fremde Kennung ist ein Erkennungsfehler, keine Sendung). Read only."""
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    # 0.6.215 (BEFUND-06211-06213, Brokenwood wieder zwei Kacheln, eine tt3640276): IMDb-Kennungen kommen als „IMDb Offline“
+    # oder „OMDb“ – dieselbe Nummer ist dieselbe Serie
+    rows=c.execute("""SELECT CASE WHEN json_extract(meta,'$.provider') IN ('OMDb','IMDb Offline') THEN 'IMDb' ELSE json_extract(meta,'$.provider') END p,
+        json_extract(meta,'$.reference_id') r,show_key,MIN(meta),COUNT(*) n FROM works
+        WHERE kind='series' AND state IN ('matched','identified','manual') AND json_valid(meta) AND COALESCE(show_key,'')!=''
+        AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''
+        GROUP BY p,r,show_key"""%marks,DATABASE_SERIES_PROVIDERS).fetchall()
+    by_id={}
+    for p,r,show,meta,n in rows:by_id.setdefault((p,str(r)),[]).append((show,json.loads(meta),n))
+    out=[]
+    def related(a,b):return a==b or a.startswith(b+' ') or b.startswith(a+' ')
+    for (p,r),tiles in by_id.items():
+        if len(tiles)<2:continue
+        tiles.sort(key=lambda t:(-t[2],t[0]))
+        host,hmeta,_=tiles[0]
+        if portal_identity(dict(hmeta,kind='series')) or IDENTITY_TILE_KEEP.search(str(hmeta.get('title') or '')):continue
+        hk=key(hmeta.get('title'))
+        if not hk:continue
+        for show,meta,_ in tiles[1:]:
+            title=str(meta.get('title') or '')
+            if IDENTITY_TILE_KEEP.search(title) or not related(key(title),hk):continue
+            # nur reine Kacheln dieser Kennung: Gäste (topic_tile_moves) stehen bewusst in einer fremden Kachel – kein Pendeln
+            names=('OMDb','IMDb Offline') if p=='IMDb' else (p,p)
+            if c.execute("""SELECT 1 FROM works WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
+                    AND json_extract(meta,'$.provider') IN (?,?) AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,*names,r)).fetchone():continue
+            for (wid,) in c.execute("""SELECT id FROM works WHERE kind='series' AND show_key=? AND state IN ('matched','identified','manual')
+                    AND json_valid(meta) AND json_extract(meta,'$.provider') IN (?,?) AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",(show,*names,r)):
+                out.append((wid,host))
+    return out
+
+def _norm_identity(m):
+    p=m.get('provider');r=str(m.get('reference_id') or '')
+    return ('IMDb' if p in ('OMDb','IMDb Offline') else p,r) if p and r else None
+
+def sibling_tile_moves(c,limit=2000):
+    """0.6.221 (BEFUND-06220: Doppelkacheln 85 → 89 – „Inspector Barnaby“, „Tinkas Welt“ u. a. bestanden nur aus NEUEN Werken der
+    Filmliste, deren ältere Geschwister ein Kachel-Lauf schon als Gäste in eine andere Kachel gesetzt hatte; bis zum nächsten
+    6-h-Lauf standen sie allein): neue Werke folgen ihren Geschwistern. Geschwister = Gäste, deren eigene Kachel (showkey aus
+    ihren Metadaten, wie release_guests) die Kachel des neuen Werks ist. Nur wenn
+    – alle Gäste dieser Herkunft in GENAU EINER Gastkachel stehen,
+    – jedes Werk der kleinen Kachel kein Gast ist und eine Kennung trägt, die schon einer dieser Gäste hat (gleiche Regel, die der
+      Lauf angewandt hätte – nichts Neues wird verbunden),
+    – die kleine Kachel nicht größer ist als die Zahl der Gäste (die Mehrheit bleibt maßgeblich).
+    [(work id, show_key)] für apply_topic_tiles. Read only."""
+    origin={}
+    for wid,show,meta in c.execute("""SELECT id,show_key,meta FROM works WHERE kind='series' AND json_valid(meta)
+            AND json_extract(meta,'$.tile_guest')=1 AND COALESCE(show_key,'')!=''"""):
+        try:m=json.loads(meta)
+        except ValueError:continue
+        if not m.get('title'):continue
+        own=showkey(dict(m,kind='series'))
+        if own==show:continue
+        o=origin.setdefault(own,{'hosts':set(),'ids':set(),'n':0})
+        o['hosts'].add(show);o['n']+=1
+        ident=_norm_identity(m)
+        if ident:o['ids'].add(ident)
+    out=[]
+    for own,o in origin.items():
+        if len(o['hosts'])!=1 or not o['ids']:continue
+        host=next(iter(o['hosts']))
+        rows=c.execute("SELECT id,state,meta FROM works WHERE kind='series' AND show_key=?",(own,)).fetchall()
+        if not rows or len(rows)>o['n']:continue
+        ok=True
+        for wid,state,meta in rows:
+            try:m=json.loads(meta or '{}')
+            except ValueError:ok=False;break
+            if m.get('tile_guest') or state not in ('matched','identified','manual') or _norm_identity(m) not in o['ids']:ok=False;break
+        if ok:
+            out+=[(r[0],host) for r in rows]
+            if len(out)>=limit:break
+    return out
+
+EDITION_STATES=('format','review','retry','pending')
+
+def edition_tile_moves(c,tiles=None):
+    """0.6.208 (Probe 06207 nach 0.6.207: 539 Doppelkacheln, davon ~375 eine Kachel nur aus Sendungsausgaben – Landesschau
+    Baden-Württemberg 76 neben IMDb 9.104, NDR Info, Hamburg Journal, Kulturzeit, WDR aktuell …): eine Kachel, die nur
+    Sendungseinträge ohne Datenbank-Kennung hält (Zustand format/offen, Kennung Sender/„Sendung“/MediathekViewWeb/keine), alle unter
+    einem Namen, steht in der Kachel der größten Datenbank-Reihe desselben Themas und Namens. Kennungen bleiben.
+    Nicht: Kacheln mit erkannten oder bestätigten Werken (phoenix runde, Volle Kanne, Nordreportage), anderes Thema (Nordmagazin –
+    Land und Leute), Gastgeber unter 5 Werken, IMDb-Gastgeber unbekannt oder seit über 5 Jahren beendet. [(work id, show_key)].
+    0.6.209 (Mac-Vorschau 0.6.208): der Sender der Einträge muss unter den Sendern der Gastgeber-Kachel sein („Rundschau“ BR ≠
+    TVDB-Kachel der SRF-Rundschau); ein Thema führt mit ≥ 90 % der Einträge (Sportschau: 1 Eintrag unter „Sportschau Olympia 2026“).
+    0.6.210 (Mac-Vorschau 0.6.209): gesperrt nur familienfremd (channel_families) – MDR Garten ARD/MDR, Sesamstraße NDR/KiKA ziehen."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    hosts={}
+    for show,t in tiles.items():
+        if not t['db']:continue
+        merged={}
+        for g,n in t['groups'].items():
+            if g[0] and g[1]:merged[(_compact(g[0]),g[1])]=merged.get((_compact(g[0]),g[1]),0)+n
+        for g,n in merged.items():
+            if n>hosts.get(g,(0,None))[0]:hosts[g]=(n,show)
+    plan=[];checked={}
+    for show,t in tiles.items():
+        if t['db'] or len(t['keys'])!=1 or not t['states']<=set(EDITION_STATES):continue
+        g,lead=_edition_lead(t)
+        if not g:continue
+        n,host=hosts.get(g,(0,None))
+        # 0.6.222 (probe_06221_rest: Erwachsen werden, Heli Retter, Land in Sicht …): eine kleine Datenbank-Reihe (< 5 Werke) nimmt
+        # die Einträge auf, wenn sie mindestens so viele Werke hat wie die Ausgaben-Kachel
+        if not host or host==show or (n<TOPIC_MAJORITY_MIN and n<t['works']):continue
+        if host not in checked:
+            topics=set().union(*[v for tk,v in tiles[host]['raw'].items() if _compact(tk)==g[0]] or [{g[0]}])
+            checked[host]=_edition_host_ok(c,host,topics)
+        if checked[host]:plan.append((show,host))
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    out=[]
+    for show,host in plan:
+        own=channels.get(show)
+        if not own or not channels.get(host) or not channel_fits(own,channels[host]):continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
+
+EDITION_TOPIC_SHARE=0.9
+EDITION_ENDED_VERIFIED_MIN=3   # bestätigte Folgen, ab denen eine beendete IMDb-Reihe Ausgaben aufnimmt (0.6.238)
+
+def _compact(tk):
+    """0.6.238 (probe_06236_rest „rbbKultur“ 41 + „rbb Kultur“ 6): Themenschlüssel ohne Leerzeichen."""
+    return str(tk or '').replace(' ','')
+
+def _rubric_topic(tk):
+    """0.6.238: Rubrik- oder Senderthema („Gesellschaft“, „Natur“, „SR“, „3sat“) – sagt nichts über die Sendung."""
+    return bool(tk) and (metadata_generic_topic(tk) or bool(channel_families(tk)))
+
+def metadata_generic_topic(topic):
+    import metadata
+    return metadata.generic_topic(topic)
+
+def _edition_lead(t):
+    """0.6.238 (probe_06236_rest: „rbbKultur“/„rbb Kultur“ 41/6, „Politik und Gesellschaft“ 5 + „Gesellschaft“ 1, „SAARTHEMA“ 3 + „SR“ 2
+    blieben neben ihrer Datenbank-Kachel): führende Gruppe (Thema ohne Leerzeichen, Name) einer Ausgaben-Kachel – Anteil
+    ≥ EDITION_TOPIC_SHARE der Werke ohne Rubrik-/Senderthema und mindestens die Hälfte aller Werke. ((Thema, Name), Werke) oder (None, 0)."""
+    merged={};rubric=0;rubric_groups=set()
+    for (tk,tt),n in t['groups'].items():
+        if _rubric_topic(tk):
+            rubric+=n;rubric_groups.add((_compact(tk),tt))
+        merged[(_compact(tk),tt)]=merged.get((_compact(tk),tt),0)+n
+    g,lead=max(merged.items(),key=lambda x:(x[1],x[0]))
+    if not g[0] or not g[1]:return None,0
+    # 0.6.239 (BEFUND-06238: ORF „Formel 1“ – Rubrik „formel 1“, verdichtet „formel1“ nicht mehr als Rubrik erkannt): die
+    # Rubrik-Eigenschaft kommt aus den Original-Themen der Gruppe
+    if g in rubric_groups:   # Rubrik als führendes Thema: wie bis 0.6.237 (≥ 90 % aller Werke)
+        return (g,lead) if lead>=EDITION_TOPIC_SHARE*t['works'] else (None,0)
+    rest=t['works']-rubric
+    if rest<=0 or lead<EDITION_TOPIC_SHARE*rest or 2*lead<t['works']:return None,0
+    return g,lead
+SIGN_LANGUAGE=re.compile(r'(?i)\s*[-–(]?\s*in gebärdensprache\)?\s*$')
+
+def topic_key(topic):
+    """0.6.222 (probe_06221_rest): Themen vergleichen ohne Schreibweise und Gebärdensprach-Zusatz – „NANO“/„nano“, „Das schaffst du
+    nie!“/„… nie“, „Gesichter & Geschichten in Gebärdensprache“ sind dieselbe Sendung."""
+    return key(SIGN_LANGUAGE.sub('',str(topic or '')))
+
+def _series_tiles(c):
+    """{show_key: {groups: {(Themenschlüssel, Titelschlüssel): Werke}, raw: {Themenschlüssel: {Themen}}, keys, states, db, works,
+    manual}} über alle Serienwerke (eine Abfrage)."""
+    tiles={}
+    # 0.6.244 (BEFUND-06243: Lesung 8,5 s am Mac): mit dem Index work_tile reicht ein Durchlauf über den Index, ohne die
+    # Metadaten jedes Serienwerks zu lesen und ohne Sortierung; ohne ihn (vor build_deferred_indexes) wie bisher
+    indexed=' INDEXED BY work_tile' if c.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='work_tile'").fetchone() else ''
+    for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,"""+_TILE_PROVIDER_SQL+""",
+            COUNT(*) FROM works"""+indexed+""" WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
+        _tile_add(tiles,show,topic,title,state,prov,n,False)
+    for show in list(tiles):_tile_derive(tiles,show)
+    return tiles
+
+# 0.6.244: verschachteltes CASE (garantiert erst json_valid, dann json_extract), weil der Ausdruck jetzt auch im Index work_tile steht –
+# ein Fehler dort würde jedes Schreiben eines Werks mit kaputten Metadaten abbrechen
+_TILE_PROVIDER_SQL="""CASE WHEN json_valid(meta) THEN CASE WHEN COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END END"""
+# 0.6.244: Kachel-Lesung aus dem Index (show_key, topic, title, state, Anbieter) – Ausdruck genau wie in _series_tiles
+TILE_INDEX_SQL="CREATE INDEX IF NOT EXISTS work_tile ON works(show_key,topic,title,state,("+_TILE_PROVIDER_SQL+")) WHERE kind='series'"
+
+def _tile_add(tiles,show,topic,title,state,prov,n,derive=True):
+    """Zählt n Werke (Thema, Titel, Zustand, Anbieter) in die Kachel show; n < 0 nimmt sie heraus (patch_tiles). Neben den
+    Feldern, die die Regeln lesen (groups, raw, keys, states, db, works, wikidata), führt sie Zähler (_state_n, _raw_n), damit
+    Herausnehmen genau wieder den Stand einer frischen Lesung ergibt. derive=False: keys/states/raw erst später (_tile_derive)."""
+    t=tiles.setdefault(show,{'groups':{},'raw':{},'keys':set(),'states':set(),'db':0,'works':0,'_state_n':{},'_raw_n':{}})
+    g=(topic_key(topic),key(title))
+    t['groups'][g]=t['groups'].get(g,0)+n
+    if t['groups'][g]<=0:del t['groups'][g]
+    t['_state_n'][state]=t['_state_n'].get(state,0)+n
+    if t['_state_n'][state]<=0:del t['_state_n'][state]
+    r=(g[0],topic or '')
+    t['_raw_n'][r]=t['_raw_n'].get(r,0)+n
+    if t['_raw_n'][r]<=0:del t['_raw_n'][r]
+    t['works']+=n
+    if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
+    elif prov=='Wikidata':
+        t['wikidata']=t.get('wikidata',0)+n
+        if t['wikidata']<=0:del t['wikidata']
+    if derive:_tile_derive(tiles,show)
+
+def _tile_derive(tiles,show):
+    t=tiles.get(show)
+    if t is None:return
+    if t['works']<=0:
+        del tiles[show];return
+    t['keys']={x[1] for x in t['groups']}
+    t['states']=set(t['_state_n'])
+    raw={}
+    for (tk,tp) in t['_raw_n']:raw.setdefault(tk,set()).add(tp)
+    t['raw']=raw
+
+PATCH_TILES_MAX=3000   # Züge; darüber liest der Kachel-Lauf neu (patch_tiles ~0,2 ms je Werk, Lesung 1–4 s)
+
+def patch_tiles(c,tiles,moves):
+    """0.6.233 (BEFUND-06232 L1: nach jeder Regel mit Zügen las der Kachel-Lauf alle Serienkacheln neu, je ~4 s): trägt die Züge
+    [(work id, show_key)] VOR dem Schreiben in die gemeinsame Lesung ein – Ergebnis gleich einer frischen _series_tiles-Lesung
+    nach apply_topic_tiles. Liest nur die bewegten Werke, zählt gleiche Werkarten zusammen."""
+    ids=list(dict(moves));target=dict(moves)
+    agg={}
+    for start in range(0,len(ids),400):
+        part=ids[start:start+400]
+        for wid,show,topic,title,state,prov in c.execute("""SELECT id,show_key,topic,title,state,"""+_TILE_PROVIDER_SQL+""" FROM works
+                WHERE kind='series' AND id IN (%s)"""%','.join('?'*len(part)),part):
+            new=target.get(wid)
+            if not new or new==show:continue
+            k=(show,new,topic,title,state,prov);agg[k]=agg.get(k,0)+1
+    touched=set()
+    for (show,new,topic,title,state,prov),n in agg.items():
+        if show:_tile_add(tiles,show,topic,title,state,prov,-n,False);touched.add(show)
+        _tile_add(tiles,new,topic,title,state,prov,n,False);touched.add(new)
+    for show in touched:_tile_derive(tiles,show)
+    return tiles
+
+TINY_DB_TILE=TOPIC_MAJORITY_MIN   # Werke; darunter ist eine Datenbank-Kachel „klein“
+
+def small_db_tile_moves(c,tiles=None):
+    """0.6.222 (probe_06221_rest nach 0.6.221: 275 Doppelkacheln, ~60 davon eine große Ausgaben-Kachel – „heute plus“ 449,
+    „Brandenburg aktuell“ 284, „Alle Wetter!“ 493 – neben einer winzigen Datenbank-Kachel aus 1–4 erkannten Folgen derselben Sendung):
+    die winzige Kachel steht in der großen. Umgekehrt (Ausgaben in die Datenbank-Kachel, edition_tile_moves) gilt erst ab 5 Werken.
+    Nur wenn
+    – die kleine Kachel ausschließlich Werke mit Datenbank-Kennung hält (< 5), keins manuell bestätigt,
+    – die große Kachel keine Datenbank-Kennung hat, nur einen Namen trägt und mehr Werke hat,
+    – Name und führendes Thema gleich sind (Schreibweise egal) und die Sender familiengleich (channel_fits).
+    Kennungen bleiben (Gäste). [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    big={}
+    for show,t in tiles.items():
+        if t['db'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if not g[0] or not g[1] or lead<EDITION_TOPIC_SHARE*t['works']:continue
+        if t['works']>big.get(g,(0,None))[0]:big[g]=(t['works'],show)
+    plan=[]
+    for show,t in tiles.items():
+        if not t['db'] or t['db']!=t['works'] or t['works']>=TINY_DB_TILE or 'manual' in t['states'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead!=t['works']:continue                       # alle unter einem Thema
+        n,host=big.get(g,(0,None))
+        if not host or host==show or n<=t['works']:continue
+        plan.append((show,host))
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    out=[]
+    for show,host in plan:
+        own=channels.get(show)
+        if not own or not channels.get(host) or not channel_fits(own,channels[host]):continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
+
+def _edition_hosts(tiles,allow=lambda t:True):
+    """{(Themenschlüssel, Titelschlüssel): (Werke, show_key)} – größte Kachel je Sendung ohne Datenbank-Kennung, ein Name, führendes
+    Thema ≥ EDITION_TOPIC_SHARE."""
+    big={}
+    for show,t in tiles.items():
+        if t['db'] or len(t['keys'])!=1 or not allow(t):continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if not g[0] or not g[1] or lead<EDITION_TOPIC_SHARE*t['works']:continue
+        if t['works']>big.get(g,(0,None))[0]:big[g]=(t['works'],show)
+    return big
+
+def _tile_identity(c,show):
+    """(Anbieter, Kennung, Werke, späteste Sendung) der Werke einer Kachel, wenn alle genau eine Kennung tragen; sonst None."""
+    rows=c.execute("""SELECT json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT),COUNT(*),
+        MAX((SELECT MAX(CAST(json_extract(o.payload,'$.timestamp') AS INTEGER)) FROM offers o WHERE o.work_id=works.id AND json_valid(o.payload)))
+        FROM works WHERE kind='series' AND show_key=? AND json_valid(meta) GROUP BY 1,2""",(show,)).fetchall()
+    return tuple(rows[0]) if len(rows)==1 and rows[0][1] else None
+
+def ended_db_tile_moves(c,tiles=None,now=None):
+    """0.6.226 (probe_06225_rest, „kennungen“: SRF „Zur Nacht“ IMDb 1967 63 + Sendung 52, „Antenne“ 1962 44 + 56, „Mainz bleibt Mainz“
+    1965 66 + 41, „Schauplatz“, „myZambo“, „5GEGEN5“, „Zebra“ …): eine Datenbank-Kachel aus genau einer IMDb-Serienkennung, deren Reihe
+    laut Archiv seit über TILE_HOST_ENDED_YEARS Jahren beendet ist und deren Werke erst danach gesendet wurden, darf keine Ausgaben
+    aufnehmen (Heureka) – sie steht stattdessen in der Ausgaben-Kachel derselben Sendung (gleicher Name, gleiches führendes Thema,
+    familiengleich), gleich welche größer ist. Keine manuell bestätigten Werke. Kennungen bleiben (Gäste). Ohne IMDb-Archiv nichts.
+    [(work id, show_key)]. Read only."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return []
+    tiles=_series_tiles(c) if tiles is None else tiles
+    big=_edition_hosts(tiles)
+    year=time.gmtime(now or time.time()).tm_year
+    plan=[]
+    for show,t in tiles.items():
+        if t['db']!=t['works'] or t['works']<TINY_DB_TILE or 'manual' in t['states'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead<EDITION_TOPIC_SHARE*t['works']:continue
+        n,host=big.get(g,(0,None))
+        if not host or host==show:continue
+        ident=_tile_identity(c,show)
+        if not ident or ident[0]!='IMDb Offline':continue
+        try:info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(ident[1],),('series_years',ident[1]))
+        except Exception:info=None
+        end=info[0]['endYear'] if info else None
+        if not end or end>=year-TILE_HOST_ENDED_YEARS:continue
+        try:aired=time.gmtime(int(ident[3])).tm_year
+        except (TypeError,ValueError,OverflowError,OSError):continue
+        if aired<=end+1:
+            # 0.6.231 (probe_06230_rest „kennungen“: SRF „Schauplatz“ 1980–1990, „Netto“, „Antenne“, „Ventil“, „Mikado“ …): Archiv-
+            # Ausgaben tragen ihr Erstsendedatum. Liegen auch die Ausgaben der anderen Kachel in der Laufzeit der Reihe, ist es dieselbe
+            # Sendung; die kleinere Kachel steht in der größeren.
+            start=info[0]['startYear'] if info else None
+            if not start or not _aired_within(c,host,start,end):continue
+            plan.append((show,host) if t['works']<=n else (host,show));continue
+        plan.append((show,host))
+    return _fitting_moves(c,plan)
+
+ARCHIVE_AIRED_SHARE=0.8
+
+def _aired_within(c,show,start,end):
+    """0.6.231: Sind ≥ ARCHIVE_AIRED_SHARE der Werke einer Kachel (späteste Sendung je Werk) in den Jahren start−1 … end+1 gesendet?"""
+    years=[]
+    for (ts,) in c.execute("""SELECT (SELECT MAX(CAST(json_extract(o.payload,'$.timestamp') AS INTEGER)) FROM offers o WHERE o.work_id=works.id
+            AND json_valid(o.payload)) FROM works WHERE kind='series' AND show_key=?""",(show,)):
+        try:years.append(time.gmtime(int(ts)).tm_year)
+        except (TypeError,ValueError,OverflowError,OSError):years.append(None)
+    if not years:return False
+    return sum(1 for y in years if y and start-1<=y<=end+1)>=ARCHIVE_AIRED_SHARE*len(years)
+
+def wikidata_tile_moves(c,tiles=None):
+    """0.6.226 (probe_06225_rest: KiKA „ENE MENE BU“ Wikidata Q42897625 184 + Sendung 119, zwei Kacheln nur wegen des Jahres der
+    Wikidata-Angabe): eine Kachel, deren Werke nur eine Wikidata-Kennung (und Sendungsausgaben) tragen, und die Ausgaben-Kachel derselben
+    Sendung (gleicher Name, gleiches führendes Thema, familiengleich) werden eine; die kleinere steht in der größeren. Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    plain=_edition_hosts(tiles,lambda t:not t.get('wikidata'))
+    plan=[]
+    for show,t in tiles.items():
+        if t['db'] or not t.get('wikidata') or 'manual' in t['states'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead<EDITION_TOPIC_SHARE*t['works']:continue
+        n,other=plain.get(g,(0,None))
+        if not other or other==show:continue
+        plan.append((other,show) if t['works']>=n else (show,other))
+    return _fitting_moves(c,plan)
+
+GENERIC_PAIR_MIN_KEY=10   # Zeichen des Titelschlüssels; kürzere Namen („Indien“, „Vietnam“, „Psycho“) sind zu mehrdeutig
+
+def generic_topic_tile_moves(c,tiles=None):
+    """0.6.228 (probe_06227_rest, „themen“: 3sat „Wildes Indochina“ IMDb 6 unter „Filme, Dokus, Kabarett“ + Sendung 3 unter „Natur“,
+    „Big Pacific“ TVDB 4 (ZDFinfo) + Sendung 4 (3sat, „Natur“), „Techno House Deutschland“, „Mobutu“, „Aufschneider“ … – rund 30
+    Fälle): zwei Kacheln desselben Namens, von denen mindestens eine nur ein Rubrik-Thema trägt („Natur“, „Reise“, „Dokumentationen“,
+    „Film“, ARTE-Rubriken), werden eine, wenn es zu dem Namen genau eine Datenbank-Kachel (eine Kennung) und genau eine Kachel ohne
+    Datenbank-Kennung gibt, der Name eindeutig genug ist (≥ GENERIC_PAIR_MIN_KEY Zeichen), die Sender familiengleich sind und nichts
+    manuell bestätigt ist. Die kleinere steht in der größeren (gleich groß: in der Datenbank-Kachel). Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    import metadata
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1 or 'manual' in t['states']:continue
+        k=next(iter(t['keys']))
+        if len(k)<GENERIC_PAIR_MIN_KEY:continue
+        by_key.setdefault(k,[]).append(show)
+    plan=[]
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        db=[s for s in shows if tiles[s]['db'] and tiles[s]['db']==tiles[s]['works']]
+        plain=[s for s in shows if not tiles[s]['db'] and not tiles[s].get('wikidata')]
+        if len(db)!=1 or len(plain)!=1:continue
+        d,p=db[0],plain[0]
+        topics=[]
+        for s in (d,p):
+            raw=tiles[s]['raw'];g,_=max(tiles[s]['groups'].items(),key=lambda x:x[1])
+            topics.append(sorted(raw.get(g[0],{''}))[0])
+        if topics[0] and topics[1] and topic_key(topics[0])==topic_key(topics[1]):continue     # gleiches Thema: andere Regeln
+        if not any(metadata.generic_topic(t) for t in topics if t):continue
+        if c.execute("""SELECT COUNT(DISTINCT json_extract(meta,'$.provider')||':'||json_extract(meta,'$.reference_id')) FROM works
+                WHERE kind='series' AND show_key=?""",(d,)).fetchone()[0]!=1:continue
+        if not generic_pair_evidence(c,d,p,k):continue        # 0.6.229 G1/G2: gleicher Name allein reicht nicht
+        plan.append((p,d) if tiles[p]['works']<=tiles[d]['works'] else (d,p))
+    return _fitting_moves(c,plan)
+
+GENERIC_PAIR_DURATION_SHARE=0.005   # 0.6.229: gleiche Folge = Laufzeit bis auf 0,5 % (≈13 s bei 45 min); G1 lag 64 s daneben
+# 0.6.230 (BEFUND-06229 B1: „Der Club der singenden Metzger“ nur über „audiodeskription“ belegt): Fassungswörter sind kein Folgentitel
+GENERIC_PART=re.compile(r'\b(?:folge|teil|part|episode|staffel|ep|audiodeskription|hörfassung|horfassung|originalversion|originalfassung'
+                        r'|gebardensprache|untertitel|untertitelt|omu|ov|dgs|ad|klare sprache|einfache sprache|version|fassung)\b|\b\d+\b')
+
+def _generic_offer_evidence(c,show,name_key):
+    """(Folgentitel-Schlüssel, Laufzeiten) der aktiven Angebote einer Kachel. Folgentitel = Angebotstitel ohne den
+    Kachelnamen und ohne Teil-/Folgenzähler; zu kurze Reste (< 4 Zeichen) zählen nicht."""
+    titles,durations=set(),[]
+    for title,duration in c.execute("""SELECT json_extract(o.payload,'$.title'),CAST(json_extract(o.payload,'$.duration') AS INTEGER)
+            FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1 WHERE w.kind='series' AND w.show_key=? AND json_valid(o.payload)""",(show,)):
+        if duration and duration>0:durations.append(duration)
+        rest=' '.join(GENERIC_PART.sub(' ',key(title).replace(name_key,' ')).split())
+        if len(rest)>=4:titles.add(rest)
+    return titles,durations
+
+def generic_pair_evidence(c,a,b,name_key):
+    """0.6.229 (BEFUND-06228 G1 „Die ersten Menschen“: Phoenix-Folge der Reihe „1491“ ≠ Terra-X-Zweiteiler; G2 „Mythos Kongo“
+    zwei- gegen dreiteilig): zwei gleichnamige Kacheln sind nur dann dieselbe Sendung, wenn mindestens ein Folgentitel gleich ist
+    oder eine Laufzeit bis auf GENERIC_PAIR_DURATION_SHARE übereinstimmt (gleiche Folge, andere Ausstrahlung oder Sprachfassung)."""
+    ta,da=_generic_offer_evidence(c,a,name_key)
+    tb,db=_generic_offer_evidence(c,b,name_key)
+    if ta&tb:return True
+    db=sorted(db)
+    import bisect
+    for x in da:
+        i=bisect.bisect_left(db,x*(1-GENERIC_PAIR_DURATION_SHARE))
+        if i<len(db) and db[i]<=x*(1+GENERIC_PAIR_DURATION_SHARE):return True
+    return False
+
+SENDER_DB_MIN_KEY=5   # Zeichen des Titelschlüssels
+
+def _tile_identities(c,show):
+    """{(Anbieter, Kennung): Werke} einer Kachel."""
+    return {(p or '',str(r or '')):n for p,r,n in c.execute("""SELECT json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT),
+        COUNT(*) FROM works WHERE kind='series' AND show_key=? AND json_valid(meta) GROUP BY 1,2""",(show,))}
+
+def _only_family(channels,fam):
+    """Führen in der Kachel (führender Sender oder ≥ CHANNEL_SHARE) nur Sender der Familie fam oder gemeinsame/unbekannte Sender?"""
+    if not channels:return True
+    total=sum(channels.values());lead=max(channels.items(),key=lambda x:(x[1],x[0]))[0]
+    for ch,n in channels.items():
+        if ch!=lead and n<CHANNEL_SHARE*total or ch in _SHARED:continue
+        fams=channel_families(ch)
+        if fams and fam not in fams:return False
+    return True
+
+def sender_db_tile_moves(c,tiles=None):
+    """0.6.230 (probe_06229_rest, Ursache „sender_db“ 40: „Aktuelle Stunde“ WDR-Senderkennung 687 + IMDb 24, „Druckfrisch“, „SWR Sport“,
+    „DAS! Rote Sofa“, „Tierärztin Dr. Mertens“, „Feuer & Flamme“, „aspekte“ …): zu einem Namen genau zwei Kacheln – eine, in der eine
+    Senderkennung (ARD/ZDF Mediathek) führt und Datenbank-Kennungen höchstens als Splitter (< TINY_DB_TILE Werke) vorkommen, und eine
+    reine Datenbank-Kachel. Sie werden eine, wenn das führende Thema gleich ist, beide Kacheln nur Sender der Familie der Senderkennung
+    (oder gemeinsame) führen und nichts manuell bestätigt ist. Nicht: Extra 3 (TMDB 490 neben der Senderkennung), Reporter (funk ↔
+    SRF/DW), Hungry (anderes Thema). Die kleinere steht in der größeren (gleich groß: in der Datenbank-Kachel). Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1 or 'manual' in t['states']:continue
+        k=next(iter(t['keys']))
+        if len(k)>=SENDER_DB_MIN_KEY:by_key.setdefault(k,[]).append(show)
+    plan=[];fams={}
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        db=[s for s in shows if tiles[s]['works'] and tiles[s]['db']==tiles[s]['works']]
+        other=[s for s in shows if s not in db]
+        if len(db)!=1 or len(other)!=1:continue
+        d,s=db[0],other[0]
+        if tiles[s].get('wikidata') or tiles[s]['db']>=TINY_DB_TILE:continue
+        lead=lambda x:max(tiles[x]['groups'].items(),key=lambda y:y[1])[0][0]
+        if not lead(d) or lead(d)!=lead(s):continue
+        ids=_tile_identities(c,s)
+        if not ids:continue
+        (prov,_),n=max(ids.items(),key=lambda x:x[1])
+        if prov not in SENDER_PROVIDER_FAMILIES:continue
+        pair=(d,s) if tiles[d]['works']<tiles[s]['works'] else (s,d)
+        plan.append(pair);fams[pair]=SENDER_PROVIDER_FAMILIES[prov]
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    plan=[pair for pair in plan if all(_only_family(channels.get(x),fams[pair]) for x in pair)]
+    return _fitting_moves(c,plan)
+
+DB_PAIR_YEARS=4   # Jahre; zwei Datenbank-Einträge derselben Sendung weichen oft um ein, zwei Jahre ab (Erstsendung/Produktion)
+
+def db_pair_tile_moves(c,tiles=None):
+    """0.6.231 (probe_06230_rest „kennungen“: ARTE „Mit offenen Augen“ TMDB 2023 315 + TVDB 2022 160, „Bergfreundinnen“ TMDB/TVDB,
+    „Im Land der Feuerberge“ TMDB 3sat/IMDb ZDFinfo, „Unser Land in den 50ern“ TVDB/IMDb …): zu einem Namen genau zwei reine
+    Datenbank-Kacheln, deren führende Kennungen von VERSCHIEDENEN Datenbanken stammen (zwei Kennungen derselben Datenbank sind zwei
+    Reihen), deren Jahre höchstens DB_PAIR_YEARS auseinanderliegen, mit gleichem führenden Thema, familiengleich, nichts manuell und mit
+    Beleg wie generic_pair_evidence (gleicher Folgentitel oder Laufzeit ±0,5 %). Die kleinere steht in der größeren. Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1 or 'manual' in t['states'] or not t['works'] or t['db']!=t['works']:continue
+        k=next(iter(t['keys']))
+        if len(k)>=SENDER_DB_MIN_KEY:by_key.setdefault(k,[]).append(show)
+    plan=[]
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        a,b=shows
+        lead=lambda x:max(tiles[x]['groups'].items(),key=lambda y:y[1])[0][0]
+        if not lead(a) or lead(a)!=lead(b):continue
+        info=[]
+        for x in (a,b):
+            row=c.execute("""SELECT json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.year') AS INTEGER),COUNT(*) n FROM works
+                WHERE kind='series' AND show_key=? AND json_valid(meta) GROUP BY 1,2 ORDER BY n DESC LIMIT 1""",(x,)).fetchone()
+            info.append(row)
+        if not info[0] or not info[1] or info[0][0]==info[1][0]:continue
+        if info[0][1] and info[1][1] and abs(info[0][1]-info[1][1])>DB_PAIR_YEARS:continue
+        if not generic_pair_evidence(c,a,b,k):continue
+        plan.append((a,b) if tiles[a]['works']<tiles[b]['works'] or tiles[a]['works']==tiles[b]['works'] and a<b else (b,a))
+    return _fitting_moves(c,plan)
+
+TINY_BESIDE_HOST_MIN=20   # Werke der großen Kachel
+TINY_BESIDE_FACTOR=5      # die große Kachel hat mindestens so viel mal mehr Werke
+
+def tiny_beside_tile_moves(c,tiles=None):
+    """0.6.232 (probe_06231_rest „jahre_db“/„themen“: „ZDF.reportage“ TMDB 176 + TVDB 1 (1994), „NETZ NATUR“ TVDB 103 + IMDb 1 unter
+    „3sat“, „Hessenreporter“, „Land der Berge“, „Literaturclub“ TMDB 176 + IMDb 4, „ARTE Reportage“ TVDB 299 + TMDB 2 …): eine winzige
+    reine Datenbank-Kachel (< TINY_DB_TILE Werke, eine Kennung, nichts manuell) neben genau einer großen Kachel desselben Namens
+    (≥ TINY_BESIDE_HOST_MIN und ≥ TINY_BESIDE_FACTOR-mal so viele Werke) – anders als small_db_tile_moves darf die große eine
+    Datenbank-Kennung tragen. Gleiches führendes Thema genügt; trägt die kleine nur ein Rubrik-Thema („3sat“, „Dokumentationen“),
+    braucht es den Beleg wie generic (Folgentitel/Laufzeit). Andere echte Themen bleiben getrennt (Nordmagazin – Land und Leute,
+    Wir im Saarland – Service, Frontal 21, My Move 3). Name ≥ SENDER_DB_MIN_KEY Zeichen, familiengleich. Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    import metadata
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1:continue
+        k=next(iter(t['keys']))
+        if len(k)>=SENDER_DB_MIN_KEY:by_key.setdefault(k,[]).append(show)
+    plan=[]
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        small,big=sorted(shows,key=lambda s:(tiles[s]['works'],s))
+        ts,tb=tiles[small],tiles[big]
+        if ts['db']!=ts['works'] or ts['works']>=TINY_DB_TILE or 'manual' in ts['states']:continue
+        if tb['works']<max(TINY_BESIDE_HOST_MIN,TINY_BESIDE_FACTOR*ts['works']):continue
+        gs,lead=max(ts['groups'].items(),key=lambda x:x[1])
+        if lead!=ts['works']:continue
+        gb,_=max(tb['groups'].items(),key=lambda x:x[1])
+        if gs[0]!=gb[0]:
+            topic=sorted(ts['raw'].get(gs[0],{''}))[0]
+            if not topic or not metadata.generic_topic(topic) or not generic_pair_evidence(c,small,big,k):continue
+        if c.execute("""SELECT COUNT(DISTINCT json_extract(meta,'$.provider')||':'||json_extract(meta,'$.reference_id')) FROM works
+                WHERE kind='series' AND show_key=?""",(small,)).fetchone()[0]!=1:continue
+        plan.append((small,big))
+    return _fitting_moves(c,plan)
+
+def _fitting_moves(c,plan):
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    out=[]
+    for show,host in plan:
+        own=channels.get(show)
+        if not own or not channels.get(host) or not channel_fits(own,channels[host]):continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
+
+def _tile_channels(c,shows):
+    """{show_key: {sender: Zahl der aktiven Angebote}} (Kleinschreibung) aus den Angeboten der Werke."""
+    out={};shows=list(shows)
+    for start in range(0,len(shows),400):
+        part=shows[start:start+400]
+        for show,ch,n in c.execute("""SELECT w.show_key,lower(trim(json_extract(o.payload,'$.channel'))),COUNT(*) FROM works w
+                JOIN offers o ON o.work_id=w.id AND o.active=1 WHERE w.kind='series' AND w.show_key IN (%s) AND json_valid(o.payload)
+                GROUP BY 1,2"""%','.join('?'*len(part)),part):
+            if ch:out.setdefault(show,{})[ch]=n
+    return out
+
+def _edition_host_ok(c,host,topics):
+    """Datenbank-Kennung der Gastgeber-Kachel (häufigste unter dem Thema); IMDb: im Archiv bekannt und nicht seit über
+    TILE_HOST_ENDED_YEARS Jahren beendet (Heureka). topics: die Schreibweisen des Themas (0.6.222: „NANO“/„nano“)."""
+    topics=[topics] if isinstance(topics,str) else sorted(topics)
+    row=c.execute("""SELECT json_extract(meta,'$.provider') p,CAST(json_extract(meta,'$.reference_id') AS TEXT) r,COUNT(*) n FROM works
+        WHERE kind='series' AND show_key=? AND topic IN (%s) AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+        GROUP BY p,r ORDER BY n DESC LIMIT 1"""%(','.join('?'*len(topics)),','.join('?'*len(DATABASE_SERIES_PROVIDERS))),(host,*topics)+tuple(DATABASE_SERIES_PROVIDERS)).fetchone()
+    if not row:return False
+    if row[0]!='IMDb Offline':return True
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    try:
+        if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return False
+        info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(row[1],),('series_years',row[1]))
+    except Exception:return False
+    if not info:return False
+    ended=info[0]['endYear']
+    if not (ended and ended<time.gmtime().tm_year-TILE_HOST_ENDED_YEARS):return True
+    # 0.6.238 (probe_06236_rest „Im Knast“ IMDb 2015–2017, 5 von 7 Folgen bestätigt, daneben 2 Ausgaben): eine beendete Reihe, deren
+    # Folgen bestätigt sind, ist keine falsche Kennung (Heureka: nichts bestätigt) – die Ausgaben sind Wiederholungen
+    verified=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND show_key=? AND json_valid(meta)
+        AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?
+        AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1""",(host,row[0],row[1])).fetchone()[0]
+    return verified>=EDITION_ENDED_VERIFIED_MIN and 2*verified>=row[2]
+
+def tile_inputs_signature(c):
+    """0.6.207 (BEFUND-06206: der Leerlauf-Lauf „eine Sendung – eine Kennung“ + Kacheln wiederholte alle 6 h die volle Arbeit):
+    ein Lesedurchgang über die Serienwerke (Zahl, Zustände, Thema, Metadaten-Längen, show_key-Ziffern, verknüpft je Werk) als
+    Fingerabdruck der Eingaben. Gleicher Abdruck → nichts hat sich geändert, der Lauf kann entfallen."""
+    h="'0123456789abcdef'"
+    row=c.execute(("""SELECT COUNT(*),TOTAL(length(meta)),TOTAL(length(topic)),TOTAL(state='matched'),TOTAL(state='identified'),
+        TOTAL(state='manual'),TOTAL(state='format'),
+        TOTAL((instr(%s,substr(show_key,1,1))*16+instr(%s,substr(show_key,2,1))+instr(%s,substr(show_key,-1,1))*256+1)*(length(meta)%%997+1)),
+        TOTAL((instr(%s,substr(show_key,3,1))+1)*(length(topic)%%101+1))
+        FROM works WHERE kind='series'""")%(h,h,h,h)).fetchone()
+    return [float(x or 0) for x in row]
+
+class _Tiles(list):
+    """0.6.207 (BEFUND-06206): Liste der Kachel-Züge mit Mengen für die Doppelt-Prüfung – vorher je Prüfung ein Durchlauf über
+    die ganze Liste (quadratisch, Minuten bei vielen Zügen)."""
+    def __init__(self):
+        super().__init__();self.pairs=set();self.wids=set()
+    def add(self,wid,target):
+        if (wid,target) in self.pairs:return
+        self.pairs.add((wid,target));self.wids.add(wid);self.append((wid,target))
+
+def topic_tile_moves(c):
+    """0.6.202: [(work id, show_key)] – bestätigte Folgen einer weichenden Kennung in die Kachel der führenden (read only)."""
+    tiles=_Tiles()
+    topic_majority_moves(c,tiles)
+    return tiles
+
+def apply_topic_tiles(c,tiles):
+    """Writes [(work id, show_key)]; the work is marked tile_guest (propagate_series leaves its identity). Counts changed works
+    (also a guest placed by 0.6.202–0.6.204 that only gets the mark now)."""
+    done=0
+    for wid,show in tiles:
+        done+=c.execute("""UPDATE works SET show_key=?,meta=json_set(CASE WHEN json_valid(meta) THEN meta ELSE '{}' END,'$.tile_guest',1) WHERE id=?
+            AND (show_key!=? OR NOT json_valid(meta) OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)""",(show,wid,show)).rowcount
+    return done
+
+def apply_topic_majority(c,moves):
+    """Writes [(work id, meta, (topic, provider, reference))] from topic_majority_moves (only works still identified and
+    unverified); the series template of the yielding identity for that topic goes, so new offers are not seeded with it."""
+    done=0
+    for topic,provider,ref in {x[2] for x in moves}:
+        c.execute('DELETE FROM series_templates WHERE topic=? AND provider=? AND reference=?',(key(topic),provider,ref))
+    for wid,m,_ in moves:
+        cur=c.execute("""UPDATE works SET title=?,year=?,show_key=?,meta=? WHERE id=? AND state='identified'
+            AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(m['title'],m.get('year'),showkey(m),json.dumps(m),wid))
+        if cur.rowcount:
+            done+=1
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+            for genre in normalized_genres(m.get('genres')):c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,genre))
+    return done
+
+def sender_series_works(c):
+    """0.6.183: ids of series works identified only by a sender identity whose topic has a database series of that name.
+    0.6.192: only unverified ones („identified“, no confirmed episode) – a matched work is never searched again for this."""
+    import broadcaster
+    out=[]
+    for wid,title,topic in c.execute("""SELECT id,json_extract(meta,'$.title'),topic FROM works WHERE kind='series'
+            AND state='identified' AND json_valid(meta) AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0
+            AND json_extract(meta,'$.provider') IN (%s)"""%
+            ','.join('?'*len(broadcaster.PROVIDERS)),broadcaster.PROVIDERS).fetchall():
+        if topic_database_series(c,title,topic):out.append(wid)
+    return out
+
+FOREIGN_SISTER_MIN=3   # Werke der gleichnamigen Sendung der anderen Familie
+FOREIGN_CONFIRMED_SHARE=0.1   # ab diesem Anteil bestätigter Folgen ist die Kennung eine echte Serie
+
+def foreign_identity_moves(c):
+    """0.6.223 (BEFUND-06222 R1/R2): ungeprüfte Werke unter einer Datenbank-Serienkennung, deren Sender einer anderen Familie
+    angehört als die Familie, die die Kennung führt (BR-„Rundschau“ 8 unter SRF-TVDB 323197, BR/ARD-„PULS“ 33 unter SRF-TMDB
+    206710). Nur wenn die andere Familie eine eigene gleichnamige Sendung ohne Datenbank-Kennung hat (≥ FOREIGN_SISTER_MIN Werke) –
+    sonst bleibt alles (Koproduktionen, Fiktion über ARD/ZDF/ORF/SRF). Bestätigte, manuelle und abgeglichene Werke bleiben.
+    [(work id, Sendungsname, show_key der Schwester, 'Anbieter:Kennung')]. Read only."""
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    # 0.6.245 (BEFUND-06244: „foreign“ 8,5 s je Lauf auch ohne Zug): der Sender je Werk (WORK_CHANNEL_SQL, eine Unterabfrage mit
+    # zwei Sortierungen je Werk) kostete fast die ganze Zeit. Erst die Kennungen ohne Sender lesen und die senderunabhängigen
+    # Ausschlüsse anwenden (zu klein, zu viele bestätigte Folgen), dann die Sender nur für die übrigen Werke in einem Durchgang
+    # über die Angebote (work_channels). Ergebnis unverändert.
+    ids={}
+    for wid,title,state,verified,prov,ref in c.execute(("""SELECT id,title,state,COALESCE(json_extract(meta,'$.episode_verified'),0),
+            json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT) FROM works
+            WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+            AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''""")%marks,DATABASE_SERIES_PROVIDERS):
+        e=ids.setdefault((prov,ref),{'channels':{},'works':[],'titles':{}})
+        e['works'].append((wid,state,verified));e['titles'][key(title)]=e['titles'].get(key(title),0)+1
+    # nur Kennungen von Magazinen/Sendungen: kaum bestätigte Folgen (Tatort, SOKO … mit vielen abgeglichenen Folgen bleiben)
+    ids={k:e for k,e in ids.items() if len(e['works'])>=TOPIC_MAJORITY_MIN
+         and sum(1 for w in e['works'] if w[1] in ('matched','manual') or w[2])<FOREIGN_CONFIRMED_SHARE*len(e['works'])}
+    chan=work_channels(c,[w[0] for e in ids.values() for w in e['works']])
+    for e in ids.values():
+        e['works']=[(wid,state,verified,chan.get(wid)) for wid,state,verified in e['works']]
+        for w in e['works']:
+            if w[3]:e['channels'][w[3]]=e['channels'].get(w[3],0)+1
+    plan=[]
+    for (prov,ref),e in ids.items():
+        total=len(e['works'])
+        fams=host_families(e['channels'])
+        if not fams:continue
+        foreign=[w for w in e['works'] if family_foreign(w[3],fams)]
+        if not foreign or len(foreign)>=CHANNEL_SHARE*total:continue
+        k=max(e['titles'].items(),key=lambda x:x[1])[0]
+        todo=[w for w in foreign if w[1]=='identified' and not w[2]]
+        if k and todo:plan.append(((prov,ref),k,fams,todo))
+    if not plan:return []
+    keys={k for _,k,_,_ in plan};sisters={}
+    for show,title,n in c.execute("""SELECT show_key,title,COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!=''
+            AND NOT (json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='')
+            GROUP BY show_key,title"""%marks,DATABASE_SERIES_PROVIDERS):
+        if key(title) in keys:
+            t=sisters.setdefault(key(title),{}).setdefault(show,{'works':0,'titles':{}})
+            t['works']+=n;t['titles'][title]=t['titles'].get(title,0)+n
+    channels=_tile_channels(c,{show for k in keys for show in sisters.get(k,{})})
+    out=[]
+    for ident,k,fams,todo in plan:
+        best={}
+        for w in todo:
+            mine=channel_families(w[3])
+            choice=best.get(frozenset(mine))
+            if choice is None:
+                for show,t in sorted(sisters.get(k,{}).items(),key=lambda x:-x[1]['works']):
+                    sf=host_families(channels.get(show))
+                    if t['works']>=FOREIGN_SISTER_MIN and sf and sf&mine and not sf&fams:
+                        choice=(max(t['titles'].items(),key=lambda x:x[1])[0],show);break
+                best[frozenset(mine)]=choice or ()
+            if choice:out.append((w[0],choice[0],choice[1],'%s:%s'%ident))
+    return out
+
+def stale_guest_identity_moves(c,now=None):
+    """0.6.223 (BEFUND-06222 Helix: WDR-„Helix“ mit tt2758950, der SyFy-Serie 2014–2015, als Gast in der WDR-Ausgaben-Kachel):
+    ungeprüfte Gäste mit IMDb-Serienkennung in einer Kachel ganz ohne Datenbank-Kennung, deren IMDb-Reihe seit über
+    TILE_HOST_ENDED_YEARS Jahren beendet ist und deren Angebot erst nach dem Ende gesendet wurde. Sie werden Beitrag der Sendung
+    der Kachel (Gruppierung bleibt). Ohne IMDb-Archiv nichts. [(work id, Sendungsname, show_key, 'IMDb Offline:tt')]. Read only."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return []
+    year=time.gmtime(now or time.time()).tm_year
+    rows=c.execute("""SELECT id,show_key,CAST(json_extract(meta,'$.reference_id') AS TEXT) FROM works WHERE kind='series' AND state='identified'
+        AND json_valid(meta) AND COALESCE(json_extract(meta,'$.tile_guest'),0)=1 AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0
+        AND json_extract(meta,'$.provider')='IMDb Offline'""").fetchall()
+    # 0.6.227 (BEFUND-06226 K1: „Die langen großen Ferien“ 21, „Karen in Action“ 7 – echte Serien, nur wiederholt – verloren die
+    # Kennung): „beendet und später gesendet“ allein belegt keine falsche Kennung. Nur winzige Kennungen (< TINY_DB_TILE Werke
+    # insgesamt) ohne jede bestätigte Folge – Helix (1), Märchen (1); Gäste aus ended_db_tile_moves (ganze Reihen) bleiben.
+    per_ref={}
+    for _,_,ref in rows:per_ref[ref]=per_ref.get(ref,0)+1
+    rows=[r for r in rows if per_ref[r[2]]<TINY_DB_TILE]
+    # 0.6.244 (BEFUND-06243: „stale“ 42–48 s je Kachel-Lauf auch ohne Zug): erst die billigen Prüfungen (Gastgeber über
+    # INDEXED BY work_listing statt work_type, das GROUP BY title verleitete SQLite zum Durchsuchen aller Serienwerke;
+    # Endjahr aus dem Archiv; Sendejahr), die teure Gesamtzählung je Kennung nur noch für die übrigen Kandidaten und
+    # mit Textvorfilter instr(meta,…) vor json_extract. Ergebnis unverändert.
+    out=[];hosts={};ended={}
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    for wid,show,ref in rows:
+        if show not in hosts:
+            r=c.execute(("""SELECT title,COUNT(*) n FROM works INDEXED BY work_listing WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
+                AND COALESCE(json_extract(meta,'$.tile_guest'),0)=1) AND NOT (json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+                AND COALESCE(json_extract(meta,'$.reference_id'),'')!='') GROUP BY title ORDER BY n DESC""")%marks,(show,*DATABASE_SERIES_PROVIDERS)).fetchall()
+            hosted=c.execute(("""SELECT COUNT(*) FROM works INDEXED BY work_listing WHERE kind='series' AND show_key=? AND COALESCE(json_extract(meta,'$.tile_guest'),0)=0
+                AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''""")%marks,
+                (show,*DATABASE_SERIES_PROVIDERS)).fetchone()[0]
+            hosts[show]=r[0][0] if r and not hosted and r[0][1]>=TOPIC_MAJORITY_MIN else None
+        if not hosts[show]:continue
+        if ref not in ended:
+            try:info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(ref,),('series_years',ref))
+            except Exception:info=None
+            ended[ref]=(info[0]['endYear'] if info else None) or None
+        end=ended[ref]
+        if not end or end>=year-TILE_HOST_ENDED_YEARS:continue
+        source=best_source(c,wid) or {}
+        try:aired=time.gmtime(int(source.get('timestamp'))).tm_year
+        except (TypeError,ValueError,OverflowError,OSError):continue
+        if aired<=end+1:continue
+        out.append((wid,hosts[show],show,'IMDb Offline:'+str(ref)))
+    # 0.6.227 (BEFUND-06226 K1): nur winzige Kennungen (< TINY_DB_TILE Werke insgesamt) ohne jede bestätigte Folge.
+    small={};refs=sorted({m[3].split(':',1)[1] for m in out})
+    for start in range(0,len(refs),50):
+        part=refs[start:start+50]
+        for ref,total,confirmed in c.execute("""SELECT CAST(json_extract(meta,'$.reference_id') AS TEXT),COUNT(*),
+                TOTAL(state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) FROM works
+                WHERE kind='series' AND (%s) AND json_valid(meta) AND json_extract(meta,'$.provider')='IMDb Offline'
+                AND CAST(json_extract(meta,'$.reference_id') AS TEXT) IN (%s) GROUP BY 1"""%(' OR '.join(['instr(meta,?)']*len(part)),
+                ','.join('?'*len(part))),(*part,*part)):
+            small[ref]=total<TINY_DB_TILE and not confirmed
+    return [m for m in out if small.get(m[3].split(':',1)[1])]
+
+def release_foreign_identity(c,moves,reason=None):
+    """0.6.223: schreibt foreign_identity_moves/stale_guest_identity_moves: das Werk wird Beitrag der Sendung (wie seine Schwestern,
+    Zustand 'format', ohne Datenbankabgleich); die alte Kennung steht als foreign_identity in den Metadaten. Nur Werke, die noch
+    ungeprüft erkannt sind. Gibt die Zahl zurück."""
+    done=0
+    for wid,fmt,show,ident in moves:
+        row=c.execute("""SELECT * FROM works WHERE id=? AND kind='series' AND state='identified' AND json_valid(meta)
+            AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(wid,)).fetchone()
+        if not row:continue
+        source=best_source(c,wid)
+        if not source:continue
+        m=seed(source)
+        m['foreign_identity']=ident
+        file_under_sendung(c,row,m,source,fmt,reason=reason or ('Kennung %s gehört zu einer gleichnamigen Sendung eines anderen '
+                           'Senders; Beitrag der Sendung „%s“ (0.6.223).'%(ident,fmt)))
+        c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+        done+=1
+    return done
+
+# 0.6.184 (Diagnose Pro 29.11.2026 nachmittags, M1: „Kronprinz Rudolf (1/2)“, „Unschuldig (2/2)“, „Der Club der
+# singenden Metzger (1/2)“ blieben „prüfen“ ohne Kandidat): IMDb führt solche Zweiteiler nicht als Film, sondern als
+# Miniserie mit n Folgen. Teil k von n = Folge k der EINEN gleichnamigen Miniserie mit genau n Folgen (Jahr ±1, sonst
+# ohne Jahr nur bei eindeutigem Namen). Wie ein Reihenfilm steht der Teil weiter unter Filme (Mehrteiler-Kachel).
+def miniseries_part(m,source):
+    """(meta, candidate) for part k of an n-part TV film that IMDb lists as a miniseries, or None."""
+    import imdb_archive,metadata
+    archive=imdb_archive.ACTIVE
+    if (m or {}).get('kind')!='movie' or not getattr(archive,'updated',0):return None
+    title=str((source or {}).get('title') or m.get('title') or '')
+    part=RUNTIME_PART.search(title) or RUNTIME_PART.search(str(m.get('title') or ''))
+    if not part:return None
+    k,n=int(part.group(1)),int(part.group(2))
+    if not 1<=k<=n or not 2<=n<=6:return None
+    base=metadata.query_title(m.get('title') or title)
+    base=re.sub(r'\s+[–-]\s+(?:Spielfilm|Fernsehfilm|Film|Zweiteiler|Mehrteiler)\b.*$','',base).strip()
+    # 0.6.190 (Probe 06188 B): „Die Piefke Saga (1/4): Der Skandal“, „Auswandern! … (1/3) - Eine neue Welt“ – der Name steht
+    # vor der Teilnummer; IMDb führt Zweiteiler auch als tvSeries mit genau n Folgen („Kronprinz Rudolf“, „Der Club der
+    # singenden Metzger“, „Unschuldig“ 2018)
+    names=[base]
+    raw=str(m.get('title') or title)
+    cut=RUNTIME_PART.search(raw)
+    head=metadata.query_title(raw[:cut.start()]).strip(' -–:') if cut else ''
+    if len(head)>=3 and head!=base and not metadata.generic_topic(head):names.append(head)
+    if len(base)<3 or metadata.generic_topic(base):
+        names=names[1:]
+        if not names:return None
+    year=m.get('year') or metadata.film_suffix_year(title)
+    archive._reader()
+    # 0.6.190 (Diagnose Air 0.6.189, E1: „Die Dasslers (k/2)“ → „Rivals Forever – The Sneaker Battle“, „Das weiße Haus am
+    # Rhein (k/2)“ → „Hotel Europa“): eine IMDb-Laufzeit der Folge muss zur Dauer des Teils passen (±20 %, mind. 10 min);
+    # angezeigt wird der deutsche Titel (Wiederholungen alter Zweiteiler wie „Kronprinz Rudolf“ 2006 bleiben erkennbar)
+    duration=int((source or {}).get('duration') or 0)
+    fits=[];why=[]
+    for name in names:
+        hits=archive._lookup('SELECT DISTINCT b.* FROM names x JOIN title_basics b ON b.tconst=x.tconst WHERE x.name=? AND b.titleType IN (?,?) LIMIT 8',
+                             (imdb_archive.norm(name),'tvMiniSeries','tvSeries'),('miniseries_title2',imdb_archive.norm(name)))
+        if isinstance(year,int) and not isinstance(year,bool):
+            hits=[h for h in hits if h['startYear'] and abs(h['startYear']-year)<=1]
+        fits=[]
+        for h in hits:
+            eps=archive._lookup('SELECT e.*,b.primaryTitle,b.runtimeMinutes FROM title_episode e JOIN title_basics b ON b.tconst=e.tconst WHERE e.parentTconst=? LIMIT 12',
+                                (h['tconst'],),('miniseries_eps',h['tconst']))
+            if len(eps)!=n:
+                why.append('%s:%d_folgen'%(h['tconst'],len(eps)));continue
+            numbered=[e for e in eps if e['episodeNumber']==k and e['seasonNumber'] in (None,1)]
+            if len(numbered)!=1:
+                why.append('%s:folge_%d_fehlt'%(h['tconst'],k));continue
+            rt=numbered[0]['runtimeMinutes']
+            if rt and duration and abs(rt*60-duration)>max(600,rt*60*.2):
+                why.append('%s:laufzeit_%d_statt_%d'%(h['tconst'],rt,duration//60));continue
+            fits.append((h,numbered[0]))
+        if fits:
+            base=name;break
+    if len(fits)!=1:
+        if why or len(fits)>1:
+            # 0.6.191 (Mac-Prüfung 0.6.190: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers“ offen): Grund im Protokoll
+            try:
+                import diagnostics
+                diagnostics.event('catalog_mehrteiler_open',title=str(m.get('title') or '')[:90],part='%d/%d'%(k,n),
+                                  fits=len(fits),why=why[:4])
+            except Exception:pass
+        return None
+    h,e=fits[0]
+    meta=dict(m,kind='series',title=base,episode_title='Teil %d'%k,season=1,episode=k,year=None)
+    cand={**meta,'provider':'IMDb Offline','reference_id':h['tconst'],'year':h['startYear'],
+          'genres':(h['genres'] or '').split(',') if h['genres'] else [],'genre_source':'IMDb Offline','similarity':1.0,
+          'confidence':'high','year_mismatch':False,'episode_verified':True,'episode_reference_id':e['tconst'],
+          'runtime_agrees':False,'runtime_mismatch':False,'poster':'','imdb_series_id':h['tconst'],'episode_source':'IMDb Offline',
+          'reason':'Teil %d/%d = Folge %d der IMDb-Miniserie „%s“ (%d Folgen)'%(k,n,k,str(h['primaryTitle'] or '')[:80],n),
+          'reihe_episode':True,'series_film':1,'series_film_title':('%s (%d/%d)'%(base,k,n))[:200],
+          'series_film_year':year if isinstance(year,int) and not isinstance(year,bool) else h['startYear'],
+          'film_part':k,'film_parts':n}
+    if e['runtimeMinutes']:cand['episode_runtime_seconds']=e['runtimeMinutes']*60
+    return meta,cand
+
+MINISERIES_REASON_V06190='Teil %/% = Folge % der IMDb-Miniserie (%'
+def miniseries_v06190_works(c):
+    """0.6.190: ids of films matched by the 0.6.184 miniseries rule (English IMDb title, no runtime check) and open films
+    „Folge – Reihe“ / „(k/n)“ (new Reihe and Mehrteiler rules, Probe 06188) – searched once again."""
+    out=[r[0] for r in c.execute("""SELECT id FROM works WHERE state='matched' AND json_valid(meta)
+        AND json_extract(meta,'$.reason') LIKE ?""",(MINISERIES_REASON_V06190,))]
+    for wid,title in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')""").fetchall():
+        if RUNTIME_PART.search(title or '') or reihe_pairs(title):out.append(wid)
+    return out
+
+def unknown_multipart(m,source):
+    """0.6.194: work of unknown kind with a part number (k/n) and at least 60 min – checked as part of a miniseries."""
+    title=str((source or {}).get('title') or (m or {}).get('title') or '')
+    return bool(RUNTIME_PART.search(title) and int((source or {}).get('duration') or 0)>=3600)
+
+def multipart_unknown_v06193_works(c):
+    """0.6.193 (Mac-Prüfung 0.6.192, 3: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (1/2)/(2/2)“ – Art unbekannt, „zu prüfen“,
+    nächster Versuch erst in 4 Wochen): offene Werke unbekannter Art mit Teilnummer (k/n), einmal neu gesucht."""
+    return [wid for wid,title in c.execute("""SELECT id,title FROM works WHERE kind='unknown' AND state IN ('review','retry')""").fetchall()
+            if RUNTIME_PART.search(title or '')]
+
+def reihe_v06184_works(c):
+    """0.6.184: ids of open films the new Reihe spellings (reihe_pairs) or the miniseries rule (k/n) can name."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    out=[]
+    for wid,title in rows:
+        old=[x for x in REIHE_SPLIT.split(metadata.query_title(title or '')) if x.strip()]
+        olds={(old[1].strip(),old[0].strip()),(old[0].strip(),old[1].strip())} if len(old)==2 else set()
+        # 0.6.184 (Mac-Prüfung 0.6.183, b/c): auch „, 2. Teil“ und Filme mit Senderjahr („Die Giacomettis – … – Dokumentarfilm
+        # von …, Schweiz 2023“), deren Titelteil-Regel aus 0.6.183 ohne Neusuche blieb
+        if (RUNTIME_PART.search(title or '') or metadata.PART_ORDINAL.search(title or '') or metadata.film_suffix_year(title)
+                or any(p not in olds for p in reihe_pairs(title))):out.append(wid)
+    return out
+
+def reihe_v06198_works(c):
+    """0.6.198: ids of open films with a Reihe pair („Folge – Reihe“) – searched again once, since the Reihe's runtime now
+    outweighs a cinema film of the same name as the episode (Wallander, Inspector Mathias; _reihe_ep_is_film)."""
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [wid for wid,title in rows if reihe_pairs(title or '')]
+
+def runtime_works(c):
+    """0.6.181: ids of open films „(k/n)“ or with the broadcaster's „- Spielfilm, Land Jahr“ (searched again once)."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if RUNTIME_PART.search(r[1] or '') or metadata.film_suffix_year(r[1])]
+
+def runtime_short_works(c):
+    """0.6.183: ids of open films with the short part form „Titel (1)“ (searched again once, catalog_service)."""
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if RUNTIME_PART_SHORT.search(r[1] or '') and not RUNTIME_PART.search(r[1] or '')]
+
+def reihe_works(c):
+    """0.6.177: ids of open films whose search title has the form „A – B“ (searched again once, catalog_service)."""
+    import metadata
+    rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
+        AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
+    return [r[0] for r in rows if len([x for x in REIHE_SPLIT.split(metadata.query_title(r[1] or '')) if x.strip()])==2]
 
 def film_suffix_works(c):
     """0.6.97: ids of open films/unknown works whose title carries 3sat's „- Spielfilm, Land Jahr“ (searched again)."""
@@ -3137,7 +5545,7 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
     done=summary.setdefault('classified',{});summary.setdefault('remaining',{})
     channels=summary.setdefault('channels',{});samples=summary.setdefault('samples',{})
     aside=summary.setdefault('set_aside',{})
-    changed=0
+    changed=0;prefix_works={};medians={};pipe_cache={}
     for wid in ids:
         row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
         if not row:continue
@@ -3155,10 +5563,26 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
         ch=str(source.get('channel') or 'Unbekannt')
         topic=row['topic'] or source.get('topic') or ''
         grouping,name=unknown_role(source,counts.get(topic,1))
+        # 0.6.235 (BEFUND-06234): „Folgentitel | Reihe“ nur bei belegter Serie (pipe_series) eine Folge statt Film
+        if grouping=='movie' and pipe_episode(str(source.get('title') or ''),topic) and pipe_series(c,topic,pipe_cache):grouping,name='contribution',cleaned(topic)
         if singles and grouping in ('single','movie','series_rubric'):continue
         if grouping=='series_rubric':
             _count(summary,'series_rubric',ch,cleaned(topic));continue
         soft=None if singles else unknown_soft_check(row,m,source,grouping,name,counts.get(topic,1))
+        sendung_works=None
+        # 0.6.175: unter einer Rubrik nennt der Titel die Sendung („Blow up - …“, „Küchen der Welt - …“)
+        if soft=='suggestions_no_sendung' and grouping=='single':
+            prefix=title_sendung(m,source)
+            if prefix:
+                grouping,name='contribution',prefix
+                pk=(topic,key(prefix))
+                if pk not in prefix_works:
+                    pat=prefix.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
+                    prefix_works[pk]=c.execute("SELECT COUNT(*) FROM works WHERE topic=? AND (title LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')",
+                                               (topic,pat+' - %',pat+' – %')).fetchone()[0]
+                sendung_works=prefix_works[pk]
+                soft=unknown_soft_check(row,m,source,grouping,name,sendung_works)
+        namesake=False
         if soft=='suggestions':
             chosen=sendung_suggestion(m,source,name)
             episodes=sendung_has_episodes(chosen) if chosen else None
@@ -3175,6 +5599,9 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
                 if len(bucket)<5:bucket.append({'title':str(source.get('title') or '')[:120],'topic':str(source.get('topic') or '')[:80],
                                                  'channel':ch,'suggestion':suggestion_brief(chosen)})
                 continue
+            if not chosen and namesake_sendung(m,source,name,sendung_works if sendung_works is not None else counts.get(topic,1),
+                                               topic_median(c,topic,medians)):
+                soft=None;namesake=True
         if soft:
             _count(summary,soft,ch,cleaned(topic))
             if soft=='suggestions':
@@ -3213,11 +5640,14 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
             if singles:m.pop('format_grouping',None)
             note=''
             before=m.get('unknown_before') or {}
-            if not singles and before.get('suggestions'):
-                note=' '+str(len(before['suggestions']))+' Vorschläge der Filmdatenbanken passten nicht (andere Laufzeit, ungenauer Titel oder die Sendung selbst); „Erneut prüfen“ zeigt sie wieder.'
+            if namesake:
+                summary['namesake']=summary.get('namesake',0)+1
+            elif not singles and before.get('suggestions'):
+                note=' '+str(len(before['suggestions']))+' Vorschläge der Filmdatenbanken passten nicht (andere Laufzeit, ungenauer Titel oder die Sendung selbst); „Diese Ansicht abgleichen“ oder „Metadaten suchen“ im Dialog „Prüfen & zuordnen“ zeigt sie wieder.'
             file_under_sendung(c,row,m,source,name,grouping,
-                               reason=label+' der Sendung „'+name+'“; die Sendung ist in den Filmdatenbanken nicht verzeichnet, '
-                                      'deshalb wird sie nicht einzeln abgeglichen.'+note)
+                               reason=label+' der Sendung „'+name+'“; '+('die Filmdatenbanken kennen mehrere Sendungen dieses Namens und keine eindeutig, '
+                                      'deshalb ohne Datenbankkennung abgelegt; „Metadaten suchen“ im Dialog „Prüfen & zuordnen“ zeigt die Vorschläge.' if namesake else
+                                      'die Sendung ist in den Filmdatenbanken nicht verzeichnet, deshalb wird sie nicht einzeln abgeglichen.'+note))
         changed+=1;done[grouping]=done.get(grouping,0)+1
         channels.setdefault(ch,{});channels[ch][grouping]=channels[ch].get(grouping,0)+1
         bucket=samples.setdefault(grouping,[])
@@ -3280,11 +5710,19 @@ def _reopen(c,row,m):
     return 1
 
 def unknown_overview(c):
-    """Works of unknown kind by state (also those the sweep never sees: unchecked, user decisions)."""
+    """Works of unknown kind by state (also those the sweep never sees: unchecked, user decisions).
+
+    0.6.175 (Diagnose Pro 29.11.2026, V5: 2.362 der 8.416 ohne aktives Angebot): works whose offers have all expired
+    can no longer be recognised; they are counted apart („… · abgelaufen“) and not in unknown_active."""
     out={}
-    for state,checked,n in c.execute("SELECT state,attempts>0,COUNT(*) FROM works WHERE kind='unknown' GROUP BY state,attempts>0"):
-        k=str(state)+('' if checked else ' (ungeprüft)');out[k]=out.get(k,0)+n
+    for state,checked,active,n in c.execute("""SELECT state,attempts>0,EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1),COUNT(*)
+            FROM works w WHERE kind='unknown' GROUP BY 1,2,3"""):
+        k=str(state)+('' if checked else ' (ungeprüft)')+('' if active else ' · abgelaufen');out[k]=out.get(k,0)+n
     return out
+
+def unknown_active(overview):
+    """Works of unknown kind that still have an active offer (the number the status shows as „noch offen“)."""
+    return sum(n for k,n in (overview or {}).items() if not k.endswith(' · abgelaufen'))
 
 KIND_KEYS=('movie','series','unknown','other')
 def recognition(c):
@@ -3367,7 +5805,56 @@ def heal_derived_genres(c,after='',limit=500):
     return changed,samples,(rows[-1]['id'] if rows else None)
 
 BACKFILL_SOURCE='Reihe (nachgetragen)'
+SERIES_REF_SOURCE='IMDb Offline (Reihe)'   # 0.6.262: Genre der erkannten Reihe für ihre Folgen
 BACKFILL_MIN_SIBLINGS=3
+
+def news_backfill_heal(c,after='',limit=500):
+    """0.6.183 (Diagnose Pro 0.6.180, G1): aus der Reihe nachgetragene Genres einer regionalen Nachrichtensendung
+    (broadcaster.NEWS_NAMES, z. B. „Hallo Niedersachsen“ → „Kultur“) werden „Nachrichten“ wie beim Nachtrag selbst.
+    Returns (changed, samples, last id)."""
+    import broadcaster
+    rows=c.execute("""SELECT id,title,meta FROM works WHERE id>? AND json_valid(meta)
+        AND json_extract(meta,'$.genre_source')=? ORDER BY id LIMIT ?""",(after,BACKFILL_SOURCE,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        m=json.loads(row['meta'])
+        names=' '.join(str(x or '') for x in (row['title'],m.get('title'),m.get('sendung_name')))
+        if not broadcaster.NEWS_NAMES.search(names) or broadcaster.SPORT_HINT.search(names):continue
+        old=list(m.get('genres') or [])
+        if old==['Nachrichten']:continue
+        m['genres']=['Nachrichten'];m['genre_source']='Sender (abgeleitet)'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(row['id'],))
+        c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row['id'],'Nachrichten'))
+        changed+=1
+        if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'before':old,'after':['Nachrichten']})
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
+def _offer_channel(c,work_id):
+    row=c.execute("SELECT json_extract(payload,'$.channel') FROM offers WHERE work_id=? AND active=1 ORDER BY rank DESC LIMIT 1",(work_id,)).fetchone()
+    return str(row[0] or '') if row else ''
+
+def magazine_backfill_heal(c,after='',limit=500):
+    """0.6.184 (Diagnose Pro 0.6.181, G2): aus der Reihe nachgetragene Genres bekannter Wissens-/Technikmagazine
+    (broadcaster.MAGAZINE_GENRES: SRF „Einstein“ → Nachrichten, DW „Shift“ → Kultur) werden deren eigenes Genre.
+    Returns (changed, samples, last id)."""
+    import broadcaster
+    rows=c.execute("""SELECT id,title,topic,meta FROM works WHERE id>? AND json_valid(meta)
+        AND json_extract(meta,'$.genre_source') IN (?,?) ORDER BY id LIMIT ?""",(after,BACKFILL_SOURCE,'Sender (abgeleitet)',limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        m=json.loads(row['meta'])
+        found=broadcaster.magazine_genres(row['topic'] or m.get('sendung_name') or m.get('title'),_offer_channel(c,row['id']))
+        if not found:continue
+        old=list(m.get('genres') or [])
+        if old==found:continue
+        m['genres']=found;m['genre_source']='Sender (abgeleitet)'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(row['id'],))
+        for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row['id'],g))
+        changed+=1
+        if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'before':old,'after':found})
+    return changed,samples,(rows[-1]['id'] if rows else None)
 
 def undo_series_genre_backfill(c,limit=500):
     """0.6.132: nimmt alle bis 0.6.131 aus der Reihe nachgetragenen Genres zurück (Werke werden danach von backfill_genres
@@ -3381,7 +5868,158 @@ def undo_series_genre_backfill(c,limit=500):
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
     return len(ids)
 
-def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None):
+HEADER_SOURCE='Senderangabe (nachgetragen)'
+# 0.6.258 (Björn 1.12.: 697 Filme/3.586 Reihen „Unbekannt“, „der grässliche Ghul“ von KiKA): nur die feste Kopfzeile der
+# Sender – „Spielfilm Deutschland 2012 …“, „Dokumentation Deutschland 2020 +++“, Titelzusatz „ - Krimidrama, Deutschland
+# 2022“ oder „ | Komödie“. Freier Text („der Dokumentarfilm, den der Moderator …“, „spricht über die Komödie …“) zählt nie.
+_HEADER_WORD=r'(?P<g>[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜa-zäöüß][a-zäöüß]+)?)'
+_DESC_HEADER=re.compile(r'^\s*'+_HEADER_WORD+r'(?:\s*,\s*|\s+)(?:[A-ZÄÖÜ][\wäöüß./()-]*\s+){1,4}(?:19|20)\d\d(?![\d])')
+_TITLE_HEADER=(re.compile(r'\s\|\s'+_HEADER_WORD+r'\s*$'),
+               re.compile(r'\s[-–]\s'+_HEADER_WORD+r'\s*,\s*(?:[A-ZÄÖÜ][\wäöüß./()-]*\s+){1,4}(?:19|20)\d\d\)?\s*$'))
+
+def header_genres(title,description):
+    """Genre aus der Kopfzeile der Senderangaben (Titelzusatz oder Beschreibungsanfang); [] wenn keins sicher ist."""
+    import categories
+    words=[]
+    for pattern in _TITLE_HEADER:
+        hit=pattern.search(str(title or ''))
+        if hit:words.append(hit.group('g'))
+    hit=_DESC_HEADER.match(str(description or ''))
+    if hit:words.append(hit.group('g'))
+    for word in words:
+        word=header_word(word)
+        if word and categories.of_label(word):
+            found=normalized_genres([HEADER_CANON.get(word.lower(),word)])
+            if found:return found
+    return []
+
+# 0.6.259 (BEFUND-06257-06258 G1: „Bundesgartenschau“, „Pre-Show“, „Windsurfen“, „Olympische“, „Musiker“, „Interviews“,
+# „Reportagew“, „Comedy-Familienserie“, „Weihnachtskonzert“ … wurden Genres): nur Wörter dieser festen Genre-Liste zählen;
+# zusammengesetzte „…-Doku“/„…-Reportage“/„…-Talk“ zählen als ihr Grundwort. Alles andere bleibt offen.
+HEADER_GENRE_WORDS=frozenset(w.lower() for w in (
+    'Fernsehfilm','TV-Film','Thriller','Psychothriller','Krimi','Krimidrama','Kriminalfilm','Krimikomödie','Drama',
+    'Familiendrama','Komödie','Tragikomödie','Romanze','Liebesfilm','Satire','Märchen','Märchenfilm','Western','Horror',
+    'Horrorfilm','Science-Fiction','Abenteuer','Abenteuerfilm','Actionfilm','Action','Fantasy','Mystery','Animationsfilm',
+    'Animation','Trickfilm','Zeichentrick','Zeichentrickfilm','Kinderfilm','Familienfilm','Historienfilm','Historiendrama',
+    'Historie','Kriegsfilm','Biografie','Biopic','Musikfilm','Musical','Melodram','Heimatfilm','Dokumentation',
+    'Dokumentarfilm','Doku','Dokudrama','Langzeitdokumentation','Reportage','Reportagen','Podcast','Talk','Talkshow',
+    'Kabarett','Comedy','Sitcom','Show','Spielshow','Unterhaltung','Magazin','Nachrichten','Reise','Geschichte'))
+# 0.6.260 (BEFUND-06259): Sonderformen auf ihren gewohnten Genre-Namen
+HEADER_CANON={'langzeitdokumentation':'Dokumentation','reportagen':'Reportage'}
+_HEADER_BASE=(('-dokumentation','Dokumentation'),('-doku','Doku'),('-reportage','Reportage'),('-talk','Talk'))
+
+def header_word(word):
+    """Genre-Wort der Kopfzeile oder '' (feste Liste, Zusammensetzungen aufs Grundwort)."""
+    w=str(word or '').strip()
+    if w.lower() in HEADER_GENRE_WORDS:return w
+    for suffix,base in _HEADER_BASE:
+        if w.lower().endswith(suffix) and len(w)>len(suffix)+1:return base
+    return ''
+
+def _offer_texts(c,work_id):
+    """Sender, Rubrik (Thema), Titel und Beschreibung des ersten aktiven Angebots."""
+    row=c.execute("SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY rank DESC LIMIT 1",(work_id,)).fetchone()
+    try:o=json.loads(row[0] or '{}') if row else {}
+    except (TypeError,ValueError):o={}
+    o=o if isinstance(o,dict) else {}
+    return (str(o.get('channel') or ''),str(o.get('topic') or ''),str(o.get('title') or ''),str(o.get('description') or ''))
+
+_RUBRIC_PARTS=re.compile(r'\s*(?:,|&|\+|/|\||\bund\b|\bor\b|\bsowie\b)\s*',re.I)
+
+_FILM_PART=re.compile(r'^(?:(?:spiel|fernseh|kino|kurz|tv-)?filme?|serien?|kino)$',re.I)
+
+def mixed_rubric(topic):
+    """True für Rubriken mit mehreren Gattungen („Filme, Dokus, Kabarett“, „Filme & Serien“). 0.6.260 (BEFUND-06259: die
+    erste Fassung nahm jedes „und“/„&“/„,“ – „Dokumentationen und Reportagen“, „Bibi und Tina“, „Kultur und Pop“ verloren
+    2.444 plausible Genres): gemischt nur, wenn die Teile verschiedene Genres ergeben; ein Filmwort („Filme“, „Spielfilm“)
+    zählt als eigene Gattung; ein vorangestellter Bereich („Aktuelles und Gesellschaft - …“) zählt nicht."""
+    import broadcaster
+    text=str(topic or '')
+    if ' - ' in text:text=text.rsplit(' - ',1)[1]
+    parts=[p.strip() for p in _RUBRIC_PARTS.split(text) if p.strip()]
+    if len(parts)<2:return False
+    kinds=set()
+    for p in parts:
+        if _FILM_PART.match(p):kinds.add(('Film',));continue
+        found=broadcaster.genres(p,names=[p])
+        if found:kinds.add(tuple(sorted(found)))
+    return len(kinds)>1
+
+# 0.6.260 (BEFUND-06259 Punkt 6): Rubriken, die selbst ein Genre sind, das broadcaster nicht kennt
+RUBRIC_GENRES={'reise':'Reise','reisen':'Reise','reisereportage':'Reise','reisereportagen':'Reise'}
+
+def derived_genres(c,row,m):
+    """0.6.258: Genre eines Werks ohne Kennungs-Genre aus sicheren Senderangaben, in dieser Reihenfolge:
+    Kindersender (KiKA, ZDFtivi …) → „Kinder“; Kopfzeile der Senderangaben (header_genres); bei Filmen die Rubrik des
+    Angebots, bei Reihen ihr Name (broadcaster.genres nur über Namen – nie aus Beschreibungstext).
+    Returns (genres, source, rule)."""
+    import broadcaster
+    channel,topic,title,description=_offer_texts(c,row['id'])
+    if channel.strip().lower() in KIDS_CHANNELS:
+        return ['Kinder'],'Sender (abgeleitet)','kindersender'
+    found=header_genres(title or row['title'],description)
+    if found:return found,HEADER_SOURCE,'kopfzeile'
+    if row['kind']=='series':
+        names=[str(x or '') for x in (row['title'],m.get('title'),m.get('sendung_name'),topic)]
+    else:
+        # 0.6.259 (BEFUND-06257-06258 G2: ZDF „Filme, Dokus, Kabarett“ machte Thriller und Komödien zur Dokumentation):
+        # eine Rubrik, die mehrere Gattungen aufzählt, ist keine Genrequelle
+        names=[] if mixed_rubric(topic) else [topic]   # ein Filmtitel („Heute bin ich Samba“) sagt nichts über das Genre
+    names=[n for n in dict.fromkeys(names) if n]
+    if row['kind']!='series' and names and RUBRIC_GENRES.get(names[0].strip().lower()):
+        return [RUBRIC_GENRES[names[0].strip().lower()]],'Sender (abgeleitet)','rubrik'
+    found=broadcaster.genres(*names,names=names) if names else []
+    if found:return found,'Sender (abgeleitet)','rubrik' if row['kind']!='series' else 'sendungsname'
+    return [],'',''
+
+TMDB_GENRE_SOURCE='TMDB (nachgetragen)'
+TMDB_GENRE_RETRY=30*86400
+
+def tmdb_genre_candidates(c,limit=40,now=None):
+    """0.6.258 (Genre-Probe 1.12.: 190 Filme und 74 Reihen mit TMDB-Kennung ohne Genre): Werke ohne Genre mit aktivem
+    Angebot, deren Kennung von TMDB stammt und die in den letzten 30 Tagen nicht schon gefragt wurden. [(id, kind, tmdb id)]"""
+    now=time.time() if now is None else now
+    tried=get_state(c,'tmdb_genre_tried',{}) or {}
+    out=[]
+    for wid,kind,ref in c.execute("""SELECT w.id,w.kind,json_extract(w.meta,'$.reference_id') FROM works w
+            WHERE json_valid(w.meta) AND json_extract(w.meta,'$.provider')='TMDB' AND w.state!='manual'
+            AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) ORDER BY w.id"""):
+        ref=str(ref or '')
+        key=('tv/' if kind=='series' else 'movie/')+ref
+        if not ref.isdigit() or (key in tried and now-float(tried[key] or 0)<TMDB_GENRE_RETRY):continue
+        if key in {k for _,_,k in out}:continue
+        out.append((wid,kind,key))
+        if len(out)>=limit:break
+    return out
+
+def apply_tmdb_genres(c,answers,now=None):
+    """answers: {tmdb key: [Genre-Namen] oder None (Abruf gescheitert)}. Trägt die Genres bei allen Werken ohne Genre mit
+    dieser Kennung ein (eine Reihe: alle Folgen). Returns (changed, samples)."""
+    now=time.time() if now is None else now
+    tried=get_state(c,'tmdb_genre_tried',{}) or {}
+    changed=0;samples=[]
+    for key,names in answers.items():
+        if names is None:continue
+        tried[key]=now
+        found=normalized_genres(names)
+        if not found:continue
+        kind='series' if key.startswith('tv/') else 'movie'
+        for wid,title,meta in c.execute("""SELECT w.id,w.title,w.meta FROM works w WHERE w.kind=? AND json_valid(w.meta)
+                AND json_extract(w.meta,'$.provider')='TMDB' AND json_extract(w.meta,'$.reference_id')=? AND w.state!='manual'
+                AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)""",(kind,key.split('/',1)[1])).fetchall():
+            m=json.loads(meta)
+            m['genres']=found;m['genre_source']=TMDB_GENRE_SOURCE
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            changed+=1
+            if len(samples)<20:samples.append({'title':str(title or '')[:80],'genres':found,'source':TMDB_GENRE_SOURCE})
+    # alte Einträge (über 60 Tage) vergessen, damit der Merker klein bleibt
+    tried={k:v for k,v in tried.items() if now-float(v)<2*TMDB_GENRE_RETRY}
+    set_state(c,'tmdb_genre_tried',tried)
+    return changed,samples
+
+def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
     Angebot und ohne Genre bekommen es nachgetragen – aus dem lokalen IMDb-Archiv, wenn sie mit einer IMDb-Kennung
@@ -3402,6 +6040,20 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None):
             try:found=normalized_genres(imdb_genres(ref))
             except Exception:found=[]
             source='IMDb Offline (nachgetragen)'
+            # 0.6.262 (Björn 1.12.: „wenn eine Serie eindeutig identifiziert ist …, gehören auch alle Folgen zu diesem
+            # Genre“): hat die Folge selbst kein Genre im Archiv, gilt das der erkannten Reihe (Reihenkennung). Folgen ohne
+            # eigene Folgenkennung, die viel kürzer als eine Folge sind, bekommen kein Erzählgenre (wie 0.6.261).
+            series_ref=str(m.get('reference_id') or '')
+            if not found and row['kind']=='series' and series_ref.startswith('tt') and series_ref!=ref:
+                try:found=normalized_genres(imdb_genres(series_ref))
+                except Exception:found=[]
+                source=SERIES_REF_SOURCE
+            if found and row['kind']=='series' and not m.get('episode_reference_id') and set(found)<=BACKFILL_FICTION:
+                own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(row['id'],)).fetchone()[0] or 0
+                if own_len and own_len<BACKFILL_SHORT_SECONDS:
+                    found=[]
+                    if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
+            if found and row['kind']=='series' and stats is not None:stats['reihenkennung']=stats.get('reihenkennung',0)+1
         if not found and row['kind']=='series' and row['show_key']:
             # 0.6.138 (Mac-Prüfung 0.6.136: hessenschau 3.442 ohne Genre): a regional news name is Nachrichten itself
             import broadcaster
@@ -3409,26 +6061,124 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None):
             # 0.6.139 (Prüfvermerk 0.6.138: „buten un binnen | sportblitz“ bekam Nachrichten): ein Sportname geht vor
             if broadcaster.NEWS_NAMES.search(names) and not broadcaster.SPORT_HINT.search(names):
                 found=['Nachrichten'];source='Sender (abgeleitet)'
+            # 0.6.184 (G2): ein bekanntes Wissens-/Technikmagazin trägt sein eigenes Genre statt dem der Geschwister
+            else:
+                topic=c.execute('SELECT topic FROM works WHERE id=?',(row['id'],)).fetchone()[0]
+                found=broadcaster.magazine_genres(topic or m.get('sendung_name') or m.get('title'),_offer_channel(c,row['id']))
+                if found:source='Sender (abgeleitet)'
+        if not found:
+            found,derived_source,rule=derived_genres(c,row,m)
+            if found:
+                source=derived_source
+                if stats is not None:stats[rule]=stats.get(rule,0)+1
         if not found and row['kind']=='series' and row['show_key']:
             if row['show_key'] not in siblings:
                 # 0.6.132 (Diagnose Air 0.6.131: „Rudis Rasselbande“, „Kunst + Krempel“ als Nachrichten): nur Geschwister
                 # mit eigenem Genre zählen – nachgetragene Genres früherer Stapel schaukelten sich sonst auf –, mindestens
                 # BACKFILL_MIN_SIBLINGS davon und ein Genre muss zwei Drittel von ihnen tragen.
                 own="""FROM work_genres g JOIN works w ON w.id=g.work_id WHERE w.show_key=?
-                    AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'')!=?"""
-                with_genre=c.execute('SELECT COUNT(DISTINCT g.work_id) '+own,(row['show_key'],BACKFILL_SOURCE)).fetchone()[0]
+                    AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'') NOT IN (?,?)"""
+                with_genre=c.execute('SELECT COUNT(DISTINCT g.work_id) '+own,(row['show_key'],BACKFILL_SOURCE,FEW_SOURCE)).fetchone()[0]
                 common=c.execute('SELECT g.genre,COUNT(*) n '+own+' GROUP BY g.genre ORDER BY n DESC,g.genre LIMIT 3',
-                    (row['show_key'],BACKFILL_SOURCE)).fetchall()
-                siblings[row['show_key']]=([g for g,n in common if n*3>=with_genre*2]
-                    if with_genre>=BACKFILL_MIN_SIBLINGS else [])
-            found=siblings[row['show_key']];source=BACKFILL_SOURCE
+                    (row['show_key'],BACKFILL_SOURCE,FEW_SOURCE)).fetchall()
+                picked=[g for g,n in common if n*3>=with_genre*2] if with_genre>=BACKFILL_MIN_SIBLINGS else []
+                few=False
+                if not picked and 0<with_genre<BACKFILL_MIN_SIBLINGS:
+                    picked=few_sibling_genres(c,row['show_key']);few=bool(picked)
+                # 0.6.261 (Diagnose 0.6.259: DW-Beiträge von 7 min unter der Reihe „Deutschland“ bekamen Drama/Thriller):
+                # typische Länge der Geschwister mit eigenem Genre, um kurze fremde Beiträge zu erkennen
+                typical=0
+                if picked and set(picked)<=BACKFILL_FICTION:
+                    lengths=sorted(float(d or 0) for (d,) in c.execute("""SELECT MAX(COALESCE(json_extract(o.payload,'$.duration'),0))
+                        FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+                        AND COALESCE(json_extract(CASE WHEN json_valid(w.meta) THEN w.meta END,'$.genre_source'),'') NOT IN (?,?) GROUP BY w.id LIMIT 60""",
+                        (row['show_key'],BACKFILL_SOURCE,FEW_SOURCE)) if d)
+                    typical=lengths[len(lengths)//2] if lengths else 0
+                siblings[row['show_key']]=(picked,typical,few)
+            found,typical,few=siblings[row['show_key']];source=FEW_SOURCE if few else BACKFILL_SOURCE
+            if found and typical:
+                own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(row['id'],)).fetchone()[0] or 0
+                if own_len and own_len<BACKFILL_SHORT_SECONDS and own_len<typical*0.4:
+                    found=[]
+                    if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
         if not found:continue
+        if source==FEW_SOURCE and stats is not None:
+            stats['reihe_wenige_einhellig']=stats.get('reihe_wenige_einhellig',0)+1
         m['genres']=found;m['genre_source']=source
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),row['id']))
         for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row['id'],g))
         changed+=1
         if len(samples)<20:samples.append({'title':str(row['title'] or '')[:80],'genres':found,'source':source})
     return changed,samples,(rows[-1]['id'] if rows else None)
+
+# 0.6.261: Erzählgenres einer Reihe gehen nicht auf kurze Beiträge über, die viel kürzer als ihre Folgen sind
+# (Nachrichtenbeiträge, Ausschnitte unter einer gleichnamigen Fiktionsreihe) – lieber ohne Genre als falsch
+BACKFILL_FICTION=frozenset({'Drama','Thriller','Krimi','Romantik','Komödie','Horror','Action','Science-Fiction','Fantasy',
+                            'Seifenoper','Abenteuer','Mystery','Western','Krieg','Erotik','Historie'})
+BACKFILL_SHORT_SECONDS=20*60
+
+# 0.6.263 (Björn 1.12. 23:10: „wenn eine Serie eindeutig … zu einem Genre gehört, gehören auch alle Folgen dazu“; Mac-Probe
+# 0.6.263: 335 der 426 Reihen mit einzelnen Folgen ohne Genre scheiterten an „mindestens 3 Folgen mit eigenem Genre“).
+# 0.6.264 (BEFUND-06263 M1: 2.002 Werke in 192 Reihen, 11 von 40 geprüften falsch – übertragen wurden fast immer aus Namen
+# abgeleitete Sendergenres: „Fit mit Felix“ → Kultur, „plan b“ → Talk, Sammelthemen „Trailer“/„Beitrag“): mit nur 1–2 Folgen
+# zählt nur ein Genre aus einer Kennung (IMDb/TMDB/TVDB/Wikidata …); jede Folge mit eigenem Genre – auch abgeleitet – muss
+# es tragen (sonst Widerspruch → nichts); Sammel- und Beitragsthemen sind ausgeschlossen; Riesenreihen mit verschwindender
+# Minderheit ebenfalls. Eigene Quelle FEW_SOURCE: zählt nie als Geschwister-Genre und ist mit undo_few_sibling rücknehmbar.
+FEW_SIBLINGS_MAX_WORKS=40
+FEW_SOURCE='Reihe (einhellig, nachgetragen)'
+FEW_REFERENCE_SOURCES=('IMDb Offline','IMDb','TMDB','TVDB','OMDb','Wikidata','IMDb Offline (nachgetragen)','IMDb Offline (Reihe)',
+                       'TMDB (nachgetragen)','Wikidata (nachgetragen)')
+FEW_CONTAINER=re.compile(r'(?i)\b(?:trailer|teaser|beitr[aä]ge?|clips?|ausschnitte?|highlights?|best of|kurzfassung|vorschau|'
+                         r'extras?|bonus|making of|sammlung|mediathek|sendungen|programm(?:tipps?)?|magazin(?:beitr[aä]ge)?)\b')
+
+def few_sibling_genres(c,show_key):
+    import broadcaster
+    total,topic=c.execute("""SELECT COUNT(*),MAX(topic) FROM works WHERE show_key=? AND kind='series'
+        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""",(show_key,)).fetchone()
+    if not total or (topic and (broadcaster.CONTAINER.search(str(topic)) or FEW_CONTAINER.search(str(topic)))):return []
+    own={}
+    for wid,meta,genre in c.execute("""SELECT w.id,w.meta,g.genre FROM works w JOIN work_genres g ON g.work_id=w.id
+            WHERE w.show_key=? AND w.kind='series'""",(show_key,)):
+        try:src=str(json.loads(meta or '{}').get('genre_source') or '')
+        except ValueError:src=''
+        if src in (BACKFILL_SOURCE,FEW_SOURCE):continue
+        entry=own.setdefault(wid,[src,set()]);entry[1].add(genre)
+    if not own or len(own)>=BACKFILL_MIN_SIBLINGS:return []
+    if total>FEW_SIBLINGS_MAX_WORKS and len(own)*10<total:return []
+    if not all(src in FEW_REFERENCE_SOURCES for src,_ in own.values()):return []
+    common=set.intersection(*[g for _,g in own.values()])
+    return sorted(common)
+
+def undo_few_sibling(c):
+    """Nimmt die Genres der Regel „1–2 einhellige Folgen“ zurück (Quelle FEW_SOURCE). Returns Zahl der Werke."""
+    ids=[r[0] for r in c.execute("SELECT id FROM works WHERE json_valid(meta) AND json_extract(meta,'$.genre_source')=?",(FEW_SOURCE,))]
+    for wid in ids:
+        m=json.loads(c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()[0])
+        m['genres']=[];m['genre_source']='Unbekannt'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+    return len(ids)
+
+
+def heal_header_canon(c):
+    """0.6.261 (BEFUND-06260 H3): vor 0.6.260 gespeicherte Kopfzeilen-Genres in der Schreibweise von HEADER_CANON
+    („Langzeitdokumentation“ → „Dokumentation“, „Reportagen“ → „Reportage“). Einmal (Merker header_canon_v06261).
+    Returns die Zahl geänderter Werke."""
+    if get_state(c,'header_canon_v06261',False):return 0
+    changed=0
+    for old,new in HEADER_CANON.items():
+        for (wid,) in c.execute('SELECT work_id FROM work_genres WHERE lower(genre)=?',(old,)).fetchall():
+            c.execute('DELETE FROM work_genres WHERE work_id=? AND lower(genre)=?',(wid,old))
+            c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,new))
+            row=c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()
+            if row:
+                try:m=json.loads(row[0] or '{}')
+                except ValueError:m={}
+                m['genres']=list(dict.fromkeys(new if str(g).lower()==old else g for g in m.get('genres') or []))
+                c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            changed+=1
+    set_state(c,'header_canon_v06261',True)
+    return changed
 
 def normalized_genres(values):
     from metadata import genres
@@ -3616,6 +6366,10 @@ def build_deferred_indexes(connect,event=None,error=None):
         with connect() as c:c.execute(SERIES_FILM_INDEX_SQL)   # 0.6.137, < 1 s on 686k works
     except Exception as e:
         if error:error('catalog_series_film_index_failed',e,index='work_series_film')   # the list also works without it
+    try:
+        with connect() as c:c.execute(TILE_INDEX_SQL)   # 0.6.244, Kachel-Lesung ohne Metadaten; ~1 s auf 620k Werken
+    except Exception as e:
+        if error:error('catalog_tile_index_failed',e,index='work_tile')   # die Kachel-Läufe gehen auch ohne ihn
     with connect() as c:
         if index_ready(c):MAINTENANCE.update(phase='done');return True
     started=time.time();MAINTENANCE.clear()

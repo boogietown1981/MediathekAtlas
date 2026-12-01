@@ -107,7 +107,7 @@ class CastPhotoWiringTests(unittest.TestCase):
         self.assertIn("'/api/cast-photo?'", js)
         self.assertIn("crew:credits.directors", js)
         self.assertIn("crew:m.directors", js)
-        self.assertIn('Besetzung & Regie', js)
+        self.assertIn('Besetzung & Crew', js)      # 0.6.251: Besetzung und Crew getrennt
         self.assertIn('Einstellungen öffnen', js)
         self.assertIn("crew: m.directors || []", (ROOT / 'web' / 'portal_title.js').read_text(encoding='utf-8'))
 

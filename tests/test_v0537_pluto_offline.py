@@ -150,7 +150,7 @@ class HlsDownloadTests(OfflineFixture):
                           lambda state, *a, **k: states.append(state), lambda: False)
         target = core.existing_download(job['target'])   # 0.5.42: name + resolution/codec
         self.assertTrue(target and target.is_file())
-        self.assertTrue(target.with_suffix('.nfo').is_file())
+        self.assertFalse(target.with_suffix('.nfo').is_file())   # 0.6.260: ohne Kennung keine NFO
         info = downloads.probe(target)
         self.assertEqual(sorted(s['codec_type'] for s in info['streams']), ['audio', 'video'])
         self.assertGreater(float(info['format']['duration']), 3)

@@ -1,6 +1,9 @@
 """0.6.145 (Pro-Diagnose 26.11.2026, 0.6.139): filmfriend verlor nach einem einzigen Seitenfehler 37 % des Katalogs
 (107 statt 173 Seiten, 2.275 statt 3.629 Filme) und wertete den Lauf trotzdem als vollständig. Dazu: die
 Senderstatistik in der Diagnose war 37 h alt."""
+# 0.6.257: Einzelaufruf ohne echten Startordner
+import os as _os, tempfile as _tempfile
+_os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathekatlas-test-home-'))
 import sys
 import tempfile
 import time

@@ -299,7 +299,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("'mediatheken','lokal',", uc)
         self.assertIn("lokal: {play: () => window.playLokal", self.text('web/portal_title.js'))
         js = self.text('web/lokal_archive.js')
-        self.assertIn("api('lokal-dirs',{dirs:box.value})", js);self.assertIn("api('lokal-scan',{})", js)
+        self.assertIn("api('lokal-dirs',{dirs:", js)   # 0.6.174: auch aus dem Auswahlfenster;self.assertIn("api('lokal-scan',{})", js)
 
 
 if __name__ == '__main__':

@@ -209,6 +209,121 @@ def run_once(service):
         diagnostics.event('artwork_checked',title=m['title'],poster=bool(m.get('poster')),fanart=bool(m.get('fanart')),errors=errors,shared=shared,not_found=missing)
     return True
 
+# 0.6.213 (Björn 1.12.2026: „im Bereich der öffentlich-rechtlichen Mediathek sind immer noch viele Filme ohne Titel[bild]“;
+# Probe M4: 1.609 von 5.633 Filmen ohne Cover, 938 davon erkannt – TMDB/fanart.tv haben für viele Fernsehfilme kein
+# Poster, die Filmliste liefert keine Bilder): dann das Bild der eigenen Sendung von der ARD- bzw. ZDF-Mediathek, über
+# dieselbe gedrosselte Abfrage wie die Kinderecke-Bilder (broadcaster.lookup_limited, purpose 'pictures'). 3sat, arte,
+# ORF, SRF und KiKA haben keine freigegebene Schnittstelle und bleiben ohne Abfrage.
+SENDER_PICTURE_OFFERS=3
+def sender_picture(service,wid):
+    """(Bildadresse oder '', angehalten, gefragt, Weg) für einen Film aus seinen ARD-/ZDF-Angeboten; angehalten = Sender
+    pausiert oder Stundenlimit erreicht (später erneut); gefragt=False, wenn kein Angebot abgefragt werden konnte."""
+    import broadcaster
+    try:
+        with service.db() as c:
+            rows=[json.loads(p) for (p,) in c.execute(
+                'SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY special IS NOT NULL AND special<>\'\',rank DESC LIMIT 12',(wid,))]
+    except Exception:return '',False,False,''
+    rows=[r for r in rows if isinstance(r,dict) and (broadcaster.reference(r) or broadcaster.zdf_page(r))][:SENDER_PICTURE_OFFERS]
+    asked=False
+    for r in rows:
+        try:url,tried,how=broadcaster.picture_limited(r)
+        except broadcaster.Unavailable:return '',True,asked,''
+        except Exception:
+            asked=True;continue
+        asked=asked or tried
+        if url and valid(url):return url,False,True,how
+    return '',False,asked,''
+
+# 0.6.215 (BEFUND-06211-06213: nach 25 min 0 Senderbilder – die Bildprüfung nimmt Werke nach Fälligkeit und Änderungszeit,
+# zehntausende Serienfolgen kamen zuerst, kein Film): eigener kleiner Durchgang nur für Filme ohne Bild mit ARD-/ZDF-Angebot,
+# alle 10 min höchstens SENDER_BATCH Filme. Das Senderbild ist das Bild des eigenen Angebots und passt daher auch zu Filmen,
+# die noch „prüfen“ sind. Ergebnis (auch „kein Bild“) in meta.sender_picture_at; nach SENDER_RETRY erneut.
+# 0.6.216 (BEFUND-06215): 30 je Durchgang (Stundenlimit je Sender bremst ohnehin); ein Film, bei dem kein Angebot abgefragt
+# werden konnte (Adresse unbekannter Form), wird nicht als „gefragt“ markiert, sondern nur für diesen Erkennungsstand
+# (SENDER_REF_LEVEL) zurückgestellt – nach einem Update, das mehr Adressen kennt, kommt er wieder dran. Markierungen von
+# 0.6.215 (ohne sender_picture_v) zählen nicht: diese Filme werden einmal neu gefragt.
+SENDER_BATCH=30
+SENDER_EVERY=600
+SENDER_RETRY=7*86400
+SENDER_REF_LEVEL=2
+SENDER_STATES=('matched','manual','identified','review','retry','pending')
+LAST_SENDER={'at':0.0,'stopped':False}
+
+def sender_candidates(c,now,limit):
+    marks=','.join('?'*len(SENDER_STATES))
+    return [r[0] for r in c.execute(
+        "SELECT w.id FROM works w WHERE w.kind='movie' AND w.state IN ("+marks+") "
+        "AND COALESCE(json_extract(w.meta,'$.poster'),'')='' "
+        "AND (COALESCE(json_extract(w.meta,'$.sender_picture_at'),0)<? OR COALESCE(json_extract(w.meta,'$.sender_picture_v'),0)<?) "
+        "AND COALESCE(json_extract(w.meta,'$.sender_picture_unasked'),0)<? "
+        "AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1 "
+        "AND (o.payload LIKE '%ardmediathek.de/%' OR o.payload LIKE '%://www.zdf.de/%' OR o.payload LIKE '%://zdf.de/%')) "
+        "ORDER BY w.updated DESC LIMIT ?",(*SENDER_STATES,now-SENDER_RETRY,SENDER_REF_LEVEL,SENDER_REF_LEVEL,limit))]
+
+def sender_pictures(service,now=None,limit=SENDER_BATCH):
+    """Ein Durchgang; gibt (gefunden, gefragt, angehalten) zurück."""
+    now=time.time() if now is None else now
+    if not service.settings().get('auto_metadata',True):
+        LAST_SENDER.update(at=now,stopped=False);return 0,0,False
+    with service.db() as c:
+        shrink_zdf_pictures(c)
+        ids=sender_candidates(c,now,limit)
+    found=asked=unasked=page=0;stopped=False
+    for wid in ids:
+        url,stopped,tried,how=sender_picture(service,wid)
+        if stopped:break
+        asked+=1 if tried else 0;unasked+=0 if tried else 1;page+=1 if how=='page' else 0
+        with service.db() as c:
+            row=c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()
+            if not row:continue
+            m=json.loads(row[0] or '{}')
+            if m.get('poster'):continue
+            if tried:
+                m['sender_picture_at']=now;m['sender_picture_v']=SENDER_REF_LEVEL;m.pop('sender_picture_unasked',None)
+            else:
+                m['sender_picture_unasked']=SENDER_REF_LEVEL
+            if url:m.update(poster=url,poster_source='Sender');found+=1
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+    LAST_SENDER.update(at=now,stopped=stopped)
+    # 0.6.242: Senderbilder lokal zwischenspeichern (sender_images) – neue zuerst, dann ältere ohne Datei
+    try:
+        import sender_images
+        with service.db() as c:urls=sender_images.missing_posters(c,service.root)
+        cached,_=sender_images.prefetch(service.root,urls)
+        if cached:diagnostics.event('film_sender_pictures_cached',files=cached)
+    except Exception:
+        pass
+    if ids:
+        diagnostics.event('film_sender_pictures',found=found,asked=asked,unasked=unasked,from_page=page,
+                          candidates=len(ids),stopped=stopped)
+        if found:
+            try:
+                import catalog
+                catalog.invalidate_listings()
+            except Exception:
+                pass
+    return found,asked,stopped
+
+def shrink_zdf_pictures(c):
+    """0.6.218, einmal: schon gespeicherte ZDF-Senderbilder in der kleinen Fassung (broadcaster.zdf_small)."""
+    import broadcaster
+    import catalog
+    if catalog.get_state(c,'zdf_small_v06219',False):return 0   # 0.6.219: noch einmal für „~original“
+    done=0
+    for wid,url in c.execute("SELECT id,json_extract(meta,'$.poster') FROM works WHERE kind='movie' AND json_valid(meta) "
+                             "AND json_extract(meta,'$.poster_source')='Sender' AND json_extract(meta,'$.poster') LIKE '%zdf.de/%~%'").fetchall():
+        small=broadcaster.zdf_small(url)
+        if small!=url:
+            done+=c.execute("UPDATE works SET meta=json_set(meta,'$.poster',?) WHERE id=?",(small,wid)).rowcount
+    catalog.set_state(c,'zdf_small_v06219',{'works':done,'at':time.time()})
+    if done:diagnostics.event('film_sender_pictures_resized',works=done)
+    return done
+
+def sender_pictures_due(now=None):
+    now=time.time() if now is None else now
+    return now-LAST_SENDER['at']>=(SENDER_EVERY if not LAST_SENDER['stopped'] else 3*SENDER_EVERY)
+
 # 0.6.121 (Langzeitdiagnose Air 23.11.2026, N-F): artwork_checked filled 73 % of the protocol, so 8 × 4 MB covered only
 # 44 hours. A failing title is logged once a day, a success that shared images always, other successes as every
 # LOG_EVERY-th sample; counts stay in status.json.

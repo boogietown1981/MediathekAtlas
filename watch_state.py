@@ -22,8 +22,8 @@ from pathlib import Path
 DB_NAME = 'watch.sqlite3'
 KEY = re.compile(r'^[A-Za-z0-9_.:\-]{1,200}$')
 # What the player may be asked to open again: the same references /api/play accepts.
-REF_KEYS = ('offer', 'job', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'joyn', 'youtube', 'toggo', 'crunchyroll', 'plex', 'servustv', 'rtlplus', 'redbulltv', 'dmax', 'filmfriend', 'dailyme', 'sender')
-SOURCES = ('mediatheken', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'joyn', 'youtube', 'toggo', 'crunchyroll', 'plex', 'servustv', 'redbulltv', 'dmax', 'filmfriend', 'dailyme', 'rtlplus', 'download')
+REF_KEYS = ('offer', 'job', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'joyn', 'youtube', 'toggo', 'crunchyroll', 'plex', 'servustv', 'rtlplus', 'redbulltv', 'dmax', 'filmfriend', 'dailyme', 'sender', 'lokal')
+SOURCES = ('mediatheken', 'lokal', 'netzkino', 'pluto', 'justwatch', 'rakuten', 'joyn', 'youtube', 'toggo', 'crunchyroll', 'plex', 'servustv', 'redbulltv', 'dmax', 'filmfriend', 'dailyme', 'rtlplus', 'download')
 KINDS = ('movie', 'series', 'episode', 'music')
 MIN_POSITION = 20      # seconds; below that a title does not count as started (as in the player)
 END_MARGIN = 45        # seconds before the end that count as "watched to the end"
@@ -191,6 +191,14 @@ def forget(root, key):
     return {'ok': True}
 
 
+def forget_prefix(root, prefix):
+    """0.6.172 (Mac-Prüfung 0.6.170, Hinweis b): alle Stände eines entfernten Kinderprofils (kp<id>:…) löschen."""
+    if not re.fullmatch(r'kp[0-9]+:', str(prefix or '')):
+        raise ValueError('Ungültiges Präfix')
+    with _db(root) as c:
+        return c.execute("DELETE FROM entries WHERE substr(key,1,?)=?", (len(prefix), prefix)).rowcount
+
+
 def _prune(c, key):
     c.execute('DELETE FROM entries WHERE key=? AND favorite=0 AND pinned=0 AND watched_at=0', (key,))
 
@@ -206,9 +214,11 @@ def _public(row):
 def overview(root):
     """Everything a page needs at its start: Weiterschauen, Merkliste, positions and marks by key."""
     with _db(root) as c:
-        started = c.execute('SELECT * FROM entries WHERE done=0 AND pos>? ORDER BY watched_at DESC LIMIT ?',
-                            (MIN_POSITION, MAX_CONTINUE)).fetchall()
-        marked = c.execute('SELECT * FROM entries WHERE favorite=1 ORDER BY marked_at DESC LIMIT ?', (MAX_MARKED,)).fetchall()
+        # 0.6.170: Stände weiterer Kinderprofile (kp<id>:…, kids_profiles.py) nicht unter Weiterschauen/Merkliste
+        started = c.execute("SELECT * FROM entries WHERE done=0 AND pos>? AND key NOT GLOB 'kp[0-9]*:*' "
+                            "ORDER BY watched_at DESC LIMIT ?", (MIN_POSITION, MAX_CONTINUE)).fetchall()
+        marked = c.execute("SELECT * FROM entries WHERE favorite=1 AND key NOT GLOB 'kp[0-9]*:*' ORDER BY marked_at DESC LIMIT ?",
+                           (MAX_MARKED,)).fetchall()
         recent = c.execute('SELECT key,pos,duration,done,watched_at FROM entries WHERE watched_at>0 ORDER BY watched_at DESC LIMIT ?',
                            (MAX_PROGRESS,)).fetchall()
         flags = c.execute('SELECT key,favorite,pinned FROM entries WHERE favorite=1 OR pinned=1').fetchall()
@@ -217,6 +227,35 @@ def overview(root):
             'progress': {r['key']: {'pos': round(r['pos'], 1), 'duration': round(r['duration'] or 0, 1), 'done': bool(r['done']),
                                     'at': int(r['watched_at'] * 1000)} for r in recent},
             'marks': {r['key']: {'favorite': bool(r['favorite']), 'pinned': bool(r['pinned'])} for r in flags}}
+
+
+def collapse_versions(view, groups):
+    """0.6.202 (Mac-Prüfung 0.6.201: zwei Einträge „Paddington (2014)“ unter Weiterschauen nach zwei Fassungen): Fassungen eines
+    lokalen Films (``groups``: Datei-id → id der Kachel) sind ein Eintrag – die zuletzt gesehene Fassung führt. Der Stand der
+    zuletzt gesehenen Fassung gilt auch für die Kachel (Fortschrittsbalken der Katalogkarte)."""
+    if not groups:
+        return view
+
+    def tile(key):
+        if not str(key).startswith('lokal:'):
+            return None
+        fid = key.split(':', 1)[1]
+        return 'lokal:' + groups.get(fid, fid)
+    seen, kept = set(), []
+    for entry in view.get('continue') or []:        # neueste zuerst
+        t = tile(entry['key'])
+        if t:
+            if t in seen:
+                continue
+            seen.add(t)
+        kept.append(entry)
+    view['continue'] = kept
+    progress = view.get('progress') or {}
+    for key, value in list(progress.items()):
+        t = tile(key)
+        if t and t != key and value.get('at', 0) >= (progress.get(t) or {}).get('at', 0):
+            progress[t] = dict(value)
+    return view
 
 
 def states(root):
