@@ -142,9 +142,11 @@ class UiTests(unittest.TestCase):
         js = (ROOT / 'web' / 'kids.js').read_text(encoding='utf-8')
         css = (ROOT / 'web' / 'kids.css').read_text(encoding='utf-8')
         self.assertIn("function scroller(", js)
-        self.assertIn("kids-arrow", css)
-        self.assertIn("moreTile(", js)
+        self.assertIn("kids-arrow", css)                     # bleibt für die Auswahlleiste oben
         self.assertIn("scroller(host, 'kids-chips-scroller')", js)
+        # 0.6.267: Reihen ohne Querscrollen – Raster mit zwei Zeilen, „Alle anzeigen“ im Kopf
+        self.assertIn("const PREVIEW_LINES = 2;", js)
+        self.assertIn("'kids-grid kids-preview'", js)
 
 
 if __name__ == '__main__':

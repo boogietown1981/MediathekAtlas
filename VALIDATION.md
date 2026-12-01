@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.267 – Kinderecke ohne Querscrollen, NFO an einer Stelle (2. Dezember 2026)
+- Cloud: test_v06267, kids_corner.cjs mit Bildschirmfoto (zwei Zeilen, kein Überstand), volle Suite, Node-, Klicktests.
+- Mac: Kinderecke am echten Bestand (543 Titel) in Chrome und Safari, Fensterbreite klein/groß, „Alle anzeigen“ je Reihe, iPad falls verfügbar; NFO-Ergänzung an Kopie (Spuren, .bak einmal).
+
 ## 0.6.266 – Startseite zwischenspeicherbar (1. Dezember 2026)
 - Cloud: test_v06266 (gzip gleich Klartext, Seite no-store mit Sitzungszeichen und eingebetteten Skripten, einmal zusammengesetzt, nach Dateiänderung neu; Dateien ETag/304), volle Suite, Node-, Klicktests (Chromium lädt die komprimierte Seite).
 - Mac: Chrome-Entwicklerwerkzeuge Netzwerk: „/“ übertragen ~240 KB, zweiter Aufruf style.css 304; Ladezeit Startseite vorher/nachher; Safari einmal öffnen; Kinderecke lädt.

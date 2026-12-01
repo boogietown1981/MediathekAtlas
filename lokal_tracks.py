@@ -69,14 +69,7 @@ def add_tracks(nfo_path, media):
 
 
 def _write(nfo, data):
-    backup = nfo.with_name(nfo.name + '.bak')
-    if not backup.exists():
-        tmp = backup.with_name(backup.name + '.partial')
-        tmp.write_bytes(nfo.read_bytes())
-        os.replace(tmp, backup)
-    tmp = nfo.with_name(nfo.name + '.partial')
-    tmp.write_bytes(data)
-    os.replace(tmp, nfo)
+    nfo_streams.write(nfo, data, backup=True)      # 0.6.267: ein Schreibweg mit den Downloads
 
 
 def _items(root):

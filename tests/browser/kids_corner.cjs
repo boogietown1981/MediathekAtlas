@@ -138,8 +138,8 @@ async function liveAndParents(page, url, check, asked) {
   await admin.close();
   await page.reload();
   await page.waitForSelector('.kids-tile');
-  // steht in „Noch mehr“ hinter den ersten 40 Kacheln → über „Alle …“ öffnen
-  await page.locator('.kids-row', { has: page.locator('h2', { hasText: 'Noch mehr' }) }).first().locator('.kids-more').click();
+  // steht in „Noch mehr“ hinter den ersten Kacheln → über „Alle anzeigen“ öffnen (0.6.267)
+  await page.locator('.kids-row', { has: page.locator('h2', { hasText: 'Noch mehr' }) }).first().locator('.kids-all').click();
   await page.waitForFunction(() => [...document.querySelectorAll('.kids-tile .kids-title')].some(t => t.textContent === 'Wartender Kinderfilm'), null, { timeout: 15000 })
     .catch(() => check('freigegebener Film erscheint in der Kinderecke', false));
 }
@@ -173,7 +173,7 @@ async function kidsCorner(browser, url, clip, problems) {
     .catch(() => check('Kanalfilter zeigt das geladene Video', false));
   check('Kanalfilter nur mit Videos dieses Kanals', (await page.locator('#kids-main .kids-tile').count()) === 1);
   await page.locator('.kids-chip', { hasText: 'Alle' }).first().click();
-  await page.waitForSelector('#kids-main .kids-strip');
+  await page.waitForSelector('#kids-main .kids-preview');
   await scrolling(page, check);
   await liveAndParents(page, url, check, asked);
 
@@ -304,30 +304,24 @@ async function scrolling(page, check) {
   const local258 = await page.evaluate(async () => { const token = document.querySelector('meta[name=atlas-token]').content; const r = await (await fetch('/api/kids', { headers: { 'X-Atlas-Token': token } })).json(); return ((r.catalog || {}).movies || []).filter(t => /Kinderfilm 25[89]/.test(t.title)).map(t => t.title + ':' + !!t.local).sort().join(','); });
   check('Download-Eintrag ohne Datei gilt nicht als geladen: ' + local258, local258 === 'Kinderfilm 258:false,Kinderfilm 259:true');
   if (SHOTS) await strip.screenshot({ path: path.join(SHOTS, '0.6.148-kinderecke-geladen.png') });
-  const box = strip.locator('.kids-strip');
-  const before = await box.evaluate(b => ({ left: b.scrollLeft, wide: b.scrollWidth > b.clientWidth + 50 }));
-  check('Filmreihe ist breiter als das Fenster', before.wide);
-  check('Pfeil „zurück“ am Anfang verborgen', await strip.locator('.kids-arrow-prev').isHidden());
-  await strip.locator('.kids-arrow-next').click();
-  await page.waitForFunction(() => { const b = [...document.querySelectorAll('.kids-row')].find(r => r.querySelector('h2').textContent.includes('Noch mehr')).querySelector('.kids-strip'); return b.scrollLeft > 300; }, null, { timeout: 5000 })
-    .catch(() => check('Pfeil „weiter“ blättert die Reihe', false));
-  check('Pfeil „zurück“ erscheint nach dem Blättern', await strip.locator('.kids-arrow-prev').isVisible());
-  // 0.6.103: die Aktualisierung (alle 60 s) setzt die gescrollte Reihe nicht an den Anfang zurück –
-  // weder bei unveränderten Daten noch wenn neu aufgebaut werden muss
-  const leftOf = () => page.evaluate(() => [...document.querySelectorAll('.kids-row')].find(r => r.querySelector('h2').textContent.includes('Noch mehr')).querySelector('.kids-strip').scrollLeft);
-  await page.waitForTimeout(600);
-  const scrolled = await leftOf();
-  await page.evaluate(() => window.__kidsReload());
-  await page.waitForTimeout(800);
-  check('Aktualisierung ohne Änderung behält die Scrollstelle (' + scrolled + ')', Math.abs(await leftOf() - scrolled) < 5);
+  // 0.6.267 (Björn 1.12.: Kinderecke ohne Querscrollen): Raster mit höchstens zwei sichtbaren Zeilen, nichts ragt seitlich hinaus
+  const grid = await strip.locator('.kids-preview').evaluate(b => {
+    const shown = [...b.children].filter(t => !t.hidden && t.getBoundingClientRect().height > 0);
+    const tops = new Set(shown.map(t => Math.round(t.getBoundingClientRect().top)));
+    return { lines: tops.size, shown: shown.length, wide: b.scrollWidth > b.clientWidth + 2, page: document.documentElement.scrollWidth > window.innerWidth + 2 };
+  });
+  check('Reihe als Raster mit zwei Zeilen ohne Querscrollen: ' + JSON.stringify(grid), grid.lines === 2 && grid.shown >= 4 && !grid.wide && !grid.page);
+  check('keine Blätterpfeile in den Reihen', await page.locator('#kids-main .kids-arrow').count() === 0);
+  // die Aktualisierung (alle 60 s) setzt die Seite nicht nach oben zurück (0.6.103, jetzt senkrecht)
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.waitForTimeout(300);
+  const y = await page.evaluate(() => window.scrollY);
   await page.evaluate(async () => { window.__kidsForce = true; await window.__kidsReload(); });
   await page.waitForTimeout(800);
-  check('Neuaufbau behält die Scrollstelle', Math.abs(await leftOf() - scrolled) < 5);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '0.6.91-kinderecke-blaettern.png') });
-  // bis ans Ende: zuletzt kommt die „Alle …“-Kachel
-  for (let i = 0; i < 30 && await strip.locator('.kids-arrow-next').isVisible(); i++) { if (!await strip.locator('.kids-arrow-next').click({ timeout: 3000 }).then(() => true, () => false)) break; await page.waitForTimeout(350); }
-  const more = strip.locator('.kids-more');
-  check('„Alle …“-Kachel am Ende sichtbar', await more.isVisible());
+  check('Neuaufbau behält die Scrollstelle (' + y + ')', Math.abs(await page.evaluate(() => window.scrollY) - y) < 5);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '0.6.267-kinderecke-raster.png') });
+  const more = strip.locator('.kids-all');
+  check('„Alle anzeigen“ im Reihenkopf sichtbar', await more.isVisible());
   const total = await page.evaluate(async () => { const token = document.querySelector('meta[name=atlas-token]').content;
     return (await (await fetch('/api/kids', { headers: { 'X-Atlas-Token': token } })).json()).catalog.movies.length; });
   check('Liste nicht nach 240 abgeschnitten: ' + total, total === 269);
@@ -347,7 +341,7 @@ async function scrolling(page, check) {
   // Kanal-/Auswahlleiste oben lässt sich ebenfalls ohne Seitwärtsrad bedienen (Pfeile vorhanden)
   check('Auswahlleiste hat Pfeilknöpfe', await page.locator('.kids-chips-scroller .kids-arrow-next').count() === 1);
   await page.locator('.kids-chip', { hasText: 'Alle' }).first().click();
-  await page.waitForSelector('.kids-strip');
+  await page.waitForSelector('.kids-preview');
 }
 
 async function providerFullscreen(browser, clip, problems) {
@@ -530,7 +524,7 @@ async function kidsLayout(browser, url, problems) {
     if (!sec) return null;
     const tiles = [...sec.querySelectorAll('.kids-tile')];
     return { n: tiles.length, posters: tiles.filter(t => t.classList.contains('is-poster')).length,
-             heights: tiles.map(t => Math.round(t.getBoundingClientRect().height)), strip: sec.querySelector('.kids-strip').classList.contains('is-posters') };
+             heights: tiles.map(t => Math.round(t.getBoundingClientRect().height)), strip: sec.querySelector('.kids-preview').classList.contains('is-posters') };
   });
   check('Weiterschauen vorhanden: ' + JSON.stringify(cont), cont && cont.n >= 2);
   if (cont) {
@@ -544,10 +538,8 @@ async function kidsLayout(browser, url, problems) {
   const bad = titles.filter(t => t.h > t.max || t.pb > 0);
   check('Titelfelder genau zwei Zeilen ohne Innenabstand unten: ' + bad.slice(0, 3).map(t => t.text + ' ' + t.h + '/' + t.max).join(' | '), titles.length > 0 && !bad.length);
   check('langer Titel wird gekürzt', titles.some(t => t.text.startsWith('Ein sehr langer') && t.clipped));
-  const strip = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.kids-strip'));
-    return { snap: s.scrollSnapType, over: s.overscrollBehaviorX, color: s.scrollbarColor }; });
-  check('Reihen: Einrasten weich, kein Zurückblättern, dunkler Balken: ' + JSON.stringify(strip),
-    (strip.snap === 'x' || strip.snap.includes('proximity')) && strip.over === 'contain' && strip.color && strip.color !== 'auto');
+  const side = await page.evaluate(() => [...document.querySelectorAll('#kids-main .kids-preview')].filter(b => b.scrollWidth > b.clientWidth + 2).length);
+  check('keine Reihe ragt seitlich hinaus (0.6.267): ' + side, side === 0);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '0.6.173-kinderecke.png') });
   await page.close();
 }

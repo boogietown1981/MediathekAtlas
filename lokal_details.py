@@ -180,9 +180,6 @@ def rows(media):
 # Informationen dort mit aufnehmen“. Kodi/Jellyfin/Infuse lesen <fileinfo><streamdetails> mit <video>, <audio>, <subtitle>.
 
 KODI_CODEC = {v: k for k, v in CODECS.items() if not k.startswith('pcm_s24')}
-KODI_LANG = {'de': 'ger', 'en': 'eng', 'fr': 'fre', 'es': 'spa', 'it': 'ita', 'pt': 'por', 'nl': 'dut', 'pl': 'pol', 'cs': 'cze',
-             'da': 'dan', 'sv': 'swe', 'no': 'nor', 'fi': 'fin', 'ru': 'rus', 'tr': 'tur', 'el': 'gre', 'hu': 'hun', 'ro': 'rum',
-             'ja': 'jpn', 'ko': 'kor', 'zh': 'chi', 'ar': 'ara', 'he': 'heb', 'uk': 'ukr', 'hr': 'hrv', 'sr': 'srp', 'bg': 'bul'}
 CHANNEL_COUNT = {v: k for k, v in CHANNELS.items()}
 
 

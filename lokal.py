@@ -475,19 +475,12 @@ def read_nfo(path):
     genres = [(g.text or '').strip() for g in node.findall('genre') if g.text and g.text.strip()]
     if genres:
         out['genres'] = genres[:10]
-    for uid in node.findall('uniqueid'):
-        kind = (uid.get('type') or '').lower()
-        value = (uid.text or '').strip()
-        if kind == 'imdb' and IMDB.fullmatch(value):
-            out['imdb_id'] = value
-        elif kind in ('tmdb', 'themoviedb') and value.isdigit():
-            out['tmdb_id'] = value
-    for key in ('imdbid', 'imdb_id', 'id'):
-        value = _text(node, key)
-        if 'imdb_id' not in out and IMDB.fullmatch(value):
-            out['imdb_id'] = value
-    if 'tmdb_id' not in out and _text(node, 'tmdbid').isdigit():
-        out['tmdb_id'] = _text(node, 'tmdbid')
+    found = nfo_streams.ids(node)       # 0.6.267: ein Kennungsleser mit den Downloads (Code-Review D4)
+    if IMDB.fullmatch(found.get('imdb', '')):
+        out['imdb_id'] = found['imdb']
+    tmdb = found.get('tmdb') or found.get('themoviedb') or ''
+    if tmdb.isdigit():
+        out['tmdb_id'] = tmdb
     for thumb in list(node.findall('thumb')) + list(node.findall('art/poster')):
         if thumb.tag == 'thumb' and thumb.get('aspect') not in (None, '', 'poster'):
             continue

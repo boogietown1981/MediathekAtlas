@@ -229,3 +229,43 @@ def _copy(e):
     for child in e:
         c.append(_copy(child))
     return c
+
+
+# ------------------------------------------------------------------ 0.6.267: gemeinsame Kennungen und Schreiben (Code-Review D4)
+_TT = re.compile(r'tt\d{5,10}')
+
+
+def ids(root):
+    """{typ: kennung} einer NFO (alle <uniqueid>, dazu <imdbid>/<imdb_id>/<id> mit tt-Nummer und <tmdbid>) – ein Leser für
+    Archiv (lokal.read_nfo) und Downloads (download_nfo.nfo_ids)."""
+    out = {}
+    if root is None:
+        return out
+    for u in root.iter('uniqueid'):
+        value = (u.text or '').strip()
+        if value:
+            out[(u.get('type') or '').strip().lower() or 'unknown'] = value
+    for tag in ('imdbid', 'imdb_id', 'id'):
+        value = (root.findtext(tag) or '').strip()
+        if _TT.fullmatch(value) and not _TT.fullmatch(out.get('imdb', '')):
+            out['imdb'] = value
+    value = (root.findtext('tmdbid') or '').strip()
+    if value.isdigit() and not (out.get('tmdb') or out.get('themoviedb') or '').isdigit():
+        out['tmdb'] = value
+    return out
+
+
+def write(path, data, backup=False):
+    """Atomar schreiben (Zwischendatei + Umbenennen); mit backup einmalig die alte Fassung als „.bak“ daneben."""
+    import os
+    from pathlib import Path
+    path = Path(path)
+    if backup and path.exists():
+        old = path.with_name(path.name + '.bak')
+        if not old.exists():
+            tmp = old.with_name(old.name + '.partial')
+            tmp.write_bytes(path.read_bytes())
+            os.replace(tmp, old)
+    tmp = path.with_name(path.name + '.partial')
+    tmp.write_bytes(data)
+    os.replace(tmp, path)

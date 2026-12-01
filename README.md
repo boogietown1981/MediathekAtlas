@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.266
+# MediathekAtlas · 0.6.267
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.267: Kinderecke ohne Seitwärtsscrollen
+Die Reihen der Kinderecke zeigen ihre Kacheln jetzt als Raster mit zwei Zeilen statt als seitlich wischbare Leiste. „Alle anzeigen“ rechts neben der Überschrift öffnet die ganze Reihe zum Herunterscrollen. Die Auswahl oben (Alle, Filme, Serien, Kanäle) bleibt wie gewohnt.
 
 ## Neu in 0.6.266: Startseite lädt schneller
 Die Oberfläche wird komprimiert übertragen (rund 240 statt 810 KB) und nur noch neu zusammengesetzt, wenn sich eine Datei geändert hat. Stil und Skripte, die der Browser schon kennt, werden nicht erneut geschickt. Spürbar vor allem auf dem MacBook Air mit 8 GB, iPad und NAS.
