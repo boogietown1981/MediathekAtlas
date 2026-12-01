@@ -655,6 +655,10 @@ class Befund06187(unittest.TestCase):
         job = fs_browse.native_start('dir', runner=lambda args, **kw: gate.wait(5) and mock.Mock(returncode=0, stdout='/x\n', stderr=''))
         self.assertEqual(fs_browse.native_result(job['id'])['id'], job['id'])
         gate.set()
+        for _ in range(250):                                              # Dialog-Faden abwarten, sonst übernimmt der nächste Test ihn
+            if not fs_browse.native_result(job['id']).get('pending'):
+                break
+            time.sleep(0.02)
         picker = (Path(kc.__file__).parent / 'web/folder_picker.js').read_text(encoding='utf-8')
         self.assertIn("api('fs-native?id='+encodeURIComponent(job))", picker)
 
