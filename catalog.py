@@ -257,20 +257,21 @@ def pipe_series(c,topic,cache=None):
     """0.6.235 (BEFUND-06234: 0.6.234 nahm mit pipe_episode auch echte Reihenfilme aus der Filmliste – „Der rote Regen | Toni Costa –
     Kommissar auf Ibiza“, „Ein Baby für alle | Neu in unserer Familie (1)“, „Geschäft mit dem Tod | Der Bremerhaven-Krimi“, „Prime Time
     | Ein Fall für Annika Bengtzon“): „Folgentitel | Reihe“ ist nur dann eine Folge, wenn die Reihe als Serie belegt ist –
-    ≥ PIPE_SERIES_MIN erkannte Serienwerke dieses Namens mit Datenbank-Kennung (Brokenwood: IMDb tt3640276), keins davon als
-    Reihenfilm markiert (series_film/reihe_episode), und kein Werk des Themas schon als Film erkannt."""
+    ≥ PIPE_SERIES_MIN erkannte Serienwerke dieses Namens mit Datenbank-Kennung (Brokenwood: IMDb tt3640276; Reihenfilm-Markierung
+    egal, 0.6.236) und kein Werk des Themas schon als Film erkannt. Auch „LOVEMOBIL … | STRG_F“ (Folge der Reportagereihe) zählt."""
     k=key(topic)
     if cache is not None and k in cache:return cache[k]
     first=str(topic or '').strip()[:4]
-    n=0;film_series=False
+    n=0
     for title,meta in c.execute("""SELECT title,meta FROM works WHERE kind='series' AND state IN ('identified','matched','manual')
             AND substr(title,1,4)=? AND json_valid(meta)""",(first,)):
         if key(title)!=k:continue
         try:m=json.loads(meta or '{}')
         except ValueError:continue
-        if m.get('series_film') or m.get('reihe_episode'):film_series=True;break
+        # 0.6.236 (BEFUND-06235): keine Reihenfilm-Sperre – Brokenwood-Folgen in Spielfilmlänge tragen selbst series_film/reihe_episode;
+        # echte Reihenfilme (Toni Costa, Bremerhaven-Krimi) haben keine erkannten Serienwerke oder schon ein erkanntes Film-Werk
         if m.get('provider') in DATABASE_SERIES_PROVIDERS and m.get('reference_id'):n+=1
-    ok=not film_series and n>=PIPE_SERIES_MIN
+    ok=n>=PIPE_SERIES_MIN
     if ok and c.execute("""SELECT 1 FROM works w JOIN offers o ON o.work_id=w.id WHERE w.kind='movie'
             AND w.state IN ('identified','matched','manual') AND json_valid(o.payload) AND json_extract(o.payload,'$.topic')=? LIMIT 1""",
             (topic,)).fetchone():ok=False
@@ -2488,6 +2489,82 @@ def parent_sendung(c,fmt,source):
                     "GROUP BY show_key ORDER BY 3 DESC LIMIT 1",(prefix,)).fetchone()
         if r and r[2]>=SPIN_OFF_MIN:return r[0],r[1]
     return None
+
+MULTIPART_MIN=3          # Teile „1.“ … „n.“
+MULTIPART_DAYS=70        # alle Teile innerhalb dieser Tage gesendet
+MULTIPART_SPREAD=0.15    # Laufzeit je Teil höchstens so weit vom Median
+_NAME_STOP={'der','die','das','ein','eine','einer','als','doch','dabei','in','im','am','auf','mit','nach','vor','bei','und','aber',
+            'auch','jetzt','dann','zu','zum','zur','vom','von','für','über','unter','sie','er','es','wir','ihr','sein','seine','ihre'}
+_NAME_RUN=re.compile(r'\b([A-ZÄÖÜ][\wäöüßÅåØøÆæ\'-]+(?:\s+[A-ZÄÖÜ][\wäöüßÅåØøÆæ\'-]+)+)')
+
+def _multipart_name(descs):
+    """Name der Reihe aus den Beschreibungen: die früheste Folge großgeschriebener Wörter (≥ 2) in der Beschreibung des ersten
+    Teils, deren erstes Wort in JEDER Beschreibung vorkommt (Nils Holgersson: „Nils Holgersson ist 13 …“, sonst „Nils …“).
+    Kein Name → None (dann bleibt alles, wie es ist)."""
+    first,others=descs[0],descs[1:]
+    for m in _NAME_RUN.finditer(first):
+        words=m.group(1).split()
+        while words and words[0].lower() in _NAME_STOP:words=words[1:]
+        if len(words)<2:continue
+        head=re.compile(r'\b'+re.escape(words[0])+r'\b')
+        if all(head.search(d) for d in others):return ' '.join(words[:4])
+    return None
+
+def multipart_film_parts(c):
+    """0.6.236 (Björns Liste, probe_06234_filmteile: KiKA unter „Filme“ „1. Der Aufbruch“, „2. Die Reise“, „3. Die Bewährung“, „4. Die
+    Heimkehr“, je ~57 min, wöchentlich gesendet, als vier einzelne Filme zum Prüfen): offene Film-Werke „N. Titel“ unter einer
+    Film-Rubrik desselben Senders, durchnummeriert 1 … n (n ≥ MULTIPART_MIN, jede Nummer einmal), Laufzeiten ähnlich, alle innerhalb
+    MULTIPART_DAYS Tagen gesendet, und die Beschreibungen nennen dieselbe Reihe (_multipart_name) – das sind Teile eines Mehrteilers,
+    keine Filme. → [(work id, Reihe, Teil)]. Read only."""
+    import metadata
+    groups={}
+    for row in c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('pending','retry','review')
+            AND title GLOB '[0-9]*. *'""").fetchall():
+        if not NUMBERED_EPISODE.match(row['title'] or ''):continue
+        source=best_source(c,row['id'])
+        if not source:continue
+        topic=str(source.get('topic') or '')
+        if not (FILM_TOPIC.search(topic) or metadata.generic_topic(topic)):continue
+        groups.setdefault((str(source.get('channel') or '').lower(),key(topic)),[]).append((row['id'],source))
+    out=[]
+    for items in groups.values():
+        parts={}
+        for wid,source in items:
+            n=int(re.match(r'\s*(\d+)',str(source.get('title') or '')).group(1))
+            parts.setdefault(n,[]).append((wid,source))
+        numbers=sorted(parts)
+        if len(numbers)<MULTIPART_MIN or numbers!=list(range(1,len(numbers)+1)) or any(len(v)!=1 for v in parts.values()):continue
+        seq=[parts[n][0] for n in numbers]
+        try:
+            durations=sorted(int(s.get('duration') or 0) for _,s in seq)
+            stamps=[int(s.get('timestamp') or 0) for _,s in seq]
+        except (TypeError,ValueError):continue
+        median=durations[len(durations)//2]
+        if not median or any(abs(d-median)>MULTIPART_SPREAD*median for d in durations):continue
+        if min(stamps)<=0 or max(stamps)-min(stamps)>MULTIPART_DAYS*86400:continue
+        name=_multipart_name([str(s.get('description') or '') for _,s in seq])
+        if not name:continue
+        out+=[(wid,name,n) for n,(wid,_) in zip(numbers,seq)]
+    return out
+
+MULTIPART_REASON='Teil {n} des Mehrteilers „{name}“ (Teile 1–{total} unter einer Filmrubrik, Beschreibungen nennen die Reihe); kein eigener Film (0.6.236).'
+
+def file_multipart_parts(c,parts):
+    """Legt die Teile aus multipart_film_parts als Teile ihres Mehrteilers ab (Sendung, Art Serie, Folge = Teil). Kein
+    Datenbankabgleich – ein gleichnamiger Zeichentrick o. ä. bekäme sonst die Kennung. Gibt die Zahl geänderter Werke."""
+    total={}
+    for _,name,n in parts:total[name]=max(total.get(name,0),n)
+    done=0
+    for wid,name,n in parts:
+        row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
+        if not row or row['state'] not in ('pending','retry','review') or row['kind']!='movie':continue
+        source=best_source(c,wid)
+        try:m=json.loads(row['meta'] or '{}')
+        except ValueError:m={}
+        m.update(season=1,episode=n)
+        file_under_sendung(c,row,m,source,name,grouping='part',reason=MULTIPART_REASON.format(n=n,name=name,total=total[name]))
+        done+=1
+    return done
 
 def file_under_sendung(c,row,m,source,fmt,grouping=None,reason=None):
     """File one offer's work as contribution of the Sendung ``fmt`` (state 'format', provider 'Sendung')."""

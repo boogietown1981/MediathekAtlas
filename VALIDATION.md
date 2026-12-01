@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.236 – Mehrteiler und Korrektur BEFUND-06235 (1. Dezember 2026)
+- Automatisch: tests/test_v06235.py angepasst (Brokenwood mit Reihenfilm-Markierung wird Folge), tests/test_v06236.py (Nils Holgersson aus den echten Beschreibungen: ein Mehrteiler, Teile 1–4, zweiter Lauf 0; nicht bei nur zwei Teilen, Lücke, abweichender Laufzeit, zu großem Abstand, fehlendem gemeinsamen Namen, Sendungsthema, erkannten Werken), gesamte Suite, Node- und Browsertests. Am Mac: probe_06236_filmteile.py, PRUEFLISTE in releases/0.6.236.
+
 ## 0.6.235 – Korrektur Mac-Befund 0.6.234 (1. Dezember 2026)
 - Automatisch: tests/test_v06235.py (Brokenwood-Folgen werden Folgen mit Folgentitel, zweiter Lauf 0, Altfall Mordshunger unberührt; Toni Costa ohne Serienwerke, Bremerhaven-Krimi mit Reihenfilm-Markierung, Annika Bengtzon mit erkanntem Film, Neu in unserer Familie mit 2 Serienwerken bleiben Filme; film_shaped/unknown_role unverändert; classify_unknown in beide Richtungen), gesamte Suite, Node- und Browsertests. Am Mac: probe_06235_filmteile.py, PRUEFLISTE in releases/0.6.235.
 

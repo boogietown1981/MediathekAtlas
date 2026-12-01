@@ -1,5 +1,5 @@
-"""0.6.235 – BEFUND-06234: „Folgentitel | Reihe“ ist nur eine Folge, wenn die Reihe als Serie belegt ist (pipe_series: ≥ 3 erkannte
-Serienwerke mit Datenbank-Kennung, keine Reihenfilm-Markierung, kein Film des Themas erkannt). Brokenwood-Folgen werden Folgen;
+"""0.6.235/0.6.236 – BEFUND-06234/06235: „Folgentitel | Reihe“ ist nur eine Folge, wenn die Reihe als Serie belegt ist (pipe_series: ≥ 3 erkannte
+Serienwerke mit Datenbank-Kennung – Reihenfilm-Markierung egal –, kein Film des Themas erkannt). Brokenwood-Folgen werden Folgen;
 Toni Costa, Neu in unserer Familie, Bremerhaven-Krimi, Annika Bengtzon bleiben Filme; Altfälle anderer Regeln bleiben unberührt."""
 import json
 import sqlite3
@@ -42,7 +42,9 @@ class Base(unittest.TestCase):
 
 class PipeSeries(Base):
     def test_brokenwood(self):
-        self.series(BW)
+        # 0.6.236 (BEFUND-06235): die meisten Brokenwood-Serienwerke tragen selbst die Reihenfilm-Markierung
+        self.series(BW, n=2)
+        self.series(BW, n=3, extra={'series_film': 1, 'reihe_episode': True})
         a = self.work('Der letzte Wille | Brokenwood – Mord in Neuseeland', BW)
         b = self.work('Tödliche Niederlage | Brokenwood – Mord in Neuseeland (5)', BW)
         other = self.work('Mordshunger (1/4)', 'Mordshunger')        # Altfall anderer Regel: unberührt
@@ -58,8 +60,7 @@ class PipeSeries(Base):
     def test_film_series_stay(self):
         # Reihe ohne Serienwerke (Toni Costa)
         self.work('Der rote Regen | Toni Costa – Kommissar auf Ibiza', 'Toni Costa - Kommissar auf Ibiza')
-        # Reihe mit Reihenfilm-Markierung (Bremerhaven-Krimi)
-        self.series('Der Bremerhaven-Krimi', extra={'series_film': 1})
+        # Reihe ohne erkannte Serienwerke (Bremerhaven-Krimi)
         self.work('Geschäft mit dem Tod | Der Bremerhaven-Krimi', 'Der Bremerhaven-Krimi')
         # ein Werk des Themas schon als Film erkannt (Annika Bengtzon)
         self.series('Ein Fall für Annika Bengtzon')

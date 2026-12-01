@@ -198,6 +198,18 @@ class Service:
         if done is None:return None
         if done[0]:diagnostics.event('catalog_pipe_episodes_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
         return done[0]
+    def file_multipart_parts(self):
+        """0.6.236: „1. …“ – „n. …“ unter einer Filmrubrik als Teile eines Mehrteilers (catalog.multipart_film_parts), bei jedem Start."""
+        try:
+            with self.db() as c:
+                parts=catalog.multipart_film_parts(c)
+                done=catalog.file_multipart_parts(c,parts) if parts else 0
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('multipart_v06236');return None
+        if done:
+            diagnostics.event('catalog_multipart_filed',works=done,names=sorted({p[1] for p in parts})[:20]);catalog.invalidate_listings()
+        return done
     def reseed_clip_films(self):
         """0.6.218, once: kurze Ausschnitte, die als Film-Werk erkannt waren (catalog.reseed_clip_films)."""
         with self.db() as c:
@@ -508,7 +520,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.reseed_clip_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
