@@ -1,3 +1,9 @@
+## 0.6.244 – Kachel-Lauf schneller (BEFUND-06243); auf 0.6.243
+- stale_guest_identity_moves: am Mac 42–48 s je Lauf auch ohne Zug. Die Gastgeber-Abfragen (GROUP BY title) ließen SQLite über work_type alle ~670k Serienwerke lesen; jetzt INDEXED BY work_listing (kind, show_key). Die Gesamtzählung je IMDb-Kennung läuft erst nach den billigen Prüfungen (Gastgeber, Endjahr, Sendejahr) und nur für die übrigen Kandidaten, mit Textvorfilter vor json_extract. Ergebnis unverändert (Tests 0.6.223/0.6.224/0.6.227/0.6.231).
+- Gemeinsame Kachel-Lesung (_series_tiles, am Mac 5–8,5 s je Lesung): neuer Index work_tile (show_key, topic, title, state, Anbieter-Ausdruck) für Serienwerke, angelegt in build_deferred_indexes nach dem Serverstart; die Lesung geht damit ohne Metadaten und ohne Sortierung (synthetisch 620k Werke: 1,1 → 0,3 s, Index +26 MB, Aufbau ~1,3 s). Ohne Index wie bisher. Anbieter-Ausdruck als verschachteltes CASE, damit kaputte Metadaten nie ein Schreiben abbrechen.
+- „Die langen großen Ferien“ (Doppelkachel 58): ein neues Werk mit Jahr 2015 bekommt einen eigenen show_key; sibling_tile_moves (20 min) und identity_tile_moves (6 h) führen es zurück – im Test belegt, keine Regel trennt es.
+- Tests: tests/test_v06244.py.
+
 ## 0.6.243 – Härtung Senderbilder (BEFUND-06242 S1/S2), Laufzeit je Abschnitt, NFS-Meldung; auf 0.6.242
 - S1: sender_images.allowed nur mit Standardport 443 („img.ardmediathek.de:8443“ → 404).
 - S2: Laden folgt Umleitungen nur zu den festen Sender-Bildservern (eigener Redirect-Handler, zusätzlich core.public_url); sonst kein Bild (Weiterleitung an die ursprüngliche Adresse wie bisher).

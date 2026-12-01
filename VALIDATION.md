@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.244 – Kachel-Lauf-Tempo (1. Dezember 2026)
+- Cloud: test_v06244 (Gastgeber-Abfragen über work_listing, keine Zählung ohne Kandidat, Kachel-Lesung mit/ohne work_tile gleich und ohne Sortierung, Index erst nach dem Serverstart, kaputte Metadaten brechen kein Schreiben ab, Ferien-Werk mit Jahr kehrt zurück), volle Suite, Node-, Klicktests; synthetische 620k-DB: Lesung 1,1 → 0,3 s, gleiche Kacheln.
+- Mac: catalog_tile_pass_seconds zweimal (nach Update und nach Neustart), Ereignis catalog_index_build bzw. Index work_tile vorhanden; Doppelkacheln/Reihenfilme unverändert.
+
 ## 0.6.243 – Härtung, Messung (1. Dezember 2026)
 - Cloud: test_v06243 (Port nur 443, Umleitungen nur zu Sender-Bildservern, Standard-Opener eingeschränkt, catalog_tile_pass_seconds mit allen Abschnitten, Dialog-Meldung), volle Suite, Node-, Klicktests.
 - Mac: S1/S2 wie in BEFUND-06242 erneut; Ereignis catalog_tile_pass_seconds im ersten Lauf (Werte je Abschnitt bitte in den Befund).

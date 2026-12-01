@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.244: schnellerer Kachel-Lauf
+Der regelmäßige Abgleich der Serienkacheln braucht deutlich weniger Zeit; dafür legt MediathekAtlas nach dem Start einmalig einen zusätzlichen Datenbank-Index an.
+
 ## Neu in 0.6.243: Sicherheit und Messung
 Senderbilder werden nur noch von den Bildservern der Sender auf dem Standardport geladen, auch bei Umleitungen. Der Kachel-Lauf protokolliert seine Dauer je Abschnitt.
 

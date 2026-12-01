@@ -4299,13 +4299,20 @@ def _series_tiles(c):
     """{show_key: {groups: {(Themenschlüssel, Titelschlüssel): Werke}, raw: {Themenschlüssel: {Themen}}, keys, states, db, works,
     manual}} über alle Serienwerke (eine Abfrage)."""
     tiles={}
+    # 0.6.244 (BEFUND-06243: Lesung 8,5 s am Mac): mit dem Index work_tile reicht ein Durchlauf über den Index, ohne die
+    # Metadaten jedes Serienwerks zu lesen und ohne Sortierung; ohne ihn (vor build_deferred_indexes) wie bisher
+    indexed=' INDEXED BY work_tile' if c.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='work_tile'").fetchone() else ''
     for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,"""+_TILE_PROVIDER_SQL+""",
-            COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
+            COUNT(*) FROM works"""+indexed+""" WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
         _tile_add(tiles,show,topic,title,state,prov,n,False)
     for show in list(tiles):_tile_derive(tiles,show)
     return tiles
 
-_TILE_PROVIDER_SQL="""CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END"""
+# 0.6.244: verschachteltes CASE (garantiert erst json_valid, dann json_extract), weil der Ausdruck jetzt auch im Index work_tile steht –
+# ein Fehler dort würde jedes Schreiben eines Werks mit kaputten Metadaten abbrechen
+_TILE_PROVIDER_SQL="""CASE WHEN json_valid(meta) THEN CASE WHEN COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END END"""
+# 0.6.244: Kachel-Lesung aus dem Index (show_key, topic, title, state, Anbieter) – Ausdruck genau wie in _series_tiles
+TILE_INDEX_SQL="CREATE INDEX IF NOT EXISTS work_tile ON works(show_key,topic,title,state,("+_TILE_PROVIDER_SQL+")) WHERE kind='series'"
 
 def _tile_add(tiles,show,topic,title,state,prov,n,derive=True):
     """Zählt n Werke (Thema, Titel, Zustand, Anbieter) in die Kachel show; n < 0 nimmt sie heraus (patch_tiles). Neben den
@@ -4850,23 +4857,18 @@ def stale_guest_identity_moves(c,now=None):
     per_ref={}
     for _,_,ref in rows:per_ref[ref]=per_ref.get(ref,0)+1
     rows=[r for r in rows if per_ref[r[2]]<TINY_DB_TILE]
-    small={};refs=sorted({r[2] for r in rows})
-    for start in range(0,len(refs),400):
-        part=refs[start:start+400]
-        for ref,total,confirmed in c.execute("""SELECT CAST(json_extract(meta,'$.reference_id') AS TEXT),COUNT(*),
-                TOTAL(state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) FROM works
-                WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.provider')='IMDb Offline'
-                AND CAST(json_extract(meta,'$.reference_id') AS TEXT) IN (%s) GROUP BY 1"""%','.join('?'*len(part)),part):
-            small[ref]=total<TINY_DB_TILE and not confirmed
-    rows=[r for r in rows if small.get(r[2])]
+    # 0.6.244 (BEFUND-06243: „stale“ 42–48 s je Kachel-Lauf auch ohne Zug): erst die billigen Prüfungen (Gastgeber über
+    # INDEXED BY work_listing statt work_type, das GROUP BY title verleitete SQLite zum Durchsuchen aller Serienwerke;
+    # Endjahr aus dem Archiv; Sendejahr), die teure Gesamtzählung je Kennung nur noch für die übrigen Kandidaten und
+    # mit Textvorfilter instr(meta,…) vor json_extract. Ergebnis unverändert.
     out=[];hosts={};ended={}
     marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
     for wid,show,ref in rows:
         if show not in hosts:
-            r=c.execute(("""SELECT title,COUNT(*) n FROM works WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
+            r=c.execute(("""SELECT title,COUNT(*) n FROM works INDEXED BY work_listing WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
                 AND COALESCE(json_extract(meta,'$.tile_guest'),0)=1) AND NOT (json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
                 AND COALESCE(json_extract(meta,'$.reference_id'),'')!='') GROUP BY title ORDER BY n DESC""")%marks,(show,*DATABASE_SERIES_PROVIDERS)).fetchall()
-            hosted=c.execute(("""SELECT COUNT(*) FROM works WHERE kind='series' AND show_key=? AND COALESCE(json_extract(meta,'$.tile_guest'),0)=0
+            hosted=c.execute(("""SELECT COUNT(*) FROM works INDEXED BY work_listing WHERE kind='series' AND show_key=? AND COALESCE(json_extract(meta,'$.tile_guest'),0)=0
                 AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''""")%marks,
                 (show,*DATABASE_SERIES_PROVIDERS)).fetchone()[0]
             hosts[show]=r[0][0] if r and not hosted and r[0][1]>=TOPIC_MAJORITY_MIN else None
@@ -4882,7 +4884,17 @@ def stale_guest_identity_moves(c,now=None):
         except (TypeError,ValueError,OverflowError,OSError):continue
         if aired<=end+1:continue
         out.append((wid,hosts[show],show,'IMDb Offline:'+str(ref)))
-    return out
+    # 0.6.227 (BEFUND-06226 K1): nur winzige Kennungen (< TINY_DB_TILE Werke insgesamt) ohne jede bestätigte Folge.
+    small={};refs=sorted({m[3].split(':',1)[1] for m in out})
+    for start in range(0,len(refs),50):
+        part=refs[start:start+50]
+        for ref,total,confirmed in c.execute("""SELECT CAST(json_extract(meta,'$.reference_id') AS TEXT),COUNT(*),
+                TOTAL(state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) FROM works
+                WHERE kind='series' AND (%s) AND json_valid(meta) AND json_extract(meta,'$.provider')='IMDb Offline'
+                AND CAST(json_extract(meta,'$.reference_id') AS TEXT) IN (%s) GROUP BY 1"""%(' OR '.join(['instr(meta,?)']*len(part)),
+                ','.join('?'*len(part))),(*part,*part)):
+            small[ref]=total<TINY_DB_TILE and not confirmed
+    return [m for m in out if small.get(m[3].split(':',1)[1])]
 
 def release_foreign_identity(c,moves,reason=None):
     """0.6.223: schreibt foreign_identity_moves/stale_guest_identity_moves: das Werk wird Beitrag der Sendung (wie seine Schwestern,
@@ -5971,6 +5983,10 @@ def build_deferred_indexes(connect,event=None,error=None):
         with connect() as c:c.execute(SERIES_FILM_INDEX_SQL)   # 0.6.137, < 1 s on 686k works
     except Exception as e:
         if error:error('catalog_series_film_index_failed',e,index='work_series_film')   # the list also works without it
+    try:
+        with connect() as c:c.execute(TILE_INDEX_SQL)   # 0.6.244, Kachel-Lesung ohne Metadaten; ~1 s auf 620k Werken
+    except Exception as e:
+        if error:error('catalog_tile_index_failed',e,index='work_tile')   # die Kachel-Läufe gehen auch ohne ihn
     with connect() as c:
         if index_ready(c):MAINTENANCE.update(phase='done');return True
     started=time.time();MAINTENANCE.clear()
