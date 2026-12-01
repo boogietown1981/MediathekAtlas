@@ -38,6 +38,12 @@ Einhängeordner. Nur SMB 2/3 (macOS spricht SMB1 nicht mehr an); NFS folgt in Sc
   Archivordner ist der GVfs-Pfad (``/run/user/<uid>/gvfs/smb-share:…``, aus ``gio info``). Freigabeliste mit ``smbclient -g -L``
   (Passwort über die Umgebung PASSWD, nie in der Befehlszeile) oder ``gio list``. Ohne GVfs (NAS, Server ohne Desktop):
   ``available()`` erklärt fstab/autofs bzw. die lokale Ordnerauswahl.
+
+0.6.240 – Schritt 3: NFS (macOS, Linux). Exporte über ``showmount -e`` (Rückfall: Pfad eintippen), keine Anmeldung (NFS
+prüft am Server die Adresse). macOS: ``mount_nfs -o nobrowse`` in den eigenen Ordner; lehnt das System das ohne
+Administratorrechte ab (Server verlangt privilegierte Ports), bindet der Finder-Weg (``mount volume "nfs://…"``) unter
+/Volumes ein. Linux: ``gio mount nfs://server/export`` (GVfs). Windows: Hinweis auf „Client für NFS“. Server-Suche
+zusätzlich nach ``_nfs._tcp``.
 """
 import json
 import os
@@ -444,15 +450,15 @@ def resolves(host, timeout=None):
     return None if addr is None else bool(addr)
 
 
-def _check_reachable(host):
+def _check_reachable(host, port=445):
     _REASON.pop(host, None)
-    if reachable(host):
+    if (reachable(host) if port == 445 else reachable(host, port)):
         return
     reason = _REASON.pop(host, None)
     # ein Name ohne Antwort (mDNS gibt auf) ist für den Nutzer ebenso „nicht gefunden“
     if reason == 'name' or (reason is None and not resolves(host)):
         raise ShareError('Servername „%s“ nicht gefunden – Schreibweise prüfen oder die IP-Adresse des Servers eingeben' % host)
-    raise ShareError('Server nicht erreichbar (keine Antwort auf Port 445 innerhalb von %d s)' % REACH_SECONDS)
+    raise ShareError('Server nicht erreichbar (keine Antwort auf Port %d innerhalb von %d s)' % (port, REACH_SECONDS))
 
 
 def shares(host, user='', guest=False, runner=None):
@@ -510,6 +516,9 @@ def _save(root, items):
     tmp = target.with_suffix('.json.partial')
     # nie ein Passwort: nur diese Felder
     keep = [{k: s.get(k) for k in ('id', 'host', 'share', 'user', 'guest', 'mountpoint', 'added')} for s in items]
+    for k, s_ in zip(keep, items):
+        if s_.get('protocol') == 'nfs':
+            k['protocol'] = 'nfs'
     tmp.write_text(json.dumps(keep, ensure_ascii=False, indent=1), encoding='utf-8')
     os.replace(tmp, target)
 
@@ -538,21 +547,28 @@ def mounted(path, timeout=None):
     return result[0] if result else None
 
 
-def mount(root, host, share, user='', guest=False, runner=None, now=None):
+def mount(root, host, share, user='', guest=False, runner=None, now=None, protocol='smb'):
     """Freigabe einbinden und merken; gibt den Eintrag zurück (``mountpoint`` = Archivordner)."""
-    ok, why = available()
+    nfs = protocol == 'nfs'
+    ok, why = available_nfs() if nfs else available()
     if not ok:
         raise ShareError(why)
-    host, share, user = clean_host(host), clean_share(share), clean_user(user)
+    if nfs:
+        host, share, user, guest = clean_host(host), clean_export(share), '', True
+    else:
+        host, share, user = clean_host(host), clean_share(share), clean_user(user)
     if not guest and not user:
         raise ShareError('Benutzername angeben – oder „Als Gast“ wählen')
-    point = _point_for(root, host, share)
+    point = _nfs_point_for(root, host, share) if nfs else _point_for(root, host, share)
     with _LOCK:
         items = load(root)
-        entry = next((s for s in items if s['host'].casefold() == host.casefold() and s['share'] == share), None)
+        entry = next((s for s in items if s['host'].casefold() == host.casefold() and s['share'] == share
+                      and (s.get('protocol') == 'nfs') == nfs), None)
         if entry is None:
-            entry = {'id': '%s/%s' % (host, share), 'host': host, 'share': share, 'user': user, 'guest': bool(guest),
-                     'mountpoint': str(point), 'added': int(now or time.time())}
+            entry = {'id': ('%s:%s' if nfs else '%s/%s') % (host, share), 'host': host, 'share': share, 'user': user,
+                     'guest': bool(guest), 'mountpoint': str(point), 'added': int(now or time.time())}
+            if nfs:
+                entry['protocol'] = 'nfs'
             items.append(entry)
         else:
             entry.update(user=user, guest=bool(guest))
@@ -561,7 +577,7 @@ def mount(root, host, share, user='', guest=False, runner=None, now=None):
         if found and str(found) != entry['mountpoint']:
             entry['mountpoint'] = str(found)
         _save(root, items)
-    _event('netshare_mounted', host=host, share=share, guest=bool(guest), system=_os())
+    _event('netshare_mounted', host=host, share=share, guest=bool(guest), system=_os(), protocol='nfs' if nfs else 'smb')
     return dict(entry, mounted=True)
 
 
@@ -596,6 +612,8 @@ def _accessible(path, timeout=None):
 
 def _attach(entry, point, runner):
     kind = _os()
+    if entry.get('protocol') == 'nfs':
+        return _nfs_attach(entry, point, runner)
     if kind != 'mac':
         state = _up(point)
         if state:
@@ -625,6 +643,15 @@ def _attach(entry, point, runner):
 def unmount(entry, runner=None):
     point = entry.get('mountpoint')
     kind = _os()
+    if entry.get('protocol') == 'nfs':
+        if kind == 'linux':
+            return _run(['gio', 'mount', '-u', nfs_uri(entry['host'], entry['share'])], runner).returncode == 0
+        if not point or mounted(point) is False:
+            return False
+        r = _run(['umount', str(point)], runner)
+        if r.returncode != 0:
+            r = _run(['diskutil', 'unmount', str(point)], runner)
+        return r.returncode == 0
     if kind == 'windows':
         r = _run(['net', 'use', unc_path(entry['host'], entry['share']), '/delete', '/y'], runner)
         return r.returncode == 0
@@ -670,6 +697,9 @@ def ensure(root, runner=None):
         return out
     for entry in items:
         point = Path(entry['mountpoint']) if _os() == 'mac' else entry['mountpoint']
+        if entry.get('protocol') == 'nfs' and not available_nfs()[0]:
+            out[entry['id']] = 'NFS auf diesem System nicht verfügbar'
+            continue
         state = _up(point)
         if state:
             out[entry['id']] = 'eingebunden'
@@ -696,7 +726,9 @@ def state(root):
     for s in load(root):
         state = _up(s['mountpoint'])
         items.append({**s, 'mounted': bool(state), 'hanging': state is None})
-    return {'available': ok, 'reason': why, 'shares': items, 'store': STORE_NAMES.get(_os(), STORE_NAMES['mac'])}
+    nfs_ok, nfs_why = available_nfs()
+    return {'available': ok, 'reason': why, 'shares': items, 'store': STORE_NAMES.get(_os(), STORE_NAMES['mac']),
+            'nfs': nfs_ok, 'nfs_reason': nfs_why}
 
 
 STORE_NAMES = {'mac': 'im Schlüsselbund des Macs', 'windows': 'in der Windows-Anmeldeinformationsverwaltung',
@@ -904,6 +936,141 @@ def _linux_attach(entry, point, runner):
     if not _accessible(found):
         raise ShareError('Eingebunden, aber der Ordner %s ist nicht lesbar' % found)
     return found
+
+
+# ---------------------------------------------------------------- NFS (0.6.240, Schritt 3)
+NFS_PORT = 2049
+NFS_SERVICE = '_nfs._tcp.local'
+_EXPORT = re.compile(r'^/[^\x00-\x1f"*?<>|\\]{0,250}$')
+
+
+def available_nfs(platform=None):
+    kind = _os(platform)
+    if kind == 'mac':
+        return True, ''
+    if kind == 'linux':
+        return available(platform)
+    if kind == 'windows':
+        return False, ('NFS unter Windows: die Windows-Funktion „Client für NFS“ einschalten, die Freigabe als Laufwerk verbinden '
+                       'und dann den Ordner auswählen – oder die Freigabe per SMB einbinden.')
+    return False, available(platform)[1]
+
+
+def clean_export(path):
+    text = str(path or '').strip()
+    if text and not text.startswith('/'):
+        text = '/' + text
+    text = re.sub(r'/{2,}', '/', text).rstrip('/') or '/'
+    if not _EXPORT.match(text) or any(p in ('.', '..') for p in text.split('/')):
+        raise ShareError('Ungültiger NFS-Export (z. B. /volume1/Filme)')
+    return text
+
+
+def nfs_uri(host, export):
+    import urllib.parse
+    return 'nfs://' + ('[%s]' % host if ':' in host else host) + urllib.parse.quote(export, safe='/')
+
+
+def parse_showmount(text):
+    """Exporte aus ``showmount -e``: erste Spalte jeder Zeile nach der Kopfzeile."""
+    out = []
+    for line in str(text or '').splitlines():
+        if not line.startswith('/'):
+            continue
+        m = re.match(r'^(/\S*(?:\s\S+)*?)\s{2,}\S', line.rstrip()) or re.match(r'^(/\S*)', line)
+        name = m.group(1).strip()
+        if name not in out:
+            out.append(name)
+    return out[:MAX_SHARES]
+
+
+def exports(host, runner=None):
+    """NFS-Exporte des Servers; leer, wenn showmount fehlt oder der Server sie nicht nennt (dann Pfad eintippen)."""
+    ok, why = available_nfs()
+    if not ok:
+        raise ShareError(why)
+    host = clean_host(host)
+    _check_reachable(host, NFS_PORT)
+    try:
+        r = _run(['showmount', '-e', host], runner)
+    except ShareError:
+        return []
+    if r.returncode != 0:
+        t = (r.stderr or r.stdout or '').lower()
+        if 'program not registered' in t or 'rpc' in t or 'timed out' in t:
+            return []
+        raise ShareError(_explain(r.stderr or r.stdout))
+    return parse_showmount(r.stdout)
+
+
+def _nfs_point_for(root, host, export):
+    if _os() == 'linux':
+        return '/run/user/%d/gvfs/nfs:host=%s,prefix=%s' % (os.getuid() if hasattr(os, 'getuid') else 0, host.lower(),
+                                                              export.replace('/', '%2F'))
+    return mountpoint_for(root, host, export.strip('/') or 'root')
+
+
+def parse_mount_table(text, host, export):
+    """macOS ``mount``: Einhängepunkt von „host:/export on /Volumes/X (nfs, …)“."""
+    for line in str(text or '').splitlines():
+        m = re.match(r'^(\S+?):(/\S*) on (.+?) \(nfs\b', line)
+        if m and m.group(1).casefold() == host.casefold() and m.group(2).rstrip('/') == export.rstrip('/'):
+            return m.group(3)
+    return None
+
+
+def _nfs_attach(entry, point, runner):
+    kind = _os()
+    host, export = entry['host'], entry['share']
+    state = mounted(point) if kind == 'mac' else _accessible(point)
+    if state:
+        return point
+    if state is None:
+        raise ShareError('Die Verbindung hängt – der Server antwortet nicht')
+    _check_reachable(host, NFS_PORT)
+    if kind == 'linux':
+        uri = nfs_uri(host, export)
+        r = _run(['gio', 'mount', uri], runner)
+        text = (r.stderr or '') + (r.stdout or '')
+        if r.returncode != 0 and 'already mounted' not in text.lower():
+            raise ShareError(_explain_nfs(text))
+        info = _run(['gio', 'info', uri], runner)
+        m = re.search(r'(?m)^local path:\s*(.+?)\s*$', info.stdout or '')
+        found = m.group(1) if m else point
+        if not _accessible(found):
+            raise ShareError('Eingebunden, aber der Ordner %s ist nicht lesbar' % found)
+        return found
+    # macOS: zuerst unsichtbar im eigenen Ordner, sonst Finder-Weg unter /Volumes
+    point = Path(point)
+    try:
+        point.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ShareError('Einhängeordner nicht anlegbar: %s' % e)
+    r = _run(['mount_nfs', '-o', 'nobrowse,soft,intr,rdonly', '%s:%s' % (host, export), str(point)], runner)
+    if r.returncode == 0 or mounted(point):
+        return point
+    first = (r.stderr or '') + (r.stdout or '')
+    script = 'mount volume "%s"' % nfs_uri(host, export).replace('"', '')
+    r2 = _run(['osascript', '-e', script], runner, timeout=60)
+    table = _run(['mount'], runner)
+    found = parse_mount_table(table.stdout, host, export)
+    if found:
+        try:
+            point.rmdir()
+        except OSError:
+            pass
+        return found
+    raise ShareError(_explain_nfs(first + '\n' + (r2.stderr or '')))
+
+
+def _explain_nfs(text):
+    t = str(text or '').lower()
+    if 'permission denied' in t or 'access denied' in t or 'not permitted' in t:
+        return ('Der NFS-Server lässt diesen Rechner nicht zu – am Server die Freigabe für die Adresse dieses Rechners erlauben '
+                '(Synology: „Verbindungen von nicht privilegierten Ports zulassen“)')
+    if 'no such file' in t or 'not found' in t or 'not exported' in t:
+        return 'Diesen Export gibt es auf dem Server nicht'
+    return _explain(text)
 
 
 def _event(name, **fields):

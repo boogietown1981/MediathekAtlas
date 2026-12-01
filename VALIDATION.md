@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.240 – NFS (1. Dezember 2026)
+- Cloud: test_v06240 (Export-Namen, showmount, mount-Tabelle, macOS nobrowse und Finder-Rückfall, Fehlertext privilegierte Ports, Linux gio, Windows-Hinweis, Server-Route), volle Suite, Node-, Klicktests.
+- NICHT ausgeführt: echter NFS-Server (macOS/Linux). Am Mac nur, wenn ein NFS-Export vorhanden ist (ITSO-Home?), sonst nur Dialog-Regression.
+
 ## 0.6.239 – Netzfreigaben Windows/Linux (1. Dezember 2026)
 - Kacheln: Formel-1-Fall (BEFUND-06238) als Test, scheitert mit 0.6.238, grün mit 0.6.239. Mac: probe_06238_kacheln.py erneut – weggefallen 0, neu wie 0.6.238 (10 Paare).
 - Cloud (Linux): test_v06239 (mDNS-Paket, Namenskompression, kaputte Pakete, Suche mit Ersatz-Socket; Windows: Anmeldeinformationsverwaltung, net view deutsch, net use ohne Passwort, Gast, Fehler 1219/53/1326, Trennen ohne Löschen, UNC als Ordner; Linux: secret-tool über Standardeingabe, gio mount/info/list, smbclient mit PASSWD in der Umgebung, fehlendes Passwort, Verfügbarkeit nur mit GVfs-Sitzung), macOS-Tests 0.6.214–0.6.217 unverändert grün; echte mDNS-Abfrage im Container ohne Absturz (keine Server).

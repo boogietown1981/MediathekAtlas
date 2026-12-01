@@ -1556,6 +1556,8 @@ def post_netshares_discover(self,path,d):
 def post_netshares_list(self,path,d):
     guest=d.get('guest') is True
     try:
+        # 0.6.240: NFS-Exporte (ohne Anmeldung)
+        if d.get('protocol')=='nfs':return self.send({'host':netshares.clean_host(d.get('host')),'shares':netshares.exports(d.get('host')),'protocol':'nfs'})
         if not guest and d.get('password'):netshares.save_login(d.get('host'),d.get('user'),str(d.get('password')))
         found=netshares.shares(d.get('host'),'' if guest else d.get('user'),guest)
     except ValueError as e:return self.send({'error':str(e)},400)
@@ -1565,7 +1567,7 @@ def post_netshares_list(self,path,d):
 def post_netshares_mount(self,path,d):
     guest=d.get('guest') is True
     try:
-        entry=netshares.mount(ROOT,d.get('host'),d.get('share'),'' if guest else d.get('user'),guest)
+        entry=netshares.mount(ROOT,d.get('host'),d.get('share'),'' if guest else d.get('user'),guest,protocol='nfs' if d.get('protocol')=='nfs' else 'smb')
         current=lokal.dirs(ROOT)
         folders=lokal.set_dirs(ROOT,current+([entry['mountpoint']] if entry['mountpoint'] not in current else []))
     except ValueError as e:return self.send({'error':str(e)},400)

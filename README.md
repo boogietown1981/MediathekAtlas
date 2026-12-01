@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.240: NFS-Freigaben
+Im Dialog „Netzfreigabe einbinden“ lässt sich jetzt auch NFS wählen (macOS, Linux mit GVfs) – Exporte werden angezeigt oder der Pfad eingetippt.
+
 ## Neu in 0.6.239: Netzfreigaben auch unter Windows und Linux
 „Netzfreigabe einbinden“ funktioniert jetzt auch unter Windows (Anmeldeinformationsverwaltung, UNC-Pfad) und unter Linux-Desktops mit GVfs (Schlüsselbund, gio mount). Auf NAS-Paketen bleibt die lokale Ordnerauswahl.
 

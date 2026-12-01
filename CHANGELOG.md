@@ -1,3 +1,9 @@
+## 0.6.240 – Netzfreigaben Schritt 3: NFS; auf 0.6.239
+- Dialog „Netzfreigabe einbinden“: Art SMB oder NFS. NFS ohne Anmeldung (der Server prüft die Adresse); Exporte über „showmount -e“ (Port 2049), sonst Pfad eintippen.
+- macOS: „mount_nfs -o nobrowse,soft,intr,rdonly“ in den eigenen Ordner; lehnt das System das ab (Server verlangt privilegierte Ports), Finder-Weg „mount volume nfs://…“ unter /Volumes (Einhängepunkt aus „mount“). Trennen löscht nie einen /Volumes-Ordner.
+- Linux (GVfs): „gio mount nfs://server/export“, Pfad aus „gio info“. Windows: Hinweis auf „Client für NFS“ bzw. SMB.
+- netshares.json merkt „protocol: nfs“; Einträge „server:/export“. Tests: tests/test_v06240.py.
+
 ## 0.6.239 – Netzfreigaben Schritt 2: Windows und Linux; Korrektur BEFUND-06238; auf 0.6.238 (nicht ausgegeben)
 - BEFUND-06238: ORF-„Formel 1“-Ausgaben (Rubrik-Thema mit Leerzeichen, verdichtet „formel1“) fielen aus der Ausgaben-Regel – die Rubrik-Eigenschaft der führenden Gruppe kommt jetzt aus den Original-Themen (_edition_lead). Test: test_v06238 test_rubric_topic_with_space_as_before.
 - Windows: Freigaben durchsuchen (mDNS), Freigabeliste (NetShareEnum, Rückfall „net view“), Zugangsdaten in der Windows-Anmeldeinformationsverwaltung (CredWriteW, nie in einer Befehlszeile), Verbinden mit „net use \\server\freigabe /persistent:no“ ohne Passwort; Archivordner ist der UNC-Pfad (ohne Laufwerksbuchstaben, ohne Administratorrechte). lokal: eine UNC-Freigabe gilt als Ordner, nicht als ganzes Laufwerk.

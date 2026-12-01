@@ -63,10 +63,11 @@ function renderShares(d){
  info=d||info;if(!list)return;list.replaceChildren();
  for(const s of info.shares||[]){
   const li=el('li',undefined,'lokal-folder'+(s.mounted?'':' lokal-folder-offline'));
-  li.append(el('strong','🖧 '+s.host+' / '+s.share));
-  li.append(el('span',' · '+(s.mounted?'verbunden':s.hanging?'Verbindung hängt – Server antwortet nicht':'nicht verbunden – wird in wenigen Minuten erneut verbunden')+' · '+(s.guest?'als Gast':'Benutzer '+(s.user||'')),'muted'));
+  const nfs=s.protocol==='nfs';
+  li.append(el('strong','🖧 '+s.host+(nfs?':'+s.share+' (NFS)':' / '+s.share)));
+  li.append(el('span',' · '+(s.mounted?'verbunden':s.hanging?'Verbindung hängt – Server antwortet nicht':'nicht verbunden – wird in wenigen Minuten erneut verbunden')+' · '+(nfs?'ohne Anmeldung':s.guest?'als Gast':'Benutzer '+(s.user||'')),'muted'));
   const rm=el('button','Trennen','lokal-folder-remove');rm.type='button';rm.title='Freigabe trennen und nicht mehr einlesen (Dateien bleiben unberührt)';
-  rm.onclick=()=>{if(!confirm('„'+s.host+' / '+s.share+'“ trennen und nicht mehr einlesen? Die Dateien auf dem Server bleiben unberührt.'))return;
+  rm.onclick=()=>{if(!confirm('„'+s.host+(nfs?':':' / ')+s.share+'“ trennen und nicht mehr einlesen? Die Dateien auf dem Server bleiben unberührt.'))return;
    busy(rm,async()=>{const r=await api('netshares-remove',{id:s.id});renderShares(r.netshares);window.AtlasLokal?.reload?.();notice('Freigabe getrennt.');});};
   li.append(rm);list.append(li);}}
 async function load(){try{renderShares(await api('netshares'));}catch(e){/* ältere Server */}}
@@ -76,7 +77,10 @@ function build(){
   '<div class="netshare-body"><p class="muted" id="ns-intro">Server im Netz suchen, anmelden, Freigabe wählen. MediathekAtlas verbindet sie als Netzlaufwerk (SMB) und hält sie verbunden.</p>'+
   '<div class="netshare-row"><button type="button" id="ns-search">Server suchen</button><span id="ns-servers" class="netshare-servers"></span></div>'+
   '<label>Server<input id="ns-host" autocomplete="off" spellcheck="false" placeholder="z. B. nas.local oder 192.168.1.10"></label>'+
-  '<label class="netshare-check"><input type="checkbox" id="ns-guest"> Als Gast (ohne Anmeldung)</label>'+
+  '<div class="netshare-row" role="radiogroup" aria-label="Art der Freigabe"><label class="netshare-check" title="Windows-, Mac- und NAS-Freigaben (empfohlen)"><input type="radio" name="ns-proto" id="ns-smb" value="smb" checked> SMB</label>'+
+  '<label class="netshare-check" id="ns-nfs-label" title="Unix-/NAS-Exporte ohne Anmeldung; der Server muss diesen Rechner zulassen"><input type="radio" name="ns-proto" id="ns-nfs" value="nfs"> NFS</label></div>'+
+  '<label class="netshare-check" id="ns-guest-label"><input type="checkbox" id="ns-guest"> Als Gast (ohne Anmeldung)</label>'+
+  '<label id="ns-export-label" hidden>Export (falls nicht in der Liste)<input id="ns-export" autocomplete="off" spellcheck="false" placeholder="z. B. /volume1/Filme"></label>'+
   '<div id="ns-login"><label>Benutzer<input id="ns-user" autocomplete="username" spellcheck="false"></label>'+
   '<label>Passwort<input id="ns-pass" type="password" autocomplete="current-password"></label>'+
   '<p class="muted" id="ns-store"></p></div>'+
@@ -87,7 +91,11 @@ function build(){
  const q=id=>dialog.querySelector('#'+id),status=t=>{q('ns-status').textContent=t;};
  let chosen='';
  for(const b of dialog.querySelectorAll('[data-close]'))b.onclick=()=>dialog.close();
- q('ns-guest').onchange=()=>{q('ns-login').hidden=q('ns-guest').checked;};
+ const nfs=()=>q('ns-nfs').checked;
+ const mode=()=>{q('ns-login').hidden=nfs()||q('ns-guest').checked;q('ns-guest-label').hidden=nfs();q('ns-export-label').hidden=!nfs();
+  q('ns-list').textContent=nfs()?'Exporte anzeigen':'Freigaben anzeigen';chosen='';q('ns-mount').disabled=!(nfs()&&q('ns-export').value.trim());q('ns-shares').replaceChildren();};
+ q('ns-guest').onchange=mode;q('ns-smb').onchange=mode;q('ns-nfs').onchange=mode;
+ q('ns-export').oninput=()=>{if(nfs()){chosen=q('ns-export').value.trim();for(const x of q('ns-shares').children)x.classList.remove('active');q('ns-mount').disabled=!chosen;}};
  q('ns-search').onclick=()=>busy(q('ns-search'),async()=>{
   status('Suche im Netz …');const r=await api('netshares-discover',{});const box=q('ns-servers');box.replaceChildren();
   for(const s of r.servers||[]){const b=el('button','🖧 '+s.name,'picker-root');b.type='button';b.title=s.host;b.onclick=()=>{q('ns-host').value=s.host;q('ns-user').focus();};box.append(b);}
@@ -95,16 +103,16 @@ function build(){
  q('ns-list').onclick=()=>busy(q('ns-list'),async()=>{
   chosen='';q('ns-mount').disabled=true;const box=q('ns-shares');box.replaceChildren();status('Frage den Server …');
   const guest=q('ns-guest').checked;
-  try{const r=await api('netshares-list',{host:q('ns-host').value,user:q('ns-user').value,password:guest?'':q('ns-pass').value,guest});
+  try{const r=nfs()?await api('netshares-list',{host:q('ns-host').value,protocol:'nfs'}):await api('netshares-list',{host:q('ns-host').value,user:q('ns-user').value,password:guest?'':q('ns-pass').value,guest});
    q('ns-pass').value='';   // nur einmal senden, danach liegt es im Schlüsselbund bzw. in der Anmeldeinformationsverwaltung
    for(const name of r.shares||[]){const b=el('button','📁 '+name,'picker-item picker-dir');b.type='button';b.setAttribute('role','option');
     b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=false;status('Freigabe: '+name);};
     b.ondblclick=()=>q('ns-mount').click();box.append(b);}
-   status((r.shares||[]).length?'Freigabe anklicken, dann „Einbinden“.':'Keine Freigaben sichtbar.');}
+   status((r.shares||[]).length?(nfs()?'Export anklicken, dann „Einbinden“.':'Freigabe anklicken, dann „Einbinden“.'):(nfs()?'Der Server nennt keine Exporte – Pfad oben eintippen.':'Keine Freigaben sichtbar.'));}
   catch(e){status(e.message);}});
  q('ns-mount').onclick=()=>busy(q('ns-mount'),async()=>{
   if(!chosen)return;status('Wird eingebunden …');const guest=q('ns-guest').checked;
-  try{const r=await api('netshares-mount',{host:q('ns-host').value,share:chosen,user:q('ns-user').value,guest});
+  try{const r=await api('netshares-mount',nfs()?{host:q('ns-host').value,share:chosen,protocol:'nfs'}:{host:q('ns-host').value,share:chosen,user:q('ns-user').value,guest});
    renderShares(r.netshares);dialog.close();window.AtlasLokal?.reload?.();window.AtlasUnified?.refresh?.();
    notice('„'+chosen+'“ eingebunden, Einlesen läuft im Hintergrund.');}
   catch(e){status(e.message);}});
@@ -113,6 +121,8 @@ btn.addEventListener('click',async()=>{
  await load();
  if(info.available===false){notice(info.reason||'Auf diesem System noch nicht möglich.');return;}
  if(!dialog)build();dialog.q('ns-status').textContent='';dialog.q('ns-shares').replaceChildren();dialog.q('ns-mount').disabled=true;
+ dialog.q('ns-nfs-label').hidden=info.nfs===false;dialog.q('ns-nfs-label').title=info.nfs===false?(info.nfs_reason||''):dialog.q('ns-nfs-label').title;
+ if(info.nfs===false&&dialog.q('ns-nfs').checked){dialog.q('ns-smb').checked=true;dialog.q('ns-smb').onchange();}
  dialog.q('ns-store').textContent='Das Passwort wird '+(info.store||'im Schlüsselbund des Systems')+' gespeichert, nicht in MediathekAtlas.';
  dialog.showModal();});
 const panel=$('lokal-archive-panel');
