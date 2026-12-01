@@ -238,6 +238,19 @@ FILM_SHORTEST=1200
 FILM_FEATURE=60*60   # 0.6.125: Spielfilmlänge
 NUMBERED_EPISODE=re.compile(r'^\s*\d{1,3}\.\s+(?!(?:Jänner|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)\S',re.I)
 SERIES_PARTS=re.compile(r'\(\s*(\d{1,3})\s*/\s*(\d{1,3})\s*\)')
+PIPE_EPISODE=re.compile(r'^\s*(.+?)\s+\|\s+(.+?)\s*(?:\(\s*\d{1,3}\s*\))?\s*$')
+
+def pipe_episode(title,topic):
+    """0.6.234: „Folgentitel | Reihe“ (ZDF/MediathekView: „Der letzte Wille | Brokenwood – Mord in Neuseeland“, „Tödliche Niederlage
+    | Brokenwood – Mord in Neuseeland (5)“), wobei die Reihe das Thema des Angebots ist (Schreibweise und Zähler egal) und das
+    Thema eine Sendung, keine Rubrik – eine Folge dieser Reihe, kein eigener Film. Reihenfilme (Tatort …) bleiben über
+    mark_series_films in der Filmliste."""
+    import metadata
+    m=PIPE_EPISODE.match(str(title or ''))
+    if not m or not topic or metadata.generic_topic(topic):return False
+    reihe=key(m.group(2));episode=key(m.group(1))
+    return bool(reihe) and reihe==key(topic) and bool(episode) and episode!=reihe
+
 def film_shaped(row,title,topic,desc):
     """0.6.123 (Björn 23.11.2026, Bildschirmfoto „Filme > Unbekannt“): a film word in the broadcaster's text made
     „10 vor 10 vom 02.06.2022“ (25 min), „18.00 Uhr (22.01.2019)“, „67. Nordische Filmtage starten in Lübeck“ (4 min)
@@ -255,6 +268,8 @@ def film_shaped(row,title,topic,desc):
     # n of m with m ≥ 3 is an episode of a series at any length; two-parters („Teil 1/2“, „(2)“) may still be films.
     parts=SERIES_PARTS.search(title)
     if parts and int(parts.group(2))>=3:return False
+    # 0.6.234 (BEFUND-06215: 7 Folgen „Der letzte Wille | Brokenwood – Mord in Neuseeland“ unter dem Thema der Reihe als Film/prüfen)
+    if pipe_episode(title,topic):return False
     if duration>=FILM_FEATURE:return True
     # 0.6.213 (Björn 1.12.2026, „ARD, ZDF & Co. → Filme“: „22. Rikkis Geheimnis“ aus „H2O - Plötzlich Meerjungfrau“, 23 min):
     # „NN. Titel“ unter dem Namen einer Sendung ist eine Folge dieser Sendung, kein Film. Unter Film-Rubriken
@@ -5103,6 +5118,8 @@ def unknown_role(source,topic_works):
     sendung=bool(topic) and key(topic) not in FORMAT_GENERIC and not metadata.generic_topic(topic)
     score,_=film_likelihood(source)
     feature=2400<=duration<=15000
+    # 0.6.234: „Folgentitel | Reihe“ unter dem Thema der Reihe ist eine Folge (Brokenwood), auch mit Filmwort im Text
+    if sendung and pipe_episode(title,topic):return 'contribution',topic
     # Explicit film evidence: film rubric/film word in the topic or "Spielfilm" in the broadcaster's text.
     if feature and (score>=2 or (FILM_TOPIC.search(topic) and duration>=3600)) and not DATED.search(title):
         return 'movie',''

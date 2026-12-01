@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.234 – Brokenwood-Folgen (1. Dezember 2026)
+- Automatisch: tests/test_v06234.py (drei Brokenwood-Schreibweisen sind Folgen, auch mit Filmwort; Rubrik-Thema, fremde Reihe, kein eigener Folgentitel und echte Filme bleiben Filme; einmaliger Neu-Seed ändert nur die Folge), gesamte Suite, Node- und Browsertests. Am Mac: probe_06234_filmteile.py, PRUEFLISTE in releases/0.6.234.
+
 ## 0.6.233 – Kachel-Lauf (1. Dezember 2026)
 - Automatisch: tests/test_v06233.py (nach jeder der acht Kachel-Regeln ist die eingetragene Lesung gleich einer frischen; leere Kachel fällt weg), test_v06228 angepasst, gesamte Suite, Node- und Browsertests. Synthetische DB (322k Serienwerke): eingetragene Lesung nach allen Regeln gleich der frischen. Am Mac: catalog_tile_rules_seconds und Dauer des Kachel-Laufs gegen 0.6.232 (59 s), PRUEFLISTE in releases/0.6.233.
 

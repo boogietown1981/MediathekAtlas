@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.234: Folgen statt Filme
+- Folgen wie „Der letzte Wille | Brokenwood – Mord in Neuseeland“ stehen nicht mehr einzeln unter Filme, sondern bei ihrer Serie.
+
 ## Neu in 0.6.233: schnellere Kachel-Pflege
 - Das Zusammenfassen doppelter Kacheln im Hintergrund braucht weniger Zeit.
 

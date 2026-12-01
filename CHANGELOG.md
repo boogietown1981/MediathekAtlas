@@ -1,3 +1,8 @@
+## 0.6.234 – Folgen „Titel | Reihe“ sind keine Filme (BEFUND-06215 Brokenwood); auf 0.6.233
+- Neu `catalog.pipe_episode`: ein Angebot „Folgentitel | Reihe“, dessen Reihe das Thema des Angebots ist (Schreibweise und Zähler wie „(5)“ egal, Thema eine Sendung, keine Rubrik), ist eine Folge dieser Reihe. `film_shaped` lehnt es als Film ab, `unknown_role` ordnet es als Folge der Reihe ein – auch mit Filmwort in der Beschreibung. Anlass: 7 Folgen „Der letzte Wille | Brokenwood – Mord in Neuseeland“ usw. als Film/prüfen ohne Kachel.
+- Einmalig (`reseed_pipe_episodes`, Merker film_seed_v06234): offene Film-Werke, die film_shaped jetzt ablehnt, bekommen ihren Sender-Seed neu und werden als Folge erkannt; Ereignis catalog_non_films_reseeded mit rule pipe_episode_v06234. Reihenfilme (Tatort …) bleiben über die Reihenfilm-Markierung in der Filmliste.
+- Vorschau-Probe werkzeuge/probe_06234_filmteile.py (Neu-Seed an Temp-Kopie; Datengrundlage KiKA „1. Der Aufbruch“ …). tests/test_v06234.py.
+
 ## 0.6.233 – Kachel-Lauf schneller (BEFUND-06232 L1); auf 0.6.232
 - Der Kachel-Lauf las nach jeder Regel, die etwas umgehängt hatte, alle Serienkacheln neu (je 1–4 s, bei acht Regeln die Hälfte des Laufs). Neu trägt `catalog.patch_tiles` die Züge einer Regel direkt in die gemeinsame Lesung ein (nur die bewegten Werke werden gelesen, gleiche Werkarten zusammengezählt); das Ergebnis gleicht einer frischen Lesung genau. Nur bei sehr vielen Zügen (> 3.000, erster Lauf nach einem Update) wird wie bisher neu gelesen, weil das dann schneller ist.
 - `_series_tiles` baut Schlüssel, Zustände und Themennamen einmal je Kachel am Ende statt je Zeile.
