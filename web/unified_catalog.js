@@ -315,11 +315,14 @@
     // 0.6.199 (Björn 30.11.): „Mehrere Dateien“ nur unter „Lokales Archiv“
     const multi=document.querySelector('#atlas-cross-collection option[value="mehrfach"]');
     if (multi) multi.hidden=source!=='lokal';
+    // 0.6.212 (Björn 1.12.): „NFO prüfen“ – NFO eines anderen Films oder keine NFO, nur unter „Lokales Archiv“
+    const nfo=document.querySelector('#atlas-cross-collection option[value="nfo"]');
+    if (nfo) nfo.hidden=source!=='lokal';
   }
   function activate(name) {
     if (!VALID_SOURCES.includes(name)) return;
     source=name;seriesKey='';seriesTitle='';offset=0;sequence++;
-    if (collection==='mehrfach'&&name!=='lokal') {collection='';if($('atlas-cross-collection'))$('atlas-cross-collection').value='';}
+    if ((collection==='mehrfach'||collection==='nfo')&&name!=='lokal') {collection='';if($('atlas-cross-collection'))$('atlas-cross-collection').value='';}
     $('discover').dataset.source=name;
     if (kind==='abos'&&name!=='youtube') kind='movies';
     $('atlas-source-content').hidden=false;
@@ -344,7 +347,8 @@
   // Mediathek rating in the same shape as the portal score (portal_reference.rating).
   function medScore(m) {
     const value=Number(m.rating);
-    if (m.rating==null || !Number.isFinite(value) || value<0 || value>10) return null;
+    // 0.6.212 (Björn 1.12.: „★ 0,0 TMDB“): 0 heißt bei TMDB „keine Stimmen“, keine Bewertung
+    if (m.rating==null || !Number.isFinite(value) || value<=0 || value>10) return null;
     const src=m.rating_source||(['OMDb','IMDb Offline'].includes(m.provider)?'IMDb':m.provider||'');
     return {value:Math.round(value*10)/10,source:src==='IMDb Offline'||src==='OMDb'?'IMDb':src,votes:m.votes||null};
   }

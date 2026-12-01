@@ -157,6 +157,28 @@ def _portal(root, source, item_id):
                          for v in it.get('versions') or [] if isinstance(v, dict) and v.get('id')]
         if it.get('version_label'):
             m['provider_facts'].append(['Datei', _text(it['version_label'], 120)])
+        # 0.6.212 (Björn 1.12.: Dateiangaben „gleich dort“ in den Kopfdaten, Dateiname immer sichtbar, Tonspuren per ffprobe,
+        # Schauspieler aus der NFO, falsche NFO erkennen und berichtigen)
+        f = it.get('file') or None
+        if f:
+            m['file'] = {k: f.get(k) for k in ('name', 'folder', 'relative', 'path', 'ext', 'size_label', 'label', 'reachable', 'problem')}
+        m['media'] = it.get('media') or None
+        if it.get('nfo_note'):
+            m['nfo_note'] = _text(it['nfo_note'], 300)
+        m['nfo'] = bool(it.get('nfo'))
+        people = it.get('people') or {}
+        if people.get('cast') and not m['cast']:
+            m['cast'] = [_text(p.get('name'), 120) for p in people['cast'] if isinstance(p, dict) and p.get('name')][:40]
+        m['cast_roles'] = {_text(p.get('name'), 120): _text(p.get('role'), 120) for p in people.get('cast') or []
+                           if isinstance(p, dict) and p.get('name') and p.get('role')}
+        for key in ('directors', 'writers'):
+            if people.get(key) and not m[key]:
+                m[key] = [_text(n, 120) for n in people[key]][:12]
+        for key, label in (('tagline', 'Leitsatz'), ('studio', 'Studio'), ('set', 'Filmreihe')):
+            if people.get(key):
+                m.setdefault('extra_facts', []).append([label, _text(people[key], 200)])
+        if not m.get('country') and people.get('country'):
+            m['country'] = _text(people['country'], 80)
     facts = m['provider_facts']
     if it.get('genre'):
         facts.append([PROVIDERS[source] + '-Genre', _text(it['genre'], 200)])
@@ -367,7 +389,8 @@ def _episode(source, e, series_poster=''):
             'year': _year(e.get('year')), 'summary': _text(e.get('summary') or e.get('description'), 1200),
             'poster': _https(e.get('poster')) or series_poster, 'playable': playable,
             'offline': bool(e.get('offline')) if source == 'youtube' else False if source in ('toggo', 'crunchyroll', 'dmax', 'filmfriend', 'dailyme', 'rtlplus') else (playable or night), 'night': night, 'protected': source == 'justwatch' and not playable and not night,
-            'web_url': _https(e.get('web_url')), 'badge': _text(e.get('badge'), 40)}
+            'web_url': _https(e.get('web_url')), 'badge': _text(e.get('badge'), 40),
+            'file_name': _text(e.get('file_name'), 240) if source == 'lokal' else ''}
 
 
 def _sort_episodes(rows):

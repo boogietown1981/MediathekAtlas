@@ -51,11 +51,13 @@ function castHeading(sec){const boxes=[...sec.querySelectorAll('.tv-person')],cr
 function castMore(sec,row,more){
  sec.querySelector('.tv-cast-more')?.remove();if(!more?.length)return;
  const add=list=>{for(const p of list){const c=castCard(p);if(p.crew)c.dataset.crew='1';row.append(c);}castHeading(sec);};
- const shown=row.querySelectorAll('.tv-person').length;
+ // 0.6.212 (Björn 1.12.: Abschnitt „Regie“ mit einer Person und „Weitere 40 anzeigen“ darüber): sind nur Regie-Karten da,
+ // erscheinen die ersten Schauspieler gleich; nur der Rest bleibt hinter dem Knopf
+ const before=row.querySelectorAll('.tv-person').length,shown=row.querySelectorAll('.tv-person:not([data-crew="1"])').length;
  if(!shown){add(more.slice(0,CAST_VISIBLE));more=more.slice(CAST_VISIBLE);}
  if(!more.length)return;
- const b=el('button',(shown?'Weitere ':'Alle ')+more.length+' anzeigen','tv-more tv-cast-more');b.title='Vollständige Besetzung laut TMDB';
- b.onclick=()=>{b.remove();add(more);};sec.querySelector('h2').after(b);
+ const b=el('button',(before?'Weitere ':'Alle ')+more.length+' anzeigen','tv-more tv-cast-more');b.title='Vollständige Besetzung laut TMDB';
+ b.onclick=()=>{b.remove();add(more);};row.after(b);
 }
 async function castPhotos(row,cast,context){
  const sec=row.closest('.tv-section-cast');
@@ -71,13 +73,15 @@ async function castPhotos(row,cast,context){
  if(sec){castMore(sec,row,d.more);if(row.childElementCount)sec.hidden=false;}
  if(sec&&d.error&&!Object.keys(d.photos||{}).length&&row.childElementCount)castNote(sec,'TMDB ist gerade nicht erreichbar. Fotos folgen beim nächsten Öffnen.');
 }
-function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,crew,image,castRef}){
+function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,crew,image,castRef,onPoster,posterTitle}){
  const art=image||artImage;
  const wrap=el('div',undefined,'tv-hero'),back=el('div',undefined,'tv-backdrop'),bg=art(meta.fanart||meta.poster,'');
  if(bg){if(!meta.fanart)back.classList.add('blurred');back.append(bg);}wrap.append(back);
  const top=el('div',undefined,'tv-topbar'),close=el('button',titleReturn==='portals'?'← Zurück zur Plattform':titleReturn==='discover'?'← Zurück zum Dashboard':'← Zurück','tv-back');close.onclick=()=>closeTitleView();top.append(close);wrap.append(top);
  const body=el('div',undefined,'tv-herobody'),cover=el('div',undefined,'tv-poster'),img=art(poster||meta.poster,'Poster: '+(meta.title||''));
  if(img)cover.append(img);else cover.append(el('span',/^Serie\b/.test(type)?'SERIE':/^Live/.test(type)?'LIVE':/^Folge/.test(type)?'FOLGE':'FILM'));
+ // 0.6.212 (Björn 1.12.2026: „mit einem Klick … auf das Bild“ den Film starten): das Cover spielt ab wie „▶ Abspielen“
+ if(typeof onPoster==='function'){cover.classList.add('playable');cover.style.position='relative';const b=el('button','▶','tv-tileplay route-local tv-posterplay');b.type='button';b.title=posterTitle||'Abspielen';b.setAttribute('aria-label',b.title+(meta.title?': '+meta.title:''));b.onclick=ev=>{ev.stopPropagation();onPoster();};cover.append(b);cover.title=b.title;cover.addEventListener('click',()=>onPoster());}
  const text=el('div',undefined,'tv-herotext');const h1=el('h1',undefined,'tv-title'),logo=meta.logo?artImage(meta.logo,meta.title||'Ohne Titel','tv-logo'):null;
  // Fanart.tv logo (0.5.56) replaces the plain title; the title stays as alt text and tooltip.
  if(logo){logo.onerror=()=>{logo.remove();h1.textContent=meta.title||'Ohne Titel';};logo.title=meta.title||'';h1.append(logo);}else h1.textContent=meta.title||'Ohne Titel';
@@ -94,7 +98,7 @@ function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,cr
  if(people.length||(ctx&&latestSettings?.tmdb_set)){const sec=el('section',undefined,'tv-section tv-section-cast');sec.append(el('h2','Besetzung'));const row=el('div',undefined,'tv-cast');for(const p of people){const c=castCard(p);if(p.crew)c.dataset.crew='1';row.append(c);}sec.append(row);castHeading(sec);sec.hidden=!people.length;out.push(sec);castPhotos(row,people,ctx);}
  return out;
 }
-function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r))return null;const s=el('span','★ '+r.toLocaleString('de-DE',{maximumFractionDigits:1}),'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
+function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r)||r<=0)return null;const s=el('span','★ '+r.toLocaleString('de-DE',{maximumFractionDigits:1}),'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
 function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const s=el('span',r.source.replace('Internet Movie Database','IMDb')+' '+r.value,'tv-chip');s.title='via OMDb';return s;});}
 function creditInfo(credits){return [['Regie',(credits.directors||[]).join(', ')],['Drehbuch',(credits.writers||[]).join(', ')]];}
 

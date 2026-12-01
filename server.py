@@ -1553,6 +1553,28 @@ def post_lokal_enrich(self,path,d):
     unified_index.invalidate(soft=True)
     return self.send(result)
 
+# 0.6.212 (Björn 1.12.2026): Ton- und Untertitelspuren einer lokalen Datei (ffprobe, zwischengespeichert)
+@ROUTES.get('/api/lokal-media')
+def get_lokal_media(self,path):
+    import lokal_details
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);item=q.get('id',[''])[0]
+    try:result=lokal_details.media(ROOT,item)
+    except ValueError as e:return self.send({'error':str(e)},404)
+    if not result.get('cached'):diagnostics.event('lokal_media_probed',audio=len(result.get('audio') or []),subtitles=len(result.get('subtitles') or []))
+    return self.send({**result,'rows':lokal_details.rows(result)})
+
+# 0.6.212 (Björn 1.12.2026: „die falschen NFO korrigieren … eine Möglichkeit, diese zu erkennen und zu korrigieren“): nur auf Klick
+@ROUTES.post('/api/lokal-nfo')
+def post_lokal_nfo(self,path,d):
+    import lokal_details
+    item=str(d.get('id',''))
+    result=lokal_details.write_nfo(ROOT,item)
+    try:
+        with SERVICE.provider_slots:lokal_enrichment.enrich(ROOT,item,settings(),force=True)
+    except Exception:pass
+    unified_index.invalidate(soft=True)
+    return self.send(result)
+
 @ROUTES.get('/api/kids-episodes')
 def get_kids_episodes(self,path):
     import watch_state

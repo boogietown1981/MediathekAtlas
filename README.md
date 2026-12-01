@@ -1,4 +1,9 @@
-# MediathekAtlas · 0.6.211
+# MediathekAtlas · 0.6.212
+
+## Neu in 0.6.212: Filmseite für lokale Filme, falsche NFO-Dateien erkennen und berichtigen
+- Beschreibt eine NFO-Datei einen anderen Film (z. B. „Marvel's The Avengers (2012).mp4“ mit der NFO von „Age of Ultron“ 2015), wird sie nicht mehr übernommen: Der Film erscheint unter dem Namen und Jahr der Datei und wird neu zugeordnet. Unter Lokales Archiv → Entdecken → „NFO prüfen“ stehen solche Filme und Filme ohne NFO; auf der Filmseite schreibt „NFO berichtigen“ bzw. „NFO anlegen“ eine neue NFO mit den erkannten Angaben (die alte bleibt als Sicherung daneben).
+- Filmseite: jede Angabe nur einmal; Dateiname, Ort und Format stehen oben; Bild, Ton- und Untertitelspuren (Sprache, Format, Kanäle) werden aus der Datei gelesen; ein Klick aufs Cover startet den Film; ist die Freigabe nicht eingehängt, steht das da (statt „Nur beim Anbieter abspielbar“).
+- Besetzung mit Rollen aus der NFO; sind nur Regie-Angaben da, erscheinen die Schauspieler trotzdem gleich. Dateiname auch je Fassung und je Folge.
 
 ## Neu in 0.6.211: Netzkino stabiler, Kinderecke nach Neustart schneller
 - Netzkino: kurzzeitige Fehler des Anbieters („PersistedQueryNotFound“) werden nach einer kurzen Pause wiederholt. Bricht ein Abgleich teilweise ab, behalten Filme ihre Kategorie, und „geändert“ zählt nur echte Änderungen.

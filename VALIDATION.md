@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.212 – Filmseite lokal, falsche NFO (1. Dezember 2026)
+- Automatisch: tests/test_v06212.py (drei NFO-Fälle vom M4, alter Abgleich verworfen, „NFO prüfen“, Dateiangaben/Erreichbarkeit, Spuren aus ffprobe echt und zwischengespeichert, NFO schreiben mit Sicherung, nur im Archivordner), tests/browser/lokal_filmseite.cjs (echter Server, Filmseite, Cover-Klick, Routen), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.212.
+
 ## 0.6.211 – Netzkino-Wiederholung, Kinderecke-Gedächtnis über Neustart (1. Dezember 2026)
 - Automatisch: tests/test_v06211.py (Netzkino-Wiederholung, Kategorie bei Teilabgleich, „geändert“), tests/test_v06211_kinder.py, gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.211.
 

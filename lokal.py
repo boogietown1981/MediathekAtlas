@@ -102,11 +102,14 @@ _PROGRESS = {}
 EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"), ('online_age', 'INTEGER'),
                  ('online_age_source', "TEXT NOT NULL DEFAULT ''"), ('online_poster', "TEXT NOT NULL DEFAULT ''"),
                  ('online_checked', 'REAL NOT NULL DEFAULT 0'), ('wiki_age', 'INTEGER'),
-                 ('local_poster', "TEXT NOT NULL DEFAULT ''"), ('nfo_mtime', 'REAL NOT NULL DEFAULT 0'))
+                 ('local_poster', "TEXT NOT NULL DEFAULT ''"), ('nfo_mtime', 'REAL NOT NULL DEFAULT 0'),
+                 ('nfo_note', "TEXT NOT NULL DEFAULT ''"), ('nfo_people', "TEXT NOT NULL DEFAULT ''"))   # 0.6.212: NFO eines anderen Films
 _MIGRATED = set()
 _MIGRATE_LOCK = threading.Lock()
-DESCRIBE_VERSION = '6193'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy)
+DESCRIBE_VERSION = '6212'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
+                                   # 0.6.212 NFO eines anderen Films)
 MULTI_FILE_COLLECTION = 'mehrfach'    # 0.6.199: Auswahl „Mehrere Dateien“ (nur Lokales Archiv)
+NFO_COLLECTION = 'nfo'               # 0.6.212: Auswahl „NFO prüfen“ (nur Lokales Archiv)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
 
 
@@ -412,6 +415,25 @@ def read_nfo(path):
                    for t in AGE_TAGS for el in node.iter(t)])
     if age:
         out['age'], out['age_source'] = age
+    # 0.6.212 (Björn 1.12.: „mehr Infos zu den Schauspielern und Regisseuren … nach dem Vorbild von Infuse oder Jellyfin“):
+    # Mitwirkende der NFO (Kodi/Jellyfin: <actor><name/><role/><thumb/></actor>, <director>, <credits>/<writer>)
+    cast = []
+    for actor in node.findall('actor')[:60]:
+        name = _text(actor, 'name')
+        if name:
+            cast.append({'name': name[:120], 'role': _text(actor, 'role')[:120],
+                         'thumb': (https_image(_text(actor, 'thumb')) or '')[:600]})
+    if cast:
+        out['cast'] = cast
+    for key, tags in (('directors', ('director',)), ('writers', ('credits', 'writer'))):
+        names = list(dict.fromkeys((e.text or '').strip()[:120] for t in tags for e in node.findall(t) if (e.text or '').strip()))
+        if names:
+            out[key] = names[:12]
+    for key in ('tagline', 'studio', 'country', 'set'):
+        value = _text(node, key) if key != 'set' else (_text(node.find('set'), 'name') if node.find('set') is not None
+                                                        and len(node.find('set')) else _text(node, 'set'))
+        if value:
+            out[key] = value[:200]
     seconds = node.find('fileinfo/streamdetails/video/durationinseconds')
     if seconds is not None and (seconds.text or '').strip().isdigit():
         out['seconds'] = int(seconds.text.strip())
@@ -526,12 +548,29 @@ def describe(path, single_in_folder=True):
                'title': nfo.get('title') or guess.get('title') or '', 'summary': nfo.get('plot', ''),
                'duration': nfo.get('seconds') or (nfo.get('runtime', 0) * 60) or None, 'nfo': bool(nfo or show)}
         return out
+    # 0.6.212 (Björn 1.12.: „Age of Ultron“ zweimal; Mac-Befund: „Marvel's The Avengers (2012).mp4“, „Ostwind (2017).mp4“ und
+    # „Rico, Oskar und die Tieferschatten - (2014)“ tragen NFO-Dateien eines anderen Films – Age of Ultron 2015, Ostwind 2013,
+    # Predator: Badlands 2025): widerspricht das Jahr im Dateinamen dem Jahr der NFO um mehr als ein Jahr, beschreibt die NFO
+    # einen anderen Film. Dann gelten Name und Jahr der Datei; Kennungen, Inhalt, Genres, Freigabe und Cover der NFO entfallen
+    # (der Abgleich sucht über den Dateinamen neu). Nur die gemessene Laufzeit der Datei aus der NFO bleibt.
+    if nfo and nfo.get('year') and guess.get('year') and abs(int(nfo['year']) - int(guess['year'])) > 1:
+        other = '%s (%s)' % (nfo.get('title') or nfo.get('originaltitle') or 'anderer Film', nfo['year'])
+        return {'kind': 'movie', 'title': guess['title'] or Path(path).stem, 'year': guess.get('year'), 'imdb_id': '',
+                'tmdb_id': '', 'genres': [], 'summary': '', 'poster': '', 'local_poster': '', 'duration': nfo.get('seconds') or None,
+                'age': None, 'nfo': False, 'nfo_note': 'NFO-Datei beschreibt einen anderen Film: %s – Angaben aus dem Dateinamen' % other[:160]}
     return {'kind': 'movie', 'title': nfo.get('title') or guess['title'] or Path(path).stem,
             'year': nfo.get('year') or guess.get('year'), 'imdb_id': nfo.get('imdb_id', ''), 'tmdb_id': nfo.get('tmdb_id', ''),
             'genres': nfo.get('genres') or [], 'summary': nfo.get('plot') or nfo.get('outline', ''),
             'poster': nfo.get('poster', ''), 'local_poster': local_poster(path, single_in_folder),
             'duration': nfo.get('seconds') or (nfo.get('runtime', 0) * 60) or None,
-            'age': (nfo['age'], nfo.get('age_source', '')) if nfo.get('age') is not None else None, 'nfo': bool(nfo)}
+            'age': (nfo['age'], nfo.get('age_source', '')) if nfo.get('age') is not None else None, 'nfo': bool(nfo),
+            'people': _people(nfo)}
+
+
+def _people(nfo):
+    """0.6.212: Mitwirkende und Zusatzangaben der NFO als JSON-Text für die Spalte nfo_people ('' ohne Angaben)."""
+    data = {k: nfo[k] for k in ('cast', 'directors', 'writers', 'tagline', 'studio', 'country', 'set') if nfo.get(k)}
+    return json.dumps(data, ensure_ascii=False) if data else ''
 
 
 # ------------------------------------------------------------------ Einlesen
@@ -749,15 +788,34 @@ def _store_item(db, folder, path, size, mtime, info, now):
                     info.get('show_local_poster', '')))
         return
     age = info.get('age') or (None, '')
+    _forget_identity(db, _hash('f', path), info)
     db.execute('''INSERT INTO lokal_items(id,kind,title,year,duration,genre,summary,poster,imdb_id,tmdb_id,nfo,path,folder,size,
-        mtime,state,seen,age,age_source,local_poster) VALUES(?,'movie',?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-        title=excluded.title,age=excluded.age,age_source=excluded.age_source,local_poster=excluded.local_poster,
+        mtime,state,seen,age,age_source,local_poster,nfo_note,nfo_people) VALUES(?,'movie',?,?,?,?,?,?,?,?,?,?,?,?,?,'ok',?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+        title=excluded.title,age=excluded.age,age_source=excluded.age_source,local_poster=excluded.local_poster,nfo_note=excluded.nfo_note,
+        nfo_people=excluded.nfo_people,
         year=excluded.year,duration=excluded.duration,genre=excluded.genre,summary=excluded.summary,poster=excluded.poster,
         imdb_id=excluded.imdb_id,tmdb_id=excluded.tmdb_id,nfo=excluded.nfo,size=excluded.size,mtime=excluded.mtime,
         state='ok',seen=excluded.seen''',
                (_hash('f', path), info['title'][:240], info.get('year'), info.get('duration'), ', '.join(info.get('genres') or []),
                 info.get('summary', '')[:4000], info.get('poster', ''), info.get('imdb_id', ''), info.get('tmdb_id', ''),
-                int(info.get('nfo', False)), path, folder, size, mtime, now, age[0], age[1], info.get('local_poster', '')))
+                int(info.get('nfo', False)), path, folder, size, mtime, now, age[0], age[1], info.get('local_poster', ''),
+                info.get('nfo_note', '')[:300], info.get('people', '')[:60000]))
+
+
+def _forget_identity(db, item_id, info):
+    """0.6.212: wechselt ein Film Titel, Jahr oder NFO-Kennung (NFO eines anderen Films erkannt, NFO ersetzt), gelten Abgleich,
+    nachgeladenes Cover und Online-Freigabe des alten Films nicht mehr – sonst zeigte die Kachel weiter dessen Cover und Bewertung."""
+    old = db.execute('SELECT title, year, imdb_id, tmdb_id FROM lokal_items WHERE id=?', (item_id,)).fetchone()
+    if not old or (old[0], old[1], old[2] or '', old[3] or '') == (info['title'][:240], info.get('year'), info.get('imdb_id', ''),
+                                                                    info.get('tmdb_id', '')):
+        return False
+    db.execute("UPDATE lokal_items SET online_poster='', online_age=NULL, online_age_source='', online_checked=0, wiki_age=NULL "
+               "WHERE id=?", (item_id,))
+    try:
+        db.execute('DELETE FROM lokal_reference_checks WHERE item_id=?', (item_id,))
+    except sqlite3.OperationalError:     # Abgleich-Tabelle noch nicht angelegt
+        pass
+    return True
 
 
 def _series(db, folder, now):
@@ -816,7 +874,8 @@ def _public(row):
     # zeigt kein „FSK n“ und die Kinderecke nimmt den Titel nicht von selbst auf (Warteliste der Elternansicht)
     if row['fsk'] is not None and 'US' in str(row.get('age_source') or ''):
         row['us_age'], row['fsk'] = row['fsk'], None
-    for key in ('age', 'online_age', 'online_age_source', 'online_poster', 'online_checked', 'wiki_age'):
+    row['file_name'] = os.path.basename(row.get('path') or '')     # 0.6.212 (Björn 1.12.): Dateiname immer sichtbar
+    for key in ('age', 'online_age', 'online_age_source', 'online_poster', 'online_checked', 'wiki_age', 'nfo_people'):
         row.pop(key, None)
     row['playable'] = 1 if row['kind'] in ('movie', 'episode') and row['state'] == 'ok' else 0
     row['offline_share'] = row['state'] == 'offline'
@@ -1139,7 +1198,10 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
             r.setdefault('version_label', version_label(r))
             r.pop('_facts', None)
     counts = portal_reference.facets(rows)
-    if collection == MULTI_FILE_COLLECTION:
+    if collection == NFO_COLLECTION:
+        # 0.6.212 (Björn 1.12.: falsche NFO erkennen und korrigieren): NFO eines anderen Films oder gar keine NFO
+        rows = [r for r in rows if (r.get('nfo_note') or not r.get('nfo')) and portal_reference.matches(r, genre)]
+    elif collection == MULTI_FILE_COLLECTION:
         # 0.6.199 (Björn 30.11.: „Filme mit mehr als einer Datei kennzeichnen“): nur Kacheln mit mehreren Dateien – zum Aufräumen
         rows = [r for r in rows if len(r.get('versions') or []) > 1 and portal_reference.matches(r, genre)]
     else:
@@ -1227,8 +1289,23 @@ def item(root, item_id):
     public = _public(row)
     if row['kind'] == 'episode' and parent:
         public['fsk'], public['age_source'] = base_public['fsk'], base_public['age_source']
-    if row['state'] == 'offline':
-        public['notes'] = ['Freigabe gerade nicht erreichbar: %s' % row['folder']]
+    # 0.6.212 (Björn 1.12.: „Freigabe gerade nicht erreichbar“ bei eingehängter Freigabe bzw. „Nur beim Anbieter abspielbar“):
+    # ob die Datei da ist, entscheidet ein Blick jetzt, nicht der Stand des letzten Einlesens
+    import lokal_details
+    public['file'] = lokal_details.file_facts(row, dirs(root)) if row['kind'] in ('movie', 'episode') else None
+    if public['file']:
+        public['playable'] = 1 if public['file']['reachable'] else 0
+        public['offline_share'] = not public['file']['reachable']
+        if public['file'].get('problem'):
+            public['notes'] = [public['file']['problem']]
+        try:
+            public['media'] = lokal_details.cached_media(root, item_id, row)
+        except Exception:
+            public['media'] = None
+    try:
+        public['people'] = json.loads(row.get('nfo_people') or '{}') if row['kind'] == 'movie' else {}
+    except ValueError:
+        public['people'] = {}
     return {'item': {**public, **summary, 'poster': public['poster'] or base_public['poster'] or summary.get('poster') or '', 'versions': versions,
                      'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
             'series': _public(parent) if parent else None, 'reference': report}

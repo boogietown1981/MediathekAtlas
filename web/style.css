@@ -138,6 +138,9 @@ body.title-open main>header{display:none}.clickable{cursor:pointer}.card h3.clic
 .tv-grid .tv-epdesc{-webkit-line-clamp:2;font-size:12.5px;line-height:1.45;margin:6px 0}
 .tv-grid .tv-epactions{gap:6px;margin-top:6px}.tv-grid .tv-epactions button,.tv-grid .tv-epactions .button{padding:6px 10px;font-size:11.5px}
 .tv-thumb.playable{cursor:pointer}
+/* 0.6.212: Cover der Filmseite spielt ab */
+.tv-poster.playable{cursor:pointer}.tv-poster .tv-posterplay{opacity:.85}.tv-poster.playable:hover .tv-posterplay,.tv-posterplay:focus-visible{opacity:1;background:#67e1bc;color:#0c2822;border-color:#67e1bc;transform:translate(-50%,-50%) scale(1.08)}
+.tv-filefacts dd{word-break:break-word}.lokal-version .lokal-file{display:block;font-size:12px;word-break:break-all}.tv-warn{color:#ffd27a}
 .tv-tileplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;color:#fff;background:#0c111acc;border:2px solid #ffffffb3;text-decoration:none;box-shadow:0 4px 18px #0008;transition:transform .15s,background .15s,color .15s}
 .tv-tileplay.route-local{border-color:#67e1bc}.tv-tileplay.route-provider{border-color:#ffd27a;font-size:23px}
 .tv-thumb.playable:hover .tv-tileplay,.tv-tileplay:focus-visible{background:#67e1bc;color:#0c2822;border-color:#67e1bc;transform:translate(-50%,-50%) scale(1.08)}

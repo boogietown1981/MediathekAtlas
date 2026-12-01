@@ -639,7 +639,7 @@ def page(root, db, kind='movies', query='', genre='', sort='title', collection='
     genre = str(genre or '').strip()[:80]
     sort = sort if sort in ('title', 'year') else 'title'
     # 0.6.199: „mehrfach“ (Mehrere Dateien) nur für das Lokale Archiv
-    collection = collection if collection in ('cinema', 'series') or (collection == 'mehrfach' and only == 'lokal') else ''
+    collection = collection if collection in ('cinema', 'series') or (collection in ('mehrfach', 'nfo') and only == 'lokal') else ''
     try:
         offset = max(0, min(int(offset), 10000000))
     except (TypeError, ValueError):

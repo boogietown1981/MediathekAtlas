@@ -101,6 +101,7 @@
     for (const v of m.versions) {
       const row = make('div', undefined, 'portal-title-job lokal-version' + (v.id === m.id ? ' current' : ''));
       const text = make('span', v.label + (v.duration ? ' · ' + mins(v.duration) : '')); text.title = v.file || '';
+      if (v.file) text.append(make('small', v.file, 'muted lokal-file'));     // 0.6.212: Dateiname je Fassung
       const b = button(v.id === m.id ? '▶ Abspielen' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '', () => play({...m, id: v.id}, label));
       b.disabled = !v.playable; if (!v.playable) b.title = 'Freigabe gerade nicht erreichbar';
       row.append(text, b); list.append(row);
@@ -149,6 +150,13 @@
   // "Erscheinungsjahr widersprüchlich" and the provider's access hints do not belong on a film page.
   // Both blocks stay available in one closed area "Technische Angaben" at the end of the page.
   const refName = p => p === 'IMDb Offline' ? 'IMDb' : (p || '');
+  const flat = v => (Array.isArray(v) ? v.map(x => x?.name || x) : [v]).map(x => String(x).trim().toLowerCase()).sort().join('|');
+  function shownInHead(m, key, v) {
+    if (key === 'rating') return typeof m.rating?.value === 'number' && Math.abs(Number(v) - m.rating.value) < 0.15;
+    if (key === 'genres') return true;          // Kategorien stehen oben (aus denselben Genres)
+    const head = {directors: m.directors, writers: m.writers, country: m.country}[key];
+    return head != null && head !== '' && flat(head) === flat(v);
+  }
   function referenceSection(m, host) {
     const sec = section('Abgleich mit IMDb, TVDB, TMDB, OMDb und Wikidata');
     const body = make('div');
@@ -157,6 +165,7 @@
       const meta = report.metadata || {}, src = report.field_sources || {}, dl = make('dl', undefined, 'tv-info');
       for (const [key, label] of [['genres', 'Genres'], ['rating', 'Bewertung'], ['directors', 'Regie'], ['writers', 'Drehbuch'], ['country', 'Land']]) {
         const v = meta[key]; if (v == null || v === '' || (Array.isArray(v) && !v.length) || !src[key] || src[key] === m.provider) continue;
+        if (shownInHead(m, key, v)) continue;     // 0.6.212: was oben steht, nicht ein zweites Mal
         dl.append(make('dt', label + ' · ' + refName(src[key])), make('dd', key === 'rating' ? v + ' / 10' : Array.isArray(v) ? v.map(x => x.name || x).join(', ') : String(v)));
       }
       if (dl.childElementCount) body.append(dl);
@@ -177,9 +186,12 @@
   function providerSection(m, host) {
     const sec = section('Angaben von ' + m.provider, 'portal-title-provider');
     const dl = make('dl', undefined, 'tv-info');
-    for (const [k, v] of m.provider_facts || []) if (v) dl.append(make('dt', k), make('dd', v));
+    // 0.6.212: Datei und Freigabe stehen beim lokalen Archiv schon oben
+    const dup = m.source === 'lokal' ? ['Datei', 'Altersfreigabe laut', 'Cover'] : [];
+    for (const [k, v] of m.provider_facts || []) if (v && !dup.includes(k)) dl.append(make('dt', k), make('dd', v));
+    if (m.source === 'lokal' && m.file?.path) dl.append(make('dt', 'Pfad'), make('dd', m.file.path));
     if (dl.childElementCount) sec.append(dl);
-    for (const n of m.notes || []) sec.append(make('p', n, 'muted'));
+    for (const n of m.notes || []) if (!(m.source === 'lokal' && n === m.file?.problem)) sec.append(make('p', n, 'muted'));
     if (m.source === 'netzkino' && m.kind !== 'series' && window.AtlasNetzkinoDetail?.open) {
       // Netzkino extras (yt-dlp cross-check, separately licensed file) stay in the expert view.
       sec.append(button('Netzkino-Expertenansicht (yt-dlp-Prüfung, separat lizenzierte Datei)', '', () => window.AtlasNetzkinoDetail.open(m.id)));
@@ -235,13 +247,53 @@
         if (off) acts.append(off);
         else if (e.protected) { const lock = window.AtlasOffline?.protectedNote(); if (lock) acts.append(lock); }
         acts.append(button('Details', '', () => open(m.source, e.id)));
-        const r = routeOf(e), meta = [mins(e.duration), e.year, e.badge].filter(Boolean).join(' · ');
+        const r = routeOf(e), meta = [mins(e.duration), e.year, e.badge, e.file_name].filter(Boolean).join(' · ');
         const node = window.episodeTile({image: image(e.poster || m.poster, ''), code: code || 'Folge', title: (Number.isInteger(e.episode) ? e.episode + '. ' : '') + (e.title || m.title),
           meta, desc: e.summary || '', actions: acts, route: r.route, play: playOf(e, label, r), watch: window.watchState?.(m.source + ':' + e.id, e.duration)});
         node.dataset.episode = e.id; tiles.push({node, e, label}); list.append(node);
       }
     }
     paintTabs(); paintRows();
+  }
+
+  function warnChip(text) { const s = make('span', text, 'tv-warn'); s.title = text; return s; }
+  // 0.6.212 (Björn 1.12.2026): Ton- und Untertitelspuren der Datei (ffprobe) statt „Tonspuren unbekannt“
+  function mediaRows(media) {
+    if (!media) return null;
+    const rows = [], track = (t, audio) => [t.label, t.codec + (audio && t.channels ? ' ' + t.channels : ''), t.title && !t.label.toLowerCase().includes(t.title.toLowerCase()) ? t.title : '',
+      t.default ? 'Standard' : '', t.forced ? 'erzwungen' : '', t.hearing_impaired ? 'für Hörgeschädigte' : '', t.visual_impaired ? 'Audiodeskription' : '', t.commentary ? 'Kommentar' : ''].filter(Boolean).join(' · ');
+    const v = media.video;
+    if (v) rows.push(['Bild', [v.width ? v.width + '×' + v.height : '', v.codec, v.hdr ? 'HDR' : '', v.fps ? String(v.fps).replace('.', ',') + ' fps' : ''].filter(Boolean).join(' · ')]);
+    rows.push(['Tonspuren', (media.audio || []).map(t => track(t, true)).join('; ') || 'keine']);
+    rows.push(['Untertitel', (media.subtitles || []).map(t => track(t, false)).join('; ') || 'keine in der Datei']);
+    return rows;
+  }
+  async function loadMedia(m, host, token) {
+    const dl = host.querySelector('.tv-info'); if (!dl) return;
+    const slot = [...dl.querySelectorAll('dt')].find(dt => dt.textContent === 'Tonspuren');
+    let rows;
+    try { rows = mediaRows(await window.api('lokal-media?' + new URLSearchParams({id: m.id}))); }
+    catch (e) { rows = [['Tonspuren', 'nicht lesbar: ' + e.message]]; }
+    if (token !== seq || !dl.isConnected || !rows) return;
+    const nodes = rows.flatMap(([k, v]) => [make('dt', k), make('dd', v)]);
+    if (slot) { const dd = slot.nextElementSibling; slot.replaceWith(...nodes); dd?.remove(); } else dl.append(...nodes);
+  }
+  // 0.6.212 (Björn 1.12.2026: „die falschen NFO korrigieren und in Zukunft … erkennen und korrigieren“): schreibt die NFO der Datei
+  // aus dem Abgleich – nur auf diesen Klick, die alte NFO bleibt als Sicherung daneben
+  function nfoButton(m) {
+    const fix = !!m.nfo_note, b = button(fix ? '✎ NFO berichtigen' : '✎ NFO anlegen', '', async () => {
+      const ok = m.reference?.status === 'candidate';
+      if (!ok) { window.notice?.('Erst „Erneut abgleichen“ (Technische Angaben): ohne eindeutige Zuordnung lässt sich keine NFO schreiben.', 'error'); return; }
+      const sel = (m.reference.references || []).find(r => r.eligible) || {};
+      if (!confirm((fix ? 'NFO-Datei berichtigen?' : 'NFO-Datei anlegen?') + '\n\nDatei: ' + (m.file?.name || '') + '\nNeue Angaben: ' + [sel.title, sel.year, sel.reference_id].filter(Boolean).join(' · ') +
+        (fix ? '\n\nDie bisherige NFO bleibt als Sicherung (….nfo.bak-Datum) im selben Ordner.' : ''))) return;
+      b.disabled = true;
+      try { const r = await window.api('lokal-nfo', {id: m.id}); window.notice?.('NFO geschrieben: ' + r.nfo + (r.backup ? ' · Sicherung: ' + r.backup : '')); open('lokal', m.id); }
+      catch (e) { window.notice?.('NFO nicht geschrieben: ' + e.message, 'error'); b.disabled = false; }
+    });
+    b.title = fix ? 'Die NFO-Datei beschreibt einen anderen Film. Schreibt eine neue NFO mit den Angaben aus dem Abgleich (Kodi/Jellyfin-Format).' :
+      'Legt eine NFO-Datei mit den Kennungen aus dem Abgleich an (Kodi/Jellyfin-Format), damit der Film später sofort zugeordnet ist.';
+    return b;
   }
 
   async function open(source, id) {
@@ -268,17 +320,36 @@
     }
     if (https(m.web_url) && (!m.playable || source === 'netzkino' || source === 'justwatch' || source === 'rakuten' || source === 'youtube' || source === 'joyn' || source === 'toggo' || source === 'crunchyroll' || source === 'plex' || source === 'servustv' || source === 'redbulltv' || source === 'dmax' || source === 'filmfriend' || source === 'dailyme' || source === 'rtlplus')) actions.push(link(src.external || 'Beim Anbieter ansehen', direct(source, m.web_url)));
     if (m.series?.id) actions.push(button('Zur Serie', '', () => open(source, m.series.id)));
+    if (source === 'lokal' && m.kind === 'movie' && (m.nfo_note || !m.nfo)) actions.push(nfoButton(m));
+    const lokal = source === 'lokal', problem = lokal && m.file && m.file.problem;
     const facts = [m.year ? String(m.year) : '', mins(m.duration), m.age_rating, ratingChip(m.rating), (m.categories || []).slice(0, 3).join(' · '),
+      // 0.6.212 (Björn 1.12.2026): eine lokale Datei ist nie „nur beim Anbieter“ – der Grund steht da (Freigabe nicht eingehängt …)
+      problem ? warnChip('⚠ ' + problem) : lokal && m.nfo_note ? warnChip('⚠ NFO passt nicht zur Datei') : lokal ? '' :
       !m.playable && m.kind !== 'series' ? (m.offline?.night ? 'Tagsüber nur beim Anbieter · nachts speicherbar' : m.protected ? '🔒 Kopiergeschützt · nur im JustWatch-Player' : m.source === 'toggo' ? '🔒 Kopiergeschützt · nur bei TOGGO' : m.source === 'crunchyroll' ? '🔒 Kopiergeschützt · nur bei Crunchyroll (Abo)' : m.source === 'rtlplus' ? '🔒 Kopiergeschützt · nur bei RTL+' : 'Nur beim Anbieter abspielbar') : ''];
     // 0.6.5: audio/subtitle languages with their evidence (languages.py); "Sprache" was the original language only
     const langRows = window.AtlasLanguages ? window.AtlasLanguages.rows(m.languages) : [];
     if (window.AtlasLanguages?.chip(m.languages)) facts.push(window.AtlasLanguages.chip(m.languages));
-    const info = [['Kategorien', (m.categories || []).join(', ')], ['Regie', (m.directors || []).join(', ')], ['Drehbuch', (m.writers || []).join(', ')],
-      ['Land', m.country], ...langRows, ...(langRows.some(r => r[0] === 'Originalsprache') ? [] : [['Originalsprache', m.language]]), ['Altersfreigabe', m.age_rating], ['Cover', m.cover_note], ['Anbieter', m.provider]];
+    // 0.6.212 (Björn 1.12.2026: „redundante Daten … fasse dies alles in den Kopfdaten zusammen“): jede Angabe nur einmal –
+    // Genres stehen in der Zeile darüber (hier nur, wenn es mehr als drei sind), Freigabe ebenso, der Anbieter steht über dem Titel
+    const cats = m.categories || [];
+    const fileRows = lokal && m.file ? [['Datei', m.file.name], ['Ort', m.file.folder + (m.file.relative ? '/' + m.file.relative : '')],
+      ['Format', m.file.label]] : [];
+    const media = lokal ? mediaRows(m.media) : null;
+    const info = [...(cats.length > 3 ? [['Kategorien', cats.join(', ')]] : []), ['Regie', (m.directors || []).join(', ')], ['Drehbuch', (m.writers || []).join(', ')],
+      ['Land', m.country], ...(m.extra_facts || []), ...fileRows, ...(lokal ? media || [['Tonspuren', 'werden gelesen …']] : langRows),
+      ...(langRows.some(r => r[0] === 'Originalsprache') || !m.language ? [] : [['Originalsprache', m.language]]),
+      ['NFO', lokal ? (m.nfo_note || (m.nfo ? '' : 'keine NFO-Datei')) : ''], ['Cover', m.cover_note],
+      ...(lokal ? [] : (m.age_rating && !facts.includes(m.age_rating) ? [['Altersfreigabe', m.age_rating]] : []))];
+    if (lokal && (m.versions || []).length > 1) info.push(['Dateien', m.versions.length + ' Fassungen – siehe unten']);
+    const roles = m.cast_roles || {};
+    const startable = m.kind !== 'series' && m.kind !== 'channel' && m.playable && SOURCES[source].play() !== null;
     host.replaceChildren(...hero({meta: {title: label, poster: m.poster || localArt(m.local_poster), fanart: m.fanart}, type: m.kind_label + ' · ' + m.provider, facts,
       overview: m.description, overviewHint: 'Keine Inhaltsangabe veröffentlicht.', actions, info,
-      cast: (m.cast || []).map(name => ({name})), crew: m.directors || [], image,
+      onPoster: startable ? () => play(m, label) : null, posterTitle: 'Abspielen',
+      cast: (m.cast || []).map(name => ({name, role: roles[name] || ''})), crew: m.directors || [], image,
       castRef: m.cast_ref && m.kind !== 'channel' ? {...m.cast_ref, kind: m.kind === 'episode' ? 'series' : m.kind, title: m.kind === 'episode' && m.series ? m.series.title : m.title, year: m.year} : null}));
+    if (lokal) host.querySelector('.tv-info')?.classList.add('tv-filefacts');
+    if (lokal && m.kind !== 'series' && !m.media && m.file?.reachable) loadMedia(m, host, token);
     if (m.kind === 'series') episodesSection(m, host);
     if (m.source === 'lokal' && (m.versions || []).length > 1) lokalVersions(m, label, host);
     if (m.offline?.allowed && m.kind !== 'series' && !m.offline.night) versionSection(m, host);
