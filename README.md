@@ -1,4 +1,8 @@
-# MediathekAtlas · 0.6.206
+# MediathekAtlas · 0.6.207
+
+## Neu in 0.6.207: Kachel-Zusammenführung wieder in Sekunden
+- Das Zusammenführen der Serienkacheln dauerte seit 0.6.206 mehrere Minuten und hielt die Erkennung auf; jetzt wieder Sekunden.
+- Im Leerlauf wiederholt es sich nur noch, wenn sich an den Serien etwas geändert hat.
 
 ## Neu in 0.6.206: Sendungseinträge ziehen mit
 - Bei „ZDFzeit“, „hallo deutschland“, „TRU DOKU“, „heute journal update“ und „das aktuelle sportstudio“ stehen jetzt auch die Sendungseinträge (Ausgaben ohne eigene Folge) in der gemeinsamen Kachel – vorher blieb dafür eine zweite Kachel.

@@ -342,6 +342,7 @@ class Service:
             if catalog.get_state(c,'topic_majority_v06198',False):return 0
         return self._topic_majority_pass('v06198')
     def _topic_majority_pass(self,label):
+        self._topic_pass_complete=False
         try:
             with self.db() as c:
                 moves=catalog.topic_majority_moves(c)
@@ -372,6 +373,7 @@ class Service:
             for _,m,_ in moves:names[m.get('title')]=names.get(m.get('title'),0)+1
             if label=='v06198':
                 with self.db() as c:catalog.set_state(c,'topic_majority_v06198',{'moved':done,'planned':len(moves),'at':time.time()})
+            self._topic_pass_complete=True
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('topic_majority_'+label);return 0
@@ -988,11 +990,21 @@ class Service:
                 first=not catalog.get_state(c,'topic_tiles_'+version.VERSION,False)
                 if not first and now-float(catalog.get_state(c,'topic_majority_idle_at',0) or 0)<self.TOPIC_MAJORITY_IDLE_SECONDS:return 0
                 catalog.set_state(c,'topic_majority_idle_at',now)
+                # 0.6.207 (BEFUND-06206: Lauf 3,5–6 min, alle 6 h): Wiederholung nur bei geänderten Eingaben (Serienwerke, IMDb-Archiv)
+                sig=[getattr(imdb_archive.ACTIVE,'updated',0)]+catalog.tile_inputs_signature(c)
+                if not first and catalog.get_state(c,'topic_majority_idle_sig',None)==sig:
+                    diagnostics.event('catalog_topic_majority_unchanged',run='idle');return 0
                 if first:catalog.set_state(c,'topic_tiles_'+version.VERSION,{'at':now})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             return 0
-        return self._topic_majority_pass('idle')
+        done=self._topic_majority_pass('idle')
+        if not getattr(self,'_topic_pass_complete',False):return done   # abgebrochen/belegt: nächstes Mal voll
+        try:
+            with self.db() as c:catalog.set_state(c,'topic_majority_idle_sig',[getattr(imdb_archive.ACTIVE,'updated',0)]+catalog.tile_inputs_signature(c))
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+        return done
     def pick(self,c,now=None):
         """User priority, bounded show completion, new work, then due retries.
 

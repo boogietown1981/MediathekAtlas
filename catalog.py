@@ -3392,7 +3392,7 @@ def topic_majority_moves(c,tiles=None):
                             AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
                             AND (state IN ('matched','manual') OR (state='identified' AND COALESCE(json_extract(meta,'$.episode_verified'),0)=1))""",
                             (topic,target,src['provider'],src['reference_id'])).fetchall():
-                        tiles.append((wid,target))
+                        tiles.add(wid,target)
                         moved=True
                     # 0.6.206: auch wenn die bestätigten Folgen schon (seit 0.6.202–0.6.205) in der Kachel stehen
                     if moved or c.execute("""SELECT 1 FROM works WHERE kind='series' AND topic=? AND show_key=? AND json_valid(meta)
@@ -3437,23 +3437,24 @@ def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles):
                 AND json_valid(meta) AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
                 AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
                 (topic,target,src['provider'],src['reference_id'])).fetchall():
-            if (wid,target) not in tiles:tiles.append((wid,target))
+            tiles.add(wid,target)
         _carry_tile(c,topic,src,target,tiles)
 
 def _carry_tile(c,topic,src,target,tiles):
     """0.6.206 (BEFUND-06205: ZDFzeit, hallo deutschland, heute journal update – die Sendungseinträge („format“) blieben unter der
     alten ZDF-Kachel, zwei Kacheln in der Oberfläche): die übrigen Werke der alten Kachel(n) der weichenden Kennung ziehen mit, wenn
     diese Kachel keine fremde Kennung hält – nur Werke desselben Themas (dieselbe Kennung unter anderem Thema bleibt, IAF)."""
-    olds=[r[0] for r in c.execute("""SELECT DISTINCT show_key FROM works WHERE kind='series' AND topic=? AND COALESCE(show_key,'')!='' AND show_key!=?
+    # 0.6.207 (BEFUND-06206: Kachel-Lauf 3,5–6 min): „+kind“ – sonst nimmt SQLite den Index work_listing(kind,…) und liest
+    # je Aufruf alle Serienwerke statt der des Themas
+    olds=[r[0] for r in c.execute("""SELECT DISTINCT show_key FROM works WHERE +kind='series' AND topic=? AND COALESCE(show_key,'')!='' AND show_key!=?
             AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
             (topic,target,src['provider'],str(src['reference_id'])))]
-    seen={w for w,_ in tiles}
     for show in olds:
         if c.execute("""SELECT 1 FROM works WHERE kind='series' AND show_key=? AND json_valid(meta)
                 AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' AND NOT (json_extract(meta,'$.provider')=?
                 AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?) LIMIT 1""",(show,src['provider'],str(src['reference_id']))).fetchone():continue
         for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=? AND topic=?",(show,topic)).fetchall():
-            if wid not in seen:tiles.append((wid,target));seen.add(wid)
+            if wid not in tiles.wids:tiles.add(wid,target)
 
 def row_meta(row):
     try:return json.loads(row['meta'] or '{}')
@@ -3598,9 +3599,30 @@ def identity_tile_moves(c):
                 out.append((wid,host))
     return out
 
+def tile_inputs_signature(c):
+    """0.6.207 (BEFUND-06206: der Leerlauf-Lauf „eine Sendung – eine Kennung“ + Kacheln wiederholte alle 6 h die volle Arbeit):
+    ein Lesedurchgang über die Serienwerke (Zahl, Zustände, Thema, Metadaten-Längen, show_key-Ziffern, verknüpft je Werk) als
+    Fingerabdruck der Eingaben. Gleicher Abdruck → nichts hat sich geändert, der Lauf kann entfallen."""
+    h="'0123456789abcdef'"
+    row=c.execute(("""SELECT COUNT(*),TOTAL(length(meta)),TOTAL(length(topic)),TOTAL(state='matched'),TOTAL(state='identified'),
+        TOTAL(state='manual'),TOTAL(state='format'),
+        TOTAL((instr(%s,substr(show_key,1,1))*16+instr(%s,substr(show_key,2,1))+instr(%s,substr(show_key,-1,1))*256+1)*(length(meta)%%997+1)),
+        TOTAL((instr(%s,substr(show_key,3,1))+1)*(length(topic)%%101+1))
+        FROM works WHERE kind='series'""")%(h,h,h,h)).fetchone()
+    return [float(x or 0) for x in row]
+
+class _Tiles(list):
+    """0.6.207 (BEFUND-06206): Liste der Kachel-Züge mit Mengen für die Doppelt-Prüfung – vorher je Prüfung ein Durchlauf über
+    die ganze Liste (quadratisch, Minuten bei vielen Zügen)."""
+    def __init__(self):
+        super().__init__();self.pairs=set();self.wids=set()
+    def add(self,wid,target):
+        if (wid,target) in self.pairs:return
+        self.pairs.add((wid,target));self.wids.add(wid);self.append((wid,target))
+
 def topic_tile_moves(c):
     """0.6.202: [(work id, show_key)] – bestätigte Folgen einer weichenden Kennung in die Kachel der führenden (read only)."""
-    tiles=[]
+    tiles=_Tiles()
     topic_majority_moves(c,tiles)
     return tiles
 

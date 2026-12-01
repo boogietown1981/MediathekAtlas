@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.207 – Kachel-Lauf wieder in Sekunden (1. Dezember 2026)
+- Automatisch: tests/test_v06207.py (Abfrageplan work_topic, 4.800 Kachel-Züge in Sekunden ohne Doppelte, Leerlauf nur bei Änderung, abgebrochener Lauf ohne Abdruck), gesamte Suite, Node- und Browsertests. Zeitmessung an synthetischer Groß-DB (CHANGELOG). Am Mac: PRUEFLISTE in releases/0.6.207.
+
 ## 0.6.206 – Sendungseinträge ziehen mit, Doppelkacheln wie die Oberfläche (1. Dezember 2026)
 - Automatisch: tests/test_v06206.py (Einträge der alten ZDF-Kachel ziehen mit, Weg nach 0.6.205, fremde Kennung bleibt, anderes Thema bleibt, zweiter Lauf still, Oberflächen-Zählung, Schlüssel je Version), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.206.
 
