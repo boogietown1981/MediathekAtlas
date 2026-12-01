@@ -360,6 +360,20 @@ class Service:
         with self.db() as c:
             if catalog.get_state(c,'topic_majority_v06198',False):return 0
         return self._topic_majority_pass('v06198')
+    def _release_foreign(self,moves,label):
+        """0.6.223: schreibt catalog.release_foreign_identity in Stücken; None bei Abbruch. 0.6.224 (BEFUND-06223 L1): Namen als
+        Liste [Sendung, Kennung, Werke] – Schlüssel mit „TMDB“/„TVDB“ schwärzt die Diagnose."""
+        freed=0
+        for start in range(0,len(moves),300):
+            with self.db() as c:freed+=catalog.release_foreign_identity(c,moves[start:start+300])
+            if self.stop.is_set():return None
+        if freed:
+            counts={}
+            for _,fmt,_,ident in moves:counts[(fmt,ident)]=counts.get((fmt,ident),0)+1
+            diagnostics.event('catalog_foreign_identity_released',works=freed,run=label,
+                              names=[[f,i,n] for (f,i),n in sorted(counts.items(),key=lambda x:-x[1])[:30]])
+            catalog.invalidate_listings()
+        return freed
     def _topic_majority_pass(self,label):
         self._topic_pass_complete=False
         try:
@@ -371,16 +385,8 @@ class Service:
                 if self.stop.is_set():return done
             # 0.6.223 (BEFUND-06222 R1/R2/Helix): fremde Kennungen lösen – familienfremde Werke unter einer Datenbank-Kennung und
             # Gäste mit lange beendeter IMDb-Reihe werden Beitrag ihrer gleichnamigen Sendung
-            with self.db() as c:foreign=catalog.foreign_identity_moves(c)+catalog.stale_guest_identity_moves(c)
-            freed=0
-            for start in range(0,len(foreign),300):
-                with self.db() as c:freed+=catalog.release_foreign_identity(c,foreign[start:start+300])
-                if self.stop.is_set():return done
-            if freed:
-                fnames={}
-                for _,fmt,_,ident in foreign:fnames['%s (%s)'%(fmt,ident)]=fnames.get('%s (%s)'%(fmt,ident),0)+1
-                diagnostics.event('catalog_foreign_identity_released',works=freed,run=label,names=dict(sorted(fnames.items(),key=lambda x:-x[1])[:30]))
-                catalog.invalidate_listings()
+            with self.db() as c:foreign=catalog.foreign_identity_moves(c)
+            if self._release_foreign(foreign,label) is None:return done
             # 0.6.216 (Brokenwood): verwaiste Gäste zuerst zurück zu ihrer Kennung; die Läufe unten setzen sie neu zu
             with self.db() as c:released=catalog.release_guests(c,catalog.orphan_guests(c))
             if released:diagnostics.event('catalog_orphan_guests_released',works=released,run=label)
@@ -406,6 +412,9 @@ class Service:
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiny[start:start+300])
                 if self.stop.is_set():return done
             tiles=tiles+same+eds+tiny
+            # 0.6.224 (BEFUND-06223 H1): Gäste mit lange beendeter IMDb-Reihe erst NACH den Kachel-Läufen, die sie zu Gästen machen
+            with self.db() as c:stale=catalog.stale_guest_identity_moves(c)
+            if self._release_foreign(stale,label) is None:return done
             if tiled:
                 tnames={}
                 with self.db() as c:

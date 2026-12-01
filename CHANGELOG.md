@@ -1,3 +1,10 @@
+## 0.6.224 – Nachbesserung BEFUND-06223 (V1, H1, L1); auf 0.6.223
+- V1: Die Serienvorlage weist ein Angebot einer anderen Senderfamilie nur noch ab, wenn diese Familie eine eigene gleichnamige Sendung ohne Datenbank-Kennung hat (≥ 3 Werke, `catalog.own_sister_sendung`; wie `foreign_identity_moves`). Koproduktionen und Übernahmen (Tatort ← SRF/ORF, nano ← ZDF, Sturm der Liebe ← ORF, Bergdoktor/Traumschiff/Dupin/ESC/Literaturclub/1000 Tricks …) behalten die Vorlage; abgewiesen bleiben gleichnamige fremde Sendungen (Rundschau, Puls, Reporter, Klartext …).
+- H1: `stale_guest_identity_moves` läuft nach den Kachel-Läufen, die die Gäste erst bilden (Helix, „Märchen“ tt11664260 schon im ersten Leerlauf nach dem Update).
+- L1: Ereignis `catalog_foreign_identity_released` mit Namen als Liste [Sendung, Kennung, Werke] – Schlüssel mit „TMDB“/„TVDB“ schwärzte die Diagnose.
+- Vorschau-Probe werkzeuge/probe_06224_vorlagen.py (abgewiesen / wieder erlaubt je Vorlage und Sender).
+- tests/test_v06224.py (Fälle aus der 56er-Vorschau).
+
 ## 0.6.223 – Erkennungsfehler BEFUND-06222 (R1 Rundschau, R2 Puls, Helix); auf 0.6.222
 - Eine Datenbank-Serienkennung gehört der Senderfamilie, die ihre Werke führt (Familien wie channel_fits). Gleichnamige Sendungen einer anderen Familie bekommen sie nicht mehr: Serienvorlage beim Import (`origin_meta`, nur für neue Angebote) und in der Erkennung (`series_template_candidate`) und Themen-Geschwister in `store_outcome` prüfen den Sender (`catalog.foreign_to_identity`). Die Themen-Mehrheit bleibt bewusst ohne Senderprüfung (Fiktion über ARD/ZDF/ORF/SRF, 0.6.210).
 - Heilung im Kachel-Lauf: `catalog.foreign_identity_moves` – ungeprüft erkannte Werke unter einer Kennung, deren Sender familienfremd ist (< 25 % der Werke, Kennung mit < 10 % bestätigten Folgen), werden Beitrag der gleichnamigen Sendung ihrer eigenen Familie (≥ 3 Werke ohne Datenbank-Kennung); ohne solche Sendung bleibt alles. Alte Kennung als `foreign_identity` in den Metadaten. Anlass: BR-„Rundschau“ 8 unter SRF-TVDB 323197 (R1), BR/ARD-„PULS“ 33 unter SRF-TMDB 206710 (R2). Ereignis `catalog_foreign_identity_released`.

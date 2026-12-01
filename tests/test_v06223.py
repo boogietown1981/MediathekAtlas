@@ -111,6 +111,7 @@ class NoForeignTemplate(Base):
     def setUp(self):
         super().setUp()
         self.put('s', SRF_TVDB, 20, 'Rundschau')
+        self.put('r', self.sendung('Rundschau'), 5, 'Rundschau', 'format', channel='BR')     # 0.6.224: BR-Sendung nötig
         self.c.execute('INSERT INTO series_templates VALUES(?,?,?,?)',
                        ('rundschau', 'TVDB', '323197', json.dumps(dict(SRF_TVDB, kind='series'))))
 
@@ -126,7 +127,7 @@ class NoForeignTemplate(Base):
 
     def test_import(self):
         catalog.ingest(self.c, [self.source('BR'), self.source('SRF')])
-        rows = {json.loads(r['payload'])['channel']: r['work_id'] for r in self.c.execute('SELECT * FROM offers WHERE id NOT LIKE ?', ('os%',))}
+        rows = {json.loads(r['payload'])['channel']: r['work_id'] for r in self.c.execute('SELECT * FROM offers WHERE id NOT LIKE ?', ('os%',)) if not r['id'].startswith('or')}
         self.assertNotEqual(self.meta(rows['BR']).get('reference_id'), '323197')
         self.assertNotEqual(self.row(rows['BR'])['state'], 'identified')
         self.assertEqual(self.meta(rows['SRF']).get('reference_id'), '323197')
@@ -188,7 +189,8 @@ class StaleGuest(Base):
 class Hooks(unittest.TestCase):
     def test_service(self):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn('catalog.foreign_identity_moves(c)+catalog.stale_guest_identity_moves(c)', src)
+        self.assertIn('catalog.foreign_identity_moves(c)', src)
+        self.assertIn('catalog.stale_guest_identity_moves(c)', src)
         self.assertIn('catalog_foreign_identity_released', src)
         self.assertIn('catalog.family_foreign(peer[\'lead_channel\'],home)', src)
 

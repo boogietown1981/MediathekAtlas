@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.224: Nachbesserung
+- Serien, die mehrere Sender gemeinsam zeigen (Tatort, Bergdoktor, Sturm der Liebe, nano …), werden bei neuen Folgen wieder sofort erkannt.
+
 ## Neu in 0.6.223: Sendungen mit fremder Kennung
 - Gleichnamige Sendungen verschiedener Sender (BR-„Rundschau“ und SRF-„Rundschau“, BR-„PULS“ und SRF-„Puls“) bekommen nicht mehr die Kennung der jeweils anderen.
 - Ausgaben einer Sendung, die einer längst beendeten Serie gleichen Namens zugeordnet waren (WDR-„Helix“), stehen wieder als Ausgaben der Sendung.

@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.224 – Nachbesserung Mac-Befund 0.6.223 (1. Dezember 2026)
+- Automatisch: tests/test_v06224.py (Vorlage bleibt für 10 Koproduktions-/Übernahme-Fälle der 56er-Vorschau; abgewiesen nur mit eigener gleichnamiger Sendung ≥ 3 Werke derselben Familie; Reihenfolge H1; Ereignisnamen L1), tests/test_v06223.py angepasst, gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06224_vorlagen.py, PRUEFLISTE in releases/0.6.224.
+
 ## 0.6.223 – Erkennungsfehler fremde Senderkennung (1. Dezember 2026)
 - Automatisch: tests/test_v06223.py (BR-Rundschau unter SRF-TVDB und BR/ARD-PULS unter SRF-TMDB werden Beitrag der eigenen Sendung, stabil; nicht ohne/zu kleine Schwester-Sendung, nicht bei echter Serie mit bestätigten Folgen, gemeinsamem Sender 3sat oder zu großem Anteil; Vorlage in Erkennung und Import nur für die eigene Familie, Werk-IDs beim zweiten Import gleich; Helix-Gäste mit beendeter IMDb-Reihe, nicht bei laufender/kürzlich beendeter Reihe oder ohne Archiv), gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06223_fremdkennung.py vor dem Start, PRUEFLISTE in releases/0.6.223.
 

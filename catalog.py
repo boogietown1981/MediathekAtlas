@@ -3608,11 +3608,31 @@ def identity_families(c,meta,cache=None):
     if cache is not None:cache[(show,provider,ref)]=out
     return out
 
+def own_sister_sendung(c,title,mine,cache=None):
+    """0.6.224: hat die Senderfamilie ``mine`` eine eigene gleichnamige Sendung ohne Datenbank-Kennung (Kachel des Namens ohne Jahr,
+    ≥ FOREIGN_SISTER_MIN Werke ihrer Sender)? show_key-Index."""
+    show=showkey({'title':title,'kind':'series'})
+    ck=('sister',show,tuple(sorted(mine)))
+    if cache is not None and ck in cache:return cache[ck]
+    n=0
+    for ch,k in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*) FROM works WHERE show_key=? AND kind='series' AND NOT (json_valid(meta)
+            AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='') GROUP BY 1"""
+            %','.join('?'*len(DATABASE_SERIES_PROVIDERS)),(show,*DATABASE_SERIES_PROVIDERS)):
+        if ch and channel_families(ch)&mine:n+=k
+    out=n>=FOREIGN_SISTER_MIN
+    if cache is not None:cache[ck]=out
+    return out
+
 def foreign_to_identity(c,channel,meta,cache=None):
-    """0.6.223: passt der Sender eines Angebots familienfremd nicht zur Kennung ``meta``?"""
+    """0.6.223: passt der Sender eines Angebots familienfremd nicht zur Kennung ``meta``?
+    0.6.224 (BEFUND-06223 V1: Tatort ← SRF/ORF, nano ← ZDF, Sturm der Liebe ← ORF, Bergdoktor ← SRF … wären abgewiesen worden):
+    fremd nur, wenn die eigene Familie außerdem eine gleichnamige Sendung ohne Datenbank-Kennung hat (BR-„Rundschau“, BR-„PULS“) –
+    wie bei foreign_identity_moves. Koproduktionen und Übernahmen behalten die Vorlage."""
     if not channel or (meta or {}).get('provider') not in DATABASE_SERIES_PROVIDERS:return False
-    if not channel_families(channel):return False
-    return family_foreign(str(channel).strip().lower(),identity_families(c,meta,cache))
+    mine=channel_families(channel)
+    if not mine:return False
+    if not family_foreign(str(channel).strip().lower(),identity_families(c,meta,cache)):return False
+    return own_sister_sendung(c,meta.get('title'),mine,cache)
 
 def prefer_topic_majority(c,recognized,source):
     """0.6.198, live path: an unverified series result joins the leading identity of the same name and topic. None otherwise."""
