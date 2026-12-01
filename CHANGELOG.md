@@ -1,3 +1,9 @@
+## 0.6.227 – Korrektur BEFUND-06226 (K1); auf 0.6.226
+- K1: `stale_guest_identity_moves` (Helix-Regel) nimmt nur noch winzigen IMDb-Kennungen (< 5 Werke insgesamt) ohne jede bestätigte Folge die Kennung (Helix, Märchen). „Reihe beendet, später gesendet“ allein ist kein Beleg – Wiederholungen sind normal. In 0.6.226 verloren so nach ended_db_tile_moves 192 Werke die Kennung, darunter echte Serien („Die langen großen Ferien“ 21, „Karen in Action“ 7). ended_db_tile_moves legt die Kacheln weiter zusammen, die Kennungen bleiben.
+- V2 aus 0.6.226 zurückgenommen: Senderkennungen (ARD/ZDF Mediathek) als Vorlage wieder nur für Sender ihrer Familie (die Minderheits-Ausnahme übernahm den alten Fehler Tagesgespräch BR ← SRF und half Kafka nicht).
+- Kachel-Lauf: ended_db_tile_moves und wikidata_tile_moves teilen eine Lesung der Serienkacheln.
+- Vorschau-Probe werkzeuge/probe_06227_kacheln.py (ended, wikidata, danach helix wie im Lauf). tests/test_v06227.py.
+
 ## 0.6.226 – BEFUND-06225 V2 und Doppelkacheln aus probe_06225_rest (178); auf 0.6.225
 - V2: Senderkennung (ARD/ZDF Mediathek) als Vorlage auch für eine andere Familie, die unter genau dieser Kennung schon als Minderheit (< 25 %) in der Kachel steht und keine eigene gleichnamige Sendung hat (Der Bergdoktor ZDF ← SRF, Kafka NDR ← ORF). Panorama ← ZDF (Mehrheit) und Prisma ← ORF mit eigener Sendung bleiben abgewiesen. `own_sister_sendung` zählt die Werke der Kennung selbst nicht mit.
 - Neue Kachel-Regel `catalog.ended_db_tile_moves`: eine Kachel aus genau einer IMDb-Serienkennung, deren Reihe seit über 5 Jahren beendet ist und deren Werke erst danach gesendet wurden, steht in der Ausgaben-Kachel derselben Sendung (Name, führendes Thema, Senderfamilie gleich), gleich welche größer ist. Anlass: SRF „Zur Nacht“, „Antenne“, „Schauplatz“, „myZambo“, „5GEGEN5“, „Zebra“, „Mainz bleibt Mainz“ …

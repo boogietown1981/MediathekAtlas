@@ -13,34 +13,6 @@ import catalog  # noqa: E402
 import test_v06223 as base  # noqa: E402
 
 
-class SenderTakeover(base.Base):
-    def test_bergdoktor_and_kafka(self):
-        for i, (title, prov, home, other, n) in enumerate((('Der Bergdoktor', 'ZDF Mediathek', 'ZDF', 'SRF', 8),
-                                                            ('Kafka', 'ARD Mediathek', 'NDR', 'ORF', 6))):
-            ident = {'title': title, 'provider': prov, 'reference_id': 'k%d' % i}
-            self.put('h%d' % i, ident, 120, title, channel=home)
-            self.assertTrue(catalog.foreign_to_identity(self.c, other, ident), title)
-            self.put('o%d' % i, ident, n, title, channel=other)
-            self.assertFalse(catalog.foreign_to_identity(self.c, other, ident), title)
-            self.c.execute('DELETE FROM series_templates')
-            self.c.execute('INSERT INTO series_templates VALUES(?,?,?,?)', (catalog.key(title), prov, ident['reference_id'], json.dumps(dict(ident, kind='series'))))
-            row = {'kind': 'unknown', 'meta': json.dumps({'title': 'Folge', 'kind': 'unknown'})}
-            src = {'channel': other, 'title': 'Folge %d' % i, 'topic': title, 'duration': 3000, 'description': 'x'}
-            self.assertEqual((catalog.series_template_candidate(self.c, row, src) or {}).get('reference_id'), 'k%d' % i)
-
-    def test_own_sendung_or_majority_rejected(self):
-        ident = {'title': 'Prisma', 'provider': 'ARD Mediathek', 'reference_id': 'hr'}
-        self.put('h', ident, 40, 'Prisma', channel='hr')
-        self.put('o', ident, 3, 'Prisma', channel='ORF')
-        self.assertFalse(catalog.foreign_to_identity(self.c, 'ORF', ident))
-        self.put('s', self.sendung('Prisma'), 5, 'Prisma', 'format', channel='ORF')        # eigene ORF-Sendung gleichen Namens
-        self.assertTrue(catalog.foreign_to_identity(self.c, 'ORF', ident))
-        pano = {'title': 'Panorama', 'provider': 'ARD Mediathek', 'reference_id': 'ndr'}
-        self.put('p', pano, 38, 'Panorama', channel='NDR')
-        self.put('z', pano, 77, 'Panorama', channel='ZDF')                                   # Mischkachel, ZDF in der Mehrheit
-        self.assertTrue(catalog.foreign_to_identity(self.c, 'ZDF', pano))
-
-
 class Archive:
     updated = 1
 

@@ -3651,14 +3651,9 @@ def foreign_to_identity(c,channel,meta,cache=None):
     if not mine:return False
     if provider in SENDER_PROVIDER_FAMILIES:
         if not meta.get('reference_id'):return False
-        if SENDER_PROVIDER_FAMILIES[provider] in mine:return False
-        # 0.6.226 (BEFUND-06225 V2: Der Bergdoktor ZDF ← SRF 8, Kafka NDR ← ORF 6): Übernahme, wenn die Familie unter der Kennung
-        # schon als Minderheit (< CHANNEL_SHARE) steht und keine eigene gleichnamige Sendung hat
-        chans=identity_channels(c,meta,cache)
-        total=sum(v[0] for v in chans.values())
-        n=sum(v[0] for k,v in chans.items() if channel_families(k)&mine)
-        if n and n<CHANNEL_SHARE*total and not own_sister_sendung(c,meta.get('title'),mine,cache,(provider,str(meta['reference_id']))):return False
-        return True
+        # 0.6.227 (BEFUND-06226): die Minderheits-Ausnahme aus 0.6.226 (V2) übernahm alte Erkennungsfehler (Tagesgespräch BR ← SRF 9)
+        # und half Kafka (ORF 32 %) nicht – zurückgenommen. Übernahmen fremder Sender werden ohne Vorlage normal gesucht.
+        return SENDER_PROVIDER_FAMILIES[provider] not in mine
     if provider not in DATABASE_SERIES_PROVIDERS:return False
     chans=identity_channels(c,meta,cache)
     fams=host_families({k:v[0] for k,v in chans.items()})
@@ -4325,6 +4320,21 @@ def stale_guest_identity_moves(c,now=None):
     rows=c.execute("""SELECT id,show_key,CAST(json_extract(meta,'$.reference_id') AS TEXT) FROM works WHERE kind='series' AND state='identified'
         AND json_valid(meta) AND COALESCE(json_extract(meta,'$.tile_guest'),0)=1 AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0
         AND json_extract(meta,'$.provider')='IMDb Offline'""").fetchall()
+    # 0.6.227 (BEFUND-06226 K1: „Die langen großen Ferien“ 21, „Karen in Action“ 7 – echte Serien, nur wiederholt – verloren die
+    # Kennung): „beendet und später gesendet“ allein belegt keine falsche Kennung. Nur winzige Kennungen (< TINY_DB_TILE Werke
+    # insgesamt) ohne jede bestätigte Folge – Helix (1), Märchen (1); Gäste aus ended_db_tile_moves (ganze Reihen) bleiben.
+    per_ref={}
+    for _,_,ref in rows:per_ref[ref]=per_ref.get(ref,0)+1
+    rows=[r for r in rows if per_ref[r[2]]<TINY_DB_TILE]
+    small={};refs=sorted({r[2] for r in rows})
+    for start in range(0,len(refs),400):
+        part=refs[start:start+400]
+        for ref,total,confirmed in c.execute("""SELECT CAST(json_extract(meta,'$.reference_id') AS TEXT),COUNT(*),
+                TOTAL(state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) FROM works
+                WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.provider')='IMDb Offline'
+                AND CAST(json_extract(meta,'$.reference_id') AS TEXT) IN (%s) GROUP BY 1"""%','.join('?'*len(part)),part):
+            small[ref]=total<TINY_DB_TILE and not confirmed
+    rows=[r for r in rows if small.get(r[2])]
     out=[];hosts={};ended={}
     marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
     for wid,show,ref in rows:

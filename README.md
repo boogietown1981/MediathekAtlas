@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.227: Korrektur
+- Wiederholte Serien behalten ihre Serieninformationen, wenn ihre Kachel mit der Sendung zusammengelegt wird.
+
 ## Neu in 0.6.226: weniger doppelte Sendungskacheln
 - Sendungen, die zusätzlich unter einer längst beendeten Datenbank-Reihe oder einer Wikidata-Angabe standen (z. B. „Zur Nacht“, „ENE MENE BU“), erscheinen als eine Kachel.
 - Übernahmen wie „Der Bergdoktor“ auf SRF werden bei neuen Folgen wieder sofort erkannt.

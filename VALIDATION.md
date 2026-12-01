@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.227 – Korrektur Mac-Befund 0.6.226 (1. Dezember 2026)
+- Automatisch: tests/test_v06227.py (ganze Reihe nach ended_db_tile_moves behält Kennung; identified-Gäste neben bestätigten Folgen behalten sie; Helix weiter gelöst; Tagesgespräch BR ← SRF abgewiesen), test_v06226 angepasst, gesamte Suite, Node- und Browsertests; Laufzeit foreign_identity_moves an synthetischer DB (322k Serienwerke) 3,4 s. Am Mac: probe_06227_kacheln.py, PRUEFLISTE in releases/0.6.227.
+
 ## 0.6.226 – V2 und Doppelkacheln (1. Dezember 2026)
 - Automatisch: tests/test_v06226.py (Bergdoktor/Kafka-Übernahme erlaubt, eigene Sendung/Mehrheit abgewiesen; beendete IMDb-Kachel in Ausgaben-Kachel, stabil gegen alle Kachel-Regeln, nicht bei laufender/kürzlich beendeter Reihe, ohne Archiv, manuell, familienfremd, anderem Thema; Wikidata-Kachel ENE MENE BU, familienfremd bleibt), test_v06225 angepasst, gesamte Suite, Node- und Browsertests. Am Mac: probe_06226_kacheln.py und probe_06225_vorlagen.py, PRUEFLISTE in releases/0.6.226.
 

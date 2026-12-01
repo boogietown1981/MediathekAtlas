@@ -412,7 +412,9 @@ class Service:
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiny[start:start+300])
                 if self.stop.is_set():return done
             # 0.6.226 (probe_06225_rest): Kachel einer lange beendeten IMDb-Reihe bzw. einer Wikidata-Kennung in die Ausgaben-Kachel
-            with self.db() as c:more=catalog.ended_db_tile_moves(c)+catalog.wikidata_tile_moves(c)
+            with self.db() as c:
+                fresh=catalog._series_tiles(c)        # 0.6.227: eine Lesung für beide Regeln (Kachel-Lauf 63 s)
+                more=catalog.ended_db_tile_moves(c,fresh)+catalog.wikidata_tile_moves(c,fresh)
             for start in range(0,len(more),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,more[start:start+300])
                 if self.stop.is_set():return done
