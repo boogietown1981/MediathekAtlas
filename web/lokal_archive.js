@@ -59,6 +59,8 @@ window.AtlasLokal={reload:load};
 const btn=$('lokal-archive-share'),list=$('lokal-netshares');
 if(!btn)return;
 let dialog=null,info={available:true,shares:[]};
+// 0.6.246: Liste/Einbinden warten bis 4 min (macOS-Abfrage zum Schlüsselbund bis 3 min, danach smbutil/mount_smbfs)
+const apiWait=async(path,data)=>{const r=await request(path,data,240000);const d=await r.json();if(!r.ok)throw Error(d.error||'Anfrage fehlgeschlagen');return d;};
 function renderShares(d){
  info=d||info;if(!list)return;list.replaceChildren();
  for(const s of info.shares||[]){
@@ -103,9 +105,11 @@ function build(){
   for(const s of r.servers||[]){const b=el('button','🖧 '+s.name,'picker-root');b.type='button';b.title=s.host;b.onclick=()=>{q('ns-host').value=s.host;q('ns-user').focus();};box.append(b);}
   status((r.servers||[]).length?'Server anklicken oder Namen eintippen.':'Kein Server gefunden – Namen oder IP-Adresse eintippen.');});
  q('ns-list').onclick=()=>busy(q('ns-list'),async()=>{
-  chosen='';q('ns-mount').disabled=true;const box=q('ns-shares');box.replaceChildren();status('Frage den Server …');
+  chosen='';q('ns-mount').disabled=true;const box=q('ns-shares');box.replaceChildren();
   const guest=q('ns-guest').checked;
-  try{const r=nfs()?await api('netshares-list',{host:q('ns-host').value,protocol:'nfs'}):await api('netshares-list',{host:q('ns-host').value,user:q('ns-user').value,password:guest?'':q('ns-pass').value,guest});
+  // 0.6.246: macOS kann beim Speichern im Schlüsselbund nachfragen – die App wartet darauf
+  status(!nfs()&&!guest&&q('ns-pass').value&&info.system==='mac'?'Frage den Server … Fragt macOS nach dem Schlüsselbund, bitte mit dem Anmeldepasswort des Macs bestätigen.':'Frage den Server …');
+  try{const r=nfs()?await api('netshares-list',{host:q('ns-host').value,protocol:'nfs'}):await apiWait('netshares-list',{host:q('ns-host').value,user:q('ns-user').value,password:guest?'':q('ns-pass').value,guest});
    q('ns-pass').value='';   // nur einmal senden, danach liegt es im Schlüsselbund bzw. in der Anmeldeinformationsverwaltung
    for(const name of r.shares||[]){const b=el('button','📁 '+name,'picker-item picker-dir');b.type='button';b.setAttribute('role','option');
     b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=false;status('Freigabe: '+name);};
@@ -115,7 +119,7 @@ function build(){
   catch(e){status(e.message);}});
  q('ns-mount').onclick=()=>busy(q('ns-mount'),async()=>{
   if(!chosen)return;status('Wird eingebunden …');const guest=q('ns-guest').checked;
-  try{const r=await api('netshares-mount',nfs()?{host:q('ns-host').value,share:chosen,protocol:'nfs'}:{host:q('ns-host').value,share:chosen,user:q('ns-user').value,guest});
+  try{const r=await apiWait('netshares-mount',nfs()?{host:q('ns-host').value,share:chosen,protocol:'nfs'}:{host:q('ns-host').value,share:chosen,user:q('ns-user').value,guest});
    renderShares(r.netshares);dialog.close();window.AtlasLokal?.reload?.();window.AtlasUnified?.refresh?.();
    notice('„'+chosen+'“ eingebunden, Einlesen läuft im Hintergrund.');}
   catch(e){status(e.message);}});

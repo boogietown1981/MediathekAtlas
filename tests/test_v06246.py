@@ -104,5 +104,78 @@ class Archive(base.Base):
         c.close()
 
 
+class KeychainPrompt(unittest.TestCase):
+    """Björn 1.12. 19:04 (0.6.245): „security möchte die Zugriffsrechte des Objekts ‚192.168.1.14 (MediathekAtlas)‘ ändern“ –
+    danach „Zugangsdaten konnten nicht im Schlüsselbund gespeichert werden“."""
+    def setUp(self):
+        import netshares
+        self.ns = netshares
+        for p in (mock.patch.object(netshares, 'PLATFORM', 'darwin'), mock.patch('diagnostics.register_secrets')):
+            p.start();self.addCleanup(p.stop)
+        netshares.trace_reset()
+
+    def runner(self, find=0, delete=0, add=(0, '')):
+        calls = []
+
+        def run(args, input=None, capture_output=True, text=True, timeout=None):
+            calls.append((args, input, timeout))
+            from types import SimpleNamespace as NS
+            if args[1] == 'find-internet-password':return NS(returncode=find, stdout='', stderr='')
+            if args[1] == 'delete-internet-password':return NS(returncode=delete, stdout='', stderr='')
+            return NS(returncode=add[0], stdout='', stderr=add[1])
+        run.calls = calls
+        return run
+
+    def test_new_entry_without_update_flag(self):
+        run = self.runner(find=44)
+        self.assertTrue(self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run))
+        self.assertEqual([c[0][1] for c in run.calls], ['find-internet-password', '-i'])
+        stdin = run.calls[-1][1]
+        self.assertNotIn('"-U"', stdin)
+        self.assertEqual(run.calls[-1][2], self.ns.KEYCHAIN_SECONDS)          # Zeit für die macOS-Abfrage
+        self.assertFalse(any('geheim' in ' '.join(c[0]) for c in run.calls))
+
+    def test_existing_entry_replaced_not_rewritten(self):
+        run = self.runner()
+        self.assertTrue(self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run))
+        self.assertEqual([c[0][1] for c in run.calls], ['find-internet-password', 'delete-internet-password', '-i'])
+        self.assertEqual(run.calls[1][0][2:], ['-a', 'itso-adm', '-s', '192.168.1.14', '-r', 'smb '])
+        self.assertEqual(self.ns.trace()['keychain']['replaced'], True)
+
+    def test_old_entry_kept_when_replacing_fails(self):
+        run = self.runner(delete=1, add=(0, 'SecKeychainItemCreateFromContent: The specified item already exists in the keychain.'))
+        self.assertFalse(self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run))     # weiter mit altem Eintrag
+        self.assertTrue(self.ns.trace()['keychain']['kept_old'])
+
+    def test_nothing_stored_is_an_error_with_hint(self):
+        run = self.runner(find=44, add=(0, 'security: SecKeychainItemCreateFromContent: User interaction is not allowed. error'))
+        with self.assertRaisesRegex(self.ns.ShareError, 'Anmeldepasswort des Macs'):
+            self.ns.save_login('192.168.1.14', 'itso-adm', 'geheim', runner=run)
+        self.assertFalse(self.ns.trace()['keychain']['saved'])
+
+    def test_dns_sd_address(self):
+        text = ('DATE: ---Tue 01 Dec 2026---\n19:00:00.000  ...STARTING...\nTimestamp     A/R  Flags         IF  Hostname   Address   TTL\n'
+                '19:00:00.100  Add  40000002      14  ITSO-Home.local.  FE80:0000:0000:0000:0211:32FF:FE00:0001%en0  120\n'
+                '19:00:00.101  Add  40000002      14  ITSO-Home.local.  192.168.1.14                           120\n')
+        self.assertEqual(self.ns.parse_addr(text, 'ITSO-Home.local'), '192.168.1.14')
+        self.assertEqual(self.ns.parse_addr('', 'ITSO-Home.local'), '')
+
+    def test_failure_is_logged_with_steps(self):
+        import server
+        import diagnostics
+        events = []
+        with mock.patch.object(self.ns, 'reachable', return_value=True), \
+                mock.patch.object(self.ns.subprocess, 'run', side_effect=self.runner(find=44, add=(0, 'error'))), \
+                mock.patch.object(diagnostics, 'event', side_effect=lambda name, **f: events.append((name, f))):
+            sent = []
+            handler = mock.Mock(send=lambda body, status=200: sent.append((status, body)))
+            server.post_netshares_list(handler, '/api/netshares-list', {'host': '192.168.1.14', 'user': 'itso-adm', 'password': 'pw'})
+        self.assertEqual(sent[0][0], 400)
+        name, fields = [e for e in events if e[0].startswith('netshare_')][0]
+        self.assertEqual(name, 'netshare_list_failed')
+        self.assertIn('keychain', fields['steps'])
+        self.assertNotIn('pw', json.dumps(fields))
+
+
 if __name__ == '__main__':
     unittest.main()

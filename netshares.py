@@ -59,6 +59,7 @@ MOUNT_DIR = 'mounts'
 DISCOVER_SECONDS = 3.0
 RESOLVE_SECONDS = 2.0
 COMMAND_TIMEOUT = 30
+KEYCHAIN_SECONDS = 180     # 0.6.246: Zeit für eine macOS-Abfrage zum Schlüsselbund
 REACH_SECONDS = 4
 MOUNT_CHECK_SECONDS = 3
 KEEPALIVE_SECONDS = 600
@@ -373,13 +374,29 @@ def save_login(host, user, password, runner=None):
         return True
     if kind == 'linux':
         return _linux_save(host, user, password, runner)
-    line = _keychain_line(['add-internet-password', '-U', '-a', user, '-s', host, '-r', KEYCHAIN_PROTOCOL,
-                           '-l', host + ' (MediathekAtlas)', '-T', '/sbin/mount_smbfs', '-T', '/usr/bin/smbutil',
-                           '-w', password])
-    r = _run(['security', '-i'], runner, stdin=line + 'quit\n')
-    if r.returncode != 0 or 'error' in (r.stderr or '').lower():
-        raise ShareError('Zugangsdaten konnten nicht im Schlüsselbund gespeichert werden')
-    return True
+    # 0.6.246 (Björn 1.12. 19:04, 0.6.245: macOS fragte „security möchte die Zugriffsrechte des Objekts ‚192.168.1.14
+    # (MediathekAtlas)‘ ändern“ und die App meldete nach Sekunden „Zugangsdaten konnten nicht … gespeichert werden“): ein
+    # vorhandener Eintrag wurde mit -U samt -T überschrieben – das ändert seine Zugriffsrechte, und dafür will macOS das
+    # Schlüsselbund-Passwort. Jetzt: vorhandenen Eintrag (Abfrage ohne Kennwort, fragt nie) löschen und neu anlegen; eine
+    # macOS-Abfrage darf bis KEYCHAIN_SECONDS dauern. Klappt das Ersetzen nicht, bleibt der alte Eintrag und es geht weiter.
+    ident = ['-a', user, '-s', host, '-r', KEYCHAIN_PROTOCOL]
+    started = time.monotonic()
+    exists = _run(['security', 'find-internet-password'] + ident, runner, timeout=15).returncode == 0
+    removed = exists and _run(['security', 'delete-internet-password'] + ident, runner, timeout=KEYCHAIN_SECONDS).returncode == 0
+    line = _keychain_line(['add-internet-password'] + ident + ['-l', host + ' (MediathekAtlas)', '-T', '/sbin/mount_smbfs',
+                                                           '-T', '/usr/bin/smbutil', '-w', password])
+    r = _run(['security', '-i'], runner, timeout=KEYCHAIN_SECONDS, stdin=line + 'quit\n')
+    said = (r.stderr or '').lower()
+    saved = r.returncode == 0 and not any(w in said for w in ('error', 'already exists', 'not allowed', 'denied'))
+    TRACE['keychain'] = {'seconds': round(time.monotonic() - started, 2), 'existed': exists, 'replaced': bool(removed),
+                         'saved': saved, 'message': '' if saved else _tail(r.stderr or r.stdout)}
+    if saved:
+        return True
+    if exists and not removed:
+        TRACE['keychain']['kept_old'] = True
+        return False
+    raise ShareError('Zugangsdaten konnten nicht im Schlüsselbund gespeichert werden – fragt macOS nach dem Schlüsselbund, '
+                     'bitte mit dem Anmeldepasswort des Macs bestätigen und „Freigaben anzeigen“ erneut klicken')
 
 
 # ---------------------------------------------------------------- Freigaben
@@ -423,9 +440,52 @@ _REASON = {}
 RESOLVE_SECONDS = 6      # mDNS (.local) gibt nach rund 5 s auf
 
 
+# 0.6.246 (Diagnose Pro 1.12. 18:01, 0.6.245: „Freigaben anzeigen“ brach nach 6,07 s ab – genau RESOLVE_SECONDS –, obwohl
+# „Server suchen“ den Server per Bonjour gefunden hatte; der Grund stand nirgends): jeder Schritt landet in TRACE (Dauer,
+# Ergebnis), die Oberfläche protokolliert ihn bei einem Fehler (netshare_list_failed/netshare_mount_failed). Unter macOS fragt
+# ein .local-Name ohne Antwort zusätzlich mDNSResponder direkt (dns-sd -G); bleibt auch das stumm, gilt er wie bisher als
+# nicht gefunden (Tippfehler, BEFUND-06216 N1).
+TRACE = {}
+_ADDR = re.compile(r'\s(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F]*:[0-9a-fA-F:]+(?:%\S+)?)\s+\d+\s*$')
+DNS_SD_ADDR_SECONDS = 3
+
+
+def parse_addr(text, host):
+    """Erste IPv4-, sonst IPv6-Adresse aus ``dns-sd -G v4v6 <host>``."""
+    want = host.rstrip('.').casefold()
+    v4, v6 = [], []
+    for line in str(text or '').splitlines():
+        if ' Add ' not in line or want not in line.casefold():
+            continue
+        m = _ADDR.search(line)
+        if m:
+            (v6 if ':' in m.group(1) else v4).append(m.group(1))
+    return (v4 + v6 + [''])[0]
+
+
+def _dns_sd_addr(host, popen=subprocess.Popen):
+    if _os() != 'mac' or not host.casefold().rstrip('.').endswith('.local'):
+        return ''
+    return parse_addr(_timed(['dns-sd', '-G', 'v4v6', host], DNS_SD_ADDR_SECONDS, popen), host)
+
+
 def resolve_addr(host, timeout=None):
     """Erste Adresse des Namens; '' = Name unbekannt, None = keine Antwort in der Zeit (Hilfsfaden – ein hängendes
     mDNS hält die Oberfläche nicht auf)."""
+    started = time.monotonic()
+    addr = _resolve_addr(host, timeout)
+    TRACE['resolve'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if addr else ('timeout' if addr is None else 'unknown')}
+    if not addr:
+        started = time.monotonic()
+        alt = _dns_sd_addr(host)
+        if alt or _os() == 'mac':
+            TRACE['dns_sd'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if alt else 'none'}
+        if alt:
+            return alt
+    return addr
+
+
+def _resolve_addr(host, timeout=None):
     import socket
     import threading
     if re.fullmatch(r'[0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:]*', host or ''):
@@ -452,9 +512,12 @@ def resolves(host, timeout=None):
 
 def _check_reachable(host, port=445):
     _REASON.pop(host, None)
-    if (reachable(host) if port == 445 else reachable(host, port)):
-        return
+    started = time.monotonic()
+    ok = reachable(host) if port == 445 else reachable(host, port)
     reason = _REASON.pop(host, None)
+    TRACE['reach'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if ok else (reason or 'unknown'), 'port': port}
+    if ok:
+        return
     # ein Name ohne Antwort (mDNS gibt auf) ist für den Nutzer ebenso „nicht gefunden“
     if reason == 'name' or (reason is None and not resolves(host)):
         raise ShareError('Servername „%s“ nicht gefunden – Schreibweise prüfen oder die IP-Adresse des Servers eingeben' % host)
@@ -469,10 +532,27 @@ def shares(host, user='', guest=False, runner=None):
         return _win_shares(host, guest, runner)
     if kind == 'linux':
         return _linux_shares(host, user, guest, runner)
+    started = time.monotonic()
     r = _run(['smbutil', 'view', '-N'] + (['-G'] if guest else []) + [_url(host, user=user, guest=guest)], runner)
+    TRACE['smbutil'] = {'seconds': round(time.monotonic() - started, 2), 'returncode': r.returncode,
+                        'message': _tail(r.stderr or r.stdout) if r.returncode else ''}
     if r.returncode != 0:
         raise ShareError(_explain(r.stderr or r.stdout, guest))
     return parse_view(r.stdout)
+
+
+def _tail(text):
+    """Letzte Zeile einer Werkzeug-Meldung fürs Protokoll (ohne Kennwörter: diagnostics.register_secrets)."""
+    lines = [x.strip() for x in str(text or '').splitlines() if x.strip()]
+    return lines[-1][:200] if lines else ''
+
+
+def trace_reset():
+    TRACE.clear()
+
+
+def trace():
+    return {k: dict(v) for k, v in TRACE.items()}
 
 
 def _explain(text, guest=False):
@@ -635,7 +715,10 @@ def _attach(entry, point, runner):
     except OSError as e:
         raise ShareError('Einhängeordner nicht anlegbar: %s' % e)
     url = _url(entry['host'], entry['share'], entry.get('user') or '', bool(entry.get('guest')))
+    started = time.monotonic()
     r = _run(['mount_smbfs', '-N', '-o', 'nobrowse', url, str(point)], runner)
+    TRACE['mount_smbfs'] = {'seconds': round(time.monotonic() - started, 2), 'returncode': r.returncode,
+                            'message': _tail(r.stderr or r.stdout) if r.returncode else ''}
     if r.returncode != 0 and not mounted(point):
         raise ShareError(_explain(r.stderr or r.stdout, bool(entry.get('guest'))))
 
@@ -728,7 +811,7 @@ def state(root):
         items.append({**s, 'mounted': bool(state), 'hanging': state is None})
     nfs_ok, nfs_why = available_nfs()
     return {'available': ok, 'reason': why, 'shares': items, 'store': STORE_NAMES.get(_os(), STORE_NAMES['mac']),
-            'nfs': nfs_ok, 'nfs_reason': nfs_why}
+            'nfs': nfs_ok, 'nfs_reason': nfs_why, 'system': _os()}
 
 
 STORE_NAMES = {'mac': 'im Schlüsselbund des Macs', 'windows': 'in der Windows-Anmeldeinformationsverwaltung',

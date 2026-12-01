@@ -1,6 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
-## 0.6.246 – Kurzname + Laufzeit (1. Dezember 2026)
+## 0.6.246 – SMB-Schlüsselbund, Kurzname + Laufzeit (1. Dezember 2026)
+- Cloud SMB: test_v06246 KeychainPrompt (neuer Eintrag ohne -U, vorhandener wird gelöscht und neu angelegt, alter bleibt bei Fehlschlag, ohne Eintrag klare Meldung, 180 s Zeitlimit, Kennwort nie in Argumenten, Fehler mit Schritten im Protokoll, dns-sd-Adresse); alte Netzfreigabe-Tests 06214–06243 grün.
+- Mac SMB (nur mit Björns Ja, kein Passwort durch uns): echte Anmeldung an 192.168.1.14 bzw. ITSO-Home.local mit vorhandenem altem Eintrag – keine Abfrage „Zugriffsrechte ändern“ mehr bzw. App wartet; Freigaben erscheinen; Ereignis netshare_listed/netshare_list_failed mit Schritten.
 - Cloud: test_v06246 (Regel mit Grenzfällen, echtes Archiv mit Kurzname „Deutschland“ → Kandidat widersprochen, passende Laufzeit unverändert, Einmal-Lauf nur für unbestätigte, nur einmal, ohne Archiv nichts), volle Suite, Node-, Klicktests.
 - Mac: Ereignis catalog_short_name_reseeded (Zahl, Beispiele) am echten Bestand mit IMDb-Archiv; danach „Deutschland“ DW ohne tt4445154; matched unverändert; Liste aller umgestellten Werke prüfen (keine echten Folgen).
 

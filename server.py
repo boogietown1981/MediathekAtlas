@@ -1558,19 +1558,29 @@ def post_netshares_list(self,path,d):
     try:
         # 0.6.240: NFS-Exporte (ohne Anmeldung)
         if d.get('protocol')=='nfs':return self.send({'host':netshares.clean_host(d.get('host')),'shares':netshares.exports(d.get('host')),'protocol':'nfs'})
+        netshares.trace_reset()
         if not guest and d.get('password'):netshares.save_login(d.get('host'),d.get('user'),str(d.get('password')))
         found=netshares.shares(d.get('host'),'' if guest else d.get('user'),guest)
-    except ValueError as e:return self.send({'error':str(e)},400)
+    except ValueError as e:
+        # 0.6.246 (Diagnose Pro 1.12.: Abbruch nach 6 s ohne jede Spur im Protokoll): Grund und Schritte festhalten
+        diagnostics.event('netshare_list_failed',reason=str(e)[:200],guest=guest,with_password=bool(d.get('password')),
+                          host=str(d.get('host') or '')[:80],system=netshares._os(),steps=netshares.trace())
+        return self.send({'error':str(e)},400)
+    diagnostics.event('netshare_listed',shares=len(found),guest=guest,system=netshares._os(),steps=netshares.trace())
     return self.send({'host':netshares.clean_host(d.get('host')),'shares':found})
 
 @ROUTES.post('/api/netshares-mount')
 def post_netshares_mount(self,path,d):
     guest=d.get('guest') is True
     try:
+        netshares.trace_reset()
         entry=netshares.mount(ROOT,d.get('host'),d.get('share'),'' if guest else d.get('user'),guest,protocol='nfs' if d.get('protocol')=='nfs' else 'smb')
         current=lokal.dirs(ROOT)
         folders=lokal.set_dirs(ROOT,current+([entry['mountpoint']] if entry['mountpoint'] not in current else []))
-    except ValueError as e:return self.send({'error':str(e)},400)
+    except ValueError as e:
+        diagnostics.event('netshare_mount_failed',reason=str(e)[:200],guest=guest,protocol=d.get('protocol') or 'smb',
+                          host=str(d.get('host') or '')[:80],system=netshares._os(),steps=netshares.trace())
+        return self.send({'error':str(e)},400)
     local_titles.invalidate();unified_index.invalidate(soft=True)
     started=lokal.start_sync(ROOT)
     return self.send({**lokal.state(ROOT),'netshares':netshares.state(ROOT),'mounted':entry['mountpoint'],'started':started})

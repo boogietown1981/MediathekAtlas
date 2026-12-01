@@ -100,10 +100,10 @@ class Keychain(unittest.TestCase):
     def test_password_only_via_stdin(self):
         run = Runner()
         netshares.save_login('DS920.local', 'björn', 'ge"heim\\ 1', runner=run)
-        args, stdin = run.calls[0]
-        self.assertEqual(args, ['security', '-i'])
-        self.assertNotIn('heim', ' '.join(args))
-        self.assertIn('"add-internet-password" "-U" "-a" "björn" "-s" "DS920.local" "-r" "smb "', stdin)
+        # 0.6.246: vorher find/delete (ohne Kennwort), dann neu anlegen ohne -U
+        args, stdin = [c for c in run.calls if c[0] == ['security', '-i']][0]
+        self.assertTrue(all('heim' not in ' '.join(a) for a, _ in run.calls))
+        self.assertIn('"add-internet-password" "-a" "björn" "-s" "DS920.local" "-r" "smb "', stdin)
         self.assertIn('"-w" "ge\\"heim\\\\ 1"', stdin)
         self.assertTrue(stdin.endswith('quit\n'))
         self.registered.assert_called_once_with('ge"heim\\ 1')
