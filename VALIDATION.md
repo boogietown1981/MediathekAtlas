@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.252 – CI-Fix dns-sd, Download-Sperre (1. Dezember 2026)
+- Cloud: test_v06252 (dns-sd als echter Prozess nachgebildet: Tippfehler < 2 s, Zeitüberschreitung in der Grenze, Antwort von dns-sd genutzt; Sperre leer/alt, toter Prozess, laufender Download, uralte Sperre), test_v06217/v06246/v06216, volle Suite, Node-, Klicktests.
+- Mac/CI: macos-15-Lauf von PR #110 muss grün werden; am Mac ein abgebrochener Download (App während des Ladens beenden) lädt nach dem Neustart.
+
 ## 0.6.251 – Besetzung/Crew (1. Dezember 2026)
 - Cloud: cast_photos.cjs (Gruppen, Reihenfolge, Fotos, „Weitere“), lokal_filmseite.cjs, Bildschirmfoto geprüft (umbrechend, zwei Gruppen), volle Suite, Node-, Klicktests.
 - Mac: Toy Story 4 bzw. Avengers aus dem Archiv – Producer stehen unter Crew als „Produktion“, „(Stimme)“, kein Scrollbalken.

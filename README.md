@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.252: Downloads hängen nicht mehr an alten Sperren
+Ein Download, der nach einem Absturz oder Beenden der App liegen geblieben war, lässt sich wieder laden; die Namenssuche für Netzfreigaben bleibt in ihrer Zeitgrenze.
+
 ## Neu in 0.6.251: Besetzung und Crew getrennt
 Auf der Filmseite stehen Schauspielerinnen und Schauspieler und die Crew (Regie, Drehbuch, Produktion …) in zwei eigenen Gruppen, umbrechend statt in einer langen Scroll-Leiste; Rollen wie „(voice)“ heißen jetzt „(Stimme)“.
 

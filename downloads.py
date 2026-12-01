@@ -192,6 +192,45 @@ def planned_target(root,meta,row):
         raise ValueError('Ungültiges Downloadziel')
     return dest
 
+LOCK_STALE_SECONDS=12*3600
+
+
+def _pid_alive(pid):
+    if pid<=0:return False
+    if pid==os.getpid():return True
+    try:os.kill(pid,0)
+    except ProcessLookupError:return False
+    except (PermissionError,OSError):return True
+    return True
+
+
+def take_lock(lock,now=None):
+    """0.6.252 (Diagnose Pro 1.12. 19:10, 7× seit 23.11.): eine Sperrdatei, die ein beendeter Lauf (App beendet, Absturz,
+    Rechner schlief) liegen ließ, blockierte den Download für immer mit „FileExistsError“. Die Sperre trägt jetzt die
+    Prozessnummer; gehört sie keinem laufenden Prozess mehr oder ist sie älter als 12 h, wird sie ersetzt. Läuft der
+    Download wirklich gerade, kommt eine verständliche Meldung."""
+    for attempt in (0,1):
+        try:
+            fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+        except FileExistsError:
+            if attempt:break
+            try:
+                text=Path(lock).read_text(encoding='utf-8',errors='replace').strip()
+                age=(now or time.time())-os.path.getmtime(lock)
+            except OSError:
+                continue
+            pid=int(text) if text.isdigit() else 0
+            if (pid and _pid_alive(pid)) and age<LOCK_STALE_SECONDS:break
+            if not pid and age<60:break          # gerade erst angelegt, Nummer noch nicht geschrieben
+            try:Path(lock).unlink()
+            except FileNotFoundError:pass
+            continue
+        try:os.write(fd,str(os.getpid()).encode())
+        finally:os.close(fd)
+        return
+    raise ValueError('Dieser Titel wird gerade schon heruntergeladen (Sperrdatei %s)'%Path(lock).name)
+
+
 def run(row,meta,root,quality,update,cancelled):
     # The catalogue already records most offer runtimes. Reject obvious extras
     # before any download or FFmpeg process; FFprobe is not a catalog scanner.
@@ -209,7 +248,7 @@ def run(row,meta,root,quality,update,cancelled):
     if (not row.get('_target') and core.existing_for(root,meta,row['_id'])) or core.existing_download(dest) or any(p.exists() for p in (dest.with_suffix('.nfo'),dest.with_suffix('.metadata.json'))):raise FileExistsError('Zieldatei oder Metadaten existieren bereits – nichts überschrieben')
     # Every staged name ends in .partial: MeshSync and similar tools skip these until publication.
     lock=dest.with_suffix('.lock.partial')
-    fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY);os.close(fd)
+    take_lock(lock)
     try:
         with tempfile.TemporaryDirectory(prefix='.mediathekatlas-',suffix='.partial',dir=dest.parent) as work:
             src=Path(work)/'original.bin.partial';out=Path(work)/'tagged.mkv.partial';checked={}

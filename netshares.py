@@ -466,23 +466,73 @@ def parse_addr(text, host):
     return (v4 + v6 + [''])[0]
 
 
-def _dns_sd_addr(host, popen=subprocess.Popen):
-    if _os() != 'mac' or not host.casefold().rstrip('.').endswith('.local'):
+def _dns_sd_wanted(host):
+    return _os() == 'mac' and (host or '').casefold().rstrip('.').endswith('.local')
+
+
+def _dns_sd_addr(host, popen=subprocess.Popen, seconds=None):
+    if not _dns_sd_wanted(host):
         return ''
-    return parse_addr(_timed(['dns-sd', '-G', 'v4v6', host], DNS_SD_ADDR_SECONDS, popen), host)
+    return _first_addr(['dns-sd', '-G', 'v4v6', host], host, DNS_SD_ADDR_SECONDS if seconds is None else seconds, popen)
+
+
+def _first_addr(args, host, seconds, popen=subprocess.Popen):
+    """dns-sd endet nie von selbst: Zeilen lesen, bis eine Adresse kommt oder die Zeit um ist (dann beenden)."""
+    import threading
+    try:
+        proc = popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except (FileNotFoundError, PermissionError):
+        return ''
+    found, done = {'addr': ''}, threading.Event()
+
+    def read():
+        try:
+            for line in proc.stdout:
+                addr = parse_addr(line, host)
+                if addr:
+                    found['addr'] = addr
+                    break
+        except (OSError, ValueError):
+            pass
+        done.set()
+    threading.Thread(target=read, name='netshares_dns_sd_read', daemon=True).start()
+    done.wait(seconds)
+    try:
+        proc.kill()
+        proc.wait(timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return found['addr']
+
+
+# 0.6.252 (CI macos-15, test_v06217): der dns-sd-Rückfall lief erst nach der Namensauflösung und hängte bis zu 3 s an –
+# ein Tippfehler („nicht gefunden“) dauerte so wieder über 3 s. Jetzt fragt dns-sd parallel und innerhalb derselben
+# Zeitgrenze; sagt getaddrinfo schnell „unbekannt“, wartet die Abfrage höchstens DNS_SD_GRACE Sekunden nach.
+DNS_SD_GRACE = 1.0
 
 
 def resolve_addr(host, timeout=None):
     """Erste Adresse des Namens; '' = Name unbekannt, None = keine Antwort in der Zeit (Hilfsfaden – ein hängendes
     mDNS hält die Oberfläche nicht auf)."""
+    import threading
+    budget = RESOLVE_SECONDS if timeout is None else timeout
     started = time.monotonic()
+    side, helper = {}, None
+    if _dns_sd_wanted(host) and not re.fullmatch(r'[0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:]*', host or ''):
+        def ask_dns_sd():
+            try:
+                side['addr'] = _dns_sd_addr(host, seconds=max(.1, min(budget, DNS_SD_ADDR_SECONDS + 3)))
+            except (OSError, ValueError):
+                side['addr'] = ''
+        helper = threading.Thread(target=ask_dns_sd, name='netshares_dns_sd', daemon=True)
+        helper.start()
     addr = _resolve_addr(host, timeout)
     TRACE['resolve'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if addr else ('timeout' if addr is None else 'unknown')}
-    if not addr:
-        started = time.monotonic()
-        alt = _dns_sd_addr(host)
-        if alt or _os() == 'mac':
-            TRACE['dns_sd'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if alt else 'none'}
+    if not addr and helper is not None:
+        left = max(0.0, budget - (time.monotonic() - started))
+        helper.join(min(left, DNS_SD_GRACE) if addr == '' else left)
+        alt = side.get('addr') or ''
+        TRACE['dns_sd'] = {'seconds': round(time.monotonic() - started, 2), 'result': 'ok' if alt else 'none'}
         if alt:
             return alt
     return addr
