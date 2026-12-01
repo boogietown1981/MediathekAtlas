@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.222 – Serien-Doppelkacheln (1. Dezember 2026)
+- Automatisch: tests/test_v06222.py (winzige Datenbank-Kachel in große Ausgaben-Kachel, stabil gegen alle Kachel-Regeln, keine verwaisten Gäste; nicht bei anderem Thema, ≥ 5 Werken, familienfremd, manuell, nicht größerem Ziel; Themen-Schreibweise/Gebärdensprache; kleine Reihe nimmt gleich viele Ausgaben), gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06222_kacheln.py vor dem Start, PRUEFLISTE in releases/0.6.222.
+
 ## 0.6.221 – Nachträge Mac-Befund 0.6.220 (1. Dezember 2026)
 - Automatisch: tests/test_v06221.py (neue Werke folgen Geschwistern; nicht bei fremder Kennung, Mehrheit in eigener Kachel, zwei Gastkacheln, unbestätigtem Werk; keine verwaisten Gäste; lokal.dirs ausgeschlossen; Personenindex „pending“), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.221.
 

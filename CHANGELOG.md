@@ -1,3 +1,10 @@
+## 0.6.222 – Serien-Doppelkacheln nach probe_06221_rest (275 nach 0.6.221); auf 0.6.221
+- Neue Regel `catalog.small_db_tile_moves`: eine winzige Datenbank-Kachel (< 5 Folgen, nur Werke mit Datenbank-Kennung, keins manuell bestätigt) steht in der größeren Ausgaben-Kachel derselben Sendung (gleicher Name, gleiches führendes Thema, Sender familiengleich). Kennungen bleiben (Gäste). Anlass: „heute plus“ 449 + 1, „Brandenburg aktuell“ 284 + 1, „Alle Wetter!“ 493 + 4, „Blow up“ 318 + 3 u. a. (~60–80 Fälle laut Probe). Läuft im Kachel-Lauf nach edition_tile_moves.
+- `edition_tile_moves`: Themen werden ohne Schreibweise und ohne „in Gebärdensprache“ verglichen (`catalog.topic_key`: NANO/nano, „Das schaffst du nie!“/„… nie“, „Gesichter & Geschichten in Gebärdensprache“); eine kleine Datenbank-Reihe (< 5 Werke) nimmt Ausgaben auf, wenn sie mindestens so viele Werke hat (Heli Retter, Land in Sicht, Erwachsen werden).
+- BEFUND-06221: `sibling_tiles` liest nur bei geänderten Eingaben (höchste Werk-rowid, Zahl erkannter/bestätigter Serienwerke, Kachel-Lauf) und hält beim Lesen keine Schreibsperre.
+- Vorschau-Probe werkzeuge/probe_06222_kacheln.py (an einer Kopie; Fälle mit Herkunft/Ziel, Doppelkacheln vorher/nachher).
+- tests/test_v06222.py.
+
 ## 0.6.221 – Nachträge BEFUND-06220 (Mac-Prüfung 1.12.2026); auf 0.6.220
 - Doppelkacheln: neue Werke einer schon zusammengeführten Reihe folgen ihren Geschwistern sofort (bei Leerlauf alle 20 min), nicht erst beim nächsten 6-h-Kachel-Lauf (`catalog.sibling_tile_moves`, Ereignis `catalog_sibling_tiles_joined`). Nur wenn alle Gäste derselben Herkunft in genau einer Kachel stehen, jedes neue Werk erkannt/bestätigt ist und eine Kennung trägt, die schon einer der Gäste hat, und die kleine Kachel nicht größer ist als die Zahl der Gäste. Anlass: 85 → 89 Doppelkacheln (Inspector Barnaby, Tinkas Welt, Tru Doku, IaF – Die jungen Ärzte, Ungelöste Fälle der Archäologie).
 - D5: Der NFO-Lauf für Downloads schreibt auch nicht in Archivordner von „Lokale Medien“ (lokal.dirs), die im Download-Ordner liegen.

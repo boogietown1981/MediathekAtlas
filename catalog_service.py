@@ -388,7 +388,12 @@ class Service:
             for start in range(0,len(eds),300):
                 with self.db() as c:tiled+=catalog.apply_topic_tiles(c,eds[start:start+300])
                 if self.stop.is_set():return done
-            tiles=tiles+same+eds
+            # 0.6.222 (probe_06221_rest): winzige Datenbank-Kacheln (< 5 Folgen) in die große Ausgaben-Kachel derselben Sendung
+            with self.db() as c:tiny=catalog.small_db_tile_moves(c)
+            for start in range(0,len(tiny),300):
+                with self.db() as c:tiled+=catalog.apply_topic_tiles(c,tiny[start:start+300])
+                if self.stop.is_set():return done
+            tiles=tiles+same+eds+tiny
             if tiled:
                 tnames={}
                 with self.db() as c:
@@ -1054,9 +1059,18 @@ class Service:
         if now-getattr(self,'_sibling_at',0)<self.SIBLING_TILES_SECONDS:return 0
         self._sibling_at=now
         try:
+            # 0.6.222 (BEFUND-06221: 2,4–3,1 s je Lauf): nur bei geänderten Eingaben – neue Werke (höchste rowid), Zahl erkannter/
+            # bestätigter Serienwerke (Index work_queue) oder ein Kachel-Lauf dazwischen; das Lesen hält keine Schreibsperre
             with self.db() as c:
-                moves=catalog.sibling_tile_moves(c)
-                done=catalog.apply_topic_tiles(c,moves) if moves else 0
+                sig=[c.execute('SELECT MAX(rowid) FROM works').fetchone()[0],
+                     *[c.execute("SELECT COUNT(*) FROM works WHERE kind='series' AND state=?",(st,)).fetchone()[0] for st in ('matched','identified','manual')],
+                     catalog.get_state(c,'topic_majority_idle_at',0)]
+            if sig==getattr(self,'_sibling_sig',None):return 0
+            with self.db() as c:moves=catalog.sibling_tile_moves(c)
+            self._sibling_sig=sig
+            if not moves:return 0
+            with self.db() as c:
+                done=catalog.apply_topic_tiles(c,moves)
                 names={}
                 if done:
                     for (t,) in c.execute('SELECT title FROM works WHERE id IN (%s)'%','.join('?'*min(len(moves),300)),[w for w,_ in moves[:300]]):

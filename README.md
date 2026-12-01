@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.222: weniger doppelte Serienkacheln
+- Einzelne erkannte Folgen einer Sendung stehen nicht mehr als eigene Mini-Kachel neben der Sendung (z. B. „heute plus“, „Brandenburg aktuell“).
+- Schreibweisen des Themas (NANO/nano, „in Gebärdensprache“) trennen Sendungen nicht mehr.
+
 ## Neu in 0.6.221: Nachbesserungen
 - Neue Folgen einer schon zusammengefassten Reihe landen gleich in der richtigen Kachel (keine kurzzeitigen Doppelkacheln mehr).
 - NFO-Prüfung lässt auch die Ordner von „Lokale Medien“ unberührt; Personenseite meldet, wenn die Titelübersicht noch aufgebaut wird.

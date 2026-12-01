@@ -3901,14 +3901,7 @@ def edition_tile_moves(c):
     0.6.209 (Mac-Vorschau 0.6.208): der Sender der Einträge muss unter den Sendern der Gastgeber-Kachel sein („Rundschau“ BR ≠
     TVDB-Kachel der SRF-Rundschau); ein Thema führt mit ≥ 90 % der Einträge (Sportschau: 1 Eintrag unter „Sportschau Olympia 2026“).
     0.6.210 (Mac-Vorschau 0.6.209): gesperrt nur familienfremd (channel_families) – MDR Garten ARD/MDR, Sesamstraße NDR/KiKA ziehen."""
-    tiles={}
-    for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,
-            CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END,
-            COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
-        t=tiles.setdefault(show,{'groups':{},'keys':set(),'states':set(),'db':0,'works':0})
-        g=(topic or '',key(title))
-        t['groups'][g]=t['groups'].get(g,0)+n;t['keys'].add(g[1]);t['states'].add(state);t['works']+=n
-        if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
+    tiles=_series_tiles(c)
     hosts={}
     for show,t in tiles.items():
         if not t['db']:continue
@@ -3920,8 +3913,10 @@ def edition_tile_moves(c):
         g,lead=max(t['groups'].items(),key=lambda x:x[1])
         if lead<EDITION_TOPIC_SHARE*t['works']:continue
         n,host=hosts.get(g,(0,None))
-        if not host or host==show or n<TOPIC_MAJORITY_MIN:continue
-        if host not in checked:checked[host]=_edition_host_ok(c,host,g[0])
+        # 0.6.222 (probe_06221_rest: Erwachsen werden, Heli Retter, Land in Sicht …): eine kleine Datenbank-Reihe (< 5 Werke) nimmt
+        # die Einträge auf, wenn sie mindestens so viele Werke hat wie die Ausgaben-Kachel
+        if not host or host==show or (n<TOPIC_MAJORITY_MIN and n<t['works']):continue
+        if host not in checked:checked[host]=_edition_host_ok(c,host,tiles[host]['raw'].get(g[0],{g[0]}))
         if checked[host]:plan.append((show,host))
     if not plan:return []
     channels=_tile_channels(c,{x for pair in plan for x in pair})
@@ -3933,6 +3928,61 @@ def edition_tile_moves(c):
     return out
 
 EDITION_TOPIC_SHARE=0.9
+SIGN_LANGUAGE=re.compile(r'(?i)\s*[-–(]?\s*in gebärdensprache\)?\s*$')
+
+def topic_key(topic):
+    """0.6.222 (probe_06221_rest): Themen vergleichen ohne Schreibweise und Gebärdensprach-Zusatz – „NANO“/„nano“, „Das schaffst du
+    nie!“/„… nie“, „Gesichter & Geschichten in Gebärdensprache“ sind dieselbe Sendung."""
+    return key(SIGN_LANGUAGE.sub('',str(topic or '')))
+
+def _series_tiles(c):
+    """{show_key: {groups: {(Themenschlüssel, Titelschlüssel): Werke}, raw: {Themenschlüssel: {Themen}}, keys, states, db, works,
+    manual}} über alle Serienwerke (eine Abfrage)."""
+    tiles={}
+    for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,
+            CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END,
+            COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
+        t=tiles.setdefault(show,{'groups':{},'raw':{},'keys':set(),'states':set(),'db':0,'works':0})
+        g=(topic_key(topic),key(title))
+        t['groups'][g]=t['groups'].get(g,0)+n;t['keys'].add(g[1]);t['states'].add(state);t['works']+=n
+        t['raw'].setdefault(g[0],set()).add(topic or '')
+        if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
+    return tiles
+
+TINY_DB_TILE=TOPIC_MAJORITY_MIN   # Werke; darunter ist eine Datenbank-Kachel „klein“
+
+def small_db_tile_moves(c,tiles=None):
+    """0.6.222 (probe_06221_rest nach 0.6.221: 275 Doppelkacheln, ~60 davon eine große Ausgaben-Kachel – „heute plus“ 449,
+    „Brandenburg aktuell“ 284, „Alle Wetter!“ 493 – neben einer winzigen Datenbank-Kachel aus 1–4 erkannten Folgen derselben Sendung):
+    die winzige Kachel steht in der großen. Umgekehrt (Ausgaben in die Datenbank-Kachel, edition_tile_moves) gilt erst ab 5 Werken.
+    Nur wenn
+    – die kleine Kachel ausschließlich Werke mit Datenbank-Kennung hält (< 5), keins manuell bestätigt,
+    – die große Kachel keine Datenbank-Kennung hat, nur einen Namen trägt und mehr Werke hat,
+    – Name und führendes Thema gleich sind (Schreibweise egal) und die Sender familiengleich (channel_fits).
+    Kennungen bleiben (Gäste). [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    big={}
+    for show,t in tiles.items():
+        if t['db'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if not g[0] or not g[1] or lead<EDITION_TOPIC_SHARE*t['works']:continue
+        if t['works']>big.get(g,(0,None))[0]:big[g]=(t['works'],show)
+    plan=[]
+    for show,t in tiles.items():
+        if not t['db'] or t['db']!=t['works'] or t['works']>=TINY_DB_TILE or 'manual' in t['states'] or len(t['keys'])!=1:continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead!=t['works']:continue                       # alle unter einem Thema
+        n,host=big.get(g,(0,None))
+        if not host or host==show or n<=t['works']:continue
+        plan.append((show,host))
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    out=[]
+    for show,host in plan:
+        own=channels.get(show)
+        if not own or not channels.get(host) or not channel_fits(own,channels[host]):continue
+        for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
 
 def _tile_channels(c,shows):
     """{show_key: {sender: Zahl der aktiven Angebote}} (Kleinschreibung) aus den Angeboten der Werke."""
@@ -3945,12 +3995,13 @@ def _tile_channels(c,shows):
             if ch:out.setdefault(show,{})[ch]=n
     return out
 
-def _edition_host_ok(c,host,topic):
+def _edition_host_ok(c,host,topics):
     """Datenbank-Kennung der Gastgeber-Kachel (häufigste unter dem Thema); IMDb: im Archiv bekannt und nicht seit über
-    TILE_HOST_ENDED_YEARS Jahren beendet (Heureka)."""
+    TILE_HOST_ENDED_YEARS Jahren beendet (Heureka). topics: die Schreibweisen des Themas (0.6.222: „NANO“/„nano“)."""
+    topics=[topics] if isinstance(topics,str) else sorted(topics)
     row=c.execute("""SELECT json_extract(meta,'$.provider') p,CAST(json_extract(meta,'$.reference_id') AS TEXT) r,COUNT(*) n FROM works
-        WHERE kind='series' AND show_key=? AND topic=? AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
-        GROUP BY p,r ORDER BY n DESC LIMIT 1"""%','.join('?'*len(DATABASE_SERIES_PROVIDERS)),(host,topic)+tuple(DATABASE_SERIES_PROVIDERS)).fetchone()
+        WHERE kind='series' AND show_key=? AND topic IN (%s) AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+        GROUP BY p,r ORDER BY n DESC LIMIT 1"""%(','.join('?'*len(topics)),','.join('?'*len(DATABASE_SERIES_PROVIDERS))),(host,*topics)+tuple(DATABASE_SERIES_PROVIDERS)).fetchone()
     if not row:return False
     if row[0]!='IMDb Offline':return True
     import imdb_archive
