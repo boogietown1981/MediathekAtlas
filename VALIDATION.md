@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.231 – kennungen (1. Dezember 2026)
+- Automatisch: tests/test_v06231.py (Archiv-Ausgaben in der Laufzeit → eine Kachel in beide Richtungen, stabil gegen alle Kachel-Regeln und die Helix-Regel, Kennung bleibt; neue Ausgaben neben alter Reihe und familienfremd bleiben getrennt; zwei Datenbank-Kacheln verschiedener Datenbanken mit Beleg → eine, nicht bei gleicher Datenbank, Jahresabstand > 4, ohne Beleg, familienfremd), test_v06226 unverändert grün, gesamte Suite, Node- und Browsertests. Am Mac: probe_06231_kacheln.py, PRUEFLISTE in releases/0.6.231.
+
 ## 0.6.230 – sender_db und B1 (1. Dezember 2026)
 - Automatisch: tests/test_v06230.py (Aktuelle Stunde eine Kachel, stabil gegen alle Kachel-Regeln, Kennung bleibt; größere Datenbank-Kachel nimmt Senderkachel mit Splitter; nicht bei Reporter, Extra 3, anderem Thema, familienfremd, manuell, ohne führende Senderkennung; B1 Fassungswörter kein Beleg), gesamte Suite, Node- und Browsertests. Am Mac: probe_06230_kacheln.py, PRUEFLISTE in releases/0.6.230.
 

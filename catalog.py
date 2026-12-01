@@ -4129,9 +4129,27 @@ def ended_db_tile_moves(c,tiles=None,now=None):
         if not end or end>=year-TILE_HOST_ENDED_YEARS:continue
         try:aired=time.gmtime(int(ident[3])).tm_year
         except (TypeError,ValueError,OverflowError,OSError):continue
-        if aired<=end+1:continue
+        if aired<=end+1:
+            # 0.6.231 (probe_06230_rest „kennungen“: SRF „Schauplatz“ 1980–1990, „Netto“, „Antenne“, „Ventil“, „Mikado“ …): Archiv-
+            # Ausgaben tragen ihr Erstsendedatum. Liegen auch die Ausgaben der anderen Kachel in der Laufzeit der Reihe, ist es dieselbe
+            # Sendung; die kleinere Kachel steht in der größeren.
+            start=info[0]['startYear'] if info else None
+            if not start or not _aired_within(c,host,start,end):continue
+            plan.append((show,host) if t['works']<=n else (host,show));continue
         plan.append((show,host))
     return _fitting_moves(c,plan)
+
+ARCHIVE_AIRED_SHARE=0.8
+
+def _aired_within(c,show,start,end):
+    """0.6.231: Sind ≥ ARCHIVE_AIRED_SHARE der Werke einer Kachel (späteste Sendung je Werk) in den Jahren start−1 … end+1 gesendet?"""
+    years=[]
+    for (ts,) in c.execute("""SELECT (SELECT MAX(CAST(json_extract(o.payload,'$.timestamp') AS INTEGER)) FROM offers o WHERE o.work_id=works.id
+            AND json_valid(o.payload)) FROM works WHERE kind='series' AND show_key=?""",(show,)):
+        try:years.append(time.gmtime(int(ts)).tm_year)
+        except (TypeError,ValueError,OverflowError,OSError):years.append(None)
+    if not years:return False
+    return sum(1 for y in years if y and start-1<=y<=end+1)>=ARCHIVE_AIRED_SHARE*len(years)
 
 def wikidata_tile_moves(c,tiles=None):
     """0.6.226 (probe_06225_rest: KiKA „ENE MENE BU“ Wikidata Q42897625 184 + Sendung 119, zwei Kacheln nur wegen des Jahres der
@@ -4267,6 +4285,38 @@ def sender_db_tile_moves(c,tiles=None):
     if not plan:return []
     channels=_tile_channels(c,{x for pair in plan for x in pair})
     plan=[pair for pair in plan if all(_only_family(channels.get(x),fams[pair]) for x in pair)]
+    return _fitting_moves(c,plan)
+
+DB_PAIR_YEARS=4   # Jahre; zwei Datenbank-Einträge derselben Sendung weichen oft um ein, zwei Jahre ab (Erstsendung/Produktion)
+
+def db_pair_tile_moves(c,tiles=None):
+    """0.6.231 (probe_06230_rest „kennungen“: ARTE „Mit offenen Augen“ TMDB 2023 315 + TVDB 2022 160, „Bergfreundinnen“ TMDB/TVDB,
+    „Im Land der Feuerberge“ TMDB 3sat/IMDb ZDFinfo, „Unser Land in den 50ern“ TVDB/IMDb …): zu einem Namen genau zwei reine
+    Datenbank-Kacheln, deren führende Kennungen von VERSCHIEDENEN Datenbanken stammen (zwei Kennungen derselben Datenbank sind zwei
+    Reihen), deren Jahre höchstens DB_PAIR_YEARS auseinanderliegen, mit gleichem führenden Thema, familiengleich, nichts manuell und mit
+    Beleg wie generic_pair_evidence (gleicher Folgentitel oder Laufzeit ±0,5 %). Die kleinere steht in der größeren. Kennungen bleiben.
+    [(work id, show_key)]. Read only."""
+    tiles=_series_tiles(c) if tiles is None else tiles
+    by_key={}
+    for show,t in tiles.items():
+        if len(t['keys'])!=1 or 'manual' in t['states'] or not t['works'] or t['db']!=t['works']:continue
+        k=next(iter(t['keys']))
+        if len(k)>=SENDER_DB_MIN_KEY:by_key.setdefault(k,[]).append(show)
+    plan=[]
+    for k,shows in by_key.items():
+        if len(shows)!=2:continue
+        a,b=shows
+        lead=lambda x:max(tiles[x]['groups'].items(),key=lambda y:y[1])[0][0]
+        if not lead(a) or lead(a)!=lead(b):continue
+        info=[]
+        for x in (a,b):
+            row=c.execute("""SELECT json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.year') AS INTEGER),COUNT(*) n FROM works
+                WHERE kind='series' AND show_key=? AND json_valid(meta) GROUP BY 1,2 ORDER BY n DESC LIMIT 1""",(x,)).fetchone()
+            info.append(row)
+        if not info[0] or not info[1] or info[0][0]==info[1][0]:continue
+        if info[0][1] and info[1][1] and abs(info[0][1]-info[1][1])>DB_PAIR_YEARS:continue
+        if not generic_pair_evidence(c,a,b,k):continue
+        plan.append((a,b) if tiles[a]['works']<tiles[b]['works'] or tiles[a]['works']==tiles[b]['works'] and a<b else (b,a))
     return _fitting_moves(c,plan)
 
 def _fitting_moves(c,plan):

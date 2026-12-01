@@ -406,7 +406,8 @@ class Service:
             # neu gelesen nur, nachdem eine Regel etwas umgehängt hat; Dauer je Regel im Ereignis catalog_tile_rules_seconds
             more=[];fresh=None;seconds={}
             for rule in (catalog.edition_tile_moves,catalog.small_db_tile_moves,catalog.ended_db_tile_moves,
-                         catalog.wikidata_tile_moves,catalog.generic_topic_tile_moves,catalog.sender_db_tile_moves):
+                         catalog.wikidata_tile_moves,catalog.generic_topic_tile_moves,catalog.sender_db_tile_moves,
+                         catalog.db_pair_tile_moves):
                 started=time.monotonic()
                 with self.db() as c:
                     if fresh is None:fresh=catalog._series_tiles(c)

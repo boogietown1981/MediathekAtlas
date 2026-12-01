@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.231: weniger doppelte Kacheln bei Archivsendungen
+- Alte Sendungen aus dem Archiv (z. B. SRF „Schauplatz“, „Netto“, „Antenne“) und Reihen, die unter zwei Datenbanken geführt werden, erscheinen als eine Kachel.
+
 ## Neu in 0.6.230: weniger doppelte Sendungskacheln
 - Sendungen wie „Aktuelle Stunde“, „Druckfrisch“ oder „SWR Sport“, die einmal mit der Senderkennung und einmal mit einer Datenbank-Kennung standen, erscheinen als eine Kachel.
 
