@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.235: Folgen statt Filme (korrigiert)
+- Folgen wie „Der letzte Wille | Brokenwood – Mord in Neuseeland“ stehen bei ihrer Serie; Reihenfilme wie „Toni Costa“ oder „Der Bremerhaven-Krimi“ bleiben unter Filme.
+
 ## Neu in 0.6.234: Folgen statt Filme
 - Folgen wie „Der letzte Wille | Brokenwood – Mord in Neuseeland“ stehen nicht mehr einzeln unter Filme, sondern bei ihrer Serie.
 

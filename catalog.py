@@ -251,6 +251,59 @@ def pipe_episode(title,topic):
     reihe=key(m.group(2));episode=key(m.group(1))
     return bool(reihe) and reihe==key(topic) and bool(episode) and episode!=reihe
 
+PIPE_SERIES_MIN=3   # erkannte Serienwerke der Reihe mit Datenbank-Kennung
+
+def pipe_series(c,topic,cache=None):
+    """0.6.235 (BEFUND-06234: 0.6.234 nahm mit pipe_episode auch echte Reihenfilme aus der Filmliste – „Der rote Regen | Toni Costa –
+    Kommissar auf Ibiza“, „Ein Baby für alle | Neu in unserer Familie (1)“, „Geschäft mit dem Tod | Der Bremerhaven-Krimi“, „Prime Time
+    | Ein Fall für Annika Bengtzon“): „Folgentitel | Reihe“ ist nur dann eine Folge, wenn die Reihe als Serie belegt ist –
+    ≥ PIPE_SERIES_MIN erkannte Serienwerke dieses Namens mit Datenbank-Kennung (Brokenwood: IMDb tt3640276), keins davon als
+    Reihenfilm markiert (series_film/reihe_episode), und kein Werk des Themas schon als Film erkannt."""
+    k=key(topic)
+    if cache is not None and k in cache:return cache[k]
+    first=str(topic or '').strip()[:4]
+    n=0;film_series=False
+    for title,meta in c.execute("""SELECT title,meta FROM works WHERE kind='series' AND state IN ('identified','matched','manual')
+            AND substr(title,1,4)=? AND json_valid(meta)""",(first,)):
+        if key(title)!=k:continue
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if m.get('series_film') or m.get('reihe_episode'):film_series=True;break
+        if m.get('provider') in DATABASE_SERIES_PROVIDERS and m.get('reference_id'):n+=1
+    ok=not film_series and n>=PIPE_SERIES_MIN
+    if ok and c.execute("""SELECT 1 FROM works w JOIN offers o ON o.work_id=w.id WHERE w.kind='movie'
+            AND w.state IN ('identified','matched','manual') AND json_valid(o.payload) AND json_extract(o.payload,'$.topic')=? LIMIT 1""",
+            (topic,)).fetchone():ok=False
+    if cache is not None:cache[k]=ok
+    return ok
+
+PIPE_EPISODE_REASON='Folge der Serie (Titel „Folge | Reihe“, Reihe als Serie belegt); neu einordnen (0.6.235)'
+
+def reseed_pipe_episodes(c,after='',limit=500,cache=None):
+    """0.6.235: offene Film-Werke „Folgentitel | Reihe“ unter dem Thema einer belegten Serie (pipe_series) werden als Folge dieser
+    Serie neu erkannt (Art Serie, Titel = Reihe, Folgentitel bleibt). Nur diese Werke – keine anderen Film-Regeln. Läuft bei jedem
+    Format-Durchgang (neue Angebote kommen mit Filmwort als Film an). Returns (changed, samples, last id)."""
+    cache={} if cache is None else cache
+    rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='movie' AND state IN ('pending','retry','review') AND title LIKE '% | %'
+        ORDER BY id LIMIT ?""",(after,limit)).fetchall()
+    changed=0;samples=[]
+    for row in rows:
+        try:m=json.loads(row['meta'] or '{}')
+        except (TypeError,ValueError):continue
+        if m.get('scan_requested'):continue
+        source=best_source(c,row['id'])
+        if not source:continue
+        title=str(source.get('title') or '');topic=str(source.get('topic') or row['topic'] or '')
+        if not pipe_episode(title,topic) or not pipe_series(c,topic,cache):continue
+        fresh=seed(source,shape=False)
+        part=PIPE_EPISODE.match(title)
+        fresh.update(kind='series',title=cleaned(topic),year=None,episode_title=part.group(1).strip() if part else title,reason=PIPE_EPISODE_REASON)
+        if c.execute("""UPDATE works SET title=?,kind='series',show_key=?,meta=?,state='pending',attempts=0,next_try=0
+                WHERE id=? AND state IN ('pending','retry','review')""",(fresh['title'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:
+            changed+=1
+            if len(samples)<20:samples.append(title[:80])
+    return changed,samples,(rows[-1]['id'] if rows else None)
+
 def film_shaped(row,title,topic,desc):
     """0.6.123 (Björn 23.11.2026, Bildschirmfoto „Filme > Unbekannt“): a film word in the broadcaster's text made
     „10 vor 10 vom 02.06.2022“ (25 min), „18.00 Uhr (22.01.2019)“, „67. Nordische Filmtage starten in Lübeck“ (4 min)
@@ -268,8 +321,6 @@ def film_shaped(row,title,topic,desc):
     # n of m with m ≥ 3 is an episode of a series at any length; two-parters („Teil 1/2“, „(2)“) may still be films.
     parts=SERIES_PARTS.search(title)
     if parts and int(parts.group(2))>=3:return False
-    # 0.6.234 (BEFUND-06215: 7 Folgen „Der letzte Wille | Brokenwood – Mord in Neuseeland“ unter dem Thema der Reihe als Film/prüfen)
-    if pipe_episode(title,topic):return False
     if duration>=FILM_FEATURE:return True
     # 0.6.213 (Björn 1.12.2026, „ARD, ZDF & Co. → Filme“: „22. Rikkis Geheimnis“ aus „H2O - Plötzlich Meerjungfrau“, 23 min):
     # „NN. Titel“ unter dem Namen einer Sendung ist eine Folge dieser Sendung, kein Film. Unter Film-Rubriken
@@ -5118,8 +5169,6 @@ def unknown_role(source,topic_works):
     sendung=bool(topic) and key(topic) not in FORMAT_GENERIC and not metadata.generic_topic(topic)
     score,_=film_likelihood(source)
     feature=2400<=duration<=15000
-    # 0.6.234: „Folgentitel | Reihe“ unter dem Thema der Reihe ist eine Folge (Brokenwood), auch mit Filmwort im Text
-    if sendung and pipe_episode(title,topic):return 'contribution',topic
     # Explicit film evidence: film rubric/film word in the topic or "Spielfilm" in the broadcaster's text.
     if feature and (score>=2 or (FILM_TOPIC.search(topic) and duration>=3600)) and not DATED.search(title):
         return 'movie',''
@@ -5185,7 +5234,7 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
     done=summary.setdefault('classified',{});summary.setdefault('remaining',{})
     channels=summary.setdefault('channels',{});samples=summary.setdefault('samples',{})
     aside=summary.setdefault('set_aside',{})
-    changed=0;prefix_works={};medians={}
+    changed=0;prefix_works={};medians={};pipe_cache={}
     for wid in ids:
         row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
         if not row:continue
@@ -5203,6 +5252,8 @@ def classify_unknown(c,ids,counts,summary=None,singles=False):
         ch=str(source.get('channel') or 'Unbekannt')
         topic=row['topic'] or source.get('topic') or ''
         grouping,name=unknown_role(source,counts.get(topic,1))
+        # 0.6.235 (BEFUND-06234): „Folgentitel | Reihe“ nur bei belegter Serie (pipe_series) eine Folge statt Film
+        if grouping=='movie' and pipe_episode(str(source.get('title') or ''),topic) and pipe_series(c,topic,pipe_cache):grouping,name='contribution',cleaned(topic)
         if singles and grouping in ('single','movie','series_rubric'):continue
         if grouping=='series_rubric':
             _count(summary,'series_rubric',ch,cleaned(topic));continue

@@ -190,14 +190,13 @@ class Service:
         with self.db() as c:catalog.set_state(c,'film_seed_v06213',{'works':done[0],'at':time.time()})
         return done[0]
     def reseed_pipe_episodes(self):
-        """0.6.234, once: „Folgentitel | Reihe“ unter dem Thema der Reihe (catalog.pipe_episode, BEFUND-06215 Brokenwood) – offene
-        Film-Werke, die film_shaped jetzt ablehnt, bekommen ihren Sender-Seed neu (wie 0.6.213)."""
-        with self.db() as c:
-            if catalog.get_state(c,'film_seed_v06234',False):return None
-        done=self.batched(catalog.reseed_non_films,'film_seed_v06234')
+        """0.6.235 (BEFUND-06234: der einmalige Neu-Seed 0.6.234 über reseed_non_films nahm echte Reihenfilme und Altfälle mit):
+        nur offene Film-Werke „Folgentitel | Reihe“ unter einer belegten Serie (catalog.reseed_pipe_episodes, pipe_series), bei
+        jedem Start – neue Angebote kommen mit Filmwort wieder als Film an."""
+        cache={}
+        done=self.batched(lambda c,after:catalog.reseed_pipe_episodes(c,after,cache=cache),'pipe_episode_v06235')
         if done is None:return None
-        if done[0]:diagnostics.event('catalog_non_films_reseeded',works=done[0],samples=done[1],rule='pipe_episode_v06234');catalog.invalidate_listings()
-        with self.db() as c:catalog.set_state(c,'film_seed_v06234',{'works':done[0],'at':time.time()})
+        if done[0]:diagnostics.event('catalog_pipe_episodes_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
         return done[0]
     def reseed_clip_films(self):
         """0.6.218, once: kurze Ausschnitte, die als Film-Werk erkannt waren (catalog.reseed_clip_films)."""

@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.235 – Korrektur Mac-Befund 0.6.234 (1. Dezember 2026)
+- Automatisch: tests/test_v06235.py (Brokenwood-Folgen werden Folgen mit Folgentitel, zweiter Lauf 0, Altfall Mordshunger unberührt; Toni Costa ohne Serienwerke, Bremerhaven-Krimi mit Reihenfilm-Markierung, Annika Bengtzon mit erkanntem Film, Neu in unserer Familie mit 2 Serienwerken bleiben Filme; film_shaped/unknown_role unverändert; classify_unknown in beide Richtungen), gesamte Suite, Node- und Browsertests. Am Mac: probe_06235_filmteile.py, PRUEFLISTE in releases/0.6.235.
+
 ## 0.6.234 – Brokenwood-Folgen (1. Dezember 2026)
 - Automatisch: tests/test_v06234.py (drei Brokenwood-Schreibweisen sind Folgen, auch mit Filmwort; Rubrik-Thema, fremde Reihe, kein eigener Folgentitel und echte Filme bleiben Filme; einmaliger Neu-Seed ändert nur die Folge), gesamte Suite, Node- und Browsertests. Am Mac: probe_06234_filmteile.py, PRUEFLISTE in releases/0.6.234.
 
