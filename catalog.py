@@ -3468,6 +3468,28 @@ def reseed_placeholder_works(c,ids):
     return done
 
 IDENTITY_TILE_KEEP=re.compile(r'(?i)\b(?:staffel|season|teil|part)\s*\d')
+_TILE_NAMES={'gen':None,'at':0.0,'names':{}}
+def tile_names(c):
+    """0.6.205: {work id: [titles]} for every work of a series tile (show_key) that holds works under more than one title
+    (Kachel-Züge: „Robin Hood“ / „Robin Hood – Schlitzohr von Sherwood“) – unified_index merges with every name. Cached until
+    the listings change (invalidate_listings) or 60 s."""
+    now=time.monotonic()
+    cached=LISTING_DB is not None
+    if cached and _TILE_NAMES['gen']==_LISTING_GEN[0] and now-_TILE_NAMES['at']<60:return _TILE_NAMES['names']
+    titles={}
+    for show,title in c.execute("""SELECT show_key,title FROM works WHERE kind='series' AND show_key IN (SELECT show_key FROM works
+            WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key HAVING COUNT(DISTINCT title)>1) GROUP BY show_key,title"""):
+        if title:titles.setdefault(show,[]).append(title)
+    names={}
+    if titles:
+        marks=list(titles)
+        for start in range(0,len(marks),500):
+            part=marks[start:start+500]
+            for wid,show in c.execute("SELECT id,show_key FROM works WHERE kind='series' AND show_key IN (%s)"%','.join('?'*len(part)),part):
+                names[wid]=titles[show]
+    if cached:_TILE_NAMES.update(gen=_LISTING_GEN[0],at=now,names=names)
+    return names
+
 def identity_tile_moves(c):
     """0.6.204 (BEFUND-06203: „Brokenwood“ 31 und „Brokenwood – Mord in Neuseeland“ 6, beide IMDb tt3640276): zwei Kacheln mit
     derselben Datenbank-Serienkennung soll es nicht geben. [(work id, show_key)] der kleineren Kacheln in die größte, wenn ihre

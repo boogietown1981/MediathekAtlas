@@ -1,3 +1,7 @@
+## Unveröffentlicht (für 0.6.205) – Mac-Prüfung 0.6.204 (Hinweis Robin Hood)
+- `catalog.tile_names` + `unified_index`: alle Namen einer Serienkachel zählen fürs anbieterübergreifende Zusammenführen („Robin Hood“ / „Robin Hood – Schlitzohr von Sherwood“ in einer Kachel, TOGGO mit dem langen Namen → unter „Alle“ wieder ein Eintrag). Zwischenspeicher bis zur nächsten Listenänderung bzw. 60 s.
+- tests/test_v06205.py (gegen 0.6.204 rot).
+
 ## 0.6.204 – Mac-Prüfung 0.6.203 (BEFUND-06203: nur Brokenwood); auf 0.6.203
 - `catalog.identity_tile_moves`: eine Datenbank-Serienkennung (IMDb/TVDB/TMDB/OMDb) – eine Kachel. Kleinere Kacheln derselben Kennung ziehen in die größte, wenn die Namen zusammengehören (gleich oder einer der Anfang des anderen) und die Kachel nur Werke dieser Kennung hält. Bleibt: Sender- und Portal-Kennungen, „Staffel n“/„Teil n“, fremde Namen (Erkennungsfehler), Gäste in fremder Kachel (kein Pendeln mit `topic_tile_moves`, Test über drei Läufe). Kennung, Titel, Folge bleiben; Filme (Reihenfilme unter Filme) unberührt (je Werk). Läuft in `_topic_majority_pass` nach den Kachel-Zügen.
 - Erster Leerlauf nach dem Update: Schlüssel `topic_tiles_v06204` (Kopien, die 0.6.203 sahen, laufen erneut).

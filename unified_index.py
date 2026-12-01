@@ -86,7 +86,12 @@ def _keys(offer):
     film ("Ab ins Meer - Auf der Suche nach der verlorenen Perle (Ganzer Film …)")."""
     title = offer['title']
     if offer['source'] not in LOOSE_YEAR:
-        return [k for k in (title_key(title),) if k]
+        keys = [k for k in (title_key(title),) if k]
+        for alt in offer.get('alt_titles') or ():
+            k = title_key(alt)
+            if k and k not in keys:
+                keys.append(k)
+        return keys
     keys = [title_key(title, True) or title_key(title)]
     raw = str((offer.get('item') or {}).get('raw_title') or title)
     full = title_key(_NOISE.sub('', _BRACKETS.sub('', raw)))
@@ -260,6 +265,15 @@ def build(root, db, kind='movies', query='', genre='', sort='title', collection=
                                      wait=False)
         found = [{'source': 'mediatheken', 'title': g[2] or 'Ohne Titel', 'year': g[3], 'id': g[0], 'episodes': g[1]}
                  for g in groups]
+        if view == 'series':
+            # 0.6.205 (Mac-Prüfung 0.6.204: „Robin Hood“ 495 + „Robin Hood – Schlitzohr von Sherwood“ 237 in einer Kachel, TOGGO
+            # führt den langen Namen → unter „Alle“ zwei Kacheln): alle Namen einer Kachel zählen fürs Zusammenführen
+            with db() as c:
+                names = catalog.tile_names(c)
+            for f in found:
+                alt = names.get(f['id'])
+                if alt:
+                    f['alt_titles'] = [t for t in alt if t != f['title']]
         if language:
             # 0.6.5: language filter (languages.mediathek_filter: candidates by text search)
             import languages
