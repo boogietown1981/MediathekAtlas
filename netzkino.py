@@ -492,11 +492,19 @@ def _fetch_graphql(operation, variables):
             delay=min(8,2**attempt*2)
             retry=exc.headers.get('Retry-After','') if exc.headers else ''
             if retry.isdigit():delay=min(30,max(delay,int(retry)))
+        except GraphQLCatalogError as exc:
+            # 0.6.211 (Air-Diagnose 1.12., N1: seit 30.11. je Lauf 4–84 von 428 Kategorien „PersistedQueryNotFound“, wechselnd):
+            # der Abfrage-Zwischenspeicher eines Netzkino-Servers kennt den Hash gerade nicht – kurz warten, erneut
+            if exc.code!='PERSISTED_QUERY_NOT_FOUND' or attempt>=2:raise
+            _notify('netzkino_request_retry',operation=operation,attempt=attempt+1,http_status=0,reason='persisted_query_not_found')
+            delay=PERSISTED_RETRY_SECONDS*(attempt+1)
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
             if attempt>=2:raise
             delay=min(8,2**attempt*2)
         time.sleep(delay)
     raise RuntimeError('GraphQL-Abruf abgebrochen.')
+
+PERSISTED_RETRY_SECONDS=2
 
 
 def _entry_from_node(data, category='', snapshot=False, kind=None):
@@ -890,11 +898,24 @@ def sync_graphql(root, fetch=None, now=None):
         try:
             with db:
                 new=changed=unchanged=0
+                partial=bool(failures or checked<len(cats))
                 for item in found.values():
                     old=db.execute('''SELECT title,source,kind,year,duration,genres,summary,poster,access_hint,category,fsk,content_id
                                       FROM netzkino_catalog WHERE id=?''',(item['id'],)).fetchone()
+                    if old is not None and partial and old[9] and item.get('category')!=old[9]:
+                        # 0.6.211 (N2: ~3.800 „geändert“ je Lauf seit 30.11.): fehlen Kategorien, findet sich ein Film zuerst in einer
+                        # anderen – die Kategorie bleibt bei einem Teilabgleich, wie sie war
+                        item=dict(item,category=old[9])
                     snapshot=(item['title'],'graphql',*_fields(item))
                     prior=tuple(old) if old else None
+                    if prior is not None:
+                        # verglichen wird, was gespeichert wird (leere Felder behalten den alten Wert)
+                        merged=list(snapshot)
+                        for i in (3,4,10):
+                            if merged[i] is None:merged[i]=prior[i]
+                        for i in (5,6,7):
+                            if not merged[i]:merged[i]=prior[i]
+                        snapshot=tuple(merged)
                     if old is None:new+=1
                     elif prior!=snapshot:changed+=1
                     else:unchanged+=1
@@ -912,7 +933,6 @@ def sync_graphql(root, fetch=None, now=None):
                              fsk=COALESCE(excluded.fsk,netzkino_catalog.fsk),
                              content_id=excluded.content_id''',
                         (item['id'],item['title'],item['url'],now,now,*_fields(item)))
-                partial=bool(failures or checked<len(cats))
                 _set(db,'last_success',now)
                 if not partial:_set(db,'last_complete_success',now)
                 _set(db,'last_result','partial' if partial else 'complete')
