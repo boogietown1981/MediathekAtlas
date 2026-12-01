@@ -369,6 +369,18 @@ class Service:
             for start in range(0,len(moves),300):
                 with self.db() as c:done+=catalog.apply_topic_majority(c,moves[start:start+300])
                 if self.stop.is_set():return done
+            # 0.6.223 (BEFUND-06222 R1/R2/Helix): fremde Kennungen lösen – familienfremde Werke unter einer Datenbank-Kennung und
+            # Gäste mit lange beendeter IMDb-Reihe werden Beitrag ihrer gleichnamigen Sendung
+            with self.db() as c:foreign=catalog.foreign_identity_moves(c)+catalog.stale_guest_identity_moves(c)
+            freed=0
+            for start in range(0,len(foreign),300):
+                with self.db() as c:freed+=catalog.release_foreign_identity(c,foreign[start:start+300])
+                if self.stop.is_set():return done
+            if freed:
+                fnames={}
+                for _,fmt,_,ident in foreign:fnames['%s (%s)'%(fmt,ident)]=fnames.get('%s (%s)'%(fmt,ident),0)+1
+                diagnostics.event('catalog_foreign_identity_released',works=freed,run=label,names=dict(sorted(fnames.items(),key=lambda x:-x[1])[:30]))
+                catalog.invalidate_listings()
             # 0.6.216 (Brokenwood): verwaiste Gäste zuerst zurück zu ihrer Kennung; die Läufe unten setzen sie neu zu
             with self.db() as c:released=catalog.release_guests(c,catalog.orphan_guests(c))
             if released:diagnostics.event('catalog_orphan_guests_released',works=released,run=label)
@@ -1298,8 +1310,11 @@ class Service:
                     c.execute("UPDATE works SET show_key=?,meta=json_set(meta,'$.tile_guest',1) WHERE id=? AND kind='series' AND json_valid(meta)",(row['show_key'],dest))
                 elif row['show_key']:catalog.propagate_series(c,row['show_key'],recognized)
                 elif metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title']) and not catalog.portal_identity(recognized):
-                    peers=c.execute("SELECT * FROM works WHERE topic=? AND kind='unknown' AND state NOT IN ('manual','matched')",(entry['source']['topic'],)).fetchall()
+                    peers=c.execute("SELECT *,"+catalog.WORK_CHANNEL_SQL+" AS lead_channel FROM works WHERE topic=? AND kind='unknown' AND state NOT IN ('manual','matched')",(entry['source']['topic'],)).fetchall()
+                    home=catalog.channel_families(entry['source'].get('channel'))
                     for peer in peers:
+                        # 0.6.223 (R1/R2): gleichnamige Sendung einer anderen Senderfamilie bekommt die Kennung nicht
+                        if home and catalog.family_foreign(peer['lead_channel'],home):continue
                         own=json.loads(peer['meta']);own.update(kind='series',episode_title=own['title'])
                         for key in ('title','year','provider','reference_id','poster','genres','genre_source','reference_runtime_seconds'):own[key]=recognized.get(key)
                         catalog.save_metadata(c,peer['id'],own,'identified')

@@ -338,12 +338,15 @@ def mark_explicit_extra(c,w,source):
     return True
 
 
-def origin_meta(c,row):
-    """Seed metadata of an offer as on import (including a unique series template) and the template used."""
+def origin_meta(c,row,families=None):
+    """Seed metadata of an offer as on import (including a unique series template) and the template used.
+    0.6.223 (R1/R2): no template of a broadcaster family foreign to the offer's channel. families: cache dict, or False for
+    offers already known (their work exists; skips the check on every import)."""
     m=seed(row);template=None
     if m['kind'] in ('unknown','series') and 300<=int(row.get('duration') or 0)<=3900 and template_topic(row.get('topic'),cleaned(row.get('title'))):
         options=c.execute('SELECT meta FROM series_templates WHERE topic=? LIMIT 2',(key(row.get('topic')),)).fetchall()
         if len(options)==1:template=json.loads(options[0][0])
+        if template and families is not False and foreign_to_identity(c,row.get('channel'),template,families):template=None
     if template and not m.get('video_role'):
         m.update(kind='series',episode_title=m.get('episode_title') or row['title'])
         for k in ('title','year','provider','reference_id','poster','genres','genre_source','reference_runtime_seconds'):m[k]=template.get(k)
@@ -394,6 +397,7 @@ def series_template_candidate(c,row,source):
     known=json.loads(templates[0][0])
     if known.get('kind')!='series' or key(known.get('title'))!=key(topic):return None
     if not known.get('reference_id') or not known.get('provider'):return None
+    if foreign_to_identity(c,source.get('channel'),known):return None     # 0.6.223 (R1/R2)
     own=json.loads(row['meta'])
     if own.get('year') and known.get('year') and own['year']!=known['year']:return None
     for k in ('title','year','provider','reference_id','poster','genres','genre_source','show_description','reference_runtime_seconds'):
@@ -430,15 +434,14 @@ def get_state(c,k,default=None):
     r=c.execute('SELECT value FROM catalog_state WHERE key=?',(k,)).fetchone();return json.loads(r[0]) if r else default
 
 def ingest(c,rows,seen=None):
-    seen=time.time() if seen is None else seen;ids=[]
+    seen=time.time() if seen is None else seen;ids=[];families={}
     for raw in rows:
         row=dict(raw)
         if not links(row) or not row.get('title'):continue
         oid=digest(str(row.get('channel'))+'|'+str(row.get('url_video') or row.get('url_video_hd') or row.get('url_website'))+'|'+row['title']);row['_id']=oid
-        m,template=origin_meta(c,row)
-        wid=identity(row,m)
         old=c.execute('SELECT work_id FROM offers WHERE id=?',(oid,)).fetchone()
-        if old:wid=old[0]
+        m,template=origin_meta(c,row,False if old else families)
+        wid=old[0] if old else identity(row,m)
         cur=c.execute('INSERT OR IGNORE INTO works(id,title,kind,year,show_key,meta,updated) VALUES(?,?,?,?,?,?,?)',(wid,m['title'],m['kind'],m.get('year'),showkey(m),json.dumps(m),seen))
         if cur.rowcount:update_film_hint(c,wid,m,row)
         c.execute('UPDATE works SET topic=? WHERE id=?',(row.get('topic',''),wid))
@@ -3566,6 +3569,51 @@ def channel_fits(guest,host):
             theirs|=fam
     return not mine or bool(mine&theirs)
 
+# 0.6.223 (BEFUND-06222 R1/R2): eine Datenbank-Kennung gehört der Senderfamilie, die ihre Werke führt. Gleichnamige Sendungen
+# anderer Familien (BR-„Rundschau“ neben SRF-„Rundschau“ TVDB 323197, BR-„PULS“ neben SRF-„Puls“ TMDB 206710) bekommen sie nicht
+# über Vorlage, Themen-Mehrheit oder Themen-Geschwister.
+WORK_CHANNEL_SQL="""(SELECT lower(trim(json_extract(o.payload,'$.channel'))) FROM offers o WHERE o.work_id=works.id AND o.active=1
+    AND json_valid(o.payload) GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1)"""
+
+def host_families(channels):
+    """{sender: Zahl} → Familien des führenden Senders und der Sender mit ≥ CHANNEL_SHARE (wie channel_fits); ein unbekannter
+    darunter oder keine Angaben → leer (dann gilt nichts als fremd)."""
+    channels={k:v for k,v in (channels or {}).items() if k}
+    if not channels:return set()
+    total=sum(channels.values());lead=max(channels.items(),key=lambda x:(x[1],x[0]))[0]
+    out=set()
+    for ch,n in channels.items():
+        if ch==lead or n>=CHANNEL_SHARE*total:
+            fam=channel_families(ch)
+            if not fam:return set()
+            out|=fam
+    return out
+
+def family_foreign(channel,families):
+    """Sender gehört bekannt keiner der Familien (beide Seiten bekannt)."""
+    mine=channel_families(channel)
+    return bool(mine and families and not mine&set(families))
+
+def identity_families(c,meta,cache=None):
+    """Familien einer Datenbank-Serienkennung aus den Werken ihrer Kachel (show_key-Index). cache: dict je Lauf."""
+    provider=meta.get('provider');ref=str(meta.get('reference_id') or '')
+    if not provider or not ref or not meta.get('title'):return set()
+    show=showkey(dict(meta,kind='series'))
+    if cache is not None and (show,provider,ref) in cache:return cache[(show,provider,ref)]
+    counts={}
+    for ch,n in c.execute("SELECT "+WORK_CHANNEL_SQL+""",COUNT(*) FROM works WHERE show_key=? AND kind='series' AND json_valid(meta)
+            AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=? GROUP BY 1""",(show,provider,ref)):
+        if ch:counts[ch]=n
+    out=host_families(counts)
+    if cache is not None:cache[(show,provider,ref)]=out
+    return out
+
+def foreign_to_identity(c,channel,meta,cache=None):
+    """0.6.223: passt der Sender eines Angebots familienfremd nicht zur Kennung ``meta``?"""
+    if not channel or (meta or {}).get('provider') not in DATABASE_SERIES_PROVIDERS:return False
+    if not channel_families(channel):return False
+    return family_foreign(str(channel).strip().lower(),identity_families(c,meta,cache))
+
 def prefer_topic_majority(c,recognized,source):
     """0.6.198, live path: an unverified series result joins the leading identity of the same name and topic. None otherwise."""
     if not recognized or recognized.get('kind')!='series' or recognized.get('episode_verified'):return None
@@ -4076,6 +4124,117 @@ def sender_series_works(c):
             ','.join('?'*len(broadcaster.PROVIDERS)),broadcaster.PROVIDERS).fetchall():
         if topic_database_series(c,title,topic):out.append(wid)
     return out
+
+FOREIGN_SISTER_MIN=3   # Werke der gleichnamigen Sendung der anderen Familie
+FOREIGN_CONFIRMED_SHARE=0.1   # ab diesem Anteil bestätigter Folgen ist die Kennung eine echte Serie
+
+def foreign_identity_moves(c):
+    """0.6.223 (BEFUND-06222 R1/R2): ungeprüfte Werke unter einer Datenbank-Serienkennung, deren Sender einer anderen Familie
+    angehört als die Familie, die die Kennung führt (BR-„Rundschau“ 8 unter SRF-TVDB 323197, BR/ARD-„PULS“ 33 unter SRF-TMDB
+    206710). Nur wenn die andere Familie eine eigene gleichnamige Sendung ohne Datenbank-Kennung hat (≥ FOREIGN_SISTER_MIN Werke) –
+    sonst bleibt alles (Koproduktionen, Fiktion über ARD/ZDF/ORF/SRF). Bestätigte, manuelle und abgeglichene Werke bleiben.
+    [(work id, Sendungsname, show_key der Schwester, 'Anbieter:Kennung')]. Read only."""
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    ids={}
+    for wid,title,state,verified,prov,ref,ch in c.execute(("""SELECT id,title,state,COALESCE(json_extract(meta,'$.episode_verified'),0),
+            json_extract(meta,'$.provider'),CAST(json_extract(meta,'$.reference_id') AS TEXT),"""+WORK_CHANNEL_SQL+""" FROM works
+            WHERE kind='series' AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+            AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''""")%marks,DATABASE_SERIES_PROVIDERS):
+        e=ids.setdefault((prov,ref),{'channels':{},'works':[],'titles':{}})
+        if ch:e['channels'][ch]=e['channels'].get(ch,0)+1
+        e['works'].append((wid,state,verified,ch));e['titles'][key(title)]=e['titles'].get(key(title),0)+1
+    plan=[]
+    for (prov,ref),e in ids.items():
+        total=len(e['works'])
+        if total<TOPIC_MAJORITY_MIN:continue
+        fams=host_families(e['channels'])
+        if not fams:continue
+        foreign=[w for w in e['works'] if family_foreign(w[3],fams)]
+        if not foreign or len(foreign)>=CHANNEL_SHARE*total:continue
+        # nur Kennungen von Magazinen/Sendungen: kaum bestätigte Folgen (Tatort, SOKO … mit vielen abgeglichenen Folgen bleiben)
+        if sum(1 for w in e['works'] if w[1] in ('matched','manual') or w[2])>=FOREIGN_CONFIRMED_SHARE*total:continue
+        k=max(e['titles'].items(),key=lambda x:x[1])[0]
+        todo=[w for w in foreign if w[1]=='identified' and not w[2]]
+        if k and todo:plan.append(((prov,ref),k,fams,todo))
+    if not plan:return []
+    keys={k for _,k,_,_ in plan};sisters={}
+    for show,title,n in c.execute("""SELECT show_key,title,COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!=''
+            AND NOT (json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='')
+            GROUP BY show_key,title"""%marks,DATABASE_SERIES_PROVIDERS):
+        if key(title) in keys:
+            t=sisters.setdefault(key(title),{}).setdefault(show,{'works':0,'titles':{}})
+            t['works']+=n;t['titles'][title]=t['titles'].get(title,0)+n
+    channels=_tile_channels(c,{show for k in keys for show in sisters.get(k,{})})
+    out=[]
+    for ident,k,fams,todo in plan:
+        best={}
+        for w in todo:
+            mine=channel_families(w[3])
+            choice=best.get(frozenset(mine))
+            if choice is None:
+                for show,t in sorted(sisters.get(k,{}).items(),key=lambda x:-x[1]['works']):
+                    sf=host_families(channels.get(show))
+                    if t['works']>=FOREIGN_SISTER_MIN and sf and sf&mine and not sf&fams:
+                        choice=(max(t['titles'].items(),key=lambda x:x[1])[0],show);break
+                best[frozenset(mine)]=choice or ()
+            if choice:out.append((w[0],choice[0],choice[1],'%s:%s'%ident))
+    return out
+
+def stale_guest_identity_moves(c,now=None):
+    """0.6.223 (BEFUND-06222 Helix: WDR-„Helix“ mit tt2758950, der SyFy-Serie 2014–2015, als Gast in der WDR-Ausgaben-Kachel):
+    ungeprüfte Gäste mit IMDb-Serienkennung in einer Kachel ganz ohne Datenbank-Kennung, deren IMDb-Reihe seit über
+    TILE_HOST_ENDED_YEARS Jahren beendet ist und deren Angebot erst nach dem Ende gesendet wurde. Sie werden Beitrag der Sendung
+    der Kachel (Gruppierung bleibt). Ohne IMDb-Archiv nichts. [(work id, Sendungsname, show_key, 'IMDb Offline:tt')]. Read only."""
+    import imdb_archive
+    archive=imdb_archive.ACTIVE
+    if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return []
+    year=time.gmtime(now or time.time()).tm_year
+    rows=c.execute("""SELECT id,show_key,CAST(json_extract(meta,'$.reference_id') AS TEXT) FROM works WHERE kind='series' AND state='identified'
+        AND json_valid(meta) AND COALESCE(json_extract(meta,'$.tile_guest'),0)=1 AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0
+        AND json_extract(meta,'$.provider')='IMDb Offline'""").fetchall()
+    out=[];hosts={};ended={}
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    for wid,show,ref in rows:
+        if show not in hosts:
+            r=c.execute(("""SELECT title,COUNT(*) n FROM works WHERE kind='series' AND show_key=? AND NOT (json_valid(meta)
+                AND COALESCE(json_extract(meta,'$.tile_guest'),0)=1) AND NOT (json_valid(meta) AND json_extract(meta,'$.provider') IN (%s)
+                AND COALESCE(json_extract(meta,'$.reference_id'),'')!='') GROUP BY title ORDER BY n DESC""")%marks,(show,*DATABASE_SERIES_PROVIDERS)).fetchall()
+            hosted=c.execute(("""SELECT COUNT(*) FROM works WHERE kind='series' AND show_key=? AND COALESCE(json_extract(meta,'$.tile_guest'),0)=0
+                AND json_valid(meta) AND json_extract(meta,'$.provider') IN (%s) AND COALESCE(json_extract(meta,'$.reference_id'),'')!=''""")%marks,
+                (show,*DATABASE_SERIES_PROVIDERS)).fetchone()[0]
+            hosts[show]=r[0][0] if r and not hosted and r[0][1]>=TOPIC_MAJORITY_MIN else None
+        if not hosts[show]:continue
+        if ref not in ended:
+            try:info=archive._lookup('SELECT startYear,endYear FROM title_basics WHERE tconst=?',(ref,),('series_years',ref))
+            except Exception:info=None
+            ended[ref]=(info[0]['endYear'] if info else None) or None
+        end=ended[ref]
+        if not end or end>=year-TILE_HOST_ENDED_YEARS:continue
+        source=best_source(c,wid) or {}
+        try:aired=time.gmtime(int(source.get('timestamp'))).tm_year
+        except (TypeError,ValueError,OverflowError,OSError):continue
+        if aired<=end+1:continue
+        out.append((wid,hosts[show],show,'IMDb Offline:'+str(ref)))
+    return out
+
+def release_foreign_identity(c,moves,reason=None):
+    """0.6.223: schreibt foreign_identity_moves/stale_guest_identity_moves: das Werk wird Beitrag der Sendung (wie seine Schwestern,
+    Zustand 'format', ohne Datenbankabgleich); die alte Kennung steht als foreign_identity in den Metadaten. Nur Werke, die noch
+    ungeprüft erkannt sind. Gibt die Zahl zurück."""
+    done=0
+    for wid,fmt,show,ident in moves:
+        row=c.execute("""SELECT * FROM works WHERE id=? AND kind='series' AND state='identified' AND json_valid(meta)
+            AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(wid,)).fetchone()
+        if not row:continue
+        source=best_source(c,wid)
+        if not source:continue
+        m=seed(source)
+        m['foreign_identity']=ident
+        file_under_sendung(c,row,m,source,fmt,reason=reason or ('Kennung %s gehört zu einer gleichnamigen Sendung eines anderen '
+                           'Senders; Beitrag der Sendung „%s“ (0.6.223).'%(ident,fmt)))
+        c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+        done+=1
+    return done
 
 # 0.6.184 (Diagnose Pro 29.11.2026 nachmittags, M1: „Kronprinz Rudolf (1/2)“, „Unschuldig (2/2)“, „Der Club der
 # singenden Metzger (1/2)“ blieben „prüfen“ ohne Kandidat): IMDb führt solche Zweiteiler nicht als Film, sondern als

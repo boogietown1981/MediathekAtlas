@@ -1,5 +1,9 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.223: Sendungen mit fremder Kennung
+- Gleichnamige Sendungen verschiedener Sender (BR-„Rundschau“ und SRF-„Rundschau“, BR-„PULS“ und SRF-„Puls“) bekommen nicht mehr die Kennung der jeweils anderen.
+- Ausgaben einer Sendung, die einer längst beendeten Serie gleichen Namens zugeordnet waren (WDR-„Helix“), stehen wieder als Ausgaben der Sendung.
+
 ## Neu in 0.6.222: weniger doppelte Serienkacheln
 - Einzelne erkannte Folgen einer Sendung stehen nicht mehr als eigene Mini-Kachel neben der Sendung (z. B. „heute plus“, „Brandenburg aktuell“).
 - Schreibweisen des Themas (NANO/nano, „in Gebärdensprache“) trennen Sendungen nicht mehr.

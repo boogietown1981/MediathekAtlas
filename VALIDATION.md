@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.223 – Erkennungsfehler fremde Senderkennung (1. Dezember 2026)
+- Automatisch: tests/test_v06223.py (BR-Rundschau unter SRF-TVDB und BR/ARD-PULS unter SRF-TMDB werden Beitrag der eigenen Sendung, stabil; nicht ohne/zu kleine Schwester-Sendung, nicht bei echter Serie mit bestätigten Folgen, gemeinsamem Sender 3sat oder zu großem Anteil; Vorlage in Erkennung und Import nur für die eigene Familie, Werk-IDs beim zweiten Import gleich; Helix-Gäste mit beendeter IMDb-Reihe, nicht bei laufender/kürzlich beendeter Reihe oder ohne Archiv), gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06223_fremdkennung.py vor dem Start, PRUEFLISTE in releases/0.6.223.
+
 ## 0.6.222 – Serien-Doppelkacheln (1. Dezember 2026)
 - Automatisch: tests/test_v06222.py (winzige Datenbank-Kachel in große Ausgaben-Kachel, stabil gegen alle Kachel-Regeln, keine verwaisten Gäste; nicht bei anderem Thema, ≥ 5 Werken, familienfremd, manuell, nicht größerem Ziel; Themen-Schreibweise/Gebärdensprache; kleine Reihe nimmt gleich viele Ausgaben), gesamte Suite, Node- und Browsertests. Am Mac: Vorschau probe_06222_kacheln.py vor dem Start, PRUEFLISTE in releases/0.6.222.
 
