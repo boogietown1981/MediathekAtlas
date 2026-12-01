@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.250 – Bewertungen, Filmreihen (1. Dezember 2026)
+- Cloud: test_v06250 (NFO-Bewertungen und set_id, Unsinn/ohne Quelle weg, Vorrang beim Zusammenführen, Wikidata-Auswertung mit Tomatometer/Publikum/Metascore, Zwischenspeicher und Pause, Teile aus dem Archiv, TMDB-Sammlung mit Archiv zusammengeführt, ohne Schlüssel/ohne Netz, eindeutige Suche), volle Suite, Node-, Klicktests. Wikidata selbst ist aus der Cloud nicht erreichbar – die SPARQL-Abfrage ist ungeprüft.
+- Mac (echtes Netz): Filmseite Avengers: Endgame (Archiv) – Bewertungszeile mit RT/Metacritic nach ~1 s; Filmreihe mit 4 Teilen (Archiv vorhanden/fehlt), Klick öffnet; Mediathek-Film mit IMDb-Kennung ebenso; einmaliges Neulesen der NFO ohne Fehler, Dauer.
+
 ## 0.6.249 – Spurenlauf Archiv (1. Dezember 2026)
 - Cloud: test_v06249 (nur fehlende Spuren, Felder und Kommentare bleiben, vorhandene nie überschrieben, Sonderfälle unberührt, Lauf zählt und schreibt .nfo.bak, ohne NFO nichts, fremde NFO nichts, Merker nachgezogen, nicht beschreibbar gezählt, ausgehängt übersprungen, Fehler/ffprobe fehlt, nur ein Lauf), volle Suite, Node-, Klicktests.
 - Mac (an Kopie eines Archivordners, nie am Original ohne Björns Ja): Fortschritt unter „Lokale Medien“, NFO ergänzt mit .nfo.bak, Einlesen danach ohne „geändert“; Freigabe als eine Zeile; Plakat oben bündig.

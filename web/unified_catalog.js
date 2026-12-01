@@ -911,7 +911,8 @@
     }).catch(()=>{if(attempt<20)setTimeout(()=>loadTree(attempt+1),5000);});
   }
   loadTree();
-  window.AtlasUnifiedCatalog={activate,refresh,source:()=>source,kind:()=>kind};
+  // 0.6.250: Filmreihe → fehlenden Teil im Gesamtkatalog suchen
+  window.AtlasUnifiedCatalog={activate,refresh,source:()=>source,kind:()=>kind,search:q=>{window.atlasShowView?.('discover');showParts(String(q||''),'title');$('atlas-cross-query')?.scrollIntoView({block:'center'});}};
   // Shared tile for the platform tabs (web/portal_panel.js, web/netzkino.js) and the preview.
   window.AtlasCards={card:makeCard,portalRow:plRow,netzkinoRow:nkRow,mediathekRow:medRow,rowOf,open:openItem};   // 0.6.8: open/rowOf for web/watch_mode.js
   // Start view from Verwaltung → Darstellung (default: all platforms, films).

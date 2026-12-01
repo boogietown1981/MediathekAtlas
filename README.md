@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.250: Bewertungen mehrerer Quellen und Filmreihen
+Die Filmseite zeigt neben IMDb auch TMDB, Rotten Tomatoes und Metacritic, soweit bekannt (aus der NFO-Datei und aus Wikidata). Gehört ein Film zu einer Filmreihe, stehen alle Teile in Reihenfolge darunter: vorhandene öffnen sich mit einem Klick, fehlende lassen sich im Katalog suchen.
+
 ## Neu in 0.6.249: Tonspuren für das ganze Archiv
 MediathekAtlas liest im Hintergrund die Ton- und Untertitelspuren aller Dateien unter „Lokale Medien“ und trägt sie in vorhandene NFO-Dateien ein, wenn sie dort fehlen (die alte NFO bleibt als Sicherung). Der Fortschritt steht unter „Lokale Medien“. Eingebundene Netzfreigaben stehen dort als eine Zeile; das Filmplakat auf der Filmseite ist größer.
 

@@ -174,9 +174,13 @@ def _portal(root, source, item_id):
         for key in ('directors', 'writers'):
             if people.get(key) and not m[key]:
                 m[key] = [_text(n, 120) for n in people[key]][:12]
-        for key, label in (('tagline', 'Leitsatz'), ('studio', 'Studio'), ('set', 'Filmreihe')):
+        for key, label in (('tagline', 'Leitsatz'), ('studio', 'Studio')):
             if people.get(key):
                 m.setdefault('extra_facts', []).append([label, _text(people[key], 200)])
+        if people.get('set'):
+            # 0.6.250 (Björn 1.12.: „Sammlungen von Filmen … wo es sinnvoll Sammlungen gibt“): Filmreihe anklickbar
+            m['collection'] = {'name': _text(people['set'], 200), 'tmdb_id': _text(people.get('set_id'), 12)}
+        m['nfo_ratings'] = people.get('ratings') or []
         if not m.get('country') and people.get('country'):
             m['country'] = _text(people['country'], 80)
     facts = m['provider_facts']
@@ -455,6 +459,14 @@ def model(root, source, item_id):
         m.pop('_row', None)
         m['languages'] = None
     m['kind_label'] = KIND_LABEL.get(m['kind'], 'Titel')
+    # 0.6.250: Bewertungen mehrerer Quellen (Abgleich, NFO; Wikidata lädt die Seite nach: /api/title-ratings)
+    import ratings
+    r = m.get('rating') or {}
+    m['ratings'] = ratings.merge([ratings.entry(r.get('source') or 'IMDb', r.get('value'), 10, r.get('votes'), 'Abgleich')] if r else [],
+                                 ratings.from_nfo(m.pop('nfo_ratings', None)))
+    ref = m.get('cast_ref') or {}
+    imdb = ref.get('imdb_id') or (ref.get('reference_id') if ref.get('provider') in ('IMDb Offline', 'OMDb') else '')
+    m['imdb_id'] = imdb if re.fullmatch(r'tt\d{5,10}', str(imdb or '')) else ''
     if m['original_title'] and m['original_title'] != m['title']:
         m['provider_facts'].insert(0, ['Originaltitel', m['original_title']])
     return m

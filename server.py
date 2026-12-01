@@ -1613,6 +1613,23 @@ def post_lokal_enrich(self,path,d):
     unified_index.invalidate(soft=True)
     return self.send(result)
 
+# 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“): Rotten Tomatoes/Metacritic aus Wikidata (CC0), zwischengespeichert
+@ROUTES.get('/api/title-ratings')
+def get_title_ratings(self,path):
+    import ratings
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);ref=q.get('imdb',[''])[0]
+    with db() as c:found=ratings.wikidata(c,ref,version=VERSION)
+    return self.send({'imdb':ref,'ratings':found})
+
+# 0.6.250 (Björn 1.12.2026: „Sammlungen von Filmen … wo es sinnvoll Sammlungen gibt“): Teile einer Filmreihe
+@ROUTES.get('/api/film-collection')
+def get_film_collection(self,path):
+    import film_collections
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);name=q.get('name',[''])[0][:200]
+    if not name.strip():return self.send({'error':'Filmreihe fehlt'},400)
+    result=film_collections.collection(ROOT,name,q.get('tmdb',[''])[0][:12],str(settings().get('tmdb') or ''))
+    return self.send(result)
+
 # 0.6.212 (Björn 1.12.2026): Ton- und Untertitelspuren einer lokalen Datei (ffprobe, zwischengespeichert)
 @ROUTES.get('/api/lokal-media')
 def get_lokal_media(self,path):

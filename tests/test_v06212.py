@@ -138,7 +138,7 @@ class FilmPage(unittest.TestCase):
         self.assertEqual(m['directors'], ['Joss Whedon'])
         self.assertEqual(m['writers'], ['Joss Whedon', 'Stan Lee'])
         self.assertIn(['Studio', 'Marvel Studios'], m['extra_facts'])
-        self.assertIn(['Filmreihe', 'Avengers Collection'], m['extra_facts'])
+        self.assertEqual(m['collection']['name'], 'Avengers Collection')      # 0.6.250: eigener Abschnitt statt Zeile
 
     def test_file_facts_in_head_and_live_reachability(self):
         m = portal_title.model(str(self.root), 'lokal', self.uid)

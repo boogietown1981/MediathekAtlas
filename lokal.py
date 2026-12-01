@@ -106,8 +106,8 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
                  ('nfo_note', "TEXT NOT NULL DEFAULT ''"), ('nfo_people', "TEXT NOT NULL DEFAULT ''"))   # 0.6.212: NFO eines anderen Films
 _MIGRATED = set()
 _MIGRATE_LOCK = threading.Lock()
-DESCRIBE_VERSION = '6212'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
-                                   # 0.6.212 NFO eines anderen Films)
+DESCRIBE_VERSION = '6250'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
+                                   # 0.6.212 NFO eines anderen Films; 0.6.250 Bewertungen und Filmreihe)
 MULTI_FILE_COLLECTION = 'mehrfach'    # 0.6.199: Auswahl „Mehrere Dateien“ (nur Lokales Archiv)
 NFO_COLLECTION = 'nfo'               # 0.6.212: Auswahl „NFO prüfen“ (nur Lokales Archiv)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
@@ -443,6 +443,28 @@ def read_nfo(path):
     seconds = node.find('fileinfo/streamdetails/video/durationinseconds')
     if seconds is not None and (seconds.text or '').strip().isdigit():
         out['seconds'] = int(seconds.text.strip())
+    node_set = node.find('set')
+    if node_set is not None and str(node_set.get('tmdbcolid') or '').isdigit():
+        out['set_id'] = node_set.get('tmdbcolid')              # 0.6.250: TMDB-Sammlung (Jellyfin)
+    # 0.6.250 (Björn 1.12.: „Bewertungen von Rotten Tomatoes etc.“): Kodi/Jellyfin schreiben <ratings><rating name max>
+    ratings = []
+    for r in node.findall('ratings/rating')[:12]:
+        try:
+            value = float((_text(r, 'value') or '').replace(',', '.'))
+            top = float(r.get('max') or 10)
+        except ValueError:
+            continue
+        votes = _text(r, 'votes').replace('.', '').replace(',', '')
+        ratings.append({'name': (r.get('name') or 'default').strip().lower()[:40], 'value': value, 'max': top,
+                        'votes': int(votes) if votes.isdigit() else 0})
+    if not ratings:
+        try:
+            legacy = float((_text(node, 'rating') or '').replace(',', '.'))
+            ratings.append({'name': 'default', 'value': legacy, 'max': 10, 'votes': 0})
+        except ValueError:
+            pass
+    if ratings:
+        out['ratings'] = ratings
     return out
 
 
@@ -575,7 +597,7 @@ def describe(path, single_in_folder=True):
 
 def _people(nfo):
     """0.6.212: Mitwirkende und Zusatzangaben der NFO als JSON-Text für die Spalte nfo_people ('' ohne Angaben)."""
-    data = {k: nfo[k] for k in ('cast', 'directors', 'writers', 'tagline', 'studio', 'country', 'set') if nfo.get(k)}
+    data = {k: nfo[k] for k in ('cast', 'directors', 'writers', 'tagline', 'studio', 'country', 'set', 'set_id', 'ratings') if nfo.get(k)}
     return json.dumps(data, ensure_ascii=False) if data else ''
 
 

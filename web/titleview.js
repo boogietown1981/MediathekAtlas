@@ -161,7 +161,18 @@ function hero({meta,type,facts,overview,overviewHint,poster,actions,info,cast,cr
  return out;
 }
 function ratingFact(m){const r=Number(m.rating);if(m.rating==null||m.rating===''||!Number.isFinite(r)||r<=0)return null;const s=el('span','★ '+r.toLocaleString('de-DE',{maximumFractionDigits:1}),'tv-rating');s.title=ratingSource(m)+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':'');return s;}
-function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const s=el('span',r.source.replace('Internet Movie Database','IMDb')+' '+r.value,'tv-chip');s.title='via OMDb';return s;});}
+function extraRatings(m){return (m.ratings||[]).filter(r=>r.source&&r.value).map(r=>{const name=r.source.replace('Internet Movie Database','IMDb'),s=el('span',name.replace('Rotten Tomatoes','RT')+' '+r.value,'tv-chip tv-score');s.dataset.ratingSource=name;s.title=name+' · via OMDb';return s;});}
+// 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“, Vorbild Infuse): Bewertungen mehrerer Quellen als Kürzel
+// mit Wert (keine fremden Logos); Rotten Tomatoes/Metacritic lädt die Seite aus Wikidata nach (/api/title-ratings)
+function scoreChips(list){return (list||[]).filter(r=>r&&r.source&&r.value).map(r=>{const main=r.source==='IMDb'||r.source==='TMDB';
+ const s=el('span',(main?'★ ':'')+(main?r.value+' '+r.short:r.short+' '+r.value),main?'tv-rating':'tv-chip tv-score');s.dataset.ratingSource=r.source;
+ s.title=r.source+(r.votes?' · '+Number(r.votes).toLocaleString('de-DE')+' Stimmen':'')+(r.origin?' · Quelle: '+r.origin:'');return s;});}
+async function loadRatings(host,imdb,current){
+ if(!/^tt\d{5,10}$/.test(imdb||''))return;let d;try{d=await api('title-ratings?'+new URLSearchParams({imdb}));}catch{return;}
+ if(current&&!current())return;const line=host.querySelector('.tv-facts');if(!line)return;
+ const have=new Set([...line.querySelectorAll('[data-rating-source]')].map(n=>n.dataset.ratingSource));
+ for(const chip of scoreChips(d.ratings)){if(!have.has(chip.dataset.ratingSource))line.append(chip);}}
+window.atlasScoreChips=scoreChips;window.atlasLoadRatings=loadRatings;
 function creditInfo(credits){return [['Regie',(credits.directors||[]).join(', ')],['Drehbuch',(credits.writers||[]).join(', ')]];}
 
 async function openShow(show,focusWork){
@@ -292,6 +303,7 @@ function renderMovie(){
  const hint=item.state==='format'?'Beitrag einer Sendung.':(r.description?'':'Noch keine Beschreibung vorhanden.');
  const info=[['Genres',(m.genres||[]).join(', ')],...creditInfo(m),['Studios',(m.studios||[]).join(', ')],['Sender',r.channel],['Fassung',(selected.special||'Regulär')+(selected.available===false?' · nicht mehr gelistet':'')],...AtlasLanguages.rows(item.languages),matchInfo(item.state,m.provider,m.reference_id)];
  host.replaceChildren(...hero({meta:m,type:'Film',facts,overview:m.description||r.description||'',overviewHint:hint,actions,info,cast:m.cast,crew:m.directors}));
+ const ratingSeq=titleSequence;loadRatings(host,m.imdb_id||(/^tt\d+$/.test(m.reference_id||'')?m.reference_id:''),()=>ratingSeq===titleSequence);
  const sec=el('section',undefined,'tv-section tv-section-versions');sec.append(el('h2','Fassungen & Dateien'));
  if(selected.available!==false){const quick=downloadVersions({...item,...selected,metadata:m});if(quick)sec.append(quick);}
  if(versions){const list=el('div',undefined,'tv-versionlist');for(const a of versions)list.append(versionRow(a,a.id===selected.id?null:x=>{titleState.selected=x;renderMovie();window.scrollTo(0,0);}));sec.append(list);}

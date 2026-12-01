@@ -90,6 +90,32 @@
     return s;
   }
 
+  // 0.6.250 (Björn 1.12.2026: „Sammlungen von Filmen … wo es sinnvoll Sammlungen gibt“): alle Teile der Filmreihe in
+  // Reihenfolge – im Archiv vorhandene öffnen, fehlende im Katalog suchen (Teile laut TMDB-Sammlung bzw. NFO <set>)
+  async function collectionSection(m, host, token) {
+    const sec = section('Filmreihe: ' + m.collection.name, 'portal-title-collection');
+    const row = make('div', undefined, 'tv-collection'); sec.append(make('p', 'Teile werden geladen …', 'muted'), row);
+    const expert = host.querySelector('.portal-title-expert'); if (expert) expert.before(sec); else host.append(sec);
+    let d;
+    try { d = await window.api('film-collection?' + new URLSearchParams({name: m.collection.name, tmdb: m.collection.tmdb_id || ''})); }
+    catch (e) { sec.querySelector('p').textContent = 'Filmreihe nicht ladbar: ' + e.message; return; }
+    if (token !== seq || !sec.isConnected) return;
+    const parts = d.parts || [], have = parts.filter(p => p.local_id).length;
+    sec.querySelector('h2').textContent = 'Filmreihe: ' + (d.name || m.collection.name);
+    sec.querySelector('p').textContent = parts.length + (parts.length === 1 ? ' Film' : ' Filme') + ' · ' + have + ' im Archiv' +
+      (d.source === 'TMDB' ? ' · Teile laut TMDB' : ' · Teile laut NFO') + (d.note ? ' · ' + d.note : '');
+    for (const p of parts) {
+      const card = make('div', undefined, 'tv-collection-part' + (p.local_id ? '' : ' missing') + (p.local_id === m.id ? ' current' : ''));
+      const art = make('div', undefined, 'tv-collection-art'), src = p.local_poster ? localArt(p.local_poster) : p.poster;
+      if (src) { const img = make('img'); img.src = (window.atlasArtUrl || (u => u))(src); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; art.append(img); }
+      else art.append(make('span', p.title));
+      card.append(art, make('strong', p.title), make('span', (p.year || '') + (p.local_id ? (p.playable ? ' · im Archiv' : ' · Freigabe nicht erreichbar') : ' · fehlt'), 'muted'));
+      if (p.local_id && p.local_id !== m.id) { card.tabIndex = 0; card.setAttribute('role', 'button'); card.title = p.title + ' öffnen'; card.onclick = () => open('lokal', p.local_id); card.onkeydown = e => { if (e.key === 'Enter') card.click(); }; }
+      else if (!p.local_id) card.append(button('Im Katalog suchen', '', () => { closeTitleView(); window.AtlasUnifiedCatalog?.search?.(p.title); }));
+      row.append(card);
+    }
+  }
+
   // 0.5.70: the versions that can be saved, one click each (resolution levels of the provider).
   function versionSection(m, host) {
     const node = window.AtlasOffline?.versions(m.source, m.id, m.title); if (!node) return;
@@ -324,7 +350,8 @@
     if (m.series?.id) actions.push(button('Zur Serie', '', () => open(source, m.series.id)));
     if (source === 'lokal' && m.kind === 'movie' && (m.nfo_note || !m.nfo)) actions.push(nfoButton(m));
     const lokal = source === 'lokal', problem = lokal && m.file && m.file.problem;
-    const facts = [m.year ? String(m.year) : '', mins(m.duration), m.age_rating, ratingChip(m.rating), (m.categories || []).slice(0, 3).join(' · '),
+    const scores = (m.ratings || []).length && window.atlasScoreChips ? window.atlasScoreChips(m.ratings) : [ratingChip(m.rating)];
+    const facts = [m.year ? String(m.year) : '', mins(m.duration), m.age_rating, ...scores, (m.categories || []).slice(0, 3).join(' · '),
       // 0.6.212 (Björn 1.12.2026): eine lokale Datei ist nie „nur beim Anbieter“ – der Grund steht da (Freigabe nicht eingehängt …)
       problem ? warnChip('⚠ ' + problem) : lokal && m.nfo_note ? warnChip('⚠ NFO passt nicht zur Datei') : lokal ? '' :
       !m.playable && m.kind !== 'series' ? (m.offline?.night ? 'Tagsüber nur beim Anbieter · nachts speicherbar' : m.protected ? '🔒 Kopiergeschützt · nur im JustWatch-Player' : m.source === 'toggo' ? '🔒 Kopiergeschützt · nur bei TOGGO' : m.source === 'crunchyroll' ? '🔒 Kopiergeschützt · nur bei Crunchyroll (Abo)' : m.source === 'rtlplus' ? '🔒 Kopiergeschützt · nur bei RTL+' : 'Nur beim Anbieter abspielbar') : ''];
@@ -351,6 +378,8 @@
       cast: (m.cast || []).map(name => ({name, role: roles[name] || ''})), crew: m.directors || [], image,
       castRef: m.cast_ref && m.kind !== 'channel' ? {...m.cast_ref, kind: m.kind === 'episode' ? 'series' : m.kind, title: m.kind === 'episode' && m.series ? m.series.title : m.title, year: m.year} : null}));
     if (lokal) host.querySelector('.tv-info')?.classList.add('tv-filefacts');
+    if (m.imdb_id && m.kind !== 'channel') window.atlasLoadRatings?.(host, m.imdb_id, () => token === seq);
+    if (m.collection?.name && m.kind === 'movie') collectionSection(m, host, token);
     if (lokal && m.kind !== 'series' && !m.media && m.file?.reachable) loadMedia(m, host, token);
     if (m.kind === 'series') episodesSection(m, host);
     if (m.source === 'lokal' && (m.versions || []).length > 1) lokalVersions(m, label, host);
