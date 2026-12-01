@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.237: Reihenfilm-Namen ohne Doppelung
+Reihenfilme unter „Filme“ nennen die Reihe nur noch einmal (z. B. „Brokenwood - Mord in Neuseeland – Die Vogelscheuche“).
+
 ## Neu in 0.6.236: Mehrteiler statt Einzelfilme
 - Mehrteiler wie „Nils Holgersson“ (KiKA, vier Teile) erscheinen als eine Reihe mit Teil 1–4 statt als vier einzelne Filme.
 

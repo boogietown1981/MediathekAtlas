@@ -1005,6 +1005,33 @@ def series_film_part(title,reihe):
     if reihe_key and key(film).startswith(reihe_key+' '):film=film[len(reihe):].strip(' -–:')
     return re.sub(r'\s+',' ',film).strip()
 
+SERIES_FILM_OVERLAP_MIN=2
+
+def series_film_name(reihe,film):
+    """0.6.237 (Mac-Prüfung 0.6.236: „Brokenwood - Mord in Neuseeland – Mord in Neuseeland: Die Vogelscheuche“): Reihe and
+    film name joined once. A film name that begins with the whole Reihe or with its last words (≥ 2 words, any dash or
+    colon spelling) loses that repeat; a film name equal to the Reihe stays the Reihe."""
+    reihe=re.sub(r'\s+',' ',str(reihe or '')).strip();film=re.sub(r'\s+',' ',str(film or '')).strip()
+    if not reihe:return film
+    if not film or key(film)==key(reihe) or key(reihe).startswith(key(film)+' '):return reihe
+    words=[w for w in re.split(r'[\s\-–—:,|·]+',reihe) if w]
+    for n in range(len(words),0,-1):
+        if n<len(words) and n<SERIES_FILM_OVERLAP_MIN:break
+        pattern=r'(?i)^\W*'+r'[\s\-–—:,|·]+'.join(re.escape(w) for w in words[-n:])+r'(?!\w)[\s\-–—:,|·]*'
+        m=re.match(pattern,film)
+        if m and key(film[m.end():]):film=film[m.end():].strip();break
+    return reihe if key(film)==key(reihe) else reihe+' – '+film
+
+def series_film_repair(name,reihe):
+    """0.6.237: a stored Filme name „<Reihe> – <rest>“ rebuilt with series_film_name (older works keep their own name)."""
+    name=str(name or '');reihe_key=key(reihe or '')
+    if not reihe_key:return name
+    at=name.find(' – ')
+    while at>0:
+        if key(name[:at])==reihe_key:return series_film_name(name[:at],name[at+3:])
+        at=name.find(' – ',at+3)
+    return name
+
 def series_film(c,wid,meta=None,cache=None):
     """0.6.137: a recognized series work is a Reihenfilm when the broadcaster calls it a (zweiteiliger) Spiel- or
     Fernsehfilm (start of its text, or 3sat's „- Spielfilm, Land Jahr“), its longest offer runs ≥ 80 min and film_shaped
@@ -1041,7 +1068,7 @@ def series_film(c,wid,meta=None,cache=None):
     padded=' '+key(film)+' '
     if key(film)!=key(reihe) and len(key(film))>=4 and any(padded in m for m in cache['movies']):return None   # „Kassensturz“ is a film work of its own
     found=SERIES_FILM_YEAR.search(desc) or SERIES_FILM_YEAR.search(title) or SERIES_FILM_TITLE_YEAR.search(title)   # 0.6.141: „Abbruchkante (2023)“
-    name=(film if key(film)==key(reihe) else reihe+' – '+film)+part
+    name=series_film_name(reihe,film)+part
     return {'title':name[:200],'year':int(found.group(1)) if found else None,'key':film_key}
 
 SERIES_FILM_CANDIDATES="""(w.state IN ('identified','matched','manual') AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id
@@ -1067,7 +1094,9 @@ def mark_series_films(c,after='',limit=500,cache=None):
         if not info and m.get('reihe_episode') and row['state'] in SERIES_FILM_STATES:
             # 0.6.180: ein Film, der als IMDb-Folge seiner Reihe erkannt wurde (reihe_episode), bleibt Reihenfilm – auch ohne
             # „Spielfilm“-Text des Senders; Werke aus 0.6.177/0.6.178 ohne Filmeintrag bekommen ihn hier nachträglich
-            name=m.get('series_film_title') or ' – '.join(x for x in (str(m.get('title') or ''),str(m.get('episode_title') or '')) if x)
+            reihe=str(m.get('title') or '').strip()
+            name=(series_film_repair(m.get('series_film_title'),reihe) if m.get('series_film_title') else
+                  series_film_name(reihe,str(m.get('episode_title') or '')) if reihe else str(m.get('episode_title') or ''))
             info={'title':name[:200],'year':m.get('series_film_year'),'key':key(name)}
         if info:
             # 0.6.141 (Mac-Prüfung 0.6.140: Praxis mit Meerblick „Die Kämpferin (20) (S04/E02)“ und „(S01/E20)“ in zwei
@@ -3400,7 +3429,7 @@ def _reihe_result(m,meta,cand):
     # trägt seinen Filmeintrag gleich mit (Björn 26.11.: einzeln unter Filme UND in der Reihe); mark_series_films behält ihn
     import metadata as _md
     year=m.get('year') or _md.film_suffix_year(m.get('title'))
-    return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=(meta['title']+' – '+meta['episode_title'])[:200],
+    return meta,dict(cand,reihe_episode=True,series_film=1,series_film_title=series_film_name(meta['title'],meta['episode_title'])[:200],
                      series_film_year=year if isinstance(year,int) and not isinstance(year,bool) else None)
 
 def _reihe_ep_is_film(archive,ep,duration,series_runtime=0):

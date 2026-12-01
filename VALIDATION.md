@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.237 – Reihenfilm-Name (1. Dezember 2026)
+- Cloud: test_v06237 (Namensbildung, Berichtigung gespeicherter Namen, Player-Titel, zweiter Lauf ohne Änderung), volle Suite, Node-, Klicktests.
+- Mac: probe_06237_reihenfilme.py an DB-Kopie; Filme-Liste „Brokenwood“ ohne „… Neuseeland – Mord in Neuseeland: …“.
+
 ## 0.6.236 – Mehrteiler und Korrektur BEFUND-06235 (1. Dezember 2026)
 - Automatisch: tests/test_v06235.py angepasst (Brokenwood mit Reihenfilm-Markierung wird Folge), tests/test_v06236.py (Nils Holgersson aus den echten Beschreibungen: ein Mehrteiler, Teile 1–4, zweiter Lauf 0; nicht bei nur zwei Teilen, Lücke, abweichender Laufzeit, zu großem Abstand, fehlendem gemeinsamen Namen, Sendungsthema, erkannten Werken), gesamte Suite, Node- und Browsertests. Am Mac: probe_06236_filmteile.py, PRUEFLISTE in releases/0.6.236.
 
