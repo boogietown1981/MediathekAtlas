@@ -34,6 +34,12 @@ class Rule(unittest.TestCase):
         self.assertFalse(f('Deutschland', D83, 0))
         self.assertFalse(f('Die Dasslers', {'primaryTitle': 'Rivals Forever - The Sneaker Battle', 'originalTitle': 'Die Dasslers',
                                             'runtimeMinutes': 174}, 5326))          # Originaltitel gleich
+        # 0.6.247 (BEFUND-06246): Untertitel derselben Sendung bleiben – nur ein Nummern-Zusatz ist ein anderes Werk
+        for name, title, minutes, dur in (('Terra X', 'Terra X - Rätsel alter Weltkulturen', 43, 21),
+                                          ('Deville', 'Deville Late Night', 30, 105),
+                                          ('Einsame Herzen', 'Einsame Herzen (Lonely Hearts)', 25, 60),
+                                          ('krass nass!', 'krass nass! Die Tigerenten-Club-Sommerspiele', 25, 39)):
+            self.assertFalse(f(name, {'primaryTitle': title, 'originalTitle': title, 'runtimeMinutes': minutes}, dur), name)
 
 
 class Archive(base.Base):
@@ -77,24 +83,35 @@ class Archive(base.Base):
             m = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (wid,)).fetchone()[0])
             m.update(kind='series', title='Deutschland', provider='IMDb Offline', reference_id='tt4445154', year=2015, episode_verified=False)
             c.execute("UPDATE works SET kind='series',state='identified',meta=? WHERE id=?", (json.dumps(m), wid))
-        # eine bestätigte Folge bleibt immer
-        m['episode_verified'] = True
-        c.execute("UPDATE works SET meta=? WHERE id=?", (json.dumps(m), ids[0]))
 
         class Ctx:
             def __enter__(self_):return c
             def __exit__(self_, *a):c.commit()
         svc = catalog_service.Service(lambda: Ctx(), lambda: {}, threading.Event(), None)
         with mock.patch.object(imdb_archive, 'ACTIVE', self.archive):
-            self.assertEqual(svc.reseed_short_name_series(), 1)
+            self.assertEqual(svc.reseed_short_name_series(), 2)
             self.assertIsNone(svc.reseed_short_name_series())            # nur einmal
         rows = {r['id']: r for r in c.execute("SELECT id,state,json_extract(meta,'$.reference_id') ref,json_extract(meta,'$.reason') why FROM works")}
         by_dur = {json.loads(c.execute('SELECT payload FROM offers WHERE work_id=?', (w,)).fetchone()[0])['duration']: rows[w] for w in ids}
-        self.assertEqual(by_dur[994]['state'], 'identified')                # bestätigt
+        self.assertEqual(by_dur[994]['state'], 'pending')
         self.assertEqual((by_dur[843]['state'], by_dur[843]['ref']), ('pending', None))
         self.assertIn('Kurzname', by_dur[843]['why'])
         self.assertEqual(by_dur[2600]['state'], 'identified')               # Laufzeit passt
-        self.assertTrue(catalog.get_state(c, 'short_name_v06246', False))
+        self.assertTrue(catalog.get_state(c, 'short_name_v06247', False))
+        c.close()
+
+    def test_identity_with_confirmed_episode_untouched(self):
+        """Terra X: 29 bestätigte Folgen unter tt0382491 – die Kennung bleibt für alle Werke."""
+        c = sqlite3.connect(':memory:', check_same_thread=False);c.row_factory = sqlite3.Row;catalog.initialize(c)
+        catalog.ingest(c, [{'title': 'Beitrag %d' % i, 'topic': 'Deutschland', 'duration': 900, 'channel': 'DW',
+                            'description': 'x' * 60 + str(i), 'url_video': 'https://example.org/k%d.mp4' % i, 'timestamp': STAMP}
+                           for i in range(3)])
+        for n, (wid,) in enumerate(c.execute('SELECT id FROM works ORDER BY id').fetchall()):
+            m = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (wid,)).fetchone()[0])
+            m.update(kind='series', title='Deutschland', provider='IMDb Offline', reference_id='tt4445154', episode_verified=(n == 0))
+            c.execute("UPDATE works SET kind='series',state='identified',meta=? WHERE id=?", (json.dumps(m), wid))
+        with mock.patch.object(imdb_archive, 'ACTIVE', self.archive):
+            self.assertEqual(catalog.reseed_short_name_series(c)[0], 0)
         c.close()
 
     def test_without_archive_nothing(self):
@@ -175,6 +192,25 @@ class KeychainPrompt(unittest.TestCase):
         self.assertEqual(name, 'netshare_list_failed')
         self.assertIn('keychain', fields['steps'])
         self.assertNotIn('pw', json.dumps(fields))
+
+
+from test_v0607_youtube_abos import Fixture, NOW as YNOW  # noqa: E402
+import youtube_abos as ab  # noqa: E402
+
+
+class AboBudgetBigVideo(Fixture):
+    """Björn 1.12. 19:07: „My Little Pony Deutsch“ 14 von 30 bei 5,9 von 10 GB – ein großes neuestes Video blockierte alle kleineren."""
+    def test_smaller_videos_load_past_a_too_big_one(self):
+        def est(v, q='720'):
+            return (800 if int(v.get('duration') or 0) == 457 else 300) * 1000 ** 2
+        mock.patch.object(ab, 'estimate', est).start()
+        abo = ab.add(self.root, {'url': '@Kinderkanal', 'mode': 'new', 'start_count': 5, 'budget_gb': 1}, now=YNOW)
+        ab.check(self.root, abo, now=YNOW, request=self.api)
+        rows = [r for r in self.videos(abo).values() if r['state'] != 'old']
+        big = [r for r in rows if r['duration'] == 457]
+        small_queued = [r for r in rows if r['state'] == 'queued' and r['duration'] != 457]
+        self.assertEqual(len(small_queued), 3, rows)                    # 3 × 0,3 GB passen ins Budget von 1 GB
+        self.assertEqual((big[0]['state'], big[0]['reason']), ('wanted', ab.BUDGET_REASON))
 
 
 if __name__ == '__main__':

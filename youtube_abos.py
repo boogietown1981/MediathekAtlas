@@ -53,6 +53,7 @@ FOLDER = 'YouTube-Abos'
 MAX_ABOS = 80
 MAX_LIST = 500                 # Videos, die eine Prüfung höchstens liest
 NEW_LIST = 50                  # bei späteren Prüfungen von „nur neue“ reicht die erste Seite
+SMALLEST_FIT = 50 * 1024 * 1024   # 0.6.246: unter 50 MB Rest im Abo-Budget wird nicht weiter gesucht
 MAX_QUEUE = 8                  # neue Aufträge je Abo und Prüfung (der Rest folgt bei der nächsten)
 INTERVALS = (1, 3, 6, 12, 24)  # Stunden
 BACKLOG_RECHECK = 20 * 60      # stehen noch Videos aus, kommt das Abo bald wieder dran
@@ -1045,7 +1046,14 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
             wanted = [dict(r) for r in db.execute("SELECT * FROM youtube_abo_videos WHERE abo_id=? AND state='wanted'", (abo['id'],))]
             wanted.sort(key=lambda v: _order_key(v, abo['kind']), reverse=True)
         rate = abo_rate(c, db, abo) if budget else None
-        for v in wanted[:MAX_QUEUE]:
+        # 0.6.246 (Björn 1.12. 19:07: „My Little Pony Deutsch“ 14 von 30 bei 5,9 von 10 GB, „Zig & Sharko“ 15 von 30 bei 7,6 von
+        # 10 GB – 468 bzw. 318 warten): das neueste gewünschte Video war eine lange Zusammenstellung, größer als der Rest des
+        # Budgets, und die Schleife brach ab – kleinere Videos kamen nie dran. Jetzt wartet nur das zu große Video (Grund
+        # BUDGET_REASON), die nächsten passenden werden eingereiht; höchstens MAX_QUEUE Versuche wie bisher.
+        tried = 0
+        for v in wanted:
+            if tried >= MAX_QUEUE:
+                break
             count = db.execute("SELECT COUNT(*) FROM youtube_abo_videos WHERE abo_id=? AND state IN ('queued','done')",
                                (abo['id'],)).fetchone()[0]
             if count >= abo['keep'] and not _make_room(c, db, abo, now):
@@ -1061,8 +1069,15 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
                     used = sum(held(c, db, abo))
                 if used and used + size > budget:
                     waiting += 1
-                    _notify('youtube_abo_budget_full', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'))
-                    break
+                    db.execute("UPDATE youtube_abo_videos SET reason=? WHERE abo_id=? AND video=? AND state='wanted'",
+                               (BUDGET_REASON, abo['id'], v['video']))
+                    if budget - used < SMALLEST_FIT:
+                        _notify('youtube_abo_budget_full', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'))
+                        break
+                    _notify('youtube_abo_budget_skip', used_gb=round(used / GB, 1), budget_gb=abo.get('budget_gb'),
+                            video_gb=round(size / GB, 1), video=v['video'])
+                    continue
+            tried += 1
             if over_total(c, db, root, size, now, planned=True):
                 waiting += 1
                 db.execute("UPDATE youtube_abo_videos SET reason=? WHERE abo_id=? AND video=? AND state='wanted'",

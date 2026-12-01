@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.247 – YouTube-Abo-Budget (1. Dezember 2026)
+- Cloud: test_v06246 AboBudgetBigVideo (zu großes Video wartet mit Grund, drei kleinere eingereiht; alter Code: eines), YouTube-Budget-Tests 0.6.45/0.6.60, volle Suite, Node-, Klicktests.
+- Mac Kurzname: Vorschau wie probe_06246_kurzname mit 0.6.247 – erwartet nur Deutschland (DW 8, SRF 1); Terra X, Deville, Einsame Herzen, krass nass! unverändert. SMB wie Prüfliste 0.6.246.
+- Mac: an Kopie von Björns Stand My Little Pony / Zig & Sharko – nach der nächsten Prüfung neue Aufträge bis nahe 10 GB, youtube_abo_budget_skip nennt das große Video.
+
 ## 0.6.246 – SMB-Schlüsselbund, Kurzname + Laufzeit (1. Dezember 2026)
 - Cloud SMB: test_v06246 KeychainPrompt (neuer Eintrag ohne -U, vorhandener wird gelöscht und neu angelegt, alter bleibt bei Fehlschlag, ohne Eintrag klare Meldung, 180 s Zeitlimit, Kennwort nie in Argumenten, Fehler mit Schritten im Protokoll, dns-sd-Adresse); alte Netzfreigabe-Tests 06214–06243 grün.
 - Mac SMB (nur mit Björns Ja, kein Passwort durch uns): echte Anmeldung an 192.168.1.14 bzw. ITSO-Home.local mit vorhandenem altem Eintrag – keine Abfrage „Zugriffsrechte ändern“ mehr bzw. App wartet; Freigaben erscheinen; Ereignis netshare_listed/netshare_list_failed mit Schritten.

@@ -72,7 +72,11 @@ def short_name_contradiction(name,basics,duration):
     if not (1<=minutes<=240 and duration>0):return False
     q=norm(name)
     titles={norm(basics['primaryTitle']),norm(basics['originalTitle'])}-{''}
-    if not q or q in titles or not any(t.startswith(q+' ') for t in titles):return False
+    if not q or q in titles:return False
+    # 0.6.247 (BEFUND-06246: „Terra X“ → „Terra X – Rätsel alter Weltkulturen“, „Deville“ → „Deville Late Night“, „krass nass!“,
+    # „Einsame Herzen (Lonely Hearts)“ sind dieselben Sendungen mit Untertitel – 972 Terra-X-Werke wären zerfallen): nur ein
+    # reiner Nummern-Zusatz („Deutschland 83/86/89“) macht aus dem Kurznamen ein anderes Werk
+    if not any(t.startswith(q+' ') and re.fullmatch(r'\d{1,4}',t[len(q)+1:]) for t in titles):return False
     ratio=duration/(minutes*60)
     return ratio<SHORT_NAME_LOW or ratio>SHORT_NAME_HIGH
 

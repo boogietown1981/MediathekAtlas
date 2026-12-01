@@ -224,11 +224,11 @@ class Service:
         import imdb_archive
         if not getattr(imdb_archive.ACTIVE,'updated',0):return None
         with self.db() as c:
-            if catalog.get_state(c,'short_name_v06246',False):return None
-        done=self.batched(catalog.reseed_short_name_series,'short_name_v06246')
+            if catalog.get_state(c,'short_name_v06247',False):return None
+        done=self.batched(catalog.reseed_short_name_series,'short_name_v06247')
         if done is None:return None
         if done[0]:diagnostics.event('catalog_short_name_reseeded',works=done[0],samples=done[1]);catalog.invalidate_listings()
-        with self.db() as c:catalog.set_state(c,'short_name_v06246',{'works':done[0],'at':time.time()})
+        with self.db() as c:catalog.set_state(c,'short_name_v06247',{'works':done[0],'at':time.time()})
         return done[0]
     def batched(self,fn,label):
         """Runs fn(c,after) -> (n, samples, last id) in short transactions until done; (total, samples) or None on stop."""

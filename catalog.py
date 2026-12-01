@@ -2336,7 +2336,7 @@ def reseed_short_name_series(c,after='',limit=500):
     archive=imdb_archive.ACTIVE
     if not (getattr(archive,'updated',0) and hasattr(archive,'_lookup')):return 0,[],None
     rows=c.execute("""SELECT * FROM works WHERE id>? AND kind='series' AND state='identified' ORDER BY id LIMIT ?""",(after,limit)).fetchall()
-    changed=0;samples=[]
+    changed=0;samples=[];confirmed={}
     for row in rows:
         try:m=json.loads(row['meta'] or '{}')
         except (TypeError,ValueError):continue
@@ -2349,6 +2349,13 @@ def reseed_short_name_series(c,after='',limit=500):
         if not basics:continue
         name=str(m.get('title') or source.get('topic') or source.get('title') or '')   # wie imdb_archive.candidates
         if not imdb_archive.short_name_contradiction(name,basics[0],source.get('duration')):continue
+        # 0.6.247 (BEFUND-06246): eine Kennung mit bestätigten oder abgeglichenen Folgen bleibt ganz unberührt
+        ref=str(m['reference_id'])
+        if ref not in confirmed:
+            confirmed[ref]=c.execute("""SELECT 1 FROM works WHERE kind='series' AND json_valid(meta)
+                AND json_extract(meta,'$.provider') IN ('IMDb Offline','OMDb') AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?
+                AND (state IN ('matched','manual') OR COALESCE(json_extract(meta,'$.episode_verified'),0)=1) LIMIT 1""",(ref,)).fetchone() is not None
+        if confirmed[ref]:continue
         fresh=seed(source);fresh['reason']=SHORT_NAME_REASON
         if c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=0
                 WHERE id=? AND state='identified'""",(fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),row['id'])).rowcount:

@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.247: YouTube-Abos füllen ihr Speicherbudget
+Ist das neueste Video eines Kanals zu groß für den restlichen Platz des Abos, werden die kleineren trotzdem geladen.
+
 ## Neu in 0.6.246: weniger falsche Serien-Zuordnungen
 Kurze Nachrichtenbeiträge wie „Deutschland“ der Deutschen Welle werden nicht mehr der Serie „Deutschland 83“ zugeordnet; bestehende Fehlzuordnungen dieser Art werden einmal neu geprüft.
 
