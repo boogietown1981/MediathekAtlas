@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.267
+# MediathekAtlas · 0.6.268
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.268: Geteilte Abgleich-Antworten ohne fremde Laufzeit
+Wenn mehrere Plattformen denselben Film führen, fragt MediathekAtlas die Filmdatenbanken nur einmal. Bisher reiste dabei die Laufzeitbewertung des ersten Angebots mit; eine Kurzfassung oder ein Trailer konnte so das Urteil für den ganzen Film prägen. Jetzt prüft jedes Angebot seine Laufzeit selbst, Antworten mit Anbieterfehler werden nicht mehr geteilt, und ein neu eingetragener TMDB-/TVDB-/OMDb-Schlüssel wirkt sofort. Alte geteilte Antworten werden beim ersten Start einmal gezählt und verworfen.
 
 ## Neu in 0.6.267: Kinderecke ohne Seitwärtsscrollen
 Die Reihen der Kinderecke zeigen ihre Kacheln jetzt als Raster mit zwei Zeilen statt als seitlich wischbare Leiste. „Alle anzeigen“ rechts neben der Überschrift öffnet die ganze Reihe zum Herunterscrollen. Die Auswahl oben (Alle, Filme, Serien, Kanäle) bleibt wie gewohnt.

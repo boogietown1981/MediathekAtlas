@@ -40,12 +40,82 @@ def key(meta):
     return '|'.join([kind, title, str(year), str(meta.get('season') or ''), str(meta.get('episode') or '')])
 
 
+# 0.6.268 (externe Bewertung 2.12., am Code belegt): geteilt werden nur Antworten der Anbieter, nicht die Bewertung des
+# Angebots, das zuerst gefragt hat. video_causality.annotate und die Senderprüfung schreiben Laufzeitfelder des ersten
+# Angebots in die Kandidaten; ein zweites Angebot (andere Fassung, Kurzfassung, Trailer) übernahm sie ungeprüft.
+# Jetzt: diese Felder werden vor dem Speichern entfernt und beim Lesen mit der Laufzeit des fragenden Angebots neu bewertet;
+# weicht dessen Laufzeit deutlich ab, gilt der Eintrag nicht (frisch fragen). Antworten mit Anbieterfehler oder Pause
+# werden nicht gespeichert. Fehlte beim Speichern ein Anbieterschlüssel, der jetzt eingetragen ist, gilt der Eintrag nicht.
+FORMAT = 2
+OFFER_FIELDS = ('source_duration_seconds', 'source_runtime_source', 'expected_runtime_seconds', 'expected_runtime_source',
+                'runtime_mismatch', 'runtime_agrees', 'runtime_explained', 'video_role', 'video_role_reason',
+                'video_role_evidence', 'video_role_needs_review', 'sender_item_verified')
+INCOMPLETE = ('error', 'paused', 'unavailable')
+PROVIDER_SETTING = {'TMDB': 'tmdb', 'TVDB': 'tvdb', 'OMDb': 'omdb'}
+
+
+def _seconds(value):
+    try:
+        v = float(value or 0)
+    except (TypeError, ValueError):
+        return 0
+    return v if v > 0 else 0
+
+
 def _complete(result):
-    return (isinstance(result, dict) and not result.get('deferred_providers')
-            and 'provider_unavailable' not in (result.get('warnings') or []))
+    if not isinstance(result, dict) or result.get('deferred_providers') or result.get('warnings'):
+        return False
+    return not any(isinstance(c, dict) and c.get('status') in INCOMPLETE for c in result.get('provider_checks') or ())
 
 
-def get(root, meta, now=None):
+def _missing_keys(result):
+    """Anbieter, die beim Speichern mangels Schlüssel nicht gefragt wurden."""
+    return sorted({c.get('provider') for c in (result or {}).get('provider_checks') or ()
+                   if isinstance(c, dict) and c.get('status') == 'not_configured' and c.get('provider') in PROVIDER_SETTING})
+
+
+def _raw(result):
+    """Antwort ohne angebotsbezogene Felder. Eine Folge, deren Bestätigung an der Laufzeit des ersten Angebots hing, gilt
+    nicht als bestätigt (lieber offen lassen)."""
+    out = dict(result)
+    cands = []
+    for c in result.get('candidates') or ():
+        if isinstance(c, dict):
+            c = dict(c)
+            tied = bool(c.get('runtime_mismatch') or c.get('runtime_agrees') or c.get('sender_item_verified'))
+            for f in OFFER_FIELDS:
+                c.pop(f, None)
+            if tied and c.get('episode_verified'):
+                c['episode_verified'] = False
+        cands.append(c)
+    out['candidates'] = cands
+    return out
+
+
+def _fits(record, row, settings):
+    if settings is not None:
+        for provider in record.get('missing_keys') or ():
+            if str((settings or {}).get(PROVIDER_SETTING.get(provider, ''), '') or '').strip():
+                return False
+    stored, asking = _seconds(record.get('offer_seconds')), _seconds((row or {}).get('duration'))
+    if stored and asking and abs(stored - asking) > max(120, 0.05 * max(stored, asking)):
+        return False
+    return True
+
+
+def _annotate(result, row):
+    if not row:
+        return result
+    try:
+        import video_causality
+    except ImportError:
+        return result
+    for c in result.get('candidates') or ():
+        video_causality.annotate(row, c)
+    return result
+
+
+def get(root, meta, now=None, row=None, settings=None):
     k = key(meta)
     if not k:
         return None
@@ -53,23 +123,31 @@ def get(root, meta, now=None):
     try:
         db = _connect(root)
         try:
-            row = db.execute('SELECT stored,source,payload FROM shared_lookups WHERE key=?', (k,)).fetchone()
+            found = db.execute('SELECT stored,source,payload FROM shared_lookups WHERE key=?', (k,)).fetchone()
         finally:
             db.close()
-        if not row or now - row[0] > TTL:
+        if not found or now - found[0] > TTL:
             return None
-        result = json.loads(row[2])
+        record = json.loads(found[2])
     except (sqlite3.Error, ValueError, OSError):
         return None
-    return {**result, 'shared_from': row[1]} if isinstance(result, dict) else None
+    # Einträge vor 0.6.268 (ohne Format) trugen Bewertungen des ersten Angebots – nicht mehr verwenden
+    if not isinstance(record, dict) or record.get('format') != FORMAT or not isinstance(record.get('result'), dict):
+        return None
+    if not _fits(record, row, settings):
+        return None
+    result = json.loads(json.dumps(record['result']))
+    return {**_annotate(result, row), 'shared_from': found[1]}
 
 
-def put(root, meta, result, source, now=None):
+def put(root, meta, result, source, now=None, row=None):
     k = key(meta)
     if not k or not _complete(result):
         return False
+    record = {'format': FORMAT, 'result': _raw(result), 'offer_seconds': _seconds((row or {}).get('duration')) or None,
+              'missing_keys': _missing_keys(result)}
     try:
-        payload = json.dumps(result, ensure_ascii=False)
+        payload = json.dumps(record, ensure_ascii=False)
     except (TypeError, ValueError):
         return False
     if len(payload) > MAX_PAYLOAD:
@@ -92,13 +170,50 @@ def wrap(root, lookup, source, *, now=None, fresh=False):
     "Jetzt abgleichen") always asks the providers and renews the stored answer."""
     def shared(row, meta, settings):
         if not fresh:
-            hit = get(root, meta, now)
+            hit = get(root, meta, now, row=row, settings=settings)
             if hit is not None:
                 return hit
         result = lookup(row, meta, settings)
-        put(root, meta, result, source, now)
+        put(root, meta, result, source, now, row=row)
         return result
     return shared
+
+
+def audit(root, drop=False):
+    """0.6.268: Messung (und mit drop Heilung) der vorhandenen Einträge: alt (vor 0.6.268, mit Bewertung des ersten Angebots),
+    darunter mit Laufzeitwiderspruch bzw. bestätigter Folge, mit Anbieterfehler/Pause gespeichert, ohne Schlüssel gespeichert.
+    Heilung entfernt nur Einträge, die nicht mehr verwendet werden – der nächste Abgleich fragt dann die Anbieter."""
+    out = {'stored': 0, 'old_format': 0, 'old_runtime_mismatch': 0, 'old_episode_verified': 0, 'old_incomplete': 0,
+           'old_missing_keys': 0, 'removed': 0}
+    try:
+        db = _connect(root)
+    except (sqlite3.Error, OSError):
+        return out
+    try:
+        stale = []
+        for k, payload in db.execute('SELECT key,payload FROM shared_lookups'):
+            out['stored'] += 1
+            try:
+                record = json.loads(payload)
+            except ValueError:
+                stale.append(k);continue
+            if isinstance(record, dict) and record.get('format') == FORMAT:
+                continue
+            out['old_format'] += 1;stale.append(k)
+            cands = [c for c in (record or {}).get('candidates') or () if isinstance(c, dict)]
+            out['old_runtime_mismatch'] += any(c.get('runtime_mismatch') for c in cands)
+            out['old_episode_verified'] += any(c.get('episode_verified') for c in cands)
+            out['old_incomplete'] += not _complete(record)
+            out['old_missing_keys'] += bool(_missing_keys(record))
+        if drop and stale:
+            with db:
+                db.executemany('DELETE FROM shared_lookups WHERE key=?', [(k,) for k in stale])
+            out['removed'] = len(stale)
+    except sqlite3.Error:
+        pass
+    finally:
+        db.close()
+    return out
 
 
 def stats(root):

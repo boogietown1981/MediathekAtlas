@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.268 – Geteilte Anbieterantworten absichern (2. Dezember 2026)
+- Cloud: test_v06268 (Laufzeit je Angebot, Trailer erbt nichts, Folgenbestätigung nicht geteilt, Fehler/Pause nicht gespeichert, neuer Schlüssel, alte Einträge gezählt/entfernt, Heilung einmal verdrahtet), volle Suite, Node-, Klicktests.
+- Mac: Probe probe_06268_referenzcache.py an Kopie vor dem Update (Zahlen), Ereignis reference_share_healed nach Start, Plattform-Zuordnungen (Netzkino, Pluto, JustWatch …) vorher/nachher nach einem Abgleichlauf.
+
 ## 0.6.267 – Kinderecke ohne Querscrollen, NFO an einer Stelle (2. Dezember 2026)
 - Cloud: test_v06267, kids_corner.cjs mit Bildschirmfoto (zwei Zeilen, kein Überstand), volle Suite, Node-, Klicktests.
 - Mac: Kinderecke am echten Bestand (543 Titel) in Chrome und Safari, Fensterbreite klein/groß, „Alle anzeigen“ je Reihe, iPad falls verfügbar; NFO-Ergänzung an Kopie (Spuren, .bak einmal).

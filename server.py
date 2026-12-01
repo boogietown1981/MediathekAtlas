@@ -3321,6 +3321,18 @@ if __name__=='__main__':
                 except Exception as e:diagnostics.error('netshare_keepalive_failed',e)
                 if STOP.wait(netshares.KEEPALIVE_SECONDS):return
         threading.Thread(target=netshares_keepalive,daemon=True,name='netshares_keepalive').start()
+        # 0.6.268: geteilte Anbieterantworten vor 0.6.268 (mit Laufzeitbewertung des ersten Angebots) einmal zählen und entfernen
+        def reference_share_heal():
+            if STOP.wait(20):return
+            marker=ROOT/'reference_share_v2.done'
+            if marker.exists():return
+            try:
+                import reference_share
+                counts=reference_share.audit(ROOT,drop=True)
+                diagnostics.event('reference_share_healed',**counts)
+                marker.write_text(json.dumps(counts),encoding='utf-8')
+            except Exception as e:diagnostics.error('reference_share_heal_failed',e)
+        threading.Thread(target=reference_share_heal,daemon=True,name='reference_share_heal').start()
         # 0.6.99: Altersfreigaben (FSK) erkannter Werke aus Wikidata für die Kinderecke
         # 0.6.184: auch die IMDb-Nummern lokaler Filme/Serien (Björn: „Die Unglaublichen … keine FSK“)
         def lokal_ages(ages):
