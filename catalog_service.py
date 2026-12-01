@@ -2188,12 +2188,34 @@ class Service:
         lookup=archive.genres if archive is not None and getattr(archive,'updated',None) and hasattr(archive,'genres') else None
         if self.heal_derived_genres() is None:return None
         if self.undo_genre_backfill() is None:return None
-        cache={}
-        done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache),'genre_backfill')
+        cache={};stats={}
+        done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
+        tmdb=self.backfill_tmdb_genres()
         if done and done[0]:
-            diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10])
+            diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats)
+        if (done and done[0]) or tmdb:
             catalog.invalidate_listings();catalog.kids_signal_invalidate()
         return done
+    TMDB_GENRE_BATCH=40
+    def backfill_tmdb_genres(self,fetch=None,pause=1.0):
+        """0.6.258: Genres für Werke mit TMDB-Kennung ohne Genre bei TMDB nachfragen (mit Björns TMDB-Zugang, höchstens
+        TMDB_GENRE_BATCH Kennungen je Lauf, jede höchstens alle 30 Tage). Keine Datenbankverbindung während der Abrufe."""
+        key=str((self.settings() or {}).get('tmdb') or '')
+        if not key:return 0
+        with self.db() as c:todo=catalog.tmdb_genre_candidates(c,self.TMDB_GENRE_BATCH)
+        if not todo:return 0
+        import core
+        fetch=fetch or core.tmdb
+        answers={}
+        for _,_,path in todo:
+            if self.stop.is_set():break
+            try:data=fetch(path,key)
+            except Exception:answers[path]=None;continue
+            answers[path]=[str(g.get('name') or '') for g in (data or {}).get('genres') or [] if isinstance(g,dict)]
+            if pause and self.stop.wait(pause):break
+        with self.db() as c:n,samples=catalog.apply_tmdb_genres(c,answers)
+        if n:diagnostics.event('catalog_genres_tmdb',works=n,asked=len(answers),samples=samples[:10])
+        return n
     SERIES_FILMS_EVERY=6*3600
     def mark_series_films(self,force=False):
         """0.6.137, at start and then every 6 h in the format pass: Reihenfilme also under Filme (catalog.mark_series_films)."""

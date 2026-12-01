@@ -5828,7 +5828,105 @@ def undo_series_genre_backfill(c,limit=500):
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
     return len(ids)
 
-def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None):
+HEADER_SOURCE='Senderangabe (nachgetragen)'
+# 0.6.258 (Björn 1.12.: 697 Filme/3.586 Reihen „Unbekannt“, „der grässliche Ghul“ von KiKA): nur die feste Kopfzeile der
+# Sender – „Spielfilm Deutschland 2012 …“, „Dokumentation Deutschland 2020 +++“, Titelzusatz „ - Krimidrama, Deutschland
+# 2022“ oder „ | Komödie“. Freier Text („der Dokumentarfilm, den der Moderator …“, „spricht über die Komödie …“) zählt nie.
+_HEADER_WORD=r'(?P<g>[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜa-zäöüß][a-zäöüß]+)?)'
+_DESC_HEADER=re.compile(r'^\s*'+_HEADER_WORD+r'(?:\s*,\s*|\s+)(?:[A-ZÄÖÜ][\wäöüß./()-]*\s+){1,4}(?:19|20)\d\d(?![\d])')
+_TITLE_HEADER=(re.compile(r'\s\|\s'+_HEADER_WORD+r'\s*$'),
+               re.compile(r'\s[-–]\s'+_HEADER_WORD+r'\s*,\s*(?:[A-ZÄÖÜ][\wäöüß./()-]*\s+){1,4}(?:19|20)\d\d\)?\s*$'))
+
+def header_genres(title,description):
+    """Genre aus der Kopfzeile der Senderangaben (Titelzusatz oder Beschreibungsanfang); [] wenn keins sicher ist."""
+    import categories
+    words=[]
+    for pattern in _TITLE_HEADER:
+        hit=pattern.search(str(title or ''))
+        if hit:words.append(hit.group('g'))
+    hit=_DESC_HEADER.match(str(description or ''))
+    if hit:words.append(hit.group('g'))
+    for word in words:
+        if categories.of_label(word):
+            return normalized_genres([word]) or [word]
+    return []
+
+def _offer_texts(c,work_id):
+    """Sender, Rubrik (Thema), Titel und Beschreibung des ersten aktiven Angebots."""
+    row=c.execute("SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY rank DESC LIMIT 1",(work_id,)).fetchone()
+    try:o=json.loads(row[0] or '{}') if row else {}
+    except (TypeError,ValueError):o={}
+    o=o if isinstance(o,dict) else {}
+    return (str(o.get('channel') or ''),str(o.get('topic') or ''),str(o.get('title') or ''),str(o.get('description') or ''))
+
+def derived_genres(c,row,m):
+    """0.6.258: Genre eines Werks ohne Kennungs-Genre aus sicheren Senderangaben, in dieser Reihenfolge:
+    Kindersender (KiKA, ZDFtivi …) → „Kinder“; Kopfzeile der Senderangaben (header_genres); bei Filmen die Rubrik des
+    Angebots, bei Reihen ihr Name (broadcaster.genres nur über Namen – nie aus Beschreibungstext).
+    Returns (genres, source, rule)."""
+    import broadcaster
+    channel,topic,title,description=_offer_texts(c,row['id'])
+    if channel.strip().lower() in KIDS_CHANNELS:
+        return ['Kinder'],'Sender (abgeleitet)','kindersender'
+    found=header_genres(title or row['title'],description)
+    if found:return found,HEADER_SOURCE,'kopfzeile'
+    if row['kind']=='series':
+        names=[str(x or '') for x in (row['title'],m.get('title'),m.get('sendung_name'),topic)]
+    else:
+        names=[topic]          # ein Filmtitel („Heute bin ich Samba“) sagt nichts über das Genre
+    names=[n for n in dict.fromkeys(names) if n]
+    found=broadcaster.genres(*names,names=names) if names else []
+    if found:return found,'Sender (abgeleitet)','rubrik' if row['kind']!='series' else 'sendungsname'
+    return [],'',''
+
+TMDB_GENRE_SOURCE='TMDB (nachgetragen)'
+TMDB_GENRE_RETRY=30*86400
+
+def tmdb_genre_candidates(c,limit=40,now=None):
+    """0.6.258 (Genre-Probe 1.12.: 190 Filme und 74 Reihen mit TMDB-Kennung ohne Genre): Werke ohne Genre mit aktivem
+    Angebot, deren Kennung von TMDB stammt und die in den letzten 30 Tagen nicht schon gefragt wurden. [(id, kind, tmdb id)]"""
+    now=time.time() if now is None else now
+    tried=get_state(c,'tmdb_genre_tried',{}) or {}
+    out=[]
+    for wid,kind,ref in c.execute("""SELECT w.id,w.kind,json_extract(w.meta,'$.reference_id') FROM works w
+            WHERE json_valid(w.meta) AND json_extract(w.meta,'$.provider')='TMDB' AND w.state!='manual'
+            AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) ORDER BY w.id"""):
+        ref=str(ref or '')
+        key=('tv/' if kind=='series' else 'movie/')+ref
+        if not ref.isdigit() or (key in tried and now-float(tried[key] or 0)<TMDB_GENRE_RETRY):continue
+        if key in {k for _,_,k in out}:continue
+        out.append((wid,kind,key))
+        if len(out)>=limit:break
+    return out
+
+def apply_tmdb_genres(c,answers,now=None):
+    """answers: {tmdb key: [Genre-Namen] oder None (Abruf gescheitert)}. Trägt die Genres bei allen Werken ohne Genre mit
+    dieser Kennung ein (eine Reihe: alle Folgen). Returns (changed, samples)."""
+    now=time.time() if now is None else now
+    tried=get_state(c,'tmdb_genre_tried',{}) or {}
+    changed=0;samples=[]
+    for key,names in answers.items():
+        if names is None:continue
+        tried[key]=now
+        found=normalized_genres(names)
+        if not found:continue
+        kind='series' if key.startswith('tv/') else 'movie'
+        for wid,title,meta in c.execute("""SELECT w.id,w.title,w.meta FROM works w WHERE w.kind=? AND json_valid(w.meta)
+                AND json_extract(w.meta,'$.provider')='TMDB' AND json_extract(w.meta,'$.reference_id')=? AND w.state!='manual'
+                AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)""",(kind,key.split('/',1)[1])).fetchall():
+            m=json.loads(meta)
+            m['genres']=found;m['genre_source']=TMDB_GENRE_SOURCE
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            changed+=1
+            if len(samples)<20:samples.append({'title':str(title or '')[:80],'genres':found,'source':TMDB_GENRE_SOURCE})
+    # alte Einträge (über 60 Tage) vergessen, damit der Merker klein bleibt
+    tried={k:v for k,v in tried.items() if now-float(v)<2*TMDB_GENRE_RETRY}
+    set_state(c,'tmdb_genre_tried',tried)
+    return changed,samples
+
+def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
     Angebot und ohne Genre bekommen es nachgetragen – aus dem lokalen IMDb-Archiv, wenn sie mit einer IMDb-Kennung
@@ -5861,6 +5959,11 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None):
                 topic=c.execute('SELECT topic FROM works WHERE id=?',(row['id'],)).fetchone()[0]
                 found=broadcaster.magazine_genres(topic or m.get('sendung_name') or m.get('title'),_offer_channel(c,row['id']))
                 if found:source='Sender (abgeleitet)'
+        if not found:
+            found,derived_source,rule=derived_genres(c,row,m)
+            if found:
+                source=derived_source
+                if stats is not None:stats[rule]=stats.get(rule,0)+1
         if not found and row['kind']=='series' and row['show_key']:
             if row['show_key'] not in siblings:
                 # 0.6.132 (Diagnose Air 0.6.131: „Rudis Rasselbande“, „Kunst + Krempel“ als Nachrichten): nur Geschwister

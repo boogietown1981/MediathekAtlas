@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.258 – Genre-Lücke (1. Dezember 2026)
+- Cloud: test_v06258 (Kopfzeile ja, freier Text nein; KiKA-Film/Reihe → Kinder vor Geschwistern; Rubrik/Sendungsname; TMDB-Kandidaten je Kennung einmal, alle Folgen, 30 Tage Ruhe, Abruf ohne offene DB), angepasste test_v06127/test_v06132, volle Suite, Node-, Klicktests.
+- Mac: probe_06258_genres.py an einer Katalogkopie (Regeltreffer und Stichproben je Regel prüfen, keine Fehlzuordnung), danach 0.6.258 an Kopie: Werkkatalog „Unbekannt“ kleiner, Diagnoseereignis catalog_genres_backfilled mit Regelzahlen.
+
 ## 0.6.257 – Datenschutz beim Austragen (1. Dezember 2026)
 - Cloud: test_v06257 (geteilte Antworten nur der Privattitel weg, fremde Quelle bleibt; Berichte und ffprobe-Daten weg; Pfadtext nicht mehr in den Datenbankdateien; Kinderecke-Liste sofort ohne Kachel; reference_share nicht im Verbund), test_v06255 (Altname mit Kennung), test_0000_isolated_home, volle Suite, Node-, Klicktests.
 - Mac: Ausschluss-Szenario aus BEFUND-06256 wiederholen: reference_share.sqlite3 ohne Privattitel, lokal_media/lokal_reference_checks ohne sie, `strings` der Datenbanken ohne Privatpfad, /api/kids sofort ohne den Titel; Testlauf legt ~/Library/Application Support/MediathekAtlas nicht an.

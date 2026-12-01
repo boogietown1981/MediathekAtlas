@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.257
+# MediathekAtlas · 0.6.258
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.258: Weniger „Unbekannt“ im Werkkatalog
+Filme und Reihen ohne Genre bekommen es aus sicheren Senderangaben: Sendungen von KiKA und ZDFtivi gelten als „Kinder“, die feste Kopfzeile der Sender („Spielfilm Deutschland 2012“, „… - Krimidrama, Deutschland 2022“) und Rubrik bzw. Sendungsname werden ausgewertet. Werke mit TMDB-Kennung holen ihr Genre bei TMDB nach (mit eigenem Schlüssel). Freier Beschreibungstext und Geschwisterfolgen mit gemischten Genres bleiben bewusst außen vor.
 
 ## Neu in 0.6.257: Ausgetragene Privatvideos hinterlassen keine Spuren
 Wird ein Ordner ausgetragen oder ausgeschlossen, verschwinden auch gespeicherte Abgleichsergebnisse, Spurdaten mit Dateipfad und die Kachel in der Kinderecke sofort; gelöschte Einträge werden in den Datenbanken überschrieben.

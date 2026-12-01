@@ -101,4 +101,6 @@ class GenreBackfill(unittest.TestCase):
 
     def test_without_archive_only_series(self):
         n, _, _ = catalog.backfill_genres(self.c, None)
-        self.assertEqual(n, 2)
+        self.assertEqual(n, 3)   # 0.6.258: Rubrik „Musik“ gibt dem Film ohne Archiv Kultur, dazu 2 Reihenfolgen
+        kaiser = [v for v in self.genres().values() if v[0] == '50 Jahre Roland Kaiser'][0][1]
+        self.assertEqual(kaiser, {'Kultur'})

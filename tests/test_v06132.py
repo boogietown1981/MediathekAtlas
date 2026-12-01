@@ -131,7 +131,12 @@ class GenreBackfill(unittest.TestCase):
     def test_one_wrong_sibling_does_not_snowball(self):
         self.own(self.ids[0], 'Nachrichten')
         for wid in self.ids[1:4]:self.backfilled(wid, 'Nachrichten')   # earlier batches of 0.6.131
-        self.assertEqual(catalog.backfill_genres(self.c, None)[0], 0)   # only one sibling with an own genre
+        catalog.backfill_genres(self.c, None)   # only one sibling with an own genre
+        # 0.6.258: KiKA-Folgen bekommen „Kinder“ über den Sender, aber keine weitere „Nachrichten“ über Geschwister
+        for wid in self.ids[4:]:
+            got = {r[0] for r in self.c.execute('SELECT genre FROM work_genres WHERE work_id=?', (wid,))}
+            self.assertNotIn('Nachrichten', got)
+            self.assertEqual(got, {'Kinder'})
 
     def test_two_thirds_of_at_least_three(self):
         for wid in self.ids[:3]:self.own(wid, 'Kinder')
