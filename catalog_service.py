@@ -317,6 +317,22 @@ class Service:
             self.busy('placeholder_v06203');return 0
         if ids:diagnostics.event('catalog_placeholder_v06202_requeued',works=len(ids))
         return len(ids)
+    def requeue_channel_v06209(self):
+        """0.6.209 (Mac-Vorschau 0.6.208, „Rundschau“), einmal: Werke, die eine Sendung – eine Kennung einer Kennung eines anderen
+        Senders zugeschlagen hat, neu suchen; Kachel-Gäste eines anderen Senders zurück in die eigene Kachel (catalog.channel_outliers)."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'channel_v06209',False):return 0
+                redo,back=catalog.channel_outliers(c)
+                done=catalog.apply_channel_outliers(c,redo,back)
+                catalog.set_state(c,'channel_v06209',{'requeued':len(redo),'back':len(back),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('channel_v06209');return 0
+        if done:
+            diagnostics.event('catalog_channel_v06209',requeued=len(redo),back=len(back))
+            catalog.invalidate_listings()
+        return done
     def requeue_miniseries_v06190(self):
         """0.6.190 (Diagnose Air 0.6.189, E1), once with the IMDb archive ready: films the miniseries rule matched under the
         English IMDb title and without runtime/age check are searched again (catalog.miniseries_part)."""
@@ -436,7 +452,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.requeue_channel_v06209();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -513,7 +529,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193
+        self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.requeue_channel_v06209();self.heal_topic_majority();self.requeue_reihen_v06198()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new

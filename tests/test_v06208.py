@@ -16,14 +16,14 @@ class EditionTiles(SizeHost):
     def test_left_apart(self):   # geerbte Gegenprobe aus 0.6.205 hier nicht erneut
         pass
 
-    def put(self, c, prefix, meta, count, topic, state='format', title=None):
+    def put(self, c, prefix, meta, count, topic, state='format', title=None, channel='ARD'):
         ids = []
         for i in range(count):
             wid = '%s%03d' % (prefix, i)
             m = dict(meta, episode_title='Ausgabe %d' % i)
             c.execute('INSERT INTO works(id,title,kind,year,meta,state,show_key,topic) VALUES(?,?,?,?,?,?,?,?)',
                       (wid, title or m['title'], 'series', m.get('year'), json.dumps(m), state, catalog.showkey(m), topic))
-            c.execute("INSERT INTO offers(id,work_id,payload,special,rank,seen,active) VALUES(?,?,?,?,?,?,1)", ('o' + wid, wid, '{}', '', 1, 1.0))
+            c.execute("INSERT INTO offers(id,work_id,payload,special,rank,seen,active) VALUES(?,?,?,?,?,?,1)", ('o' + wid, wid, json.dumps({'channel': channel}), '', 1, 1.0))
             ids.append(wid)
         return ids
 

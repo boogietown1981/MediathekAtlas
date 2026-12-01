@@ -1,5 +1,8 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.209 – Senderprüfung für Kachel- und Mehrheitsregeln (1. Dezember 2026)
+- Automatisch: tests/test_v06209.py (Rundschau: Ausgaben, Mehrheit, Erkennungsweg, Größte-Kennung je mit Gegenprobe; Sportschau; Einmal-Reparatur), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.209.
+
 ## 0.6.208 – Sendungsausgaben in der Kachel ihrer Sendung (1. Dezember 2026)
 - Automatisch: tests/test_v06208.py (Ausgaben-Kachel zur Datenbank-Kachel, kleine Datenbank-Kachel als Gastgeber, größte Datenbank-Kachel bei mehreren, Gegenproben, zweiter Lauf still, Gäste behalten Kennung, Namen nur für gezeigte Kacheln), gesamte Suite, Node- und Browsertests. Am Mac: PRUEFLISTE in releases/0.6.208.
 

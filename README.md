@@ -1,7 +1,8 @@
-# MediathekAtlas · 0.6.208
+# MediathekAtlas · 0.6.209
 
-## Neu in 0.6.208: Sendungsausgaben in der Kachel ihrer Sendung
+## Neu in 0.6.209 (mit 0.6.208): Sendungsausgaben in der Kachel ihrer Sendung, mit Senderprüfung
 - Magazine und Nachrichtensendungen wie „Landesschau Baden-Württemberg“, „NDR Info“, „Hamburg Journal“, „Kulturzeit“, „WDR aktuell“ oder „Sportschau“ zeigen ihre einzelnen Ausgaben jetzt in derselben Kachel wie die Sendung, statt in einer zweiten Kachel daneben.
+- Gleichnamige Sendungen verschiedener Sender (BR-„Rundschau“ und SRF-„Rundschau“) werden nicht mehr zusammengelegt; früher falsch zugeschlagene Folgen werden einmal neu gesucht.
 
 ## Neu in 0.6.207: Kachel-Zusammenführung wieder in Sekunden
 - Das Zusammenführen der Serienkacheln dauerte seit 0.6.206 mehrere Minuten und hielt die Erkennung auf; jetzt wieder Sekunden.

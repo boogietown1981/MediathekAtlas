@@ -3332,6 +3332,76 @@ def _joined_meta(m,dst,reason):
     out.update(season=None,episode=None,episode_verified=False,episode_reference_id=None,reason=reason,topic_majority_v06198=True)
     return out
 
+CHANNEL_SHARE=0.25
+CHANNEL_SQL="lower(trim(json_extract(o.payload,'$.channel')))"
+
+def identity_channels(c,topic,provider,ref,cache=None):
+    """0.6.209 (Mac-Vorschau 0.6.208, „Rundschau“: BR-Ausgaben in der TVDB-Kachel der SRF-Rundschau, 8 BR-Folgen schon vorher unter
+    der SRF-Kennung): {Sender: Zahl der aktiven Angebote} der Werke einer Kennung unter einem Thema (Kleinschreibung)."""
+    k=(topic,provider,str(ref))
+    if cache is not None and k in cache:return cache[k]
+    out={}
+    for ch,n in c.execute("""SELECT %s,COUNT(*) FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1 WHERE +w.kind='series'
+            AND w.topic=? AND json_valid(w.meta) AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
+            AND json_valid(o.payload) GROUP BY 1"""%CHANNEL_SQL,k):
+        if ch:out[ch]=n
+    if cache is not None:cache[k]=out
+    return out
+
+def channel_fits(guest,host):
+    """0.6.209: passt der Sender der Gast-Werke (häufigster) zur Gastgeber-Seite? Er führt dort oder hält ≥ CHANNEL_SHARE ihrer
+    Angebote (ARD/MDR bei In aller Freundschaft ja, ARD-Rundschau in der SRF-Kachel mit 2,5 % nein). Unbekannt → passt."""
+    if not guest or not host:return True
+    lead=max(guest.items(),key=lambda x:(x[1],x[0]))[0]
+    total=sum(host.values())
+    return lead==max(host.items(),key=lambda x:(x[1],x[0]))[0] or host.get(lead,0)>=CHANNEL_SHARE*total
+
+def channel_outliers(c):
+    """0.6.209, einmal (Mac-Vorschau 0.6.208, „Rundschau“): ({work id: Grund} neu zu suchender Werke, [work id] zurück in die eigene
+    Kachel). Neu gesucht: unbestätigte Werke, die „eine Sendung – eine Kennung“ (topic_majority_v06198) einer Kennung zugeschlagen
+    hat, deren Sender nicht passt. Zurück: Gäste (tile_guest) einer Kachel, deren Sender nicht zu den übrigen Werken der Kachel passt."""
+    chans={};redo={};back=[]
+    for wid,topic,meta,ch in c.execute("""SELECT w.id,w.topic,w.meta,(SELECT %s FROM offers o WHERE o.work_id=w.id AND o.active=1
+            AND json_valid(o.payload) LIMIT 1) FROM works w WHERE w.kind='series' AND w.state='identified' AND json_valid(w.meta)
+            AND json_extract(w.meta,'$.topic_majority_v06198')=1 AND COALESCE(json_extract(w.meta,'$.episode_verified'),0)=0"""%CHANNEL_SQL).fetchall():
+        if not ch:continue
+        m=json.loads(meta)
+        own=identity_channels(c,topic,m.get('provider'),m.get('reference_id'),chans)
+        rest=dict(own);rest[ch]=rest.get(ch,0)-1
+        if not rest.get(ch):rest.pop(ch,None)
+        if not channel_fits({ch:1},rest):redo[wid]='Sender %s passt nicht zu %s %s (0.6.209)'%(ch,m.get('provider'),m.get('reference_id'))
+    hosts={}
+    for wid,show,ch in c.execute("""SELECT w.id,w.show_key,(SELECT %s FROM offers o WHERE o.work_id=w.id AND o.active=1 AND json_valid(o.payload)
+            LIMIT 1) FROM works w WHERE w.kind='series' AND json_valid(w.meta) AND json_extract(w.meta,'$.tile_guest')=1"""%CHANNEL_SQL).fetchall():
+        if not ch or wid in redo:continue
+        if show not in hosts:
+            hosts[show]={}
+            for hch,n in c.execute("""SELECT %s,COUNT(*) FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1 WHERE w.kind='series'
+                    AND w.show_key=? AND json_valid(o.payload) AND NOT (json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.tile_guest'),0)=1)
+                    GROUP BY 1"""%CHANNEL_SQL,(show,)):
+                if hch:hosts[show][hch]=n
+        if hosts[show] and not channel_fits({ch:1},hosts[show]):back.append(wid)
+    return redo,back
+
+def apply_channel_outliers(c,redo,back):
+    """Neu suchen (von den Senderdaten, vorne in der Warteschlange) bzw. zurück in die eigene Kachel; zählt beides."""
+    done=0
+    for i,(wid,reason) in enumerate(redo.items()):
+        source=best_source(c,wid)
+        if not source:continue
+        fresh=seed(source);fresh['reason']=reason
+        done+=c.execute("""UPDATE works SET title=?,kind=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=? AND state='identified'""",
+                        (fresh['title'],fresh['kind'],showkey(fresh),json.dumps(fresh),i-1e6,wid)).rowcount
+    for wid in back:
+        row=c.execute("SELECT meta,title FROM works WHERE id=?",(wid,)).fetchone()
+        if not row:continue
+        try:m=json.loads(row[0])
+        except (TypeError,ValueError):continue
+        m.pop('tile_guest',None)
+        done+=c.execute("UPDATE works SET show_key=?,meta=? WHERE id=?",
+                        (showkey(dict(m,kind='series',title=m.get('title') or row[1] or '')),json.dumps(m),wid)).rowcount
+    return done
+
 def prefer_topic_majority(c,recognized,source):
     """0.6.198, live path: an unverified series result joins the leading identity of the same name and topic. None otherwise."""
     if not recognized or recognized.get('kind')!='series' or recognized.get('episode_verified'):return None
@@ -3345,6 +3415,8 @@ def prefer_topic_majority(c,recognized,source):
     no_eps=_no_episodes_check()
     dst=_topic_target(ids,no_eps)
     if not _topic_may_join(own,dst,no_eps):return None
+    ch=str((source or {}).get('channel') or '').strip().lower()
+    if ch and not channel_fits({ch:1},identity_channels(c,topic,dst['provider'],dst['reference_id'])):return None   # 0.6.209
     return _joined_meta(recognized,dst,'Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works']))
 
 def topic_majority_moves(c,tiles=None):
@@ -3355,7 +3427,7 @@ def topic_majority_moves(c,tiles=None):
         GROUP BY topic,json_extract(meta,'$.provider'),json_extract(meta,'$.reference_id')""").fetchall()
     by_topic={}
     for topic,meta,n,confirmed in rows:by_topic.setdefault(topic,[]).append((meta,n,confirmed))
-    no_eps=_no_episodes_check();moves=[];host_cache={}
+    no_eps=_no_episodes_check();moves=[];host_cache={};chans={}
     largest={}
     if tiles is not None:
         # 0.6.203 (BEFUND-06202: „Handwerkskunst!“ – unter Thema „Handwerkskunst“ ging ARD zu TMDB (492), unter „Handwerkskunst!“
@@ -3377,12 +3449,17 @@ def topic_majority_moves(c,tiles=None):
             for src in ids:
                 if not _topic_may_join(src,dst,no_eps):continue
                 reason='Sendung „%s“ unter %s (%d Werke)'%(dst['meta'].get('title'),dst['reference_id'],dst['works'])
-                for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND topic=? AND state='identified'
+                host_ch=identity_channels(c,topic,dst['provider'],dst['reference_id'],chans)
+                # 0.6.209: je Werk der Sender – ein Werk eines anderen Senders (BR-Rundschau neben SRF-Rundschau) tritt nicht bei
+                for wid,meta,ch in c.execute("""SELECT id,meta,(SELECT %s FROM offers o WHERE o.work_id=works.id AND o.active=1
+                        AND json_valid(o.payload) LIMIT 1) FROM works WHERE kind='series' AND topic=? AND state='identified'
                         AND json_valid(meta) AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=?
-                        AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0""",(topic,src['provider'],src['reference_id'])).fetchall():
+                        AND COALESCE(json_extract(meta,'$.episode_verified'),0)=0"""%CHANNEL_SQL,(topic,src['provider'],src['reference_id'])).fetchall():
+                    if ch and not channel_fits({ch:1},host_ch):continue
                     moves.append((wid,_joined_meta(json.loads(meta),dst,reason),(topic,src['provider'],src['reference_id'])))
                 if (tiles is not None and largest.get(k,(0,None))[1]==(dst['provider'],dst['reference_id'])
-                        and _tile_host_ok(c,topic,src,dst,host_cache)):
+                        and _tile_host_ok(c,topic,src,dst,host_cache)
+                        and channel_fits(identity_channels(c,topic,src['provider'],src['reference_id'],chans),host_ch)):
                     # 0.6.202 (Probe 06198 nach 0.6.200: Kulturzeit, Eisenbahn-Romantik, In aller Freundschaft, Biene Maja – die
                     # kleinere Kennung hält nur bestätigte Folgen): sie behalten Kennung, Staffel und Folge, stehen aber in der
                     # Kachel der führenden Kennung (show_key)
@@ -3398,11 +3475,11 @@ def topic_majority_moves(c,tiles=None):
                     if moved or c.execute("""SELECT 1 FROM works WHERE kind='series' AND topic=? AND show_key=? AND json_valid(meta)
                             AND json_extract(meta,'$.provider')=? AND json_extract(meta,'$.reference_id')=? LIMIT 1""",
                             (topic,target,src['provider'],src['reference_id'])).fetchone():_carry_tile(c,topic,src,target,tiles)
-            if tiles is not None:_size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles)
+            if tiles is not None:_size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles,chans)
     return moves
 
 TILE_HOST_ENDED_YEARS=5
-def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles):
+def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles,chans=None):
     """0.6.205 (Probe 06205 nach 0.6.204: heute journal update IMDb 1060 / ZDF 9 bestätigt, ZDFzeit IMDb 121 / ZDF 25, TRU DOKU,
     hallo deutschland, Wahre Verbrechen TVDB 391 / ZDF 36, Dein Song): führt keine Kennung die andere (bestätigte Senderfolgen, aber
     eine viel größere Datenbank-Reihe), stehen alle Werke der kleineren Kennungen in der Kachel der größten – Kennung, Staffel,
@@ -3433,6 +3510,9 @@ def _size_host_tiles(c,topic,k,ids,dst,no_eps,largest,tiles):
             try:
                 if a and b and abs(int(a)-int(b))>1:continue
             except (TypeError,ValueError):pass
+        # 0.6.209: Sender der kleineren Kennung muss zur größten passen
+        if not channel_fits(identity_channels(c,topic,src['provider'],src['reference_id'],chans),
+                            identity_channels(c,topic,host['provider'],host['reference_id'],chans)):continue
         for wid, in c.execute("""SELECT id FROM works WHERE kind='series' AND topic=? AND state IN ('matched','identified','manual')
                 AND json_valid(meta) AND (show_key!=? OR COALESCE(json_extract(meta,'$.tile_guest'),0)=0)
                 AND json_extract(meta,'$.provider')=? AND CAST(json_extract(meta,'$.reference_id') AS TEXT)=?""",
@@ -3613,33 +3693,55 @@ EDITION_STATES=('format','review','retry','pending')
 
 def edition_tile_moves(c):
     """0.6.208 (Probe 06207 nach 0.6.207: 539 Doppelkacheln, davon ~375 eine Kachel nur aus Sendungsausgaben – Landesschau
-    Baden-Württemberg 76 neben IMDb 9.104, NDR Info, Hamburg Journal, Kulturzeit, WDR aktuell, Sportschau …): eine Kachel, die nur
+    Baden-Württemberg 76 neben IMDb 9.104, NDR Info, Hamburg Journal, Kulturzeit, WDR aktuell …): eine Kachel, die nur
     Sendungseinträge ohne Datenbank-Kennung hält (Zustand format/offen, Kennung Sender/„Sendung“/MediathekViewWeb/keine), alle unter
-    einem Thema und einem Namen, steht in der Kachel der größten Datenbank-Reihe desselben Themas und Namens. Kennungen bleiben.
+    einem Namen, steht in der Kachel der größten Datenbank-Reihe desselben Themas und Namens. Kennungen bleiben.
     Nicht: Kacheln mit erkannten oder bestätigten Werken (phoenix runde, Volle Kanne, Nordreportage), anderes Thema (Nordmagazin –
-    Land und Leute), Gastgeber unter 5 Werken, IMDb-Gastgeber unbekannt oder seit über 5 Jahren beendet. [(work id, show_key)]."""
+    Land und Leute), Gastgeber unter 5 Werken, IMDb-Gastgeber unbekannt oder seit über 5 Jahren beendet. [(work id, show_key)].
+    0.6.209 (Mac-Vorschau 0.6.208): der Sender der Einträge muss unter den Sendern der Gastgeber-Kachel sein („Rundschau“ BR ≠
+    TVDB-Kachel der SRF-Rundschau); ein Thema führt mit ≥ 90 % der Einträge (Sportschau: 1 Eintrag unter „Sportschau Olympia 2026“)."""
     tiles={}
     for show,topic,title,state,prov,n in c.execute("""SELECT show_key,topic,title,state,
             CASE WHEN json_valid(meta) AND COALESCE(json_extract(meta,'$.reference_id'),'')!='' THEN json_extract(meta,'$.provider') END,
             COUNT(*) FROM works WHERE kind='series' AND COALESCE(show_key,'')!='' GROUP BY show_key,topic,title,state,5"""):
-        t=tiles.setdefault(show,{'groups':{},'states':set(),'db':0,'works':0})
+        t=tiles.setdefault(show,{'groups':{},'keys':set(),'states':set(),'db':0,'works':0})
         g=(topic or '',key(title))
-        t['groups'][g]=t['groups'].get(g,0)+n;t['states'].add(state);t['works']+=n
+        t['groups'][g]=t['groups'].get(g,0)+n;t['keys'].add(g[1]);t['states'].add(state);t['works']+=n
         if prov in DATABASE_SERIES_PROVIDERS:t['db']+=n
     hosts={}
     for show,t in tiles.items():
         if not t['db']:continue
         for g,n in t['groups'].items():
             if g[0] and g[1] and n>hosts.get(g,(0,None))[0]:hosts[g]=(n,show)
-    out=[];checked={}
+    plan=[];checked={}
     for show,t in tiles.items():
-        if t['db'] or len(t['groups'])!=1 or not t['states']<=set(EDITION_STATES):continue
-        g=next(iter(t['groups']))
+        if t['db'] or len(t['keys'])!=1 or not t['states']<=set(EDITION_STATES):continue
+        g,lead=max(t['groups'].items(),key=lambda x:x[1])
+        if lead<EDITION_TOPIC_SHARE*t['works']:continue
         n,host=hosts.get(g,(0,None))
         if not host or host==show or n<TOPIC_MAJORITY_MIN:continue
         if host not in checked:checked[host]=_edition_host_ok(c,host,g[0])
-        if not checked[host]:continue
+        if checked[host]:plan.append((show,host))
+    if not plan:return []
+    channels=_tile_channels(c,{x for pair in plan for x in pair})
+    out=[]
+    for show,host in plan:
+        own=channels.get(show)
+        if not own or not channels.get(host) or not channel_fits(own,channels[host]):continue
         for (wid,) in c.execute("SELECT id FROM works WHERE kind='series' AND show_key=?",(show,)):out.append((wid,host))
+    return out
+
+EDITION_TOPIC_SHARE=0.9
+
+def _tile_channels(c,shows):
+    """{show_key: {sender: Zahl der aktiven Angebote}} (Kleinschreibung) aus den Angeboten der Werke."""
+    out={};shows=list(shows)
+    for start in range(0,len(shows),400):
+        part=shows[start:start+400]
+        for show,ch,n in c.execute("""SELECT w.show_key,lower(trim(json_extract(o.payload,'$.channel'))),COUNT(*) FROM works w
+                JOIN offers o ON o.work_id=w.id AND o.active=1 WHERE w.kind='series' AND w.show_key IN (%s) AND json_valid(o.payload)
+                GROUP BY 1,2"""%','.join('?'*len(part)),part):
+            if ch:out.setdefault(show,{})[ch]=n
     return out
 
 def _edition_host_ok(c,host,topic):
