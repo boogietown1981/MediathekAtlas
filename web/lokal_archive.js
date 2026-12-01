@@ -79,7 +79,7 @@ function build(){
   '<label class="netshare-check"><input type="checkbox" id="ns-guest"> Als Gast (ohne Anmeldung)</label>'+
   '<div id="ns-login"><label>Benutzer<input id="ns-user" autocomplete="username" spellcheck="false"></label>'+
   '<label>Passwort<input id="ns-pass" type="password" autocomplete="current-password"></label>'+
-  '<p class="muted">Das Passwort wird im Schlüsselbund des Macs gespeichert, nicht in MediathekAtlas.</p></div>'+
+  '<p class="muted" id="ns-store"></p></div>'+
   '<div class="netshare-row"><button type="button" id="ns-list" class="primary">Freigaben anzeigen</button></div>'+
   '<div id="ns-shares" class="picker-list" role="listbox" aria-label="Freigaben"></div><p id="ns-status" class="muted" role="status"></p></div>'+
   '<div class="picker-foot"><button type="button" data-close>Abbrechen</button><button type="button" id="ns-mount" class="primary" disabled>Einbinden</button></div>';
@@ -96,7 +96,7 @@ function build(){
   chosen='';q('ns-mount').disabled=true;const box=q('ns-shares');box.replaceChildren();status('Frage den Server …');
   const guest=q('ns-guest').checked;
   try{const r=await api('netshares-list',{host:q('ns-host').value,user:q('ns-user').value,password:guest?'':q('ns-pass').value,guest});
-   q('ns-pass').value='';   // nur einmal senden, danach liegt es im Schlüsselbund
+   q('ns-pass').value='';   // nur einmal senden, danach liegt es im Schlüsselbund bzw. in der Anmeldeinformationsverwaltung
    for(const name of r.shares||[]){const b=el('button','📁 '+name,'picker-item picker-dir');b.type='button';b.setAttribute('role','option');
     b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=false;status('Freigabe: '+name);};
     b.ondblclick=()=>q('ns-mount').click();box.append(b);}
@@ -113,6 +113,7 @@ btn.addEventListener('click',async()=>{
  await load();
  if(info.available===false){notice(info.reason||'Auf diesem System noch nicht möglich.');return;}
  if(!dialog)build();dialog.q('ns-status').textContent='';dialog.q('ns-shares').replaceChildren();dialog.q('ns-mount').disabled=true;
+ dialog.q('ns-store').textContent='Das Passwort wird '+(info.store||'im Schlüsselbund des Systems')+' gespeichert, nicht in MediathekAtlas.';
  dialog.showModal();});
 const panel=$('lokal-archive-panel');
 if(panel)new MutationObserver(()=>{if(!$('portals')?.hidden)load();}).observe($('portals')||panel,{attributes:true,attributeFilter:['hidden','data-platform']});

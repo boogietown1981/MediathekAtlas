@@ -151,6 +151,11 @@ def _hash(prefix, text):
 
 # ------------------------------------------------------------------ Ordner
 
+def _unc_share(p):
+    drive = str(getattr(p, 'drive', '') or '')
+    return drive.startswith(('\\\\', '//')) and len([x for x in re.split(r'[\\/]+', drive) if x]) == 2
+
+
 def clean_dirs(values):
     """Absolute Ordner, ohne Laufwerkswurzel, ohne Doppelte; Text (eine Zeile je Ordner) oder Liste."""
     if isinstance(values, str):
@@ -163,7 +168,8 @@ def clean_dirs(values):
         p = Path(text).expanduser()
         if not p.is_absolute():
             raise ValueError('Bitte absolute Pfade angeben (z. B. /Volumes/Filme)')
-        if p == Path(p.anchor):
+        # 0.6.239: eine Windows-Freigabe (\\\\server\\freigabe, netshares) ist ein Ordner, kein ganzes Laufwerk
+        if p == Path(p.anchor) and not _unc_share(p):
             raise ValueError('Ein ganzes Laufwerk („%s“) bitte nicht – den Ordner mit den Filmen angeben' % text)
         text = str(p)
         if text not in out:

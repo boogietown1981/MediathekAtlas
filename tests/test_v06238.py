@@ -58,6 +58,14 @@ class Edition(base.Base):
         self.put('m', self.sendung('Nordmagazin'), 4, 'Nordmagazin - Land und Leute', 'format', channel='NDR')
         self.assertEqual(catalog.edition_tile_moves(self.c), [])
 
+    def test_rubric_topic_with_space_as_before(self):
+        """BEFUND-06238: ORF „Formel 1“ (Rubrik mit Leerzeichen) zieht wie bis 0.6.237 in die Formel-1-Kachel."""
+        import metadata
+        self.assertTrue(metadata.generic_topic('formel 1'))
+        host = self.put('d', tmdb('Formel 1', '387219'), 34, 'Formel 1', 'identified', channel='ORF')
+        ed = self.put('a', self.sendung('Formel 1'), 3, 'Formel 1', 'format', channel='ORF')
+        self.joined(ed, host)
+
     def test_rubric_lead_as_before(self):
         """Rubrik als führendes Thema wie bis 0.6.237: Gastgeber mit demselben Rubrik-Thema."""
         host = self.put('d', tmdb('Sternstunden', '4'), 10, 'Dokumentationen', 'identified', channel='phoenix')

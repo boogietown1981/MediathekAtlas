@@ -4248,13 +4248,16 @@ def _edition_lead(t):
     """0.6.238 (probe_06236_rest: „rbbKultur“/„rbb Kultur“ 41/6, „Politik und Gesellschaft“ 5 + „Gesellschaft“ 1, „SAARTHEMA“ 3 + „SR“ 2
     blieben neben ihrer Datenbank-Kachel): führende Gruppe (Thema ohne Leerzeichen, Name) einer Ausgaben-Kachel – Anteil
     ≥ EDITION_TOPIC_SHARE der Werke ohne Rubrik-/Senderthema und mindestens die Hälfte aller Werke. ((Thema, Name), Werke) oder (None, 0)."""
-    merged={};rubric=0
+    merged={};rubric=0;rubric_groups=set()
     for (tk,tt),n in t['groups'].items():
-        if _rubric_topic(tk):rubric+=n
+        if _rubric_topic(tk):
+            rubric+=n;rubric_groups.add((_compact(tk),tt))
         merged[(_compact(tk),tt)]=merged.get((_compact(tk),tt),0)+n
     g,lead=max(merged.items(),key=lambda x:(x[1],x[0]))
     if not g[0] or not g[1]:return None,0
-    if _rubric_topic(g[0]):   # Rubrik als führendes Thema: wie bis 0.6.237 (≥ 90 % aller Werke)
+    # 0.6.239 (BEFUND-06238: ORF „Formel 1“ – Rubrik „formel 1“, verdichtet „formel1“ nicht mehr als Rubrik erkannt): die
+    # Rubrik-Eigenschaft kommt aus den Original-Themen der Gruppe
+    if g in rubric_groups:   # Rubrik als führendes Thema: wie bis 0.6.237 (≥ 90 % aller Werke)
         return (g,lead) if lead>=EDITION_TOPIC_SHARE*t['works'] else (None,0)
     rest=t['works']-rubric
     if rest<=0 or lead<EDITION_TOPIC_SHARE*rest or 2*lead<t['works']:return None,0

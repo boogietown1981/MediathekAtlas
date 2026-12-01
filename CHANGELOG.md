@@ -1,3 +1,10 @@
+## 0.6.239 – Netzfreigaben Schritt 2: Windows und Linux; Korrektur BEFUND-06238; auf 0.6.238 (nicht ausgegeben)
+- BEFUND-06238: ORF-„Formel 1“-Ausgaben (Rubrik-Thema mit Leerzeichen, verdichtet „formel1“) fielen aus der Ausgaben-Regel – die Rubrik-Eigenschaft der führenden Gruppe kommt jetzt aus den Original-Themen (_edition_lead). Test: test_v06238 test_rubric_topic_with_space_as_before.
+- Windows: Freigaben durchsuchen (mDNS), Freigabeliste (NetShareEnum, Rückfall „net view“), Zugangsdaten in der Windows-Anmeldeinformationsverwaltung (CredWriteW, nie in einer Befehlszeile), Verbinden mit „net use \\server\freigabe /persistent:no“ ohne Passwort; Archivordner ist der UNC-Pfad (ohne Laufwerksbuchstaben, ohne Administratorrechte). lokal: eine UNC-Freigabe gilt als Ordner, nicht als ganzes Laufwerk.
+- Linux mit Desktop (GVfs): Passwort im Schlüsselbund des Desktops (secret-tool, über die Standardeingabe), Einbinden mit „gio mount“ (Anmeldung über die Standardeingabe, kein Root), Archivordner ist der GVfs-Pfad aus „gio info“; Freigabeliste mit „smbclient -g -L“ (Passwort über die Umgebung) oder „gio list“. Ohne GVfs/Desktop-Sitzung (NAS, Server): Hinweis auf lokale Ordnerauswahl, fstab oder autofs.
+- Durchsuchen ohne dns-sd: eigene mDNS-Abfrage nach _smb._tcp (reines Python). macOS unverändert (dns-sd, Schlüsselbund, mount_smbfs).
+- Dialog nennt den Speicherort des Passworts je System. Tests: tests/test_v06239.py; ältere Netzfreigaben-Tests prüfen ausdrücklich den macOS-Weg.
+
 ## 0.6.238 – Rest Doppelkacheln: Ausgaben neben ihrer Datenbank-Kachel (probe_06236_rest); auf 0.6.237
 - edition_tile_moves: Themen ohne Leerzeichen verglichen („rbbKultur“/„rbb Kultur“); Rubrik- und Senderthemen („Gesellschaft“, „SR“) zählen beim 90-%-Anteil nicht mit, das Thema muss aber mindestens die Hälfte aller Werke halten (_edition_lead). Rubrik als führendes Thema wie bisher.
 - _edition_host_ok: eine seit über 5 Jahren beendete IMDb-Reihe nimmt Ausgaben auf, wenn ≥ 3 und mindestens die Hälfte ihrer Werke bestätigte Folgen sind („Im Knast“); ohne Bestätigung weiter gesperrt (Heureka).

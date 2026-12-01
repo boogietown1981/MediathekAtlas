@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.239 – Netzfreigaben Windows/Linux (1. Dezember 2026)
+- Kacheln: Formel-1-Fall (BEFUND-06238) als Test, scheitert mit 0.6.238, grün mit 0.6.239. Mac: probe_06238_kacheln.py erneut – weggefallen 0, neu wie 0.6.238 (10 Paare).
+- Cloud (Linux): test_v06239 (mDNS-Paket, Namenskompression, kaputte Pakete, Suche mit Ersatz-Socket; Windows: Anmeldeinformationsverwaltung, net view deutsch, net use ohne Passwort, Gast, Fehler 1219/53/1326, Trennen ohne Löschen, UNC als Ordner; Linux: secret-tool über Standardeingabe, gio mount/info/list, smbclient mit PASSWD in der Umgebung, fehlendes Passwort, Verfügbarkeit nur mit GVfs-Sitzung), macOS-Tests 0.6.214–0.6.217 unverändert grün; echte mDNS-Abfrage im Container ohne Absturz (keine Server).
+- NICHT ausgeführt: echter Windows-Rechner (ctypes CredWriteW/NetShareEnum, net use), echter Linux-Desktop mit GVfs/Samba-Server; mDNS gegen echtes NAS.
+
 ## 0.6.238 – Rest Doppelkacheln (1. Dezember 2026)
 - Cloud: test_v06238 (Schreibweise, Senderthema, Rubrikthema, Gegenfälle Nordmagazin/Rubrik-Mehrheit, beendete Reihe mit/ohne Bestätigung, zweiter Lauf leer), volle Suite, Node-, Klicktests; Vorschau-Skript an 322k-Synthese lauffähig.
 - Mac: probe_06238_kacheln.py an DB-Kopie mit IMDb-Klon; jeden neuen Fall prüfen.

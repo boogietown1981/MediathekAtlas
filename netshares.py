@@ -23,8 +23,21 @@ Ablauf (macOS):
 * ``unmount()``/``remove()``: trennen und aus der Liste nehmen (Schlüsselbund-Eintrag bleibt, wie im Finder).
 
 Gespeichert wird in ``<Datenordner>/netshares.json`` nur Server, Freigabe, Benutzername, Gast ja/nein und der
-Einhängeordner. Nur SMB 2/3 (macOS spricht SMB1 nicht mehr an); NFS, Windows und Linux folgen in Schritt 2/3 –
-dort meldet ``available()`` den Grund.
+Einhängeordner. Nur SMB 2/3 (macOS spricht SMB1 nicht mehr an); NFS folgt in Schritt 3.
+
+0.6.239 – Schritt 2: Windows und Linux (Vorschlag Variante C).
+
+* Durchsuchen: eigene mDNS-Abfrage (``mdns_browse``, reines Python, Multicast 224.0.0.251:5353) nach ``_smb._tcp`` – ohne
+  ``dns-sd``; NAS und Samba-Server melden sich dort meist. Getippter Name bleibt der Rückfall.
+* Windows: Zugangsdaten in die Windows-Anmeldeinformationsverwaltung (``CredWriteW``, Typ „Domänenkennwort“ je Server –
+  derselbe Speicher wie „net use … /savecred“), nie in eine Befehlszeile. Freigabeliste über ``NetShareEnum`` (Rückfall
+  ``net view``); Verbinden mit ``net use \\server\freigabe /persistent:no`` ohne Passwort (Windows nimmt den gespeicherten
+  Eintrag); Archivordner ist der UNC-Pfad ``\\server\freigabe`` – kein Laufwerksbuchstabe, keine Administratorrechte.
+* Linux (Desktop mit GVfs): Passwort in den Schlüsselbund des Desktops (``secret-tool``, Secret Service; über die
+  Standardeingabe), Einbinden mit ``gio mount smb://server/freigabe`` (Anmeldung über die Standardeingabe, kein Root),
+  Archivordner ist der GVfs-Pfad (``/run/user/<uid>/gvfs/smb-share:…``, aus ``gio info``). Freigabeliste mit ``smbclient -g -L``
+  (Passwort über die Umgebung PASSWD, nie in der Befehlszeile) oder ``gio list``. Ohne GVfs (NAS, Server ohne Desktop):
+  ``available()`` erklärt fstab/autofs bzw. die lokale Ordnerauswahl.
 """
 import json
 import os
@@ -50,6 +63,20 @@ _IPV6 = re.compile(r'^[0-9A-Fa-f:]{2,39}$')
 _SHARE = re.compile(r'^[^\x00-\x1f/\\:*?"<>|]{1,80}$')
 _USER = re.compile(r'^[^\x00-\x1f/\\:@"]{1,64}$')
 _LOCK = threading.Lock()
+PLATFORM = None                     # Tests: 'darwin' / 'win32' / 'linux'
+SECRET_TOOL_ATTRS = ('protocol', 'smb')
+
+
+def _os(platform=None):
+    """'mac', 'windows' oder 'linux' (anderes → 'other')."""
+    p = platform or PLATFORM or sys.platform
+    if p == 'darwin':
+        return 'mac'
+    if p.startswith('win'):
+        return 'windows'
+    if p.startswith('linux'):
+        return 'linux'
+    return 'other'
 
 
 class ShareError(ValueError):
@@ -57,19 +84,35 @@ class ShareError(ValueError):
 
 
 def available(platform=None):
-    """(geht, Grund) – Schritt 1 nur auf dem Mac."""
-    platform = platform or sys.platform
-    if platform == 'darwin':
+    """(geht, Grund). macOS (Schritt 1), Windows und Linux mit GVfs (Schritt 2)."""
+    kind = _os(platform)
+    if kind in ('mac', 'windows'):
         return True, ''
-    if platform.startswith('linux'):
-        return False, ('Auf diesem System bitte die Freigabe wie gewohnt einbinden (NAS: Freigaben liegen meist schon lokal, '
-                       'z. B. /volume1/…) und dann den Ordner auswählen. Einbinden aus MediathekAtlas folgt für Linux.')
-    return False, 'Einbinden aus MediathekAtlas folgt für Windows; bis dahin die Freigabe als Laufwerk verbinden und den Ordner auswählen.'
+    if kind == 'linux':
+        import shutil
+        if shutil.which('gio') and _session_bus():
+            return True, ''
+        return False, ('Auf diesem System (ohne Desktop-Sitzung mit GVfs, z. B. NAS oder Server) bitte die Freigabe über das System '
+                       'einbinden – NAS: Freigaben liegen meist schon lokal (z. B. /volume1/…); sonst dauerhaft über /etc/fstab '
+                       '(„//server/freigabe /mnt/freigabe cifs credentials=/root/.smbcred,ro 0 0“) oder autofs – und dann den Ordner auswählen.')
+    return False, 'Einbinden aus MediathekAtlas ist auf diesem System nicht möglich; die Freigabe über das System verbinden und den Ordner auswählen.'
 
 
-def _run(args, runner=None, timeout=COMMAND_TIMEOUT, stdin=None):
+def _session_bus():
+    """Linux: läuft eine Desktop-Sitzung (D-Bus), über die GVfs und der Schlüsselbund erreichbar sind?"""
+    if os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+        return True
+    try:
+        return Path('/run/user/%d/bus' % os.getuid()).exists()
+    except (AttributeError, OSError):
+        return False
+
+
+def _run(args, runner=None, timeout=COMMAND_TIMEOUT, stdin=None, env=None):
     runner = runner or subprocess.run
     try:
+        if env is not None:
+            return runner(args, input=stdin, capture_output=True, text=True, timeout=timeout, env=env)
         return runner(args, input=stdin, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ShareError('Keine Antwort vom Server (Zeitüberschreitung)')
@@ -149,11 +192,147 @@ def parse_resolve(text):
     return (m.group(1), int(m.group(2))) if m else None
 
 
-def discover(seconds=DISCOVER_SECONDS, popen=subprocess.Popen, platform=None):
-    """[{name, host, port}] der SMB-Server im lokalen Netz (Bonjour)."""
+# ---------------------------------------------------------------- mDNS ohne dns-sd (0.6.239: Windows/Linux)
+MDNS_ADDR = ('224.0.0.251', 5353)
+SMB_SERVICE = '_smb._tcp.local'
+
+
+def _dns_name(labels):
+    out = b''
+    for label in labels.split('.'):
+        raw = label.encode('utf-8')[:63]
+        out += bytes([len(raw)]) + raw
+    return out + b'\x00'
+
+
+def mdns_query(service=SMB_SERVICE):
+    """Eine mDNS-Anfrage (PTR, Antwort per Unicast erbeten)."""
+    import struct
+    return struct.pack('!HHHHHH', 0, 0, 1, 0, 0, 0) + _dns_name(service) + struct.pack('!HH', 12, 0x8001)
+
+
+def _read_name(data, pos, depth=0):
+    """(Name, Position danach) mit Kompression; wirft ValueError bei kaputten Paketen."""
+    labels = []
+    end = None
+    hops = 0
+    while True:
+        if pos >= len(data):
+            raise ValueError('kurz')
+        n = data[pos]
+        if n == 0:
+            pos += 1
+            break
+        if n & 0xC0 == 0xC0:
+            if pos + 1 >= len(data):
+                raise ValueError('kurz')
+            if end is None:
+                end = pos + 2
+            pos = ((n & 0x3F) << 8) | data[pos + 1]
+            hops += 1
+            if hops > 20:
+                raise ValueError('Schleife')
+            continue
+        pos += 1
+        labels.append(data[pos:pos + n].decode('utf-8', 'replace'))
+        pos += n
+    return '.'.join(labels), (end if end is not None else pos)
+
+
+def parse_mdns(data):
+    """Datensätze eines mDNS-Pakets: [(Name, Typ, Wert)] – PTR → Name, SRV → (Port, Ziel), A/AAAA → Adresse."""
+    import socket
+    import struct
+    out = []
+    try:
+        _, flags, qd, an, ns, ar = struct.unpack('!HHHHHH', data[:12])
+        pos = 12
+        for _ in range(qd):
+            _, pos = _read_name(data, pos)
+            pos += 4
+        for _ in range(an + ns + ar):
+            name, pos = _read_name(data, pos)
+            rtype, _, _, length = struct.unpack('!HHIH', data[pos:pos + 10])
+            pos += 10
+            rdata = data[pos:pos + length]
+            if rtype == 12:
+                out.append((name, 12, _read_name(data, pos)[0]))
+            elif rtype == 33 and length >= 7:
+                port = struct.unpack('!H', rdata[4:6])[0]
+                out.append((name, 33, (port, _read_name(data, pos + 6)[0])))
+            elif rtype == 1 and length == 4:
+                out.append((name, 1, socket.inet_ntoa(rdata)))
+            elif rtype == 28 and length == 16:
+                out.append((name, 28, socket.inet_ntop(socket.AF_INET6, rdata)))
+            pos += length
+    except (ValueError, struct.error, OSError, IndexError):
+        pass
+    return out
+
+
+def servers_from_records(records, service=SMB_SERVICE):
+    """[{name, host, port}] aus gesammelten Datensätzen."""
+    low = service.casefold()
+    instances = [v for n, t, v in records if t == 12 and n.casefold() == low]
+    srv = {n.casefold(): v for n, t, v in records if t == 33}
+    out = {}
+    for inst in instances:
+        name = inst[:-len(service) - 1] if inst.casefold().endswith('.' + low) else inst.split('.')[0]
+        port, target = srv.get(inst.casefold(), (445, name + '.local'))
+        host = target.rstrip('.')
+        if name and name not in out:
+            try:
+                out[name] = {'name': name, 'host': clean_host(host), 'port': int(port)}
+            except ShareError:
+                continue
+    return sorted(out.values(), key=lambda s: s['name'].casefold())
+
+
+def mdns_browse(seconds=DISCOVER_SECONDS, sock=None):
+    """SMB-Server per mDNS ohne Hilfsprogramm: eine Anfrage (zweimal gesendet), Antworten ``seconds`` lang sammeln."""
+    import socket
+    own = sock is None
+    if own:
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+            sock.bind(('', 0))
+        except OSError:
+            return []
+    records = []
+    try:
+        query = mdns_query()
+        deadline = time.monotonic() + seconds
+        for _ in range(2):
+            try:
+                sock.sendto(query, MDNS_ADDR)
+            except OSError:
+                return []
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            sock.settimeout(min(left, 0.5))
+            try:
+                data, _ = sock.recvfrom(9000)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            records += parse_mdns(data)
+    finally:
+        if own:
+            sock.close()
+    return servers_from_records(records)
+
+
+def discover(seconds=DISCOVER_SECONDS, popen=subprocess.Popen, platform=None, sock=None):
+    """[{name, host, port}] der SMB-Server im lokalen Netz (Bonjour; Windows/Linux über mdns_browse)."""
     ok, _ = available(platform)
     if not ok:
         return []
+    if _os(platform) != 'mac':
+        return mdns_browse(seconds, sock)
     names = parse_browse(_timed(['dns-sd', '-B', '_smb._tcp', 'local.'], seconds, popen))
     out = []
     for name in names[:30]:
@@ -181,6 +360,13 @@ def save_login(host, user, password, runner=None):
         diagnostics.register_secrets(password)
     except Exception:
         pass
+    kind = _os()
+    if kind == 'windows':
+        if not _win_cred_write(host, user, password):
+            raise ShareError('Zugangsdaten konnten nicht in der Windows-Anmeldeinformationsverwaltung gespeichert werden')
+        return True
+    if kind == 'linux':
+        return _linux_save(host, user, password, runner)
     line = _keychain_line(['add-internet-password', '-U', '-a', user, '-s', host, '-r', KEYCHAIN_PROTOCOL,
                            '-l', host + ' (MediathekAtlas)', '-T', '/sbin/mount_smbfs', '-T', '/usr/bin/smbutil',
                            '-w', password])
@@ -272,6 +458,11 @@ def _check_reachable(host):
 def shares(host, user='', guest=False, runner=None):
     host, user = clean_host(host), clean_user(user)
     _check_reachable(host)
+    kind = _os()
+    if kind == 'windows':
+        return _win_shares(host, guest, runner)
+    if kind == 'linux':
+        return _linux_shares(host, user, guest, runner)
     r = _run(['smbutil', 'view', '-N'] + (['-G'] if guest else []) + [_url(host, user=user, guest=guest)], runner)
     if r.returncode != 0:
         raise ShareError(_explain(r.stderr or r.stdout, guest))
@@ -280,15 +471,21 @@ def shares(host, user='', guest=False, runner=None):
 
 def _explain(text, guest=False):
     t = str(text or '').lower()
-    if 'authentication' in t or 'auth' in t or 'permission' in t or 'password' in t:
+    if ('authentication' in t or 'auth' in t or 'permission' in t or 'password' in t or 'login failed' in t or 'logon failure' in t
+            or 'systemfehler 1326' in t or 'system error 1326' in t or 'zugriff verweigert' in t or 'access denied' in t
+            or 'access is denied' in t or 'nt_status_logon' in t or 'nt_status_access_denied' in t):
         # 0.6.215 (BEFUND-06214 A1): beim Gast-Zugang gibt es weder Benutzer noch Passwort
         if guest:
             return 'Dieser Server erlaubt keinen Gast-Zugang – bitte mit Benutzer und Passwort anmelden'
         return 'Anmeldung abgelehnt – Benutzername oder Passwort prüfen'
-    if 'no route' in t or 'timed out' in t or 'not resolve' in t or 'unknown host' in t or 'host is down' in t:
+    if ('no route' in t or 'timed out' in t or 'not resolve' in t or 'unknown host' in t or 'host is down' in t
+            or 'error 53' in t or 'systemfehler 53' in t or 'netzwerkpfad wurde nicht gefunden' in t or 'network path was not found' in t
+            or 'nt_status_host_unreachable' in t or 'nt_status_io_timeout' in t):
         return 'Server nicht erreichbar'
-    if 'no such file' in t or 'not found' in t:
+    if 'no such file' in t or 'not found' in t or 'bad_network_name' in t or 'error 67' in t or 'systemfehler 67' in t:
         return 'Diese Freigabe gibt es auf dem Server nicht'
+    if 'error 1219' in t or 'systemfehler 1219' in t:
+        return 'Zu diesem Server besteht schon eine Verbindung mit anderen Zugangsdaten – diese zuerst trennen (net use)'
     if 'already mounted' in t or 'file exists' in t:
         return 'Die Freigabe ist dort schon eingebunden'
     return 'Einbinden fehlgeschlagen' + (': ' + str(text).strip().splitlines()[-1][:160] if str(text or '').strip() else '')
@@ -349,7 +546,7 @@ def mount(root, host, share, user='', guest=False, runner=None, now=None):
     host, share, user = clean_host(host), clean_share(share), clean_user(user)
     if not guest and not user:
         raise ShareError('Benutzername angeben – oder „Als Gast“ wählen')
-    point = mountpoint_for(root, host, share)
+    point = _point_for(root, host, share)
     with _LOCK:
         items = load(root)
         entry = next((s for s in items if s['host'].casefold() == host.casefold() and s['share'] == share), None)
@@ -360,13 +557,55 @@ def mount(root, host, share, user='', guest=False, runner=None, now=None):
         else:
             entry.update(user=user, guest=bool(guest))
             point = Path(entry['mountpoint'])
-        _attach(entry, point, runner)
+        found = _attach(entry, point, runner)
+        if found and str(found) != entry['mountpoint']:
+            entry['mountpoint'] = str(found)
         _save(root, items)
-    _event('netshare_mounted', host=host, share=share, guest=bool(guest))
+    _event('netshare_mounted', host=host, share=share, guest=bool(guest), system=_os())
     return dict(entry, mounted=True)
 
 
+def _point_for(root, host, share):
+    kind = _os()
+    if kind == 'windows':
+        return unc_path(host, share)
+    if kind == 'linux':
+        return gvfs_path(host, share)
+    return mountpoint_for(root, host, share)
+
+
+def _up(point):
+    """Ist die Freigabe da? macOS: Einhängepunkt; Windows/Linux: der UNC-/GVfs-Ordner antwortet (mit Zeitlimit)."""
+    return mounted(point) if _os() == 'mac' else _accessible(point)
+
+
+def _accessible(path, timeout=None):
+    """True/False; None, wenn der Zugriff hängt (eigener Faden mit Zeitlimit)."""
+    result = []
+
+    def check():
+        try:
+            result.append(os.path.isdir(str(path)))
+        except OSError:
+            result.append(False)
+    t = threading.Thread(target=check, daemon=True, name='netshare_access')
+    t.start()
+    t.join(MOUNT_CHECK_SECONDS if timeout is None else timeout)
+    return result[0] if result else None
+
+
 def _attach(entry, point, runner):
+    kind = _os()
+    if kind != 'mac':
+        state = _up(point)
+        if state:
+            return point
+        if state is None:
+            raise ShareError('Die Verbindung hängt – der Server antwortet nicht')
+        _check_reachable(entry['host'])
+        if kind == 'windows':
+            return _win_attach(entry, point, runner)
+        return _linux_attach(entry, point, runner)
     state = mounted(point)
     if state:
         return
@@ -385,6 +624,13 @@ def _attach(entry, point, runner):
 
 def unmount(entry, runner=None):
     point = entry.get('mountpoint')
+    kind = _os()
+    if kind == 'windows':
+        r = _run(['net', 'use', unc_path(entry['host'], entry['share']), '/delete', '/y'], runner)
+        return r.returncode == 0
+    if kind == 'linux':
+        r = _run(['gio', 'mount', '-u', smb_uri(entry['host'], entry['share'])], runner)
+        return r.returncode == 0
     if not point or mounted(point) is False:
         return False
     r = _run(['umount', str(point)], runner)
@@ -401,8 +647,11 @@ def remove(root, share_id, runner=None):
         if entry is None:
             raise ShareError('Diese Freigabe ist nicht eingetragen')
         unmount(entry, runner)
+        own = Path(root) / MOUNT_DIR
         try:
-            Path(entry['mountpoint']).rmdir()      # nur der leere Einhängeordner, nie Inhalte
+            # nur der leere eigene Einhängeordner (macOS), nie Inhalte, nie ein UNC-/GVfs-Pfad
+            if _os() == 'mac' and Path(entry['mountpoint']).parent == own:
+                Path(entry['mountpoint']).rmdir()
         except OSError:
             pass
         _save(root, [s for s in items if s is not entry])
@@ -420,8 +669,8 @@ def ensure(root, runner=None):
     except Exception:
         return out
     for entry in items:
-        point = Path(entry['mountpoint'])
-        state = mounted(point)
+        point = Path(entry['mountpoint']) if _os() == 'mac' else entry['mountpoint']
+        state = _up(point)
         if state:
             out[entry['id']] = 'eingebunden'
             continue
@@ -445,9 +694,216 @@ def state(root):
     ok, why = available()
     items = []
     for s in load(root):
-        state = mounted(s['mountpoint'])
+        state = _up(s['mountpoint'])
         items.append({**s, 'mounted': bool(state), 'hanging': state is None})
-    return {'available': ok, 'reason': why, 'shares': items}
+    return {'available': ok, 'reason': why, 'shares': items, 'store': STORE_NAMES.get(_os(), STORE_NAMES['mac'])}
+
+
+STORE_NAMES = {'mac': 'im Schlüsselbund des Macs', 'windows': 'in der Windows-Anmeldeinformationsverwaltung',
+               'linux': 'im Schlüsselbund des Desktops (Secret Service)'}
+
+
+# ---------------------------------------------------------------- Windows (0.6.239)
+CRED_TYPE_DOMAIN_PASSWORD = 2
+CRED_PERSIST_LOCAL_MACHINE = 2
+STYPE_DISKTREE = 0
+STYPE_MASK = 0xFF
+
+
+def unc_path(host, share):
+    return '\\\\%s\\%s' % (host, share)
+
+
+def _win_cred_write(host, user, password):
+    """Anmeldung für den Server in die Windows-Anmeldeinformationsverwaltung (Typ Domänenkennwort, wie „net use /savecred“ –
+    Windows nimmt ihn beim Verbinden mit \\\\server selbst). Nie in eine Befehlszeile."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except Exception:
+        return False
+
+    class FILETIME(ctypes.Structure):
+        _fields_ = [('lo', wintypes.DWORD), ('hi', wintypes.DWORD)]
+
+    class CREDENTIALW(ctypes.Structure):
+        _fields_ = [('Flags', wintypes.DWORD), ('Type', wintypes.DWORD), ('TargetName', wintypes.LPWSTR),
+                    ('Comment', wintypes.LPWSTR), ('LastWritten', FILETIME), ('CredentialBlobSize', wintypes.DWORD),
+                    ('CredentialBlob', ctypes.c_void_p), ('Persist', wintypes.DWORD), ('AttributeCount', wintypes.DWORD),
+                    ('Attributes', ctypes.c_void_p), ('TargetAlias', wintypes.LPWSTR), ('UserName', wintypes.LPWSTR)]
+    try:
+        blob = password.encode('utf-16-le')
+        buf = ctypes.create_string_buffer(blob, len(blob))
+        cred = CREDENTIALW(0, CRED_TYPE_DOMAIN_PASSWORD, host, 'MediathekAtlas', FILETIME(0, 0), len(blob),
+                           ctypes.cast(buf, ctypes.c_void_p), CRED_PERSIST_LOCAL_MACHINE, 0, None, None, user)
+        ok = bool(ctypes.windll.advapi32.CredWriteW(ctypes.byref(cred), 0))
+        ctypes.memset(buf, 0, len(blob))
+        return ok
+    except Exception:
+        return False
+
+
+def _win_share_enum(host):
+    """[(Name, Typ)] über NetShareEnum (Stufe 1); None, wenn die Schnittstelle fehlt; ShareError mit Windows-Fehler."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        netapi = ctypes.windll.netapi32
+    except Exception:
+        return None
+
+    class SHARE_INFO_1(ctypes.Structure):
+        _fields_ = [('netname', wintypes.LPWSTR), ('type', wintypes.DWORD), ('remark', wintypes.LPWSTR)]
+    buf = ctypes.c_void_p()
+    read, total, resume = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
+    status = netapi.NetShareEnum('\\\\' + host, 1, ctypes.byref(buf), 0xFFFFFFFF, ctypes.byref(read), ctypes.byref(total),
+                                 ctypes.byref(resume))
+    if status not in (0, 234):
+        raise ShareError(_explain('system error %d' % status))
+    try:
+        items = ctypes.cast(buf, ctypes.POINTER(SHARE_INFO_1))
+        return [(items[i].netname, items[i].type) for i in range(read.value)]
+    finally:
+        netapi.NetApiBufferFree(buf)
+
+
+def parse_net_view(text):
+    """Freigaben aus „net view \\\\server /all“ (deutsch/englisch): nur Laufwerke, keine mit $."""
+    out, started = [], False
+    for line in str(text or '').splitlines():
+        if re.match(r'^\s*-{5,}', line):
+            started = True
+            continue
+        if not started or not line.strip():
+            continue
+        m = re.match(r'^(.+?)\s{2,}(Disk|Platte|Datenträger|Print|Drucker|IPC)\b', line.rstrip())
+        if not m:
+            continue
+        name = m.group(1).strip()
+        if m.group(2) in ('Disk', 'Platte', 'Datenträger') and not name.endswith('$') and name not in out:
+            out.append(name)
+    return out[:MAX_SHARES]
+
+
+def _win_guest(host, runner):
+    """Gast: anonyme Sitzung zum Server (leeres Passwort ist kein Geheimnis)."""
+    _run(['net', 'use', unc_path(host, 'IPC$'), '', '/user:guest', '/persistent:no'], runner)
+
+
+def _win_shares(host, guest, runner):
+    if guest:
+        _win_guest(host, runner)
+    found = _win_share_enum(host) if runner is None else None
+    if found is not None:
+        names = [n for n, t in found if n and (t & STYPE_MASK) == STYPE_DISKTREE and not (t & 0x80000000) and not n.endswith('$')]
+        return list(dict.fromkeys(names))[:MAX_SHARES]
+    r = _run(['net', 'view', '\\\\' + host, '/all'], runner)
+    if r.returncode != 0:
+        raise ShareError(_explain(r.stderr or r.stdout, guest))
+    return parse_net_view(r.stdout)
+
+
+def _win_attach(entry, point, runner):
+    args = ['net', 'use', point]
+    if entry.get('guest'):
+        args += ['', '/user:guest']
+    r = _run(args + ['/persistent:no'], runner)
+    if r.returncode != 0 and not _accessible(point):
+        raise ShareError(_explain(r.stderr or r.stdout, bool(entry.get('guest'))))
+    return point
+
+
+# ---------------------------------------------------------------- Linux mit GVfs (0.6.239)
+def smb_uri(host, share=''):
+    return 'smb://' + ('[%s]' % host if ':' in host else host) + '/' + (_quote(share) if share else '')
+
+
+def gvfs_path(host, share):
+    """Vorgabe des GVfs-Pfads (gio info liefert den echten)."""
+    try:
+        uid = os.getuid()
+    except AttributeError:
+        uid = 0
+    return '/run/user/%d/gvfs/smb-share:server=%s,share=%s' % (uid, host.lower(), share.lower())
+
+
+def _secret_args(host, user):
+    return list(SECRET_TOOL_ATTRS) + ['server', host, 'user', user]
+
+
+def _linux_save(host, user, password, runner):
+    r = _run(['secret-tool', 'store', '--label', host + ' (MediathekAtlas)'] + _secret_args(host, user), runner, stdin=password)
+    if r.returncode != 0:
+        raise ShareError('Zugangsdaten konnten nicht im Schlüsselbund des Desktops gespeichert werden (Secret Service, secret-tool)')
+    return True
+
+
+def _linux_password(host, user, runner):
+    try:
+        r = _run(['secret-tool', 'lookup'] + _secret_args(host, user), runner)
+    except ShareError:
+        return ''
+    return (r.stdout or '').rstrip('\n') if r.returncode == 0 else ''
+
+
+def _linux_login_input(host, user, runner):
+    """Antworten auf die Fragen von gio mount (Benutzer, Domäne, Passwort) – nur über die Standardeingabe."""
+    password = _linux_password(host, user, runner)
+    if not password:
+        raise ShareError('Kein gespeichertes Passwort für %s – bitte erneut mit Benutzer und Passwort anmelden' % host)
+    return '%s\n\n%s\n' % (user, password)
+
+
+def parse_smbclient(text):
+    out = []
+    for line in str(text or '').splitlines():
+        parts = line.split('|')
+        if len(parts) >= 2 and parts[0] == 'Disk':
+            name = parts[1].strip()
+            if name and not name.endswith('$') and name not in out:
+                out.append(name)
+    return out[:MAX_SHARES]
+
+
+def _linux_shares(host, user, guest, runner):
+    import shutil
+    if shutil.which('smbclient') or runner is not None and getattr(runner, 'has_smbclient', False):
+        args = ['smbclient', '-g', '-L', '//' + host]
+        env = dict(os.environ)
+        if guest:
+            args.append('-N')
+        else:
+            args += ['-U', user]
+            env['PASSWD'] = _linux_password(host, user, runner)
+        r = _run(args, runner, env=env)
+        found = parse_smbclient(r.stdout)
+        if found or r.returncode == 0:
+            return found
+        raise ShareError(_explain(r.stderr or r.stdout, guest))
+    uri = smb_uri(host)
+    mount_args = ['gio', 'mount'] + (['-a'] if guest else []) + [uri]
+    _run(mount_args, runner, stdin=None if guest else _linux_login_input(host, user, runner))
+    r = _run(['gio', 'list', uri], runner)
+    if r.returncode != 0:
+        raise ShareError(_explain(r.stderr or r.stdout, guest))
+    names = [n.strip().rstrip('/') for n in (r.stdout or '').splitlines()]
+    return list(dict.fromkeys(n for n in names if n and not n.endswith('$')))[:MAX_SHARES]
+
+
+def _linux_attach(entry, point, runner):
+    guest = bool(entry.get('guest'))
+    uri = smb_uri(entry['host'], entry['share'])
+    args = ['gio', 'mount'] + (['-a'] if guest else []) + [uri]
+    r = _run(args, runner, stdin=None if guest else _linux_login_input(entry['host'], entry.get('user') or '', runner))
+    text = (r.stderr or '') + (r.stdout or '')
+    if r.returncode != 0 and 'already mounted' not in text.lower():
+        raise ShareError(_explain(text, guest))
+    info = _run(['gio', 'info', uri], runner)
+    m = re.search(r'(?m)^local path:\s*(.+?)\s*$', info.stdout or '')
+    found = m.group(1) if m else point
+    if not _accessible(found):
+        raise ShareError('Eingebunden, aber der Ordner %s ist nicht lesbar' % found)
+    return found
 
 
 def _event(name, **fields):

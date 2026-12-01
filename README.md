@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.239: Netzfreigaben auch unter Windows und Linux
+„Netzfreigabe einbinden“ funktioniert jetzt auch unter Windows (Anmeldeinformationsverwaltung, UNC-Pfad) und unter Linux-Desktops mit GVfs (Schlüsselbund, gio mount). Auf NAS-Paketen bleibt die lokale Ordnerauswahl.
+
 ## Neu in 0.6.238: weniger doppelte Serienkacheln
 Sendungsausgaben stehen jetzt auch dann in der Kachel ihrer Sendung, wenn der Sender das Thema anders schreibt oder einzelne Ausgaben unter einer Rubrik führt.
 

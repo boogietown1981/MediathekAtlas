@@ -71,7 +71,8 @@ class Parsing(unittest.TestCase):
         Proc.communicate = communicate
         servers = netshares.discover(seconds=.01, popen=Proc, platform='darwin')
         self.assertEqual(servers, [{'name': 'DS920', 'host': 'DS920.local', 'port': 445}])
-        self.assertEqual(netshares.discover(popen=Proc, platform='linux'), [])
+        with mock.patch('shutil.which', return_value=None):
+            self.assertEqual(netshares.discover(popen=Proc, platform='linux'), [])
 
     def test_names_checked(self):
         self.assertEqual(netshares.clean_host('smb://bjoern@DS920.local/Movie'), 'DS920.local')
@@ -84,9 +85,11 @@ class Parsing(unittest.TestCase):
 
     def test_platforms(self):
         self.assertTrue(netshares.available('darwin')[0])
-        ok, why = netshares.available('linux')
-        self.assertFalse(ok);self.assertIn('NAS', why)
-        self.assertFalse(netshares.available('win32')[0])
+        # 0.6.239: Linux nur mit GVfs und Desktop-Sitzung, sonst Hinweis (NAS/fstab); Windows geht
+        with mock.patch('shutil.which', return_value=None):
+            ok, why = netshares.available('linux')
+        self.assertFalse(ok);self.assertIn('NAS', why);self.assertIn('fstab', why)
+        self.assertTrue(netshares.available('win32')[0])
 
 
 class Keychain(unittest.TestCase):
@@ -224,6 +227,19 @@ class ServerRoutes(unittest.TestCase):
         status, d = call('POST', '/api/netshares-mount', {'host': 'nas;x', 'share': 'Movie', 'guest': True})
         self.assertEqual(status, 400)
 
+
+
+_PLATFORM = None
+
+
+def setUpModule():
+    """0.6.239: diese Tests prüfen den macOS-Weg (Schritt 1) – auch auf Linux/Windows."""
+    global _PLATFORM
+    _PLATFORM = mock.patch('netshares.PLATFORM', 'darwin');_PLATFORM.start()
+
+
+def tearDownModule():
+    _PLATFORM.stop()
 
 if __name__ == '__main__':
     unittest.main()

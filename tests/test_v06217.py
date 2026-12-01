@@ -54,5 +54,18 @@ class WatchModeArt(unittest.TestCase):
         self.assertIn("Ansehen-Modus: Bild nicht geladen", js)
 
 
+
+_PLATFORM = None
+
+
+def setUpModule():
+    """0.6.239: diese Tests prüfen den macOS-Weg (Schritt 1) – auch auf Linux/Windows."""
+    global _PLATFORM
+    _PLATFORM = mock.patch('netshares.PLATFORM', 'darwin');_PLATFORM.start()
+
+
+def tearDownModule():
+    _PLATFORM.stop()
+
 if __name__ == '__main__':
     unittest.main()
