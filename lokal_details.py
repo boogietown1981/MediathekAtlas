@@ -18,6 +18,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import lokal
+import nfo_streams
 
 PROBE_TIMEOUT = 25           # Sekunden; Freigaben im Netz lesen den Kopf der Datei
 SCHEMA = '''CREATE TABLE IF NOT EXISTS lokal_media(id TEXT PRIMARY KEY, path TEXT NOT NULL, size INTEGER, mtime REAL,
@@ -217,12 +218,12 @@ def streamdetails(parent, media, duration=None):
     for t in audio:
         node = ET.SubElement(sd, 'audio')
         add(node, 'codec', _kodi_codec(t.get('codec')))
-        add(node, 'language', KODI_LANG.get(t.get('language'), t.get('language')))
+        add(node, 'language', nfo_streams.kodi_lang(t.get('language')))
         ch = t.get('channels')
         add(node, 'channels', CHANNEL_COUNT.get(ch) or (int(str(ch).split()[0]) if str(ch or '').split() and str(ch).split()[0].isdigit() else ''))
     for t in subs:
         node = ET.SubElement(sd, 'subtitle')
-        add(node, 'language', KODI_LANG.get(t.get('language'), t.get('language')))
+        add(node, 'language', nfo_streams.kodi_lang(t.get('language')))
         add(node, 'codec', _kodi_codec(t.get('codec')))
     return sd
 
@@ -230,18 +231,8 @@ def streamdetails(parent, media, duration=None):
 def nfo_media(nfo_path):
     """Spuren aus <fileinfo><streamdetails> einer vorhandenen NFO in der Form von summarize(); None ohne Ton-/Untertitelangaben
     (oder unlesbar). Nur lesen."""
-    try:
-        if not nfo_path or os.path.getsize(nfo_path) > lokal.NFO_MAX:
-            return None
-        text = Path(nfo_path).read_bytes().decode('utf-8', 'replace')
-    except OSError:
-        return None
-    start = text.find('<')
-    if start < 0 or '<!DOCTYPE' in text.upper() or '<!ENTITY' in text.upper():
-        return None
-    try:
-        node = ET.fromstring(text[start:].strip())
-    except ET.ParseError:
+    node = nfo_streams.read_root(nfo_path, lokal.NFO_MAX) if nfo_path else None    # 0.6.254: ein sicherer Leser
+    if node is None:
         return None
     sd = node.find('fileinfo/streamdetails')
     if sd is None:

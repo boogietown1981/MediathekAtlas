@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.254 – ein NFO-Leser (1. Dezember 2026)
+- Cloud: test_v06254 (Latin-1 in allen Lesern, DOCTYPE überall abgewiesen, Adresse vor dem XML, falsche Deklaration, Sprachcodes), volle Suite, Node-, Klicktests.
+- Mac: Archiv mit Latin-1-NFO (Spurentest „Latin1 Film“) zeigt „Grüße aus München“; Download mit deutscher Tonspur → NFO „ger“.
+
 ## 0.6.253 – NFO bytegenau, DW über TVDB, Netzfreigabe Weitere/Unterordner, Untertitel (1. Dezember 2026)
 - Cloud: Spurentest-Dateien des Mac-Threads (vorher) durch add_tracks: alle außer „Kaputt“/„Mit Spuren“ ergänzt, Rest bytegleich, Latin-1-Umlaute erhalten, CRLF+Tabs fortgeführt. test_v06253 (dieselben Fälle synthetisch, falsche Kodierung unberührt, mehrdeutige Stelle unberührt; Kurzname-Sperre gegen TVDB 294801; Filmreihe nach Jahr; Sperre mit Rechner; add=false, Trennen trägt Unterordner aus), netshare_more.cjs (Freigabe-Endpunkte nachgebildet, Archivordner und Auswahlfenster echt; Bildschirmfotos geprüft), volle Suite, Node-, Klicktests.
 - Mac: Spurentest wiederholen (nachher bytegleich bis auf den Block); frische Kopie: DW „Deutschland“ nach dem Start nicht unter TVDB 294801; Filmreihe Avengers 2012 vorhanden; an Björns NAS „Weitere …“ auf „Serien“ → Freigaben ohne Passwort; „Filme“ → „Unterordner wählen …“ → Unterordner einlesen; Seitenleiste mit neuem Untertitel.

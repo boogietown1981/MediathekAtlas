@@ -51,9 +51,8 @@ def _identity(meta):
 
 def nfo_ids(path):
     """{typ: kennung} der vorhandenen NFO; None, wenn sie nicht lesbar ist (dann nie überschreiben)."""
-    try:
-        root = ET.fromstring(Path(path).read_bytes())
-    except (OSError, ET.ParseError):
+    root = nfo_streams.read_root(path)       # 0.6.254: ein sicherer Leser (Code-Review S4)
+    if root is None:
         return None
     out = {}
     for u in root.iter('uniqueid'):
@@ -68,9 +67,8 @@ def nfo_ids(path):
 
 def _streams_from(path):
     """Spurangaben einer vorhandenen NFO (fileinfo/streamdetails) für core.nfo."""
-    try:
-        root = ET.fromstring(Path(path).read_bytes())
-    except (OSError, ET.ParseError):
+    root = nfo_streams.read_root(path)
+    if root is None:
         return []
     out = []
     sd = root.find('fileinfo/streamdetails')

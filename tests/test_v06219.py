@@ -262,7 +262,7 @@ class DownloadNfo(unittest.TestCase):
                                                                     'streams': [{'type': 'audio', 'language': 'deu'}], 'duration': 5400}))
         download_nfo.check(self.c, [self.dir])
         root = ET.parse(video.with_suffix('.nfo')).getroot()
-        self.assertEqual(root.findtext('fileinfo/streamdetails/audio/language'), 'deu')
+        self.assertEqual(root.findtext('fileinfo/streamdetails/audio/language'), 'ger')   # 0.6.254: Kodi-Schreibweise (Code-Review F3)
         self.assertEqual(root.findtext('runtime'), '90')
 
 

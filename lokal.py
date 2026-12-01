@@ -372,13 +372,10 @@ def read_nfo(path):
     except OSError:
         return {}
     text = raw.decode('utf-8', 'replace')
-    start = text.find('<')
-    if start < 0 or '<!DOCTYPE' in text.upper() or '<!ENTITY' in text.upper():
-        m = IMDB.search(text)
-        return {'imdb_id': m.group(1)} if m else {}
-    try:
-        node = ET.fromstring(text[start:].strip())
-    except ET.ParseError:
+    # 0.6.254 (Code-Review S4): ein sicherer Leser für alle NFO (nfo_streams.safe_root) – beachtet die Kodierung im Kopf
+    import nfo_streams
+    node = nfo_streams.safe_root(raw)
+    if node is None:
         m = IMDB.search(text)
         return {'imdb_id': m.group(1)} if m else {}
     out = {'tag': node.tag.lower()}

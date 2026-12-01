@@ -256,7 +256,13 @@ def stream_items(sd,streams,duration=None,types=('video','audio','subtitle')):
         if not isinstance(s,dict) or s.get('type') not in types:continue
         item=ET.SubElement(sd,s['type']);n+=1
         for key in STREAM_KEYS[s['type']]:
-            if s.get(key) not in (None,'',0):ET.SubElement(item,key).text=str(s[key])
+            if s.get(key) not in (None,'',0):
+                # 0.6.254 (Code-Review F3): Sprache wie im Archiv in Kodi-Schreibweise („deu“/„de“ → „ger“)
+                value=s[key]
+                if key=='language':
+                    import nfo_streams
+                    value=nfo_streams.kodi_lang(value)
+                ET.SubElement(item,key).text=str(value)
         if s['type']=='video' and duration:
             try:ET.SubElement(item,'durationinseconds').text=str(int(float(duration)))
             except (TypeError,ValueError):pass

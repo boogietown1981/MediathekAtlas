@@ -152,7 +152,7 @@ class Downloads(unittest.TestCase):
         self.assertEqual(calls, ['OhneJson.mkv'])                                 # Spuren aus metadata.json zuerst
         root = ET.parse(side.with_suffix('.nfo')).getroot()
         self.assertEqual((root.findtext('plot'), root.find('uniqueid').text), ('bleibt', '55'))     # alles andere bleibt
-        self.assertEqual(tracks(root), [('video', 'h264', None, None), ('audio', 'aac', 'deu', '2'), ('subtitle', None, 'deu', None)])
+        self.assertEqual(tracks(root), [('video', 'h264', None, None), ('audio', 'aac', 'ger', '2'), ('subtitle', None, 'ger', None)])   # 0.6.254: Kodi-Sprache wie im Archiv
         self.assertEqual(side.with_name('MitJson.nfo.bak').read_bytes(), plain)
         self.assertEqual([t[0] for t in tracks(ET.parse(probed.with_suffix('.nfo')).getroot())], ['video', 'audio', 'audio', 'subtitle'])
         self.assertEqual(full.with_suffix('.nfo').read_bytes(), KODI)              # hat schon Tonspuren: unberührt

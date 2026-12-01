@@ -37,6 +37,57 @@ def encoding(raw):
         return None
 
 
+# 0.6.254 (Code-Review 0.6.252 S4/F3): ein sicherer Leser für alle NFO-Leser (DOCTYPE/ENTITY abgewiesen, Kodierung aus dem
+# Kopf statt immer UTF-8 – Latin-1-Titel kamen sonst als „Gr��e“ an) und eine Sprachschreibweise (Kodi: ISO 639-2/B, „ger“)
+# für Archiv und Downloads.
+def safe_root(raw):
+    """Wurzelelement einer NFO aus Bytes oder None (leer, DOCTYPE/ENTITY, unlesbar). Text vor dem ersten „<“ (z. B. eine
+    IMDb-Adresse in der ersten Zeile) wird übersprungen."""
+    if not raw or b'<!DOCTYPE' in raw[:4096].upper() or b'<!ENTITY' in raw.upper():
+        return None
+    if raw.startswith(b'\xef\xbb\xbf'):
+        raw = raw[3:]
+    start = raw.find(b'<')
+    if start < 0:
+        return None
+    body = raw[start:]
+    try:
+        return parse(body)
+    except (ET.ParseError, ValueError):
+        pass
+    try:                            # falsch deklarierte Kodierung: wie bisher als UTF-8 mit Ersatzzeichen lesen
+        return ET.fromstring(body.decode('utf-8', 'replace').strip())
+    except (ET.ParseError, ValueError):
+        return None
+
+
+def read_root(path, limit=None):
+    """safe_root einer Datei; None bei Fehler oder über limit Bytes."""
+    import os
+    try:
+        if limit and os.path.getsize(path) > limit:
+            return None
+        with open(path, 'rb') as fh:
+            return safe_root(fh.read())
+    except OSError:
+        return None
+
+
+LANG_B = {'de': 'ger', 'deu': 'ger', 'en': 'eng', 'fr': 'fre', 'fra': 'fre', 'es': 'spa', 'it': 'ita', 'pt': 'por',
+          'nl': 'dut', 'nld': 'dut', 'pl': 'pol', 'cs': 'cze', 'ces': 'cze', 'da': 'dan', 'sv': 'swe', 'no': 'nor',
+          'fi': 'fin', 'ru': 'rus', 'tr': 'tur', 'el': 'gre', 'ell': 'gre', 'hu': 'hun', 'ro': 'rum', 'ron': 'rum',
+          'ja': 'jpn', 'ko': 'kor', 'zh': 'chi', 'zho': 'chi', 'ar': 'ara', 'he': 'heb', 'uk': 'ukr', 'hr': 'hrv',
+          'sr': 'srp', 'bg': 'bul', 'sk': 'slo', 'slk': 'slo', 'sq': 'alb', 'sqi': 'alb', 'is': 'ice', 'isl': 'ice',
+          'mk': 'mac', 'mkd': 'mac', 'fa': 'per', 'fas': 'per', 'cy': 'wel', 'cym': 'wel', 'ka': 'geo', 'kat': 'geo',
+          'hy': 'arm', 'hye': 'arm', 'eu': 'baq', 'eus': 'baq', 'ms': 'may', 'msa': 'may'}
+
+
+def kodi_lang(code):
+    """Sprachangabe wie Kodi/Jellyfin sie in NFO schreiben (ISO 639-2/B): „de“/„deu“ → „ger“; Unbekanntes bleibt."""
+    text = str(code or '').strip()
+    return LANG_B.get(text.lower(), text)
+
+
 def present(raw):
     """Vorhandene Spurtypen der NFO (set) oder None (unlesbar/fremd)."""
     try:
