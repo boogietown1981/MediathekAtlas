@@ -1046,7 +1046,9 @@ def _nfs_attach(entry, point, runner):
         point.mkdir(parents=True, exist_ok=True)
     except OSError as e:
         raise ShareError('Einhängeordner nicht anlegbar: %s' % e)
-    r = _run(['mount_nfs', '-o', 'nobrowse,soft,intr,rdonly', '%s:%s' % (host, export), str(point)], runner)
+    # 0.6.241 (Koordinator zu 0.6.240): nicht schreibgeschützt – wie bei SMB entscheiden die Rechte am Server; MediathekAtlas schreibt
+    # ins Archiv nur auf Klick (NFO berichtigen/anlegen)
+    r = _run(['mount_nfs', '-o', 'nobrowse,soft,intr', '%s:%s' % (host, export), str(point)], runner)
     if r.returncode == 0 or mounted(point):
         return point
     first = (r.stderr or '') + (r.stdout or '')

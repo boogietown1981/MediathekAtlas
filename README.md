@@ -1,5 +1,8 @@
 # MediathekAtlas · 0.6.212
 
+## Neu in 0.6.241: weniger doppelte Reihenfilme
+Unter „Filme“ steht jede Brokenwood-Folge nur noch einmal, auch wenn der Sender die Reihe verschieden lang benennt. Neue Folgen aus Koproduktionen (z. B. Der Bergdoktor bei SRF) werden direkt der richtigen Serie zugeordnet.
+
 ## Neu in 0.6.240: NFS-Freigaben
 Im Dialog „Netzfreigabe einbinden“ lässt sich jetzt auch NFS wählen (macOS, Linux mit GVfs) – Exporte werden angezeigt oder der Pfad eingetippt.
 

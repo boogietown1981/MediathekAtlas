@@ -1,3 +1,9 @@
+## 0.6.241 – Erkennung: Reihenfilm-Doppel, V2 Koproduktions-Vorlagen; NFS beschreibbar; auf 0.6.240
+- Reihenfilme (BEFUND-06237): je Kachel nur ein Film je Film-Name ohne Reihenwörter (series_film_core) – „Brokenwood – Blutiges Pink“ neben „Brokenwood - Mord in Neuseeland – Blutiges Pink“ ist ein Film. Vorschau: werkzeuge/probe_06241_reihenfilme.py.
+- V2 neu (BEFUND-06225): eine Senderkennung (ARD/ZDF Mediathek) nimmt neue Angebote einer fremden Familie auf, wenn diese Familie unter der Kennung schon mit ≥ 3 bestätigten Folgen steht und mindestens die Hälfte ihrer Werke dort bestätigt ist, ohne eigene gleichnamige Sendung (Der Bergdoktor ← SRF, Kafka ← ORF). Alte Erkennungsfehler ohne Bestätigung (Tagesgespräch BR ← SRF) bleiben fremd.
+- NFS (Koordinator zu 0.6.240): ohne „rdonly“ – wie bei SMB entscheiden die Rechte am Server (NFO-Schreiben nur auf Klick). Export-Pfad eintippen erscheint nur, wenn „Exporte anzeigen“ nichts findet (Rückfall nach Björns Regel), klar so beschriftet.
+- Tests: tests/test_v06241.py.
+
 ## 0.6.240 – Netzfreigaben Schritt 3: NFS; auf 0.6.239
 - Dialog „Netzfreigabe einbinden“: Art SMB oder NFS. NFS ohne Anmeldung (der Server prüft die Adresse); Exporte über „showmount -e“ (Port 2049), sonst Pfad eintippen.
 - macOS: „mount_nfs -o nobrowse,soft,intr,rdonly“ in den eigenen Ordner; lehnt das System das ab (Server verlangt privilegierte Ports), Finder-Weg „mount volume nfs://…“ unter /Volumes (Einhängepunkt aus „mount“). Trennen löscht nie einen /Volumes-Ordner.

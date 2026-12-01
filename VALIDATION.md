@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.241 – Reihenfilm-Doppel, V2, NFS (1. Dezember 2026)
+- Cloud: test_v06241 (Film-Kern, ein Film je Kachel und Kern, andere Kachel bleibt, zweiter Lauf 0; V2 Bergdoktor/Kafka erlaubt, Tagesgespräch/Puls mit eigener Sendung fremd; NFS ohne rdonly, Export-Feld nur als Rückfall), volle Suite, Node-, Klicktests.
+- Mac: probe_06241_reihenfilme.py und probe_06225_vorlagen.py an DB-Kopie (Stand nach 0.6.240-Update).
+
 ## 0.6.240 – NFS (1. Dezember 2026)
 - Cloud: test_v06240 (Export-Namen, showmount, mount-Tabelle, macOS nobrowse und Finder-Rückfall, Fehlertext privilegierte Ports, Linux gio, Windows-Hinweis, Server-Route), volle Suite, Node-, Klicktests.
 - NICHT ausgeführt: echter NFS-Server (macOS/Linux). Am Mac nur, wenn ein NFS-Export vorhanden ist (ITSO-Home?), sonst nur Dialog-Regression.

@@ -71,7 +71,7 @@ class Mac(Base):
         entry = netshares.mount(self.root, 'nas', '/volume1/Movie', protocol='nfs', runner=run)
         point = str(self.root / 'mounts' / 'nas-volume1_Movie')
         self.assertEqual(entry['mountpoint'], point);self.assertEqual(entry['id'], 'nas:/volume1/Movie')
-        self.assertEqual(run.calls[0], ['mount_nfs', '-o', 'nobrowse,soft,intr,rdonly', 'nas:/volume1/Movie', point])
+        self.assertEqual(run.calls[0], ['mount_nfs', '-o', 'nobrowse,soft,intr', 'nas:/volume1/Movie', point])
         saved = json.loads((self.root / 'netshares.json').read_text())[0]
         self.assertEqual(saved['protocol'], 'nfs');self.assertTrue(saved['guest'])
         self.assertTrue(netshares.state(self.root)['shares'][0]['mounted'])

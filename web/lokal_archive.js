@@ -80,7 +80,7 @@ function build(){
   '<div class="netshare-row" role="radiogroup" aria-label="Art der Freigabe"><label class="netshare-check" title="Windows-, Mac- und NAS-Freigaben (empfohlen)"><input type="radio" name="ns-proto" id="ns-smb" value="smb" checked> SMB</label>'+
   '<label class="netshare-check" id="ns-nfs-label" title="Unix-/NAS-Exporte ohne Anmeldung; der Server muss diesen Rechner zulassen"><input type="radio" name="ns-proto" id="ns-nfs" value="nfs"> NFS</label></div>'+
   '<label class="netshare-check" id="ns-guest-label"><input type="checkbox" id="ns-guest"> Als Gast (ohne Anmeldung)</label>'+
-  '<label id="ns-export-label" hidden>Export (falls nicht in der Liste)<input id="ns-export" autocomplete="off" spellcheck="false" placeholder="z. B. /volume1/Filme"></label>'+
+  '<label id="ns-export-label" hidden title="Ausnahme: nur nötig, wenn der Server seine Exporte nicht nennt – sonst bitte aus der Liste wählen">Nur falls „Exporte anzeigen“ nichts findet: Export-Pfad<input id="ns-export" autocomplete="off" spellcheck="false" placeholder="z. B. /volume1/Filme"></label>'+
   '<div id="ns-login"><label>Benutzer<input id="ns-user" autocomplete="username" spellcheck="false"></label>'+
   '<label>Passwort<input id="ns-pass" type="password" autocomplete="current-password"></label>'+
   '<p class="muted" id="ns-store"></p></div>'+
@@ -92,7 +92,7 @@ function build(){
  let chosen='';
  for(const b of dialog.querySelectorAll('[data-close]'))b.onclick=()=>dialog.close();
  const nfs=()=>q('ns-nfs').checked;
- const mode=()=>{q('ns-login').hidden=nfs()||q('ns-guest').checked;q('ns-guest-label').hidden=nfs();q('ns-export-label').hidden=!nfs();
+ const mode=()=>{q('ns-login').hidden=nfs()||q('ns-guest').checked;q('ns-guest-label').hidden=nfs();q('ns-export-label').hidden=true;q('ns-export').value='';
   q('ns-list').textContent=nfs()?'Exporte anzeigen':'Freigaben anzeigen';chosen='';q('ns-mount').disabled=!(nfs()&&q('ns-export').value.trim());q('ns-shares').replaceChildren();};
  q('ns-guest').onchange=mode;q('ns-smb').onchange=mode;q('ns-nfs').onchange=mode;
  q('ns-export').oninput=()=>{if(nfs()){chosen=q('ns-export').value.trim();for(const x of q('ns-shares').children)x.classList.remove('active');q('ns-mount').disabled=!chosen;}};
@@ -108,7 +108,8 @@ function build(){
    for(const name of r.shares||[]){const b=el('button','📁 '+name,'picker-item picker-dir');b.type='button';b.setAttribute('role','option');
     b.onclick=()=>{chosen=name;for(const x of box.children)x.classList.toggle('active',x===b);q('ns-mount').disabled=false;status('Freigabe: '+name);};
     b.ondblclick=()=>q('ns-mount').click();box.append(b);}
-   status((r.shares||[]).length?(nfs()?'Export anklicken, dann „Einbinden“.':'Freigabe anklicken, dann „Einbinden“.'):(nfs()?'Der Server nennt keine Exporte – Pfad oben eintippen.':'Keine Freigaben sichtbar.'));}
+   if(nfs())q('ns-export-label').hidden=!!(r.shares||[]).length;   // Eintippen nur als Rückfall (Björns Regel)
+   status((r.shares||[]).length?(nfs()?'Export anklicken, dann „Einbinden“.':'Freigabe anklicken, dann „Einbinden“.'):(nfs()?'Der Server nennt keine Exporte – nur dann den Pfad oben eintippen.':'Keine Freigaben sichtbar.'));}
   catch(e){status(e.message);}});
  q('ns-mount').onclick=()=>busy(q('ns-mount'),async()=>{
   if(!chosen)return;status('Wird eingebunden …');const guest=q('ns-guest').checked;

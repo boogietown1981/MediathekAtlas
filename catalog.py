@@ -1022,6 +1022,15 @@ def series_film_name(reihe,film):
         if m and key(film[m.end():]):film=film[m.end():].strip();break
     return reihe if key(film)==key(reihe) else reihe+' – '+film
 
+def series_film_core(name,reihe):
+    """0.6.241: Schlüssel des Film-Namens ohne führende Wörter der Reihe („brokenwood mord in neuseeland blutiges pink“ und
+    „brokenwood blutiges pink“ → „blutiges pink“); Teil-Angabe „(1/2)“ bleibt."""
+    words=set(key(reihe or '').split())
+    toks=key(name).split()
+    i=0
+    while i<len(toks)-1 and toks[i] in words:i+=1
+    return ' '.join(toks[i:])
+
 def series_film_repair(name,reihe):
     """0.6.237: a stored Filme name „<Reihe> – <rest>“ rebuilt with series_film_name (older works keep their own name)."""
     name=str(name or '');reihe_key=key(reihe or '')
@@ -1102,8 +1111,15 @@ def mark_series_films(c,after='',limit=500,cache=None):
             # 0.6.141 (Mac-Prüfung 0.6.140: Praxis mit Meerblick „Die Kämpferin (20) (S04/E02)“ und „(S01/E20)“ in zwei
             # Serienwerken verschiedener Reihenschlüssel): one film per Reihe name and film name (with part), not per show_key
             unit=(key(info['title']),)
-            if unit in seen and seen[unit]!=row['id']:info=None
-            else:seen[unit]=row['id']
+            # 0.6.241 (BEFUND-06237: „Brokenwood – Blutiges Pink“ neben „Brokenwood - Mord in Neuseeland – Blutiges Pink“ – Werke
+            # derselben Kachel mit verschieden langem Reihennamen): je Kachel auch nur ein Film je Film-Name ohne Reihenwörter
+            film_unit=('show',row['show_key'],series_film_core(info['title'],m.get('title'))) if row['show_key'] else None
+            if film_unit and not film_unit[2]:film_unit=None
+            taken=[u for u in (unit,film_unit) if u and u in seen and seen[u]!=row['id']]
+            if taken:info=None
+            else:
+                seen[unit]=row['id']
+                if film_unit:seen[film_unit]=row['id']
         now=(info['title'],info['year']) if info else None
         if now==was:continue
         for k in ('series_film','series_film_title','series_film_year'):m.pop(k,None)
@@ -3852,7 +3868,17 @@ def foreign_to_identity(c,channel,meta,cache=None):
         if not meta.get('reference_id'):return False
         # 0.6.227 (BEFUND-06226): die Minderheits-Ausnahme aus 0.6.226 (V2) übernahm alte Erkennungsfehler (Tagesgespräch BR ← SRF 9)
         # und half Kafka (ORF 32 %) nicht – zurückgenommen. Übernahmen fremder Sender werden ohne Vorlage normal gesucht.
-        return SENDER_PROVIDER_FAMILIES[provider] not in mine
+        if SENDER_PROVIDER_FAMILIES[provider] in mine:return False
+        # 0.6.241 (V2 neu, BEFUND-06225: Der Bergdoktor ZDF ← SRF 8, Kafka NDR ← ORF 6 alle matched): Übernahme/Koproduktion, wenn die
+        # Familie unter der Kennung schon mit ≥ FOREIGN_SISTER_MIN bestätigten Folgen steht und mindestens die Hälfte ihrer Werke
+        # dort bestätigt ist – ohne Anteilsgrenze (Kafka 32 %). Ein alter Erkennungsfehler (Tagesgespräch BR ← SRF 9, nur erkannt,
+        # nicht bestätigt) erfüllt das nicht; eigene gleichnamige Sendung der Familie bleibt ein Ausschluss.
+        chans=identity_channels(c,meta,cache)
+        n=sum(v[0] for k,v in chans.items() if channel_families(k)&mine)
+        ok=sum(v[1] for k,v in chans.items() if channel_families(k)&mine)
+        if ok>=FOREIGN_SISTER_MIN and 2*ok>=n and not own_sister_sendung(c,meta.get('title'),mine,cache,(provider,str(meta['reference_id']))):
+            return False
+        return True
     if provider not in DATABASE_SERIES_PROVIDERS:return False
     chans=identity_channels(c,meta,cache)
     fams=host_families({k:v[0] for k,v in chans.items()})
