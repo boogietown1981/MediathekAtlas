@@ -15,13 +15,14 @@ shutil.copy2(ROOT/'assets'/'MediathekAtlas.icns',resources/'MediathekAtlas.icns'
 plist={'CFBundleName':'MediathekAtlas','CFBundleDisplayName':'MediathekAtlas','CFBundleIdentifier':'de.mediathekatlas.desktop','CFBundleVersion':'6268','CFBundleShortVersionString':VERSION,'CFBundleExecutable':'MediathekAtlas','CFBundleIconFile':'MediathekAtlas.icns','CFBundlePackageType':'APPL','LSUIElement':True,'LSMinimumSystemVersion':'11.0'}
 (app/'Contents'/'Info.plist').write_bytes(plistlib.dumps(plist))
 launcher=macos/'MediathekAtlas';shutil.copy2(ROOT/'launcher.sh',launcher);launcher.chmod(0o755)
-# Optional native Netzkino player window (official web player in WKWebView). Until 0.5.32
-# only the integration kit compiled it; now every macOS build does when Swift exists.
-import subprocess,sys
-swiftc=shutil.which('swiftc') if sys.platform=='darwin' else None
-if swiftc and (ROOT/'netzkino_webplayer.swift').is_file():
-    helper=code/'netzkino_webplayer'
-    r=subprocess.run([swiftc,str(ROOT/'netzkino_webplayer.swift'),'-framework','AppKit','-framework','WebKit','-o',str(helper)])
-    if r.returncode==0:helper.chmod(0o755)
-    else:helper.unlink(missing_ok=True);print('WARNUNG: Netzkino-WebKit-Fenster nicht gebaut; „Beim Anbieter öffnen“ bleibt verfügbar.')
+# 0.6.269 (externe Bewertung 2.12.): das Netzkino-WebKit-Fenster (Swift) entfällt – Netzkino spielt seit 0.5.34 im
+# eingebauten Player; damit entfällt auch die einzige Warnung dieses Baus. Die Modulliste oben muss der NAS-/Desktop-Liste
+# entsprechen (build_nas.app_files); weicht sie ab, bricht der Bau ab statt ein unvollständiges Paket zu liefern.
+import ast,sys
+import build_nas
+_listed={n for n in ast.literal_eval(next(x.iter for x in ast.walk(ast.parse((ROOT/'build_macos.py').read_text(encoding='utf-8')))
+                                            if isinstance(x,ast.For) and isinstance(x.iter,ast.Tuple) and len(x.iter.elts)>5))}
+_wanted=set(build_nas.app_files())
+if _listed!=_wanted:
+    sys.exit('FEHLER: macOS-Modulliste weicht ab – fehlt: %s; zu viel: %s'%(sorted(_wanted-_listed),sorted(_listed-_wanted)))
 print(app)

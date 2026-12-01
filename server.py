@@ -2604,19 +2604,6 @@ def post_netzkino_metadata_probe(self,path,d):
                       conflicts=len(result.get('warnings',[])))
     return self.send(result)
 
-@ROUTES.post('/api/netzkino-watch')
-def post_netzkino_watch(self,path,d):
-    item_id=str(d.get('id',''))
-    page=netzkino_details.find_page(ROOT,item_id)
-    helper=Path(__file__).with_name('netzkino_webplayer')
-    if sys.platform=='darwin' and helper.is_file() and os.access(helper,os.X_OK) and not NETWORK:
-        subprocess.Popen([str(helper),page],stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
-        diagnostics.event('netzkino_official_player',mode='native_webkit')
-        return self.send({'mode':'native_webkit'})
-    diagnostics.event('netzkino_official_player',mode='native_unavailable')
-    return self.send({'mode':'native_unavailable'})
-
 @ROUTES.post('/api/portal-netzkino-add')
 def post_portal_netzkino_add(self,path,d):
     item=portal_sources.manual_netzkino(d.get('title',''),

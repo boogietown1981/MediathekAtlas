@@ -79,6 +79,7 @@ def netzkino(root):
                           category_over_20=_int(values.get('category_over_20')),
                           category_max_items=_int(values.get('category_max_items')),
                           coverage_status='startpage_plus_sitemap' if _int(values.get('sitemap_entries')) else 'startpage_only',
+                          coverage='unknown',
                           sitemap_entries=_int(values.get('sitemap_entries')),
                           sitemap_new=_int(values.get('sitemap_new')),
                           sitemap_truncated=values.get('sitemap_truncated')=='1',

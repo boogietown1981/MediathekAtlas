@@ -61,6 +61,12 @@
         (status.categories_known ? ` · ${status.categories_known} Kategorien aus Filmdetails gemerkt` : '') +
         (status.related_new ? ` · ${status.related_new} Titel über Filmdetails ergänzt` : '') +
         (status.har_import_added ? ` · ${status.har_import_added} Titel aus Mitschnitt` : '');
+      // 0.6.270 (externe Bewertung 2.12.): Netzkino nennt keine Gesamtzahl – Abdeckung ehrlich als „unbekannt“ mit den Zahlen
+      const coverage = status.coverage === 'unknown' ? 'Abdeckung unbekannt (Netzkino nennt keine Gesamtzahl): ' +
+        `${status.catalog_count || 0} Titel gefunden · Kategorien ${status.categories_checked || 0}/${status.categories_total || 0}` +
+        (status.sitemap_entries ? ` · Sitemap ${status.sitemap_entries}` : '') +
+        ` · über Filmdetails ergänzt ${status.related_new || 0}` : '';
+      $('netzkino-coverage').textContent = coverage; $('netzkino-coverage').hidden = !coverage;
       $('netzkino-sync-summary').textContent =
         `${status.catalog_count || 0} Katalogtitel · ${status.manual_count || 0} gemerkt · ` +
         `${phase} · Letzter Datenabruf: ${date(status.last_success)}` + categoryDetail + sitemapDetail +
