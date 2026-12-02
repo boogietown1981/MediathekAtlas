@@ -336,8 +336,17 @@ def _day(text):
         return None
 
 
-def confirm_episode(episodes, offer_title, show_title, offer_day, tolerance=DATE_TOLERANCE):
-    """(Folge, Grund): Folge = Eintrag des Episodenführers ({season, episode, title, date}) oder None."""
+# 0.6.279 (Mac-Gegenprobe 2.12.: in Mediatheken sind die meisten Angebote Wiederholungen; beim Bergdoktor zählt Staffel 3 bei
+# fernsehserien.de um eine Folge versetzt gegenüber der Datenbank): eine Wiederholung gilt nur mit zweitem Beleg – in ihrer Staffel
+# stimmen mindestens ALIGN_MIN schon auf anderem Weg bestätigte Folgen mit der Nummerierung des Führers überein, keine widerspricht.
+ALIGN_MIN = 3
+REPEAT_REASON = 'Wiederholung, Folgentitel eindeutig, Staffelzählung bestätigt'
+FIRST_REASON = 'Folgentitel und Erstausstrahlung eindeutig'
+CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON)
+
+
+def title_hit(episodes, offer_title, show_title):
+    """(Folge, Grund) nur über den Folgentitel (eindeutig im Führer), ohne Datum."""
     import metadata
     key = episode_key(metadata.episode_title(str(offer_title or ''), str(show_title or '')))
     if len(key) < MIN_KEY or key.replace(' ', '').isdigit() or key == episode_key(show_title):
@@ -347,12 +356,42 @@ def confirm_episode(episodes, offer_title, show_title, offer_day, tolerance=DATE
         return None, 'Titel nicht im Episodenführer'
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
-    e = hits[0]
+    return hits[0], ''
+
+
+def season_alignment(episodes, confirmed, show_title):
+    """{Staffel: [stimmt, widerspricht]} aus schon bestätigten Folgen [(Angebotstitel, Staffel, Folge)] derselben Reihe."""
+    out = {}
+    for title, season, episode in confirmed or []:
+        e, _ = title_hit(episodes, title, show_title)
+        if e is None or e.get('season') is None or not e.get('episode') or season is None or not episode:
+            continue
+        entry = out.setdefault(int(e['season']), [0, 0])
+        entry[0 if (int(e['season']), int(e['episode'])) == (int(season), int(episode)) else 1] += 1
+        if int(season) != int(e['season']):
+            out.setdefault(int(season), [0, 0])[1] += 1
+    return out
+
+
+def aligned_seasons(alignment):
+    return {s for s, (ok, bad) in (alignment or {}).items() if ok >= ALIGN_MIN and not bad}
+
+
+def confirm_episode(episodes, offer_title, show_title, offer_day, tolerance=DATE_TOLERANCE, aligned=()):
+    """(Folge, Grund): Folge = Eintrag des Episodenführers ({season, episode, title, date}) oder None. aligned: Staffeln, deren
+    Zählung mit schon bestätigten Folgen übereinstimmt (aligned_seasons) – nur dort zählt eine Wiederholung."""
+    e, why = title_hit(episodes, offer_title, show_title)
+    if e is None:
+        return None, why
     first = _day(e.get('date'))
     if not first or not offer_day:
         return None, 'ohne Datum'
-    if abs((offer_day - first).days) > tolerance:
-        return None, 'Datum weicht ab (Wiederholung?)' if offer_day > first else 'Angebot vor der Erstausstrahlung'
     if e.get('season') is None or not e.get('episode'):
         return None, 'ohne Staffel/Folgennummer'
-    return e, 'Folgentitel und Erstausstrahlung eindeutig'
+    if (first - offer_day).days > tolerance:
+        return None, 'Angebot vor der Erstausstrahlung'
+    if abs((offer_day - first).days) > tolerance:
+        if int(e['season']) in set(aligned or ()):
+            return e, REPEAT_REASON
+        return None, 'Datum weicht ab (Wiederholung?)'
+    return e, FIRST_REASON

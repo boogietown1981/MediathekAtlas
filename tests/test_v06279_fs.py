@@ -46,6 +46,43 @@ class Rule(unittest.TestCase):
         self.assertEqual(self.check('Der Unfall', None), (None, 'ohne Datum'))
 
 
+# Bergdoktor-Fall (Mac-Probe 2.12.): Staffel 3 zählt im Führer um eins versetzt (Katalog S3E14–17 = Führer S3E15–18)
+SHIFTED = [{'season': 3, 'episode': n + 1, 'title': 'Titel %d' % n, 'date': '%02d.01.2010' % n} for n in range(10, 20)]
+SHIFTED += [{'season': 4, 'episode': n, 'title': 'Vier %d' % n, 'date': '%02d.01.2011' % n} for n in range(1, 10)]
+
+
+class RepeatRule(unittest.TestCase):
+    """Wiederholung nur mit zweitem Beleg: ≥ ALIGN_MIN schon bestätigte Folgen der Staffel stimmen mit dem Führer, keine nicht."""
+    def test_alignment_counts(self):
+        confirmed = [('Titel 14', 3, 14), ('Titel 15', 3, 15), ('Vier 1', 4, 1), ('Vier 2', 4, 2), ('Vier 3', 4, 3), ('Fremd', 4, 9)]
+        al = fs.season_alignment(SHIFTED, confirmed, 'Der Bergdoktor')
+        self.assertEqual(al, {3: [0, 2], 4: [3, 0]})
+        self.assertEqual(fs.aligned_seasons(al), {4})
+
+    def test_repeat_needs_aligned_season(self):
+        late = D(2024, 7, 1)
+        self.assertEqual(fs.confirm_episode(SHIFTED, 'Vier 5', 'Der Bergdoktor', late), (None, 'Datum weicht ab (Wiederholung?)'))
+        e, why = fs.confirm_episode(SHIFTED, 'Vier 5', 'Der Bergdoktor', late, aligned={4})
+        self.assertEqual(((e or {}).get('episode'), why), (5, fs.REPEAT_REASON))
+        # versetzte Staffel: nie übernommen
+        self.assertIsNone(fs.confirm_episode(SHIFTED, 'Titel 16', 'Der Bergdoktor', late, aligned={4})[0])
+        # vor der Erstausstrahlung bleibt offen, auch in bestätigter Staffel
+        self.assertEqual(fs.confirm_episode(SHIFTED, 'Vier 5', 'Der Bergdoktor', D(2010, 1, 1), aligned={4})[1],
+                         'Angebot vor der Erstausstrahlung')
+
+    def test_one_contradiction_blocks_season(self):
+        confirmed = [('Vier %d' % n, 4, n) for n in range(1, 6)] + [('Vier 7', 4, 8)]
+        self.assertEqual(fs.aligned_seasons(fs.season_alignment(SHIFTED, confirmed, 'Der Bergdoktor')), set())
+
+    def test_too_few_confirmed(self):
+        confirmed = [('Vier 1', 4, 1), ('Vier 2', 4, 2)]
+        self.assertEqual(fs.aligned_seasons(fs.season_alignment(SHIFTED, confirmed, 'Der Bergdoktor')), set())
+
+    def test_wrong_season_counts_against_both(self):
+        al = fs.season_alignment(SHIFTED, [('Vier 1', 3, 1)], 'Der Bergdoktor')
+        self.assertEqual(al, {4: [0, 1], 3: [0, 1]})
+
+
 def stamp(day):
     return int(time.mktime((day.year, day.month, day.day, 20, 15, 0, 0, 0, -1)))
 
@@ -137,6 +174,52 @@ class Flow(unittest.TestCase):
         out = self.svc.fs_episodes_hourly(force=True, opener=self.opener())
         self.assertEqual(out['confirmed'], 0)
         self.assertEqual(out.get('andere Folge unter dieser Nummer'), 1)
+
+    def guide_opener(self):
+        eps = [(5, 'Der Unfall', '04.03.2025'), (6, 'Neue Wege', '11.03.2025'), (1, 'Eins', '07.01.2025'),
+               (2, 'Zwei', '14.01.2025'), (3, 'Drei', '21.01.2025')]
+        body = ''.join('<div itemscope itemtype="http://schema.org/TVEpisode"><meta itemprop="episodeNumber" content="%d">'
+                       '<span itemprop="name">%s</span> <time>%s</time></div>' % e for e in eps)
+        guide = '<div itemscope itemtype="http://schema.org/TVSeason"><meta itemprop="seasonNumber" content="27">%s</div>' % body
+        return Opener({'/in-aller-freundschaft': series_html('In aller Freundschaft', ['Arztserie'], 1998, 'Das Erste'),
+                       '/in-aller-freundschaft/episodenguide': guide})
+
+    def verified(self, c, wid, title, episode, match='tvdb', shift=0):
+        self.work(c, wid, 'In aller Freundschaft', title, D(2025, 8, 1), 'Das Erste')
+        meta = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (wid,)).fetchone()[0])
+        catalog.save_metadata(c, wid, dict(meta, season=27, episode=episode + shift, episode_verified=True, episode_title=title,
+                                           episode_match=match, state='auto_matched'), 'matched')
+        # im echten Bestand tragen alle Werke derselben Reihe showkey(meta); die Hilfsfunktion work() kürzt das ab
+        c.execute("UPDATE works SET show_key='in aller freundschaft' WHERE kind='series' AND meta LIKE ?", ('%"' + title + '"%',))
+
+    def test_repeat_with_aligned_season(self):
+        with self.db() as c:
+            for n, t in ((1, 'Eins'), (2, 'Zwei'), (3, 'Drei')):
+                self.verified(c, 'ok%d' % n, t, n)
+        out = self.svc.fs_episodes_hourly(force=True, opener=self.guide_opener())
+        self.assertEqual(out['confirmed'], 2, out)
+        self.assertEqual(out.get(fs.REPEAT_REASON), 1)
+        with self.db() as c:
+            st, meta = c.execute("SELECT w.state,w.meta FROM works w JOIN offers o ON o.work_id=w.id WHERE o.id='o-iaf2'").fetchone()
+        m = json.loads(meta)
+        self.assertEqual((st, m['season'], m['episode'], m['reason']), ('matched', 27, 6, catalog.FS_EPISODE_REPEAT_SOURCE))
+
+    def test_repeat_not_with_shifted_season(self):
+        with self.db() as c:
+            for n, t in ((1, 'Eins'), (2, 'Zwei'), (3, 'Drei')):
+                self.verified(c, 'ok%d' % n, t, n, shift=1)          # Katalog zählt anders als der Führer
+        out = self.svc.fs_episodes_hourly(force=True, opener=self.guide_opener())
+        self.assertEqual(out.get(fs.REPEAT_REASON), None, out)
+        with self.db() as c:
+            self.assertEqual(c.execute("SELECT w.state FROM works w JOIN offers o ON o.work_id=w.id WHERE o.id='o-iaf2'").fetchone()[0],
+                             'identified')
+
+    def test_fs_confirmed_do_not_count_as_evidence(self):
+        with self.db() as c:
+            for n, t in ((1, 'Eins'), (2, 'Zwei'), (3, 'Drei')):
+                self.verified(c, 'ok%d' % n, t, n, match='fernsehserien')
+        out = self.svc.fs_episodes_hourly(force=True, opener=self.guide_opener())
+        self.assertEqual(out.get(fs.REPEAT_REASON), None, out)
 
 
 if __name__ == '__main__':

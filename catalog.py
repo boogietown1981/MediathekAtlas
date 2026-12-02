@@ -6381,6 +6381,7 @@ FS_EPISODE_MIN=5                 # ruhende Folgen je Sendung, darunter lohnt der
 FS_EPISODE_SHOWS_PER_DAY=40      # Sendungen je Tag (je 1–3 Seiten → höchstens ~120 Seiten, unter dem Stundenlimit des Moduls)
 FS_EPISODE_INFO_GENRES=frozenset({'Nachrichten','Magazin','Talk','Politik'})
 FS_EPISODE_SOURCE='fernsehserien.de: Folgentitel und Erstausstrahlung eindeutig'
+FS_EPISODE_REPEAT_SOURCE='fernsehserien.de: Wiederholung, Folgentitel eindeutig, Staffelzählung durch bestätigte Folgen belegt'
 
 def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
     """Sendungen mit ≥ FS_EPISODE_MIN Folgen im Zustand „Folgen passen nicht“ (die Datenbank führt Folgen, die Zuordnung
@@ -6427,6 +6428,7 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
     rows=c.execute("""SELECT w.id,w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=w.id AND o.active=1 ORDER BY o.rank DESC LIMIT 1)
         FROM episode_queue q JOIN works w ON w.id=q.work_id WHERE w.show_key=? AND w.kind='series' AND w.state='identified'
           AND q.last_outcome IN ('episodes_mismatch','unresolved')""",(cand['show_key'],)).fetchall()
+    aligned=fs_episode_aligned(c,cand,episodes)
     for wid,meta,payload in rows:
         try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
         except ValueError:continue
@@ -6434,18 +6436,36 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
         counts['checked']+=1
         try:day=datetime.date.fromtimestamp(int(p.get('timestamp') or 0)) if int(p.get('timestamp') or 0)>0 else None
         except (TypeError,ValueError,OverflowError,OSError):day=None
-        e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day)
+        e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day,
+                                    aligned=aligned.get((m.get('provider'),str(m.get('reference_id'))),()))
         if e is not None:
             reason=_fs_episode_conflict(c,wid,m,e,archive) or reason
-            if reason!='Folgentitel und Erstausstrahlung eindeutig':e=None
+            if reason not in fs.CONFIRM_REASONS:e=None
         counts[reason]=counts.get(reason,0)+1
         if e is None:continue
         verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match='fernsehserien',fs_path=path,fs_episode={k:e.get(k) for k in ('season','episode','title','date')},
-                      reason=FS_EPISODE_SOURCE)
+                      reason=FS_EPISODE_SOURCE if reason==fs.FIRST_REASON else FS_EPISODE_REPEAT_SOURCE)
         save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
     return counts
+
+def fs_episode_aligned(c,cand,episodes):
+    """{(Anbieter, Kennung): Staffeln}, deren Zählung im Episodenführer mit mindestens fs.ALIGN_MIN schon auf ANDEREM Weg
+    bestätigten Folgen derselben Sendung und Kennung übereinstimmt, ohne Widerspruch. Folgen, die nur über fernsehserien.de
+    bestätigt wurden, zählen nicht mit (kein Selbstbeleg)."""
+    import fernsehserien as fs
+    confirmed={}
+    for meta,title in c.execute("""SELECT w.meta,(SELECT json_extract(o.payload,'$.title') FROM offers o WHERE o.work_id=w.id
+            ORDER BY o.active DESC,o.rank DESC LIMIT 1) FROM works w WHERE w.show_key=? AND w.kind='series'""",(cand['show_key'],)):
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if not m.get('episode_verified') or m.get('episode_match')=='fernsehserien' or not m.get('reference_id'):continue
+        if m.get('provider') not in DATABASE_SERIES_PROVIDERS or m.get('season') is None or not m.get('episode'):continue
+        try:item=(title,int(m['season']),int(m['episode']))
+        except (TypeError,ValueError):continue
+        confirmed.setdefault((m.get('provider'),str(m.get('reference_id'))),[]).append(item)
+    return {k:fs.aligned_seasons(fs.season_alignment(episodes,v,cand['title'])) for k,v in confirmed.items()}
 
 def _fs_episode_conflict(c,wid,m,e,archive=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
