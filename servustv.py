@@ -167,13 +167,7 @@ CREATE TABLE IF NOT EXISTS servustv_state(name TEXT PRIMARY KEY, value TEXT NOT 
 '''
 
 
-def _notify(event, **details):
-    """Technical counters only; never URLs or titles."""
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        pass
+_notify = provider_base.notify
 
 
 def _connect(root, t=STV):
@@ -207,14 +201,7 @@ def _text(value, limit):
     return ' '.join(value.split())[:limit]
 
 
-def _int(value, low=None, high=None):
-    try:
-        number = int(float(value))
-    except (TypeError, ValueError):
-        return None
-    if (low is not None and number < low) or (high is not None and number > high):
-        return None
-    return number
+_int = provider_base.number_range
 
 
 def slug(value):

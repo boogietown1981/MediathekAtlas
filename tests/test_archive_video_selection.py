@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import portal_sources as portals
-from vendor.archive_portals import media_probe
+from vendor.archivemedia import media_probe
 
 
 def movie_manifest(extra_clips=0):

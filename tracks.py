@@ -112,10 +112,19 @@ def _local(tag):
     return tag.rsplit('}', 1)[-1]
 
 
+def _xml(raw):
+    """Fremdes XML (MPD, TTML aus dem Netz) wie NFO lesen: DOCTYPE/ENTITY abgewiesen (Code-Review 0.6.252 S4), sonst
+    ET.ParseError."""
+    data = raw if isinstance(raw, bytes) else str(raw or '').encode('utf-8')
+    if b'<!DOCTYPE' in data[:4096].upper() or b'<!ENTITY' in data.upper():
+        raise ET.ParseError('DOCTYPE/ENTITY nicht erlaubt')
+    return ET.fromstring(data)
+
+
 def dash_tracks(text, base):
     """Audio adaptation sets and text adaptation sets with one file (BaseURL) of an MPD."""
     try:
-        root = ET.fromstring(str(text or '').encode('utf-8'))
+        root = _xml(str(text or ''))
     except ET.ParseError:
         return [], []
     audio, subs = [], []
@@ -330,7 +339,7 @@ def _ttml_time(value, rate=25.0, tick=None):
 def cues_from_ttml(raw):
     """[(start, end, text)] of a TTML/EBU-TT-D/DFXP file (ARD, ZDF, arte, Plex)."""
     try:
-        root = ET.fromstring(raw if isinstance(raw, bytes) else str(raw).encode('utf-8'))
+        root = _xml(raw)
     except ET.ParseError:
         return []
     rate = 25.0

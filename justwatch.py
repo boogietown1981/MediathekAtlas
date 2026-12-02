@@ -117,13 +117,7 @@ STREAM_QUERY = '''query MediathekAtlasJustWatchTvStream($fullPath: String!, $cou
       standardWebURL streamUrlExternalPlayer package { shortName } } } } } }'''
 
 
-def _notify(event, **details):
-    """Technical counters only; never URLs, tokens or titles."""
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        pass
+_notify = provider_base.notify
 
 
 def _connect(root):
@@ -191,26 +185,13 @@ def _error(exc):
 
 # ---------------------------------------------------------------- parsing
 
-def _text(value, limit):
-    return ' '.join(str(value or '').split())[:limit]
+_text = provider_base.text
 
 
-def _int(value, low=None, high=None):
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return None
-    if (low is not None and number < low) or (high is not None and number > high):
-        return None
-    return number
+_int = provider_base.int_range
 
 
-def _float(value, low, high):
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if low <= number <= high else None
+_float = provider_base.float_range
 
 
 def poster(value):
@@ -663,24 +644,11 @@ def state(root):
 
 
 def set_auto(root, enabled):
-    if type(enabled) is not bool:
-        raise ValueError('Automatik muss ausdrücklich ein- oder ausgeschaltet werden')
-    db = _connect(root)
-    try:
-        with db:
-            _set(db, 'auto', int(enabled))
-    finally:
-        db.close()
-    return state(root)
+    return provider_base.set_auto(sys.modules[__name__], root, enabled)
 
 
 def _run(root):
-    global _ACTIVE
-    try:
-        sync(root)
-    finally:
-        with _SYNC_LOCK:
-            _ACTIVE = False
+    provider_base.run_sync(sys.modules[__name__], root)
 
 
 def start_sync(root):

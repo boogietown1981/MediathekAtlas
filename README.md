@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.277
+# MediathekAtlas · 0.6.278
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.278: Aufgeräumt unter der Haube
+Keine sichtbaren Änderungen. Doppelter Fremdcode ist entfernt, die gemeinsamen Teile der Anbieter liegen an einer Stelle, und Untertitel- und Spurlisten aus dem Netz werden so vorsichtig gelesen wie NFO-Dateien.
 
 ## Neu in 0.6.277: Schutz für Informationssender greift
 Ein einzelner kurzer Fremdbeitrag (z. B. ein 1-Minuten-Spot eines anderen Senders) hebt den Schutz für Reihen auf PHOENIX, ZDFinfo und tagesschau24 nicht mehr auf. In der kompakten Kartengröße steht die Fortschrittszeile „… von … gesehen“ wieder vollständig.

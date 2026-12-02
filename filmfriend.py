@@ -87,12 +87,7 @@ CREATE TABLE IF NOT EXISTS filmfriend_state(name TEXT PRIMARY KEY, value TEXT NO
 '''
 
 
-def _notify(event, **details):
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        pass
+_notify = provider_base.notify
 
 
 def _connect(root):
@@ -110,18 +105,10 @@ def _set(db, key, value):
     db.execute('INSERT OR REPLACE INTO filmfriend_state(name,value) VALUES(?,?)', (key, str(value)))
 
 
-def _text(value, limit):
-    return ' '.join(str(value or '').split())[:limit]
+_text = provider_base.text
 
 
-def _int(value, low=None, high=None):
-    try:
-        number = int(float(value))
-    except (TypeError, ValueError):
-        return None
-    if (low is not None and number < low) or (high is not None and number > high):
-        return None
-    return number
+_int = provider_base.number_range
 
 
 # ---------------------------------------------------------------- network
@@ -663,24 +650,11 @@ def state(root):
 
 
 def set_auto(root, enabled):
-    if type(enabled) is not bool:
-        raise ValueError('Automatik muss ausdrücklich ein- oder ausgeschaltet werden')
-    db = _connect(root)
-    try:
-        with db:
-            _set(db, 'auto', int(enabled))
-    finally:
-        db.close()
-    return state(root)
+    return provider_base.set_auto(sys.modules[__name__], root, enabled)
 
 
 def _run(root):
-    global _ACTIVE
-    try:
-        sync(root)
-    finally:
-        with _SYNC_LOCK:
-            _ACTIVE = False
+    provider_base.run_sync(sys.modules[__name__], root)
 
 
 def start_sync(root):

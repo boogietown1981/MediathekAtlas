@@ -237,3 +237,75 @@ def ensure_schema(db, script):
         db.executescript(script)
         if key[0]:
             _SCHEMA.add(key)
+
+
+# ------------------------------------------------------------------ 0.6.278 (Code-Review 0.6.252 D1): Gerüst einmal
+# Bis 0.6.277 trug jedes Anbietermodul wortgleiche Kopien von set_auto/_run/_notify/_int/_text (rund 450 Zeilen). Die Module
+# behalten ihre Namen (Aufrufer, Tests, Patches), rufen aber diese Fassungen mit sich selbst als ``mod`` auf; Datenbank,
+# Zustand und Abgleich bleiben je Anbieter (mod._connect, mod._set, mod.state, mod.sync).
+
+def notify(event, **details):
+    """Technical counters only; never URLs, tokens or titles."""
+    try:
+        import diagnostics
+        diagnostics.event(event, **details)
+    except (ImportError, OSError, RuntimeError):
+        pass
+
+
+def text(value, limit):
+    """Leerraum zusammengefasst, auf limit Zeichen gekürzt."""
+    return ' '.join(str(value or '').split())[:limit]
+
+
+def int_range(value, low=None, high=None):
+    """Ganzzahl (int(value)) im Bereich oder None; „3.5“ ist keine Ganzzahl."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    if (low is not None and number < low) or (high is not None and number > high):
+        return None
+    return number
+
+
+def number_range(value, low=None, high=None):
+    """Wie int_range, nimmt aber auch Kommazahlen („3.5“ → 3)."""
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    if (low is not None and number < low) or (high is not None and number > high):
+        return None
+    return number
+
+
+def float_range(value, low, high):
+    """Kommazahl im Bereich [low, high] oder None (auch NaN → None)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if low <= number <= high else None
+
+
+def set_auto(mod, root, enabled):
+    """Automatik eines Anbieters schalten (nur echtes bool), gibt mod.state(root) zurück."""
+    if type(enabled) is not bool:
+        raise ValueError('Automatik muss ausdrücklich ein- oder ausgeschaltet werden')
+    db = mod._connect(root)
+    try:
+        with db:
+            mod._set(db, 'auto', int(enabled))
+    finally:
+        db.close()
+    return mod.state(root)
+
+
+def run_sync(mod, root):
+    """Hintergrundlauf eines Anbieters: mod.sync(root), danach mod._ACTIVE unter mod._SYNC_LOCK zurücksetzen."""
+    try:
+        mod.sync(root)
+    finally:
+        with mod._SYNC_LOCK:
+            mod._ACTIVE = False

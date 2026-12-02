@@ -96,14 +96,7 @@ _ACTIVE = False
 _LAST_THREAD = None
 
 
-def _notify(event, **details):
-    """Technical counters only; never log URLs, media titles, GraphQL bodies or secrets."""
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        # Telemetry may never block catalogue imports, even on a full disk.
-        pass
+_notify = provider_base.notify
 
 
 

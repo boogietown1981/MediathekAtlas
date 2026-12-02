@@ -31,7 +31,7 @@ from pathlib import Path
 import diagnostics
 import portal_enrichment as engine
 from vendor.archive_portals import anime_match
-from vendor.archive_portals import catalog_identity as identity_rules
+from vendor.archivemedia import catalog_identity as identity_rules
 from vendor.archive_portals import catalog_repair as repair_rules
 
 DB_NAME = 'archive_works.sqlite3'

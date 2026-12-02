@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.278 – Aufräumen D9/D1/S4 (2. Dezember 2026)
+- Cloud: test_v06278 (kein doppelter Fremdcode, Anbieter-Gerüst je Anbieter: set_auto/_run/_notify, Zahlenhelfer, DOCTYPE in TTML/MPD abgewiesen), volle Suite, Node-Tests, Klicktests.
+- Mac: Suite; Anbieterseite einmal öffnen (Automatik an/aus bei 2 Anbietern an Kopie); Internet Archive „Fassungen prüfen“ (media_probe aus vendor/archivemedia).
+
 ## 0.6.277 – P1 Informationssender, kompakte Statuszeile (2. Dezember 2026)
 - Cloud: test_v06277 (ORF-Kurzspot ignoriert, Rücknahme; drei lange Fremdfolgen heben Schutz auf; 95 % genügt; nur Kurzangebote), test_v06276, cards_unify.cjs (abgeschnittene Zustandszeile, Gegenprobe ohne CSS rot), volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06276_infosender.py erneut (taken_back_works > 0, „Alles, was Recht ist“ ohne Drama/Komödie, die 11 übrigen Reihen unverändert); Weiterschauen kompakt ansehen; probe_06277_mischkacheln.py an Kopie (Zahlen A–D, Kontrollkacheln).

@@ -1,3 +1,11 @@
+## 0.6.278 – Code-Review 0.6.252 D9/D1/S4 (ohne sichtbare Änderung); auf 0.6.277
+- D9: vendor/archive_portals/catalog_identity.py und media_probe.py waren inhaltsgleich mit vendor/archivemedia und wurden unter zwei Modulnamen geladen – entfernt, portal_sources/archive_recognition laden vendor.archivemedia. Test: kein inhaltsgleicher Fremdcode.
+- D1: provider_base.notify/text/int_range/number_range/float_range/set_auto(mod,…)/run_sync(mod,…); 14 Anbietermodule nutzen sie statt eigener wortgleicher Kopien (−328 Zeilen). Namen (_notify, set_auto, _run, _int …) bleiben für Aufrufer und Tests.
+- S4 Rest: tracks.dash_tracks/cues_from_ttml (MPD/TTML aus dem Netz) weisen DOCTYPE/ENTITY ab wie die NFO-Leser.
+- D4: NFO-Lesen/Ergänzen/Schreiben liegt seit 0.6.253/0.6.254/0.6.267 in nfo_streams; Spurformat beider Wege gleich (Kodi-Sprache, Codec ffprobe = Kodi-Schreibweise).
+- P2 Mischkacheln zurückgestellt (BEFUND-06277: ~13 von 20 Trennungen wären falsch). D8 Ordnerlisten als Vorschlag (berichte/vorschlag-ordnerlisten-d8.md), sichtbar → nach Björns Kartenblick.
+- Tests: tests/test_v06278.py.
+
 ## 0.6.277 – Mac-Befund 0.6.276 (P1, kompakte Statuszeile), Probe Mischkacheln; auf 0.6.276
 - P1: catalog.few_info_only wertet nach Anteil: Angebote unter FEW_INFO_SHORT (180 s) zählen nicht, Reihe gilt als Informationssender ab FEW_INFO_SHARE (90 %) der übrigen Angebote auf PHOENIX/ZDFinfo/tagesschau24 (nur Kurzangebote: alle zählen). „Alles, was Recht ist“ mit 20 PHOENIX-Folgen und einem ORF-Spot (1 min) ist damit geschützt; few_fiction_info_undo nimmt die nachgetragenen Erzählgenres beim nächsten Genre-Lauf zurück.
 - Karten: in „kompakt“ bricht die Zustandszeile um statt „…“ (Weiterschauen „42:03 von 1:59:08 gesehen“); cards_unify.cjs prüft abgeschnittene Zustandszeilen.
