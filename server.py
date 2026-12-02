@@ -58,6 +58,9 @@ negative_cache.configure(ROOT/'provider-negative.sqlite')
 diagnostics.event('application_start',version=VERSION,network=NETWORK,managed=MANAGED or None)
 ACCESS=access.Access(ROOT,[DEFAULT_DOWNLOAD_DIR]) if NETWORK else None
 TOKEN=secrets.token_urlsafe(32);STOP=threading.Event();PLANNER=[None]   # 0.6.0: the running planner (planner.py)
+def token_ok(value):
+    """Seitenschlüssel zeitkonstant vergleichen (Code-Review 0.6.252 S3)."""
+    return isinstance(value,str) and secrets.compare_digest(value,TOKEN)
 ROUTES=routing.Table()   # 0.6.1: every address with a fixed path (see the route table below Handler)
 diagnostics.register_secrets(TOKEN)
 
@@ -805,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
             # '~' + the name backwards: an address without the file's name, for filters that block by name
             name=path[7:][::-1] if path[6:7]=='~' else path[6:]
             if '/'+name+'.js' in SCRIPTS:return self.send_web(name+'.js','text/javascript')
-        if self.headers.get('X-Atlas-Token')!=TOKEN:return self.send({'error':'Sitzung abgelaufen'},403)
+        if not token_ok(self.headers.get('X-Atlas-Token')):return self.send({'error':'Sitzung abgelaufen'},403)
         # 0.6.1: routes with a fixed address live in the route table below (routing.py); stage 'api'
         handler=ROUTES.find('GET',path,'api')
         if handler:return handler(self,path)
@@ -998,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
         if NETWORK and self.path=='/api/login':return self.login()
         if self.path.startswith('/api/v1/'):return self.v1('POST',urllib.parse.urlsplit(self.path).path)   # 0.6.2
         if not self.authorized():return self.send({'error':'Anmeldung erforderlich','login':True},401)
-        if self.headers.get('X-Atlas-Token')!=TOKEN:return self.send({'error':'Ungültige Sitzung'},403)
+        if not token_ok(self.headers.get('X-Atlas-Token')):return self.send({'error':'Ungültige Sitzung'},403)
         if self.kids_locked() and not kids_lock.allowed('POST',urllib.parse.urlsplit(self.path).path):   # 0.6.171
             return self.send({'error':'Die Kinderecke ist gesperrt – bitte über „Eltern“ mit der PIN entsperren','kids_locked':True},423)
         if self.path=='/api/archive-list-import':return self.archive_list_import()
@@ -1035,7 +1038,7 @@ class Handler(BaseHTTPRequestHandler):
     # video player calls itself) a ticket from /api/v1/play. A device key opens nothing but /api/v1.
     def v1_allowed(self,media=False):
         if media and api_keys.ticket_valid(TOKEN,urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('ticket',[''])[0]):return True
-        if self.authorized() and self.headers.get('X-Atlas-Token')==TOKEN:return True
+        if self.authorized() and token_ok(self.headers.get('X-Atlas-Token')):return True
         head=self.headers.get('Authorization') or '';client=self.client_address[0]
         if not head.startswith('Bearer '):return False
         if ACCESS and ACCESS.blocked(client):return False     # same limit as wrong passwords
