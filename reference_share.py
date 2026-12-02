@@ -11,12 +11,12 @@ Only complete answers are kept (no provider unavailable/deferred), only for titl
 (without it two different films of the same name would be mixed), for GOOD_TTL like the reports.
 """
 from __future__ import annotations
+import title_norm
 
 import json
 import re
 import sqlite3
 import time
-import unicodedata
 from pathlib import Path
 
 TTL = 30 * 86400
@@ -33,8 +33,7 @@ def _connect(root):
 def key(meta):
     """'' when the title must not be shared (no year, no title, unknown kind)."""
     kind, year = (meta or {}).get('kind'), (meta or {}).get('year')
-    raw = unicodedata.normalize('NFKD', str((meta or {}).get('title') or '').casefold())
-    title = re.sub(r'[^a-z0-9]+', ' ', ''.join(ch for ch in raw if not unicodedata.combining(ch))).strip()
+    title = title_norm.ascii_words((meta or {}).get('title') or '')
     if kind not in ('movie', 'series') or not title or not isinstance(year, int):
         return ''
     return '|'.join([kind, title, str(year), str(meta.get('season') or ''), str(meta.get('episode') or '')])

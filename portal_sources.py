@@ -8,11 +8,11 @@ metadata on its own never grants redistribution or offline-download rights.
 The table is intentionally separate from downloadable MediathekView offers.
 No portal item can accidentally enter a local download or stream queue.
 """
+import title_norm
 import hashlib
 import json
 import re
 import time
-import unicodedata
 import urllib.parse
 from urllib.error import HTTPError, URLError
 from pathlib import PurePosixPath
@@ -93,8 +93,7 @@ def year_number(value):
 
 
 def title_key(value):
-    normal=unicodedata.normalize('NFKD',text(value,300).casefold())
-    return re.sub(r'[^\w]+',' ',''.join(ch for ch in normal if not unicodedata.combining(ch))).strip()
+    return title_norm.loose(text(value,300))
 
 
 def netzkino_page(url):

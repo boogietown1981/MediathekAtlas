@@ -16,6 +16,7 @@ Regeln:
   nicht im Diagnose-Export (nur Zahlen und Sendungsnamen); für die Kinderecke zählt das Genre wie ein abgeleitetes.
 """
 from __future__ import annotations
+import title_norm
 
 import html
 import json
@@ -74,8 +75,7 @@ CHANNELS = {'ard': ('Das Erste', 'ARD'), 'das erste': ('Das Erste', 'ARD'), 'zdf
 
 
 def norm(text):
-    t = unicodedata.normalize('NFKC', html.unescape(str(text or ''))).casefold().replace('–', '-').replace('—', '-')
-    return ' '.join(re.findall(r'\w+', t))
+    return title_norm.strict(html.unescape(str(text or '')), ampersand=False)
 
 
 def slugs(title):

@@ -1,3 +1,7 @@
+## 0.6.273 (in Arbeit, noch nicht gebaut) – eine Titel-Normalisierung; auf 0.6.272
+- Code-Review 0.6.252 D5 (neun eigene Fassungen): neues Modul title_norm mit benannten Stufen (nfkc, plain, und, words, alnum) und Vorgaben strict/loose/ascii_words/compact/folded/compact_de. metadata.norm, imdb_archive.norm, matching._norm, fernsehserien.norm, portal_sources.title_key, catalog.key, reference_share.key, unified_index.title_key/_sort_title, cast_photos.fold, live_tv._fold, kids_catalog._title_key rufen sie; jede ergibt exakt die alte Fassung (gespeicherte Schlüssel unverändert). catalog.key und portal_sources.title_key waren schon gleich. Bewusst eigen: lokal._norm_words, film_collections.key, unified_index._words, vendor/anime_match.
+- Tests: tests/test_v06273.py (alte Fassungen wörtlich gegen 30.000 Zufallstitel und echte Titel).
+
 ## 0.6.272 – Wikidata-Pause gilt auch für „Genre jetzt nachschlagen“; auf 0.6.271
 - Koordinator 2.12. (Einwand zu 0.6.271): der Knopf fragte Wikidata auch während der Pause nach 429. Jetzt: Pause gilt für alle Wege (backfill_wikidata_genres ohne Ausnahme); genre_now fragt in der Pause nicht, meldet „gerade nicht erreichbar (ab HH:MM Uhr). Wird automatisch nachgeholt“ und merkt die Reihe in genre_interest vor. Pause = max(1 h, Retry-After des Dienstes, höchstens 24 h). Mehrfaches Klicken löst keine Anfragen aus (Pause + Sperre gegen parallele Läufe).
 - Tests: tests/test_v06271.py erweitert (drei Klicks in der Pause ohne Abruf, Retry-After 7200 s).

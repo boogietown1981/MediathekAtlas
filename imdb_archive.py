@@ -1,5 +1,6 @@
 """Personal IMDb dataset snapshot: bounded imports and atomic publication."""
-import csv,gzip,json,os,re,shutil,sqlite3,threading,time,unicodedata,urllib.error
+import title_norm
+import csv,gzip,json,os,re,shutil,sqlite3,threading,time,urllib.error
 from pathlib import Path
 import core,diagnostics
 WEEK=7*86400
@@ -54,7 +55,7 @@ def read_snapshot_details(c):
 
 
 def norm(s):
-    return ' '.join(re.sub(r'[^\w]+',' ',unicodedata.normalize('NFKC',s or '').casefold().replace('&',' und ')).split())
+    return title_norm.strict(s or '')   # 0.6.273: title_norm (Schlüssel im Archiv-Index unverändert)
 def number(s):return None if s in (None,'\\N','') else int(s)
 
 # 0.6.246 (probe_06245_erkennung: DW-Beiträge „Deutschland“, 7–17 min, als IMDb tt4445154 „Deutschland 83“, Folgen 42 min,

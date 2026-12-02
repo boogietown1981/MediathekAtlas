@@ -1,5 +1,6 @@
 """Local work/episode catalogue, alternative offers and conservative matching."""
-import hashlib,json,re,sqlite3,threading,time,unicodedata
+import title_norm
+import hashlib,json,re,sqlite3,threading,time
 import core
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS downloaded_items(identity TEXT PRIMARY KEY,path TEXT,finished REAL);
@@ -73,9 +74,7 @@ SUFFIX=re.compile(r'(?i)\s*[([](?:mit\s+)?(?:audiodeskription|audio[- ]?descript
 EP=re.compile(r'(?i)\bS(\d{1,2})[\s/._-]*E(\d{1,4})\b|\b(\d{1,2})x(\d{1,4})\b|\bStaffel\s*(\d+)\D{1,20}Folge\s*(\d+)\b')
 GENRES={'Krimi':r'\b(?:krimi|kriminalfilm|krimiserie|tatort|polizeiruf)\b','Komödie':r'\b(?:komödie|comedy|sitcom)\b','Drama':r'\b(?:drama|melodram)\b','Thriller':r'\bthriller\b','Science-Fiction':r'\b(?:science.fiction|sci.fi)\b','Fantasy':r'\bfantasy\b','Animation':r'\b(?:animation|zeichentrick|anime)\b','Dokumentation':r'\b(?:dokumentation|dokumentarfilm|dokumentarserie|doku)\b','Kinder':r'\b(?:kinderfilm|kinderserie)\b','Familie':r'\bfamilienfilm\b','Romantik':r'\b(?:liebesfilm|romantik|romantische komödie)\b'}
 
-def key(s):
-    s=unicodedata.normalize('NFKD',str(s or '').casefold())
-    return re.sub(r'[^\w]+',' ',''.join(c for c in s if not unicodedata.combining(c))).strip()
+def key(s):return title_norm.loose(s or '')   # 0.6.273: gleiche Fassung wie portal_sources.title_key
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()[:28]
 def cleaned(s):return re.sub(r'\s+',' ',SUFFIX.sub('',core.clean(s))).strip(' -')
 def special(row):

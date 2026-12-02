@@ -1,4 +1,5 @@
 """Provider metadata and evidence-based episode reconciliation."""
+import title_norm
 import re,time,threading,hashlib,json,socket,ssl,http.client,urllib.error
 import core,diagnostics,provider_stats,negative_cache
 _CACHE={};_WD_CACHE={};_LOCK=threading.Lock()
@@ -109,7 +110,7 @@ def genre_names(value):
     return [raw[:1].upper()+raw[1:]]
 def genres(values):return sorted({name for g in values for name in genre_names(g)})
 def norm(s):
-    return re.sub(r'[^\w]+',' ',str(s).casefold().replace('&',' und ')).strip()
+    return title_norm.strict(str(s),compose=False)   # 0.6.273: eine Normalisierung (title_norm), Fassung ohne NFKC
 def episode_title(title,show):
     title=re.sub(r'(?i)\bS\d+[ /._-]*E\d+\b|\b\d+x\d+\b|\b(?:Staffel\s*\d+\W*)?Folge\s*\d+\b','',title)
     if norm(title).startswith(norm(show)):

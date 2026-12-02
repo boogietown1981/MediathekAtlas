@@ -2,8 +2,8 @@
 ORDER=('IMDb Offline','TVDB','TMDB','OMDb','Wikidata')
 
 def _norm(s):
-    import re,unicodedata
-    return ' '.join(re.sub(r'[^\w]+',' ',unicodedata.normalize('NFKC',str(s or '')).casefold().replace('&',' und ')).split())
+    import title_norm
+    return title_norm.strict(s or '')
 
 def short_name_blocked(meta,c):
     """0.6.253 (BEFUND-06251-06252 D1): ein Werk, dem der Kurzname-Lauf die IMDb-Reihe abgesprochen hat (catalog.
