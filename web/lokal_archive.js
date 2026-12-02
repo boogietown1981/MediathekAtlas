@@ -12,15 +12,14 @@ const visible=()=>$('portals')?.dataset.platform==='lokal'&&!$('portals').hidden
 const num=n=>Number(n||0).toLocaleString('de-DE');
 const when=ts=>ts?new Date(ts*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nie';
 let last=null;
-// 0.6.249: Fortschritt des Spurenlaufs (lokal_tracks.py): Dateien gelesen, NFO ergänzt, letzte Datei, Fehler
+// 0.6.249: Fortschritt des Spurenlaufs (lokal_tracks.py): Dateien gelesen, NFO ergänzt, Fehler (0.6.279: ohne Dateinamen)
 function tracksText(t){
  if(!t||!t.total)return '';
  const parts=['Ton- und Untertitelspuren: '+num(t.read)+' von '+num(t.total)+' Dateien gelesen'];
  if(t.nfo_added)parts.push(num(t.nfo_added)+' NFO ergänzt');
  if(t.nfo_skipped)parts.push(num(t.nfo_skipped)+' NFO nicht beschreibbar');
  if(t.errors)parts.push(num(t.errors)+' nicht lesbar');
- if(t.running&&t.last_file)parts.push('zuletzt: '+t.last_file);
- else if(!t.running&&t.finished)parts.push('Stand '+when(t.finished));
+ if(!t.running&&t.finished)parts.push('Stand '+when(t.finished));
  return (t.running?'⏳ ':'')+parts.join(' · ')+(t.last_error?' · Hinweis: '+t.last_error:'');}
 function render(d){
  last=d;

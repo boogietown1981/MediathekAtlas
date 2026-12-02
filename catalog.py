@@ -521,6 +521,7 @@ def ingest(c,rows,seen=None):
             for genre in m['genres']:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,genre))
         if str(row.get('topic') or '').strip() in LIVE_TOPICS:mark_live(c,wid)
         c.execute('INSERT INTO offers VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,special=excluded.special,rank=excluded.rank,seen=excluded.seen,active=1',(oid,wid,json.dumps(row),special(row),ranking(row),seen));ids.append(oid)
+        c.execute("UPDATE episode_queue SET next_try=? WHERE work_id=? AND last_outcome='no_offer'",(seen,wid))   # 0.6.279 N2
     return ids
 
 LIVE_TOPICS=('Livestream','Livestreams','livestream','LIVESTREAM','Live-Stream')
@@ -570,8 +571,23 @@ def finish_snapshot(c,seen,changes):
     changes['removed']=retired.rowcount
     c.execute('UPDATE offers SET active=1,seen=? WHERE active=0 AND EXISTS(SELECT 1 FROM scan_seen s WHERE s.id=offers.id)',(seen,))
     c.execute('DELETE FROM scan_seen')
+    changes.update({k:v for k,v in episode_queue_offers(c).items() if v})   # nur wenn etwas ruht/zurückkommt
     set_state(c,'last_import_diff',changes)
     return changes
+
+# 0.6.279 (Diagnose 0.6.266 M4, N2): fällige Einträge der Folgen-Schlange, deren Werk kein aktives Angebot mehr hat, nimmt kein
+# Arbeiter (pick verlangt ein aktives Angebot) und nichts räumte sie weg – 6.152 „fällig“, aber nirgends gezählt. Sie ruhen jetzt
+# als 'no_offer' und werden wieder fällig, sobald ein Angebot des Werks zurückkommt (Import oder ingest).
+EPISODE_NO_OFFER_REST=365*86400
+
+def episode_queue_offers(c,now=None):
+    """Fällige Einträge ohne aktives Angebot ruhen lassen, ruhende mit Angebot wieder einplanen. Returns Zähler."""
+    now=time.time() if now is None else now
+    parked=c.execute("""UPDATE episode_queue SET last_outcome='no_offer',next_try=? WHERE next_try<=? AND last_outcome!='no_offer'
+        AND NOT EXISTS(SELECT 1 FROM offers o WHERE o.work_id=episode_queue.work_id AND o.active=1)""",(now+EPISODE_NO_OFFER_REST,now)).rowcount
+    back=c.execute("""UPDATE episode_queue SET next_try=? WHERE last_outcome='no_offer' AND next_try>?
+        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=episode_queue.work_id AND o.active=1)""",(now,now)).rowcount
+    return {'episode_queue_parked':parked,'episode_queue_back':back}
 
 def offer_expiry(c,oid):
     r=c.execute('SELECT available_until,source,checked FROM offer_availability WHERE offer_id=?',(oid,)).fetchone()

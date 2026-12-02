@@ -166,5 +166,45 @@ class EpisodeRestRules(unittest.TestCase):
         self.assertEqual(catalog.episode_rest_counts(self.c), {'sendung_only': 1, 'episodes_mismatch': 1})
 
 
+class NoOfferRest(EpisodeRestRules):
+    """N2 (Diagnose 0.6.266 M4): fällige Einträge ohne aktives Angebot ruhen als 'no_offer' und kommen mit dem Angebot zurück."""
+    def offer(self, wid, active):
+        self.c.execute('INSERT OR REPLACE INTO offers VALUES(?,?,?,?,?,?,?)', ('o-' + wid, wid, '{}', None, 1, 0, active))
+
+    def test_park_and_return(self):
+        now = time.time()
+        gone = self.work(1, 'TVDB', '1', 'unresolved', next_try=0);self.offer(gone, 0)
+        live = self.work(2, 'TVDB', '1', 'pending', next_try=0);self.offer(live, 1)
+        rest = self.work(3, 'TVDB', '1', 'sendung_only');self.offer(rest, 0)      # ruht schon: bleibt unberührt
+        out = catalog.episode_queue_offers(self.c, now)
+        self.assertEqual(out, {'episode_queue_parked': 1, 'episode_queue_back': 0})
+        q = {r[0]: (r[1], r[2]) for r in self.c.execute('SELECT work_id,last_outcome,next_try FROM episode_queue')}
+        self.assertEqual(q[gone][0], 'no_offer');self.assertGreater(q[gone][1], now + 300 * 86400)
+        self.assertEqual(q[live], ('pending', 0));self.assertEqual(q[rest][0], 'sendung_only')
+        # nicht mehr in „fällig“ und als Ruhegrund sichtbar
+        self.assertEqual(catalog.episode_queue_overview(self.c, now)['waiting'].get('no_offer'), 1)
+        # Angebot kommt zurück (Import): wieder fällig
+        self.c.execute("UPDATE offers SET active=1 WHERE work_id=?", (gone,))
+        self.assertEqual(catalog.episode_queue_offers(self.c, now + 5)['episode_queue_back'], 1)
+        self.assertLessEqual(self.c.execute('SELECT next_try FROM episode_queue WHERE work_id=?', (gone,)).fetchone()[0], now + 5)
+
+    def test_ingest_brings_entry_back(self):
+        row = {'title': 'Folge 1', 'topic': 'Servicezeit', 'description': '', 'duration': 1800, 'channel': 'WDR',
+               'url_video': 'https://example.org/1.mp4'}
+        catalog.ingest(self.c, [row], seen=100)
+        wid = self.c.execute('SELECT work_id FROM offers').fetchone()[0]
+        self.c.execute('UPDATE offers SET active=0')
+        far = time.time() + 300 * 86400
+        self.c.execute("INSERT OR REPLACE INTO episode_queue VALUES(?,?,0,'no_offer',0)", (wid, far))
+        catalog.ingest(self.c, [row], seen=200)                            # Angebot wieder in einer Quelle
+        self.assertEqual(self.c.execute('SELECT next_try FROM episode_queue WHERE work_id=?', (wid,)).fetchone()[0], 200)
+
+    def test_finish_snapshot_parks(self):
+        gone = self.work(1, 'TVDB', '1', 'pending', next_try=0);self.offer(gone, 1)
+        out = catalog.finish_snapshot(self.c, time.time(), {})             # Angebot nicht mehr in der Liste: entfällt
+        self.assertEqual((out['removed'], out['episode_queue_parked']), (1, 1))
+        self.assertEqual(self.c.execute('SELECT last_outcome FROM episode_queue').fetchone()[0], 'no_offer')
+
+
 if __name__ == '__main__':
     unittest.main()
