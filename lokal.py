@@ -540,12 +540,16 @@ def read_nfo(path):
     return out
 
 
-def _nfo_stamp(path, single_in_folder):
+def _nfo_stamp(path, single_in_folder, nfo_names=None):
     """0.6.196 (Mac-Prüfung 0.6.195: geänderte NFO ohne geänderte Videodatei wurde nicht neu gelesen): Änderungszeit der
-    NFO-Datei des Videos (0 ohne NFO); weicht sie vom gespeicherten Stand ab, wird die Datei neu gelesen."""
+    NFO-Datei des Videos (0 ohne NFO); weicht sie vom gespeicherten Stand ab, wird die Datei neu gelesen.
+    0.6.276: ``nfo_names`` – NFO-Dateinamen des Ordners aus dem Auflisten (walk); dann wird nur gefragt, was es gibt
+    (keine vergebliche Rückfrage nach movie.nfo bzw. fehlender NFO – auf Freigaben/Dropbox je ein Netzweg)."""
     p = Path(path)
     stamp = 0.0
     for candidate in [p.with_suffix('.nfo')] + ([p.parent / 'movie.nfo'] if single_in_folder else []):
+        if nfo_names is not None and candidate.name not in nfo_names:
+            continue
         try:
             stamp = max(stamp, float(int(candidate.stat().st_mtime)))
         except OSError:
@@ -682,6 +686,7 @@ def walk(folder, deadline=None, stats=None, skip=()):
     ``skip``: ausgeschlossene Unterordner (0.6.256) – dort wird nicht hineingeschaut."""
     skip = {str(x).rstrip('/\\') for x in skip or ()}
     out, stack = [], [folder]
+    nfos = stats.setdefault('nfo_names', {}) if stats is not None else {}     # 0.6.276: {Ordner: {NFO-Namen}}
     while stack:
         if deadline and time.monotonic() > deadline:
             raise TimeoutError('Zeitbudget')
@@ -691,6 +696,7 @@ def walk(folder, deadline=None, stats=None, skip=()):
         except OSError:
             continue
         videos = []
+        nfos[current] = {e.name for e in entries if e.name[-4:].lower() == '.nfo'}
         for entry in entries:
             try:
                 if entry.is_dir(follow_symlinks=False):
@@ -706,6 +712,8 @@ def walk(folder, deadline=None, stats=None, skip=()):
             except OSError:
                 continue
         out += [(p, s, m, len(videos)) for p, s, m in videos]
+        if not videos:
+            nfos.pop(current, None)
     return out
 
 
@@ -754,8 +762,13 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 continue
             try:
                 small = {}
+                walk_started = time.monotonic()
                 files = walk(folder, deadline, small, [e for e in skip if _inside(e, folder)])
                 entry['small'] = small.get('small', 0)
+                # 0.6.276 (Koordinator 2.12.: Einlesen ohne neue Dateien 8–14 min): Zeit je Abschnitt, um zu sehen, ob das
+                # Auflisten oder das Prüfen je Datei dauert
+                entry['walk_seconds'] = round(time.monotonic() - walk_started, 2)
+                nfo_names = small.get('nfo_names', {})
             except TimeoutError:
                 entry['incomplete'] = True
                 summary.append(entry)
@@ -777,6 +790,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
         # 0.6.187 (Mac-Prüfung 0.6.184: mit einer nicht eingehängten Freigabe las jeder Lauf alle NFO neu): Stand je Ordner
         fresh_describe = described != DESCRIBE_VERSION and per_folder.get(folder) != DESCRIBE_VERSION
         _PROGRESS.update(files=len(files), done=0, phase='Dateien lesen')
+        read_started = time.monotonic()
+        stamp = lambda p, single: _nfo_stamp(p, single, nfo_names.get(os.path.dirname(p)))
         for path, size, mtime, siblings in files:
             # 0.6.193 (L6): die Zeitgrenze gilt auch beim Lesen der NFO-Dateien (große Serienordner auf Freigaben);
             # Gelesenes wird gespeichert, der Rest folgt im nächsten Lauf (nach 10 min)
@@ -787,7 +802,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             _PROGRESS['done'] = entry['files']
             old = known.pop(path, None)
             if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
-                    old['kind'] == 'movie' and _episode_name(path)) and _nfo_stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0) and not (
+                    old['kind'] == 'movie' and _episode_name(path)) and stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0) and not (
                     old['kind'] == 'episode' and re.fullmatch(r'\(?(?:19|20)\d\d\)?', old.get('title') or '')) and not (
                     # 0.6.261 (H1): Filme mit Datumsanhang im Namen, deren Jahr vorher aus dem Datum kam, einmal neu lesen
                     old['kind'] == 'movie' and not old.get('nfo') and DATE_STAMP.search(os.path.basename(path)) and
@@ -797,13 +812,14 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 continue
             try:
                 info = describe_fn(path, siblings == 1)
-                info['nfo_mtime'] = _nfo_stamp(path, siblings == 1)
+                info['nfo_mtime'] = stamp(path, siblings == 1)
             except Exception:
                 continue
             if old and old['id'] != _hash('e' if info['kind'] == 'episode' else 'f', path):
                 retired.append(old['id'])          # 0.6.182: Datei wechselt von Film zu Folge (neue Kennung)
             rows.append((path, size, mtime, info))
             entry['changed' if old else 'new'] += 1
+        entry['read_seconds'] = round(time.monotonic() - read_started, 2)
         db = _connect(root)
         try:
             with db:
@@ -850,7 +866,9 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                           new=sum(e['new'] for e in summary), changed=sum(e['changed'] for e in summary),
                           gone=sum(e['gone'] for e in summary), offline=sum(1 for e in summary if not e['reachable']),
                           incomplete=sum(1 for e in summary if e.get('incomplete')),
-                          small=sum(e.get('small', 0) for e in summary), seconds=round(time.monotonic() - started, 2))
+                          small=sum(e.get('small', 0) for e in summary),
+                          walk_seconds=round(sum(e.get('walk_seconds', 0) for e in summary), 2),
+                          read_seconds=round(sum(e.get('read_seconds', 0) for e in summary), 2), seconds=round(time.monotonic() - started, 2))
     except Exception:
         pass
     return summary
