@@ -6118,6 +6118,9 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,
     # 0.6.271: work_ids – gezielter Nachtrag nur für diese Werke („Genre jetzt nachschlagen“)
     ids=[] if work_ids is None else [str(x) for x in list(work_ids)[:900]]
     only='' if work_ids is None else 'AND w.id IN (%s)'%(','.join('?'*len(ids)) or 'NULL')
+    if not after and work_ids is None:
+        undone=few_fiction_info_undo(c)          # 0.6.276: Schutzfall Informationssender, einmal je Gesamtlauf
+        if undone and stats is not None:stats['few_fiction_info_undo']=undone
     rows=c.execute("""SELECT w.id,w.kind,w.show_key,w.meta,w.title FROM works w WHERE w.id>? AND w.state!='manual'
         AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
         AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s ORDER BY w.id LIMIT ?"""%only,(after,*ids,limit)).fetchall()
@@ -6224,6 +6227,36 @@ FEW_REFERENCE_SOURCES=('IMDb Offline','IMDb','TMDB','TVDB','OMDb','Wikidata','IM
 FEW_CONTAINER=re.compile(r'(?i)\b(?:trailer|teaser|beitr[aä]ge?|clips?|ausschnitte?|highlights?|best of|kurzfassung|vorschau|'
                          r'extras?|bonus|making of|sammlung|mediathek|sendungen|programm(?:tipps?)?|magazin(?:beitr[aä]ge)?)\b')
 
+# 0.6.276 (BEFUND-06264, Schutzfall „Alles, was Recht ist“: PHOENIX-Reihe, 20 von 21 Folgen bekamen Drama/Komödie, weil eine
+# einzige Folge per IMDb-Archiv der gleichnamigen Fiktionsserie zugeordnet war): reine Informationssender zeigen keine
+# Fiktion – läuft eine Reihe nur dort, breitet die Regel „1–2 einhellige Folgen“ keine Erzählgenres aus (andere bleiben)
+FEW_INFO_CHANNELS=frozenset({'phoenix','zdfinfo','tagesschau24'})
+
+def _show_channels(c,show_key):
+    return {str(ch or '').strip().lower() for (ch,) in c.execute("""SELECT DISTINCT json_extract(o.payload,'$.channel')
+        FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND o.active=1""",(show_key,))}
+
+def few_info_only(c,show_key):
+    chans=_show_channels(c,show_key)
+    return bool(chans) and chans<=FEW_INFO_CHANNELS
+
+def few_fiction_info_undo(c):
+    """Nimmt nachgetragene Erzählgenres (Quelle FEW_SOURCE) bei Reihen nur auf Informationssendern zurück; andere Genres
+    bleiben. Nur eigene, regelbasiert nachgetragene Werte. Returns Zahl der Werke."""
+    fixed=0;checked={}
+    for wid,show,meta in c.execute("""SELECT id,show_key,meta FROM works WHERE json_valid(meta)
+            AND json_extract(meta,'$.genre_source')=?""",(FEW_SOURCE,)).fetchall():
+        m=json.loads(meta or '{}');genres=list(m.get('genres') or [])
+        if not set(genres)&BACKFILL_FICTION:continue
+        if show not in checked:checked[show]=few_info_only(c,show)
+        if not checked[show]:continue
+        left=[g for g in genres if g not in BACKFILL_FICTION]
+        c.execute('DELETE FROM work_genres WHERE work_id=? AND genre IN (%s)'%','.join('?'*len(BACKFILL_FICTION)),(wid,*sorted(BACKFILL_FICTION)))
+        if left:m['genres']=left
+        else:m['genres']=[];m['genre_source']='Unbekannt'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
+    return fixed
+
 def few_sibling_genres(c,show_key):
     import broadcaster
     total,topic=c.execute("""SELECT COUNT(*),MAX(topic) FROM works WHERE show_key=? AND kind='series'
@@ -6240,6 +6273,7 @@ def few_sibling_genres(c,show_key):
     if total>FEW_SIBLINGS_MAX_WORKS and len(own)*10<total:return []
     if not all(src in FEW_REFERENCE_SOURCES for src,_ in own.values()):return []
     common=set.intersection(*[g for _,g in own.values()])
+    if common&BACKFILL_FICTION and few_info_only(c,show_key):common-=BACKFILL_FICTION   # 0.6.276: Schutzfall Informationssender
     return sorted(common)
 
 def undo_few_sibling(c):

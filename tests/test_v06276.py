@@ -70,3 +70,45 @@ class QuietRescan(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+sys.path.insert(0, str(ROOT / 'tests'))
+import json  # noqa: E402
+import catalog  # noqa: E402
+from test_v06263 import Base as CatalogBase, offer  # noqa: E402
+
+
+class InfoChannelProtect(CatalogBase):
+    """BEFUND-06264 Schutzfall „Alles, was Recht ist“: PHOENIX-Reihe, eine Folge per IMDb-Archiv einer gleichnamigen
+    Fiktionsserie zugeordnet, die übrigen bekamen Drama/Komödie."""
+    def test_fiction_not_spread_on_info_channel(self):
+        catalog.ingest(self.c, [offer('Recht %d' % i, 'Alles, was Recht ist', 'PHOENIX', 'r%d' % i, 2700) for i in range(1, 6)])
+        self.as_series('identified')
+        self.give('Recht 1', ['Drama', 'Komödie'], 'IMDb Offline')
+        catalog.backfill_genres(self.c, None)
+        self.assertEqual(self.genres('Recht 3'), set())
+        self.assertEqual(self.genres('Recht 1'), {'Drama', 'Komödie'})       # eigene Zuordnung bleibt unangetastet
+
+    def test_non_fiction_still_spreads_and_fiction_elsewhere(self):
+        catalog.ingest(self.c, [offer('Doku %d' % i, 'Geschichte live', 'phoenix', 'd%d' % i, 2700) for i in range(1, 4)] +
+                       [offer('Film %d' % i, 'Die Reihe', 'ZDF', 'z%d' % i, 5400) for i in range(1, 4)])
+        self.as_series('identified')
+        self.give('Doku 1', ['Dokumentation', 'Drama'], 'IMDb Offline')
+        self.give('Film 1', ['Drama'], 'IMDb Offline')
+        catalog.backfill_genres(self.c, None)
+        self.assertEqual(self.genres('Doku 2'), {'Dokumentation'})
+        self.assertEqual(self.genres('Film 2'), {'Drama'})                     # ZDF zeigt Fiktion: Regel wie bisher
+
+    def test_old_spread_is_taken_back(self):
+        catalog.ingest(self.c, [offer('Recht %d' % i, 'Alles, was Recht ist', 'PHOENIX', 'r%d' % i, 2700) for i in range(1, 4)] +
+                       [offer('Film %d' % i, 'Die Reihe', 'ZDF', 'z%d' % i, 5400) for i in range(1, 3)])
+        self.as_series('identified')
+        self.give('Recht 1', ['Drama', 'Komödie'], 'IMDb Offline')
+        self.give('Recht 2', ['Drama', 'Komödie'], catalog.FEW_SOURCE)          # Stand vor 0.6.276
+        self.give('Film 2', ['Drama'], catalog.FEW_SOURCE)
+        stats = {}
+        catalog.backfill_genres(self.c, None, stats=stats)
+        self.assertEqual(stats.get('few_fiction_info_undo'), 1)
+        self.assertEqual(self.genres('Recht 2'), set())
+        self.assertEqual(self.genres('Recht 1'), {'Drama', 'Komödie'})
+        self.assertEqual(self.genres('Film 2'), {'Drama'})
