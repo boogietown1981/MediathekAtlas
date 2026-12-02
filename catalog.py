@@ -6358,17 +6358,114 @@ def fs_candidates(c,limit,found_days,missing_days,now=None,shows=None):
     for show,title,n,_any in order:
         seen=checked.get(show)
         if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
-        channels=set();years=set()
-        for payload, in c.execute("""SELECT o.payload FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=?
-                AND w.kind='series' AND o.active=1 LIMIT 200""",(show,)):
-            try:p=json.loads(payload or '{}')
-            except ValueError:continue
-            if p.get('channel'):channels.add(str(p['channel']))
-            try:years.add(datetime.datetime.fromtimestamp(int(p.get('timestamp') or 0)).year if int(p.get('timestamp') or 0)>0 else None)
-            except (TypeError,ValueError,OverflowError,OSError):pass
-        out.append({'show_key':show,'title':title,'channels':sorted(channels),'years':sorted(y for y in years if y)})
+        out.append(fs_show_facts(c,show,title))
         if len(out)>=limit:break
     return out
+
+def fs_show_facts(c,show,title):
+    """{show_key,title,channels,years} einer Reihe für fernsehserien.judge (aus bis zu 200 aktiven Angeboten)."""
+    import datetime
+    channels=set();years=set()
+    for payload, in c.execute("""SELECT o.payload FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=?
+            AND w.kind='series' AND o.active=1 LIMIT 200""",(show,)):
+        try:p=json.loads(payload or '{}')
+        except ValueError:continue
+        if p.get('channel'):channels.add(str(p['channel']))
+        try:years.add(datetime.datetime.fromtimestamp(int(p.get('timestamp') or 0)).year if int(p.get('timestamp') or 0)>0 else None)
+        except (TypeError,ValueError,OverflowError,OSError):pass
+    return {'show_key':show,'title':title,'channels':sorted(channels),'years':sorted(y for y in years if y)}
+
+# 0.6.279 (Koordinator 2.12. nach Probe fs_folgen: Testlauf nur für echte episodische Serien, mit Tagesobergrenze, erst nach
+# Björns Ja – Einstellung „fs_episodes“ ist bis dahin aus): Auswahl und Übernahme der Folgen über fernsehserien.de
+FS_EPISODE_MIN=5                 # ruhende Folgen je Sendung, darunter lohnt der Abruf nicht
+FS_EPISODE_SHOWS_PER_DAY=40      # Sendungen je Tag (je 1–3 Seiten → höchstens ~120 Seiten, unter dem Stundenlimit des Moduls)
+FS_EPISODE_INFO_GENRES=frozenset({'Nachrichten','Magazin','Talk','Politik'})
+FS_EPISODE_SOURCE='fernsehserien.de: Folgentitel und Erstausstrahlung eindeutig'
+
+def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
+    """Sendungen mit ≥ FS_EPISODE_MIN Folgen im Zustand „Folgen passen nicht“ (die Datenbank führt Folgen, die Zuordnung
+    scheitert), Datenbankkennung, kein Sammelthema, nicht nur auf Informationssendern, kein reines Info-Format (Genres nur
+    Nachrichten/Magazin/Talk/Politik); größte zuerst, ohne die in der Frist geprüften (catalog_state fs_episode_checked).
+    [{show_key,title,channels,years}]. Nur lesen."""
+    import broadcaster
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_episode_checked',{}) or {}
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    rows=c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n,MAX(w.topic) FROM episode_queue q JOIN works w ON w.id=q.work_id
+        WHERE q.last_outcome='episodes_mismatch' AND w.kind='series' AND w.state='identified' AND COALESCE(w.show_key,'')!=''
+          AND json_valid(w.meta) AND json_extract(w.meta,'$.provider') IN (%s)
+        GROUP BY w.show_key HAVING COUNT(*)>=? ORDER BY n DESC,w.show_key LIMIT 2000"""%marks,
+        (*DATABASE_SERIES_PROVIDERS,FS_EPISODE_MIN)).fetchall()
+    out=[]
+    for show,title,n,topic in rows:
+        seen=checked.get(show)
+        if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
+        if topic and (broadcaster.CONTAINER.search(str(topic)) or FEW_CONTAINER.search(str(topic))):continue
+        if few_info_only(c,show):continue
+        genres={g for (g,) in c.execute("""SELECT DISTINCT g.genre FROM works w JOIN work_genres g ON g.work_id=w.id
+                WHERE w.show_key=? AND w.kind='series'""",(show,))}
+        if genres and genres<=FS_EPISODE_INFO_GENRES:continue
+        out.append(fs_show_facts(c,show,title))
+        if len(out)>=limit:break
+    return out
+
+def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
+    """Folgen einer Sendung über den Episodenführer bestätigen. Nur Werke dieser Sendung im Zustand „Folgen passen nicht“
+    oder „ohne Treffer“; eigene und schon bestätigte bleiben. Keine Bestätigung, wenn unter derselben Kennung schon ein anderes
+    Werk mit dieser Staffel/Folge und anderem Titel steht oder das IMDb-Archiv dort einen anderen Folgentitel führt.
+    Returns {'confirmed','checked',Grund: Zahl}."""
+    import datetime
+    import fernsehserien as fs
+    import metadata
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_episode_checked',{}) or {}
+    checked[cand['show_key']]=[now,'ok' if episodes else str(why or 'keine Folgen')[:60]]
+    if len(checked)>20000:checked=dict(sorted(checked.items(),key=lambda kv:-float(kv[1][0]))[:20000])
+    set_state(c,'fs_episode_checked',checked)
+    counts={'confirmed':0,'checked':0}
+    if not episodes:return counts
+    rows=c.execute("""SELECT w.id,w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=w.id AND o.active=1 ORDER BY o.rank DESC LIMIT 1)
+        FROM episode_queue q JOIN works w ON w.id=q.work_id WHERE w.show_key=? AND w.kind='series' AND w.state='identified'
+          AND q.last_outcome IN ('episodes_mismatch','unresolved')""",(cand['show_key'],)).fetchall()
+    for wid,meta,payload in rows:
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        if m.get('episode_verified') or m.get('provider') not in DATABASE_SERIES_PROVIDERS or not m.get('reference_id'):continue
+        counts['checked']+=1
+        try:day=datetime.date.fromtimestamp(int(p.get('timestamp') or 0)) if int(p.get('timestamp') or 0)>0 else None
+        except (TypeError,ValueError,OverflowError,OSError):day=None
+        e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day)
+        if e is not None:
+            reason=_fs_episode_conflict(c,wid,m,e,archive) or reason
+            if reason!='Folgentitel und Erstausstrahlung eindeutig':e=None
+        counts[reason]=counts.get(reason,0)+1
+        if e is None:continue
+        verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',
+                      episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
+                      episode_match='fernsehserien',fs_path=path,fs_episode={k:e.get(k) for k in ('season','episode','title','date')},
+                      reason=FS_EPISODE_SOURCE)
+        save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+    return counts
+
+def _fs_episode_conflict(c,wid,m,e,archive=None):
+    """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
+    import fernsehserien as fs
+    key=fs.episode_key(e.get('title'))
+    other=canonical(dict(m,kind='series',season=int(e['season']),episode=int(e['episode']),episode_verified=True))
+    if other and other!=wid:
+        row=c.execute('SELECT meta FROM works WHERE id=?',(other,)).fetchone()
+        if row:
+            try:om=json.loads(row[0] or '{}')
+            except ValueError:om={}
+            if fs.episode_key(om.get('episode_title'))!=key:return 'andere Folge unter dieser Nummer'
+    if archive is not None and m.get('provider')=='IMDb Offline' and str(m.get('reference_id') or '').startswith('tt'):
+        try:listing=archive._episode_list(str(m['reference_id']))
+        except Exception:listing=[]
+        for r in listing or []:
+            try:same=int(r['seasonNumber'] or -1)==int(e['season']) and int(r['episodeNumber'] or -1)==int(e['episode'])
+            except (TypeError,ValueError,KeyError,IndexError):same=False
+            if same and fs.episode_key(r['primaryTitle'])!=key:return 'IMDb führt unter dieser Nummer eine andere Folge'
+    return None
 
 def fs_apply(c,results,source,now=None):
     """results: [(Kandidat, Pfad, Angaben oder None, Grund, Folgen)]. Returns (Werke mit Genre, Folgen zugeordnet, Beispiele)."""

@@ -2148,6 +2148,7 @@ class Service:
             self.backfill_genres()
             self.ard_kids_hourly()
             self.fernsehserien_hourly()
+            self.fs_episodes_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2346,6 +2347,50 @@ class Service:
         diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,
                           paused=paused[:120],samples=samples[:15],seconds=round(time.monotonic()-started,1))
         return n
+    # 0.6.279 (Koordinator 2.12., Probe fs_folgen): Folgen echter Serien, deren Datenbank-Folgentitel nicht passen, über den
+    # Episodenführer von fernsehserien.de bestätigen (Titel + Erstausstrahlung ±1 Tag, eindeutig). Erst nach Björns Ja:
+    # Einstellung „fs_episodes“ (Standard aus) und „fernsehserien“ an; höchstens catalog.FS_EPISODE_SHOWS_PER_DAY Sendungen je Tag.
+    def fs_episodes_hourly(self,force=False,opener=None,archive=None):
+        if not force and time.monotonic()-getattr(self,'fs_ep_at',-1e9)<self.FS_EVERY:return None
+        self.fs_ep_at=time.monotonic()
+        config=self.settings() or {}
+        if config.get('fs_episodes',False) is not True or config.get('fernsehserien',True) is False:return None
+        try:return self.backfill_fs_episodes(opener=opener,archive=archive)
+        except Exception as e:
+            diagnostics.error('fs_episodes_failed',e);return None
+
+    def backfill_fs_episodes(self,opener=None,archive=None,now=None):
+        """Returns {'shows','confirmed',…} oder None (Tagesgrenze erreicht/nichts zu tun). Keine Datenbankverbindung während der Abrufe."""
+        import fernsehserien as fs
+        import imdb_archive
+        now=time.time() if now is None else now
+        today=time.strftime('%Y-%m-%d',time.localtime(now))
+        with self.db() as c:
+            used=(catalog.get_state(c,'fs_episode_day',{}) or {}).get(today,0)
+            left=catalog.FS_EPISODE_SHOWS_PER_DAY-int(used)
+            todo=catalog.fs_episode_candidates(c,min(left,self.FS_SHOWS),fs.FOUND_DAYS,fs.MISSING_DAYS,now) if left>0 else []
+        if not todo:return None
+        archive=archive if archive is not None else imdb_archive.ACTIVE
+        out={'shows':0,'confirmed':0,'checked':0};paused='';started=time.monotonic()
+        for cand in todo:
+            if self.stop.is_set():break
+            try:
+                path,info=fs.series_page(self.root,cand['title'],opener,self.stop)
+                ok,why=fs.judge(info,cand['title'],cand['channels'],cand['years'],need_genre=False)
+                episodes=fs.guide(self.root,path,opener,self.stop) if ok and info.get('guide') else []
+            except fs.Paused as e:
+                paused=str(e);break
+            with self.db() as c:
+                counts=catalog.fs_episode_apply(c,cand,path,episodes,why if not ok else ('' if episodes else 'kein Episodenführer'),now,archive)
+                day=catalog.get_state(c,'fs_episode_day',{}) or {}
+                catalog.set_state(c,'fs_episode_day',{today:int(day.get(today,0))+1})
+            out['shows']+=1
+            for k,v in counts.items():out[k]=out.get(k,0)+v
+        diagnostics.event('fs_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],paused=paused[:120],
+                          reasons={k:v for k,v in out.items() if k not in ('shows','confirmed','checked')},
+                          seconds=round(time.monotonic()-started,1))
+        return out
+
     # 0.6.271 (Björn 2.12. 00:02: „Billy Kuckuck – Aber bitte mit Sahne ist immer noch bei den Filmen ohne Genre … warum“):
     # gezielter Nachtrag für genau ein Werk, eine Reihe oder einen Titel – sofort, ohne Warteschlange und ohne „schon
     # versucht“-Frist; gleiche Annahmeregeln wie die Läufe (IMDb-Archiv, Wikidata über Kennung, fernsehserien.de exakt)

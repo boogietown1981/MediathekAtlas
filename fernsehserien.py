@@ -294,8 +294,9 @@ def guide(root, path, opener=None, stop=None, now=None):
 
 # ------------------------------------------------------------------ Abgleich
 
-def judge(info, title, channels, years):
-    """(angenommen, Grund). Name gleich, Sender der Reihe im Bereich der Reihe genannt, Start nicht nach unseren Sendungen."""
+def judge(info, title, channels, years, need_genre=True):
+    """(angenommen, Grund). Name gleich, Sender der Reihe im Bereich der Reihe genannt, Start nicht nach unseren Sendungen.
+    need_genre=False (0.6.279, Folgen): die Seite muss kein verwertbares Genre tragen."""
     if not info:
         return False, 'keine Seite'
     if norm(info.get('name')) != norm(title):
@@ -310,10 +311,48 @@ def judge(info, title, channels, years):
     newest = max((y for y in years if y), default=None)
     if info.get('start') and newest and info['start'] > newest + 1:
         return False, 'Reihe beginnt erst %d' % info['start']
-    if not info.get('genres'):
+    if need_genre and not info.get('genres'):
         return False, 'kein verwertbares Genre (%s)' % ', '.join(info.get('genres_raw') or [])[:80]
     return True, 'Name, Sender und Jahre passen'
 
 
 def episode_key(text):
     return norm(re.sub(r'\(\s*\d+\s*\)\s*$', '', str(text or '')))
+
+
+# ------------------------------------------------------------------ 0.6.279: Folge über Titel und Erstausstrahlung bestätigen
+# (Probe 2.12.: 45.530 Folgen echter Serien kreisen, weil die Datenbank-Folgentitel nicht passen – In aller Freundschaft, Schloss
+# Einstein). Bestätigt wird nur, was eindeutig ist: genau eine Folge mit diesem Titel im Episodenführer, Erstausstrahlung höchstens
+# DATE_TOLERANCE Tage neben dem Sendedatum des Angebots (Wiederholungen bleiben offen), Staffel und Folgennummer bekannt.
+DATE_TOLERANCE = 1
+MIN_KEY = 4
+
+
+def _day(text):
+    import datetime
+    try:
+        return datetime.datetime.strptime(str(text or ''), '%d.%m.%Y').date()
+    except ValueError:
+        return None
+
+
+def confirm_episode(episodes, offer_title, show_title, offer_day, tolerance=DATE_TOLERANCE):
+    """(Folge, Grund): Folge = Eintrag des Episodenführers ({season, episode, title, date}) oder None."""
+    import metadata
+    key = episode_key(metadata.episode_title(str(offer_title or ''), str(show_title or '')))
+    if len(key) < MIN_KEY or key.replace(' ', '').isdigit() or key == episode_key(show_title):
+        return None, 'kein eigener Folgentitel'
+    hits = [e for e in episodes or [] if episode_key(e.get('title')) == key]
+    if not hits:
+        return None, 'Titel nicht im Episodenführer'
+    if len(hits) > 1:
+        return None, 'Titel mehrdeutig'
+    e = hits[0]
+    first = _day(e.get('date'))
+    if not first or not offer_day:
+        return None, 'ohne Datum'
+    if abs((offer_day - first).days) > tolerance:
+        return None, 'Datum weicht ab (Wiederholung?)' if offer_day > first else 'Angebot vor der Erstausstrahlung'
+    if e.get('season') is None or not e.get('episode'):
+        return None, 'ohne Staffel/Folgennummer'
+    return e, 'Folgentitel und Erstausstrahlung eindeutig'
