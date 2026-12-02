@@ -159,13 +159,11 @@ def _probe(target, headers=None):
     binary = streaming.tool('ffprobe')
     if not binary:
         return []
-    args = [binary, '-v', 'error', '-show_streams', '-of', 'json']
-    if headers and str(target).startswith('http'):
-        args += ['-headers', ''.join('%s: %s\r\n' % kv for kv in headers.items())]
-    try:
-        r = subprocess.run(args + [str(target)], capture_output=True, timeout=25)
-        return json.loads(r.stdout).get('streams', []) if not r.returncode else []
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    import runtime_tools
+    try:          # 0.6.270: ein ffprobe-Aufruf
+        return runtime_tools.probe_json(target, binary, timeout=25, streams_only=True, headers=headers,
+                                        runner=subprocess.run).get('streams', []) or []
+    except runtime_tools.ProbeFailed:
         return []
 
 

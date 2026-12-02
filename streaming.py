@@ -241,10 +241,9 @@ def prepare(source,quality='auto',folder=None,fetch=None):
 def probe(path):
     binary=tool('ffprobe')
     if not binary:return {}
-    try:
-        r=subprocess.run([binary,'-v','error','-show_streams','-show_format','-of','json',str(path)],capture_output=True,timeout=30)
-        return json.loads(r.stdout) if not r.returncode else {}
-    except (OSError,ValueError,subprocess.TimeoutExpired):return {}
+    import runtime_tools
+    try:return runtime_tools.probe_json(path,binary,timeout=30,runner=subprocess.run)      # 0.6.270: ein ffprobe-Aufruf
+    except runtime_tools.ProbeFailed:return {}
 
 def plan(source,info=None,levels=True):
     """What the browser should do: 'direct' (play the source itself) or 'remux' (via /api/stream)."""

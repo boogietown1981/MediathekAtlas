@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.270 – Ein ffprobe-Aufruf (2. Dezember 2026)
+- Cloud: test_v06270, alle 970 Tests rund um ffprobe/Spuren/Encoder/Streaming, volle Suite, Node-, Klicktests.
+- Mac: Filmseite Tonspuren (lokal, Freigabe), Download mit NFO-Spuren, Umwandlung eines Downloads, Wiedergabe mit Tonspurwahl – je einmal.
+
 ## 0.6.269 – Lokale Doppel D1, F1, Netzkino aufgeräumt (2. Dezember 2026)
 - Cloud: test_v06269 (echte Dateimuster Star Wars/Frozen/Mad Max; getrennt: ohne NFO, Barbie, Terminator mit falscher Kennung, Four Seasons, CD1/CD2; fs-Reihenfolge; Swift/Route weg, Modulliste Pflicht; Abdeckung unbekannt), volle Suite, Node-, Klicktests.
 - Mac: doppel-Probe an Kopie von lokal.sqlite3 (35 Gruppen: welche fallen zusammen, why der übrigen), Four Seasons 4 Teile, Teile-Kacheln unverändert; fernsehserien Reihenfolge (Celebrate in den ersten Läufen); Netzkino-Seite Abdeckungszeile.

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.269
+# MediathekAtlas · 0.6.270
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.270: Aufgeräumt – ein Weg zum Lesen von Mediendateien
+Downloads, Wiedergabe, Tonspuren, lokales Archiv und Umwandlung lesen Mediendateien jetzt über denselben ffprobe-Aufruf. Für Nutzer ändert sich nichts; Fehler beim Lesen werden überall gleich erkannt.
 
 ## Neu in 0.6.269: Ein Film, eine Kachel – auch bei „Star Wars_ … (Episode V)“
 Lokale Dateien mit derselben IMDb-Nummer in der eigenen NFO und gleicher Laufzeit liegen jetzt in einer Kachel, egal wie der Dateiname lautet (Reihenname davor, englischer Titel, „Mad Max 2“/„Mad Max II“). Teile einer Disc (CD1/CD2, Four Seasons) bleiben Teile, verschieden lange Fassungen und falsche NFOs bleiben getrennt. fernsehserien.de fragt abwechselnd große und kleine Reihen, damit kleine nicht tagelang warten. Netzkino zeigt „Abdeckung unbekannt“ mit den gefundenen Zahlen. Das alte Netzkino-Fenster für macOS ist entfernt (Netzkino spielt im eingebauten Player).

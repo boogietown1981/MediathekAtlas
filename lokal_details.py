@@ -302,15 +302,15 @@ def _probe(row, path, ffprobe, runner):
     ffprobe = ffprobe or _ffprobe()
     if not ffprobe:
         raise ValueError('ffprobe fehlt – Tonspuren lassen sich nicht lesen (Einstellungen → Werkzeuge)')
+    import runtime_tools
+    try:          # 0.6.270: ein ffprobe-Aufruf
+        document = runtime_tools.probe_json(path, ffprobe, timeout=PROBE_TIMEOUT, runner=runner)
+    except runtime_tools.ProbeFailed as e:
+        if e.kind == 'timeout':
+            raise ValueError('Die Datei antwortete nicht rechtzeitig (Freigabe langsam?) – später erneut versuchen') from None
+        raise ValueError('Die Datei ließ sich nicht lesen') from None
     try:
-        done = runner([str(ffprobe), '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', str(path)],
-                      capture_output=True, timeout=PROBE_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        raise ValueError('Die Datei antwortete nicht rechtzeitig (Freigabe langsam?) – später erneut versuchen') from None
-    if done.returncode:
-        raise ValueError('Die Datei ließ sich nicht lesen')
-    try:
-        return summarize(json.loads(done.stdout))
+        return summarize(document)
     except ValueError:
         raise ValueError('Die Datei ließ sich nicht lesen') from None
 
