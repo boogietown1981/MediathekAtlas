@@ -6024,6 +6024,9 @@ def apply_tmdb_genres(c,answers,now=None):
 # übernimmt deren Genre und merkt sich die Folge (meta.episode_twin). Zusammenlegen der Werke erst nach Mac-Vorschau.
 FILM_EPISODE_SOURCE='Folge derselben Sendung'
 FILM_EPISODE_SPREAD=.10
+# 0.6.274 (Mac-Befund 0.6.273: „Unter weißen Segeln“-Filme bekamen „Miniserie“/„Seifenoper“): das sind Sendeformen der Reihe,
+# keine Genres eines Films – gehen nicht auf den Film über; bleibt sonst nichts, bleibt der Film ohne Genre
+FILM_EPISODE_FORMATS=frozenset({'Miniserie','Seifenoper'})
 _FILM_EPISODE_SPLIT=re.compile(r'\s+[-–—]\s+|:\s+')
 def film_episode_twins(c,work_ids=None,limit=20000):
     """[(film_id, episode_id, genres)] – je Film genau eine passende Folge mit Genre, sonst nichts."""
@@ -6053,7 +6056,7 @@ def film_episode_twins(c,work_ids=None,limit=20000):
                 AND COALESCE(json_extract(w.meta,'$.genre_source'),'') NOT IN (%s)"""%(','.join('?'*len(chunk)),','.join('?'*len(weak))),
                 [*chunk,*weak]):
             k=(title_norm.strict(show),title_norm.strict(ep))
-            if k[1] and genres:eps.setdefault(k,[]).append((wid,sorted(set(genres.split('|')))))
+            if k[1] and genres:eps.setdefault(k,[]).append((wid,sorted(set(genres.split('|'))-FILM_EPISODE_FORMATS)))
     def minutes(wid):
         row=c.execute("SELECT MAX(CAST(json_extract(payload,'$.duration') AS INTEGER)) FROM offers WHERE work_id=? AND active=1",(wid,)).fetchone()
         return (row[0] or 0) if row else 0
@@ -6070,7 +6073,9 @@ def film_episode_twins(c,work_ids=None,limit=20000):
 def film_episode_genres(c,work_ids=None):
     """Genre der Folge für Filmwerke ohne Genre (film_episode_twins). Returns (Paare gefunden, Filme mit neuem Genre, Beispiele)."""
     pairs=film_episode_twins(c,work_ids);changed=0;samples=[]
+    film_episode_formats_undo(c,work_ids)
     for wid,ep,genres in pairs:
+        if not genres:continue                          # Folge trägt nur Sendeformen (Miniserie/Seifenoper)
         row=c.execute("SELECT title,meta FROM works WHERE id=? AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=works.id)",(wid,)).fetchone()
         m=json.loads(c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()[0] or '{}')
         if m.get('episode_twin')!=ep:
@@ -6083,6 +6088,26 @@ def film_episode_genres(c,work_ids=None):
         changed+=1
         if len(samples)<10:samples.append({'title':str(row[0] or '')[:80],'genres':genres})
     return len(pairs),changed,samples
+
+def film_episode_formats_undo(c,work_ids=None):
+    """0.6.274: von 0.6.273 übertragene Sendeformen (FILM_EPISODE_FORMATS) wieder vom Film nehmen – nur Werke mit Quelle
+    FILM_EPISODE_SOURCE; bleibt kein Genre, ist der Film wieder ohne Genre (kommt erneut in die Nachschlage-Warteschlange)."""
+    only='';args=[]
+    if work_ids is not None:
+        args=[str(x) for x in list(work_ids)[:900]]
+        if not args:return 0
+        only='AND w.id IN (%s)'%','.join('?'*len(args))
+    formats=sorted(FILM_EPISODE_FORMATS);fixed=0
+    for wid,meta in c.execute("""SELECT w.id,w.meta FROM works w WHERE w.kind='movie'
+            AND json_extract(w.meta,'$.genre_source')=? %s
+            AND EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id AND g.genre IN (%s))"""%(only,','.join('?'*len(formats))),
+            (FILM_EPISODE_SOURCE,*args,*formats)).fetchall():
+        c.execute('DELETE FROM work_genres WHERE work_id=? AND genre IN (%s)'%','.join('?'*len(formats)),(wid,*formats))
+        m=json.loads(meta or '{}');left=[g for g in m.get('genres') or [] if g not in FILM_EPISODE_FORMATS]
+        if left:m['genres']=left
+        else:m.pop('genres',None);m.pop('genre_source',None)
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
+    return fixed
 
 def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.274 – W1, Sendeformen, Laufzeit-Hinweis (2. Dezember 2026)
+- Cloud: test_v06274 (Pause nach Neustart: Knopf und Hintergrundlauf fragen nicht; Deckel 1 Tag; paralleler Lauf stoppt; Miniserie/Seifenoper nicht auf Film, nur-Sendeform → ohne Genre, Rücknahme nur eigener Quelle; 101 Dalmatiner 79/103 min → Hinweis, Kachel unverändert; kleine Unterschiede und Schnittfassungen still), volle Suite, Node-, Klicktests.
+- Mac (Kopie): nach 429 neu starten → keine Wikidata-Anfrage bis zur Uhrzeit; „Unter weißen Segeln“-Filme ohne Miniserie/Seifenoper; 101 Dalmatiner zeigt ⚠ an Kachel und Titelseite; probe_06273_doppel.py unverändert (Kacheln 1.879).
+
 ## 0.6.273 – Mängel BEFUND-06272, Titel-Normalisierung (2. Dezember 2026)
 - Cloud: test_v06273 (alle 31 Kennungen der Mac-Probe als Soll/Ist, jede Datei genau einmal, keine Teile nebenbei; Reihenfolge egal; harte Gründe; Teilname ohne 240p/Kopie, Four Seasons bleibt Teilname; NFO-Randfälle; F1 mit abgeleitetem Genre; Film/Folge-Paar exakt, Laufzeit, andere Reihe, abgeleitetes Folgengenre nicht weiter; Titel-Normalisierung gegen alte Fassungen), volle Suite, Node-, Klicktests.
 - Mac (Kopie): probe_06273_doppel.py erneut (Soll: Star Wars ×5, Eiskönigin, 101 Dalmatiner, Terminator 2/3 je eine Kachel; Barbie, Hobbit, Rio 2, Mad Max, Knast, Susi wie bisher; Teile-Kacheln 17); probe_06273_film_folge.py (Zahl der Paare, Stichprobe); NFO-Testsatz 26/26 wie 0.6.266; Genre-Knopf Filmseite sofort; Warteschlangen-Stelle Celebrate Culture.

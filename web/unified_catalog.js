@@ -556,8 +556,10 @@
       chip.setAttribute('aria-label',lparts.length+' Teile dieses Titels');
       art.append(chip);
     } else if (files.length>1) {
-      const chip=el('span','⧉ '+files.length+' Dateien','atlas-uc-files');
-      chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')).join('\n')+'\nFassung auf der Titelseite wählen.';
+      // 0.6.274: eine Fassung mit deutlich anderer Laufzeit – vielleicht falsche NFO-Kennung (nur Hinweis, nichts geändert)
+      const hint=(offers.find(o=>o.source==='lokal')?.raw?.runtime_hint)||'';
+      const chip=el('span','⧉ '+files.length+' Dateien'+(hint?' ⚠':''),'atlas-uc-files'+(hint?' atlas-uc-files-check':''));
+      chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')+(v.runtime_off?' ⚠':'')).join('\n')+(hint?'\n⚠ '+hint:'')+'\nFassung auf der Titelseite wählen.';
       chip.setAttribute('aria-label',files.length+' Dateien dieses Films');
       art.append(chip);
     }

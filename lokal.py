@@ -1249,6 +1249,28 @@ def _quality(row):
     return (row.get('state') == 'ok', _res_rank(row['_facts'].get('res')), row.get('size') or 0, row['id'])
 
 
+# 0.6.274 (Mac-Befund 0.6.273: „101 Dalmatiner“ – eine Fassung 79 min = Zeichentrickfilm 1961, ihre NFO trägt die Kennung des
+# Realfilms 1996): weicht eine Fassung (beide ohne Schnittfassungs-Namen) um mehr als RUNTIME_HINT_SPREAD von der führenden ab, zeigt die
+# Kachel einen Hinweis „NFO-Kennung prüfen“. Nur Anzeige – Kachel, Kennung und NFO bleiben unverändert.
+RUNTIME_HINT_SPREAD = 0.15
+
+
+def runtime_hint(cluster):
+    """{'text', 'ids'} für Fassungen mit deutlich anderer Laufzeit als die führende (cluster[0]), sonst None."""
+    lead = cluster[0].get('duration') or 0
+    if not lead or (cluster[0].get('_facts') or {}).get('edition'):
+        return None
+    off = [r for r in cluster[1:] if r.get('duration') and not (r.get('_facts') or {}).get('edition')
+           and max(r['duration'], lead) / min(r['duration'], lead) - 1 > RUNTIME_HINT_SPREAD]
+    if not off:
+        return None
+    mins = sorted({round(r['duration'] / 60) for r in off})
+    return {'ids': {r['id'] for r in off},
+            'text': 'Laufzeit %s statt %d min – vielleicht ein anderer Film mit falscher NFO-Kennung. Bitte prüfen; '
+                    'MediathekAtlas ändert nichts.' % ('/'.join('%d' % m for m in mins) + ' min' if len(mins) > 1 else '%d min' % mins[0],
+                                                       round(lead / 60))}
+
+
 def group_versions(rows):
     """Filme gleicher Kennung als Fassungen einer Kachel: die beste (abspielbar, höchste Auflösung, größte Datei) bleibt
     mit ``versions`` (alle Fassungen, beste zuerst), die übrigen entfallen aus der Liste. Reihenfolge bleibt erhalten."""
@@ -1353,6 +1375,12 @@ def group_versions(rows):
             main['versions'] = [{'id': r['id'], 'label': label(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
                                  'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
                                  'resolution': r['_facts'].get('res') or ''} for r in cluster]
+            hint = runtime_hint(cluster)
+            if hint:
+                main['runtime_hint'] = hint['text']
+                for v in main['versions']:
+                    if v['id'] in hint['ids']:
+                        v['runtime_off'] = True
             # 0.6.188 (Mac-Prüfung 0.6.187: Narnia ohne FSK, weil nur eine Nebenfassung eine NFO-Freigabe hatte): dieselbe
             # Kachel übernimmt Freigabe (die strengste deutsche) und Cover aus den anderen Fassungen
             if main.get('fsk') is None:
@@ -1492,7 +1520,9 @@ def group_parts(rows, all_rows=None):
         main['parts'] = [{'id': r['id'], 'number': i, 'name': _part_name(r), 'file': r['_facts']['file'],
                           'duration': r.get('duration'), 'playable': r.get('playable', 0),
                           'offline_share': r.get('offline_share', False),
-                          'versions': r.get('versions') or []} for i, r in enumerate(members, 1)]
+                          'versions': r.get('versions') or [], 'runtime_hint': r.get('runtime_hint') or ''}
+                         for i, r in enumerate(members, 1)]
+        main.pop('runtime_hint', None)        # 0.6.274: Hinweis gehört zum Teil, nicht zum ganzen Titel
         main['parts_duration'] = total or None
         if not main.get('poster') and not main.get('local_poster'):
             donor = next((r for r in members[1:] if r.get('poster') or r.get('local_poster')), None)
@@ -1680,18 +1710,19 @@ def item(root, item_id):
     finally:
         db.close()
     report = lokal_enrichment.cached(root, item_id)
-    versions, parts = [], []
+    versions, parts, hint = [], [], ''
     if row['kind'] == 'movie':
         try:     # 0.6.182: Fassungen derselben Kachel (gleiche Regeln wie die Liste); 0.6.261: Teile eines Titels
             for other in listing(root, 'movies', limit='all')['items']:
                 for part in other.get('parts') or [{'id': other['id'], 'versions': other.get('versions') or []}]:
                     if part['id'] == item_id or any(v['id'] == item_id for v in part.get('versions') or ()):
                         versions, parts = part.get('versions') or [], other.get('parts') or []
+                        hint = part.get('runtime_hint') or ('' if other.get('parts') else other.get('runtime_hint') or '')
                         break
                 if versions or parts:
                     break
         except Exception:
-            versions, parts = [], []
+            versions, parts, hint = [], [], ''
     base = parent if row['kind'] == 'episode' and parent else row
     base_public = _public(base)
     summary = _summary(root, base_public, {base['id']: report})
@@ -1716,7 +1747,7 @@ def item(root, item_id):
     except ValueError:
         public['people'] = {}
     return {'item': {**public, **summary, 'poster': public['poster'] or base_public['poster'] or summary.get('poster') or '', 'versions': versions, 'parts': parts,
-                     'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
+                     'runtime_hint': hint, 'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
             'series': _public(parent) if parent else None, 'reference': report}
 
 

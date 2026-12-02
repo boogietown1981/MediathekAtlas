@@ -36,6 +36,8 @@ main,.cataloglayout,.catalogcontent,.card,.cardbody{min-width:0}
 .catalog-filters label{min-width:0;flex-wrap:wrap}.catalog-filters select{max-width:100%}
 .atlas-uc-poster{position:relative}
 .atlas-uc-files{position:absolute;top:6px;left:6px;z-index:2;padding:2px 7px;border-radius:10px;background:rgba(20,90,160,.92);color:#fff;font-size:.78rem;font-weight:600;line-height:1.4;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.atlas-uc-files-check{background:rgba(176,110,0,.94)}
+.lokal-runtime-hint{color:#b06e00;font-weight:600}
 .atlas-progress{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
 .atlas-progress-bar{display:block;height:5px;background:rgba(255,255,255,.28)}
 .atlas-progress-bar i{display:block;height:100%;background:#e5484d}

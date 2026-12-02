@@ -132,10 +132,13 @@
       const row = make('div', undefined, 'portal-title-job lokal-version' + (v.id === m.id ? ' current' : ''));
       const text = make('span', v.label + (v.duration ? ' · ' + mins(v.duration) : '')); text.title = v.file || '';
       if (v.file) text.append(make('small', v.file, 'muted lokal-file'));     // 0.6.212: Dateiname je Fassung
+      if (v.runtime_off) text.append(make('small', '⚠ Laufzeit weicht deutlich ab – NFO-Kennung prüfen', 'lokal-runtime-hint'));
       const b = button(v.id === m.id ? '▶ Abspielen' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '', () => play({...m, id: v.id}, label));
       b.disabled = !v.playable; if (!v.playable) b.title = 'Freigabe gerade nicht erreichbar';
       row.append(text, b); list.append(row);
     }
+    // 0.6.274 (Mac-Befund 0.6.273, 101 Dalmatiner 79 min): nur Hinweis – Kachel, Kennung und NFO bleiben unverändert
+    if (m.runtime_hint) sec.append(make('p', '⚠ ' + m.runtime_hint, 'lokal-runtime-hint'));
     sec.append(list); host.append(sec);
   }
   // 0.6.261 (Björn 1.12.2026: „Four Seasons“ = Blu-ray in vier Teilen): Teile eines Titels in Reihenfolge, je mit Abspielen

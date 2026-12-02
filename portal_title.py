@@ -153,8 +153,10 @@ def _portal(root, source, item_id):
             m['cover_note'] = 'Datei im Archivordner'
         # 0.6.182: gleiche Filme in mehreren Dateien (Auflösung, Codec, Ton) – eine Kachel, Fassung wählbar
         m['versions'] = [{'id': _text(v.get('id'), 40), 'label': _text(v.get('label'), 120), 'file': _text(v.get('file'), 200),
-                          'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0}
+                          'playable': bool(v.get('playable')), 'duration': v.get('duration') or 0,
+                          'runtime_off': bool(v.get('runtime_off'))}
                          for v in it.get('versions') or [] if isinstance(v, dict) and v.get('id')]
+        m['runtime_hint'] = _text(it.get('runtime_hint'), 240)     # 0.6.274: nur Hinweis (deutlich andere Laufzeit)
         # 0.6.261 (Björn 1.12.2026: Blu-ray-Rip „The Four Seasons“ in vier Teilen): Teile eines Titels in Reihenfolge
         m['parts'] = [{'id': _text(p.get('id'), 40), 'number': int(p.get('number') or 0), 'name': _text(p.get('name'), 80),
                        'file': _text(p.get('file'), 200), 'playable': bool(p.get('playable')), 'duration': p.get('duration') or 0,

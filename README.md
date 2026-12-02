@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.273
+# MediathekAtlas · 0.6.274
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.274: Pausen merken, ehrliche Hinweise
+Drosselt Wikidata, merkt sich MediathekAtlas die Pause auch über einen Neustart. „Miniserie“ und „Seifenoper“ sind Sendeformen und werden nicht mehr als Genre eines Films übernommen. Hat eine Fassung derselben NFO-Kennung eine deutlich andere Laufzeit (z. B. 79 statt 103 min), zeigt die Kachel „⚠“ und die Titelseite einen Hinweis „NFO-Kennung prüfen“ – geändert wird nichts.
 
 ## Neu in 0.6.273: Star Wars, Eiskönigin & Co. in einer Kachel
 Lokale Filme mit derselben IMDb-Nummer in der eigenen NFO und gleicher Laufzeit landen jetzt wirklich in einer Kachel – auch wenn eine dritte Datei ohne NFO danebenliegt oder der Dateiname „240p“ bzw. „Kopie 1“ trägt. Teile (CD1/CD2), andere Jahre und deutlich andere Laufzeiten bleiben getrennt. Filme wie „Billy Kuckuck - Aber bitte mit Sahne“, die eigentlich eine erkannte Folge einer Reihe sind, übernehmen deren Genre. Nach „Genre jetzt nachschlagen“ zeigt die Seite das Genre sofort.

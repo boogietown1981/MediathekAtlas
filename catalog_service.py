@@ -61,6 +61,25 @@ class _Skip(Exception):
 
 
 class Service:
+    # 0.6.274 (Mac-Befund 0.6.273 W1: nach Neustart sofort wieder zwei 429 binnen 8 s): die Wikidata-Pause (Retry-After,
+    # mind. 1 h, höchstens 1 Tag) liegt in catalog_state und übersteht einen Neustart; Knopf und Hintergrundlauf lesen dieselbe
+    WIKIDATA_PAUSE_KEY='wikidata_pause_until'
+    @property
+    def wikidata_pause_until(self):
+        until=self.__dict__.get('_wikidata_pause')
+        if until is None:
+            try:
+                with self.db() as c:until=float(catalog.get_state(c,self.WIKIDATA_PAUSE_KEY,0) or 0)
+            except Exception:until=0.0
+            until=min(until,time.time()+86400)          # verstellte Uhr: nie länger als einen Tag
+            self.__dict__['_wikidata_pause']=until
+        return until
+    @wikidata_pause_until.setter
+    def wikidata_pause_until(self,until):
+        until=float(until or 0);self.__dict__['_wikidata_pause']=until
+        try:
+            with self.db() as c:catalog.set_state(c,self.WIKIDATA_PAUSE_KEY,until)
+        except Exception as e:diagnostics.error('wikidata_pause_save_failed',e)
     def __init__(self,db,settings,stop,root):self.db=db;self.settings=settings;self.stop=stop;self.root=root;self.wake=threading.Event();self.restart=threading.Event();self.current={};self.last_log=0;self.metadata_status={};self.reclassification={};self.turn=0;self.checked=0;self.artwork_checked=0;self.metadata_wake=threading.Event();self.format_wake=threading.Event();self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_saved={'results':0,'episodes':0,'episodes_skipped':0};self.mesh_waiting={};self.mesh_usage={};self.mesh_status={'enabled':False};self.mesh_lock=threading.RLock();self.mesh_names={};self.mesh_running=threading.Lock();self.mesh_peers={};self.mesh_backlog={};self.mesh_pending=False;self.mesh_backfill_at=0.0;self.mesh_rate=0.0;self.mesh_mark=(time.monotonic(),0);self.mesh_beat=0;self.mesh_imported=0;self.mesh_invalid=0;self.first_pass_checks=0;self.repeat_checks=0;self.template_hits=0;self.news_shortcuts=0;self.recent_first=deque();self.started_at=time.monotonic();self.worker_lock=threading.RLock();self.active_checks=0;self.active_work={};self.provider_slots=threading.BoundedSemaphore(2);self.quality_counts={'matched':0,'identified':0,'review':0,'retry':0};self.sqlite_busy_count=0;self.subscription_wake=threading.Event();self.lease_gc_at=0;self.episode_checked=0;self.episode_matched=0;self.episode_unresolved=0;self.episode_suspected=0;self.episode_extras=0;self.episode_retried=0;self.episode_resets=0;self.episode_active=0;self.episode_last_count=(0,0,0);self.episode_sender_imported=0;self.episode_sender_items=0;self.episode_sender_matched=0;self.episode_sender_deferred=0;self.episode_sender_budget=0;self.episode_series_deferred=0;self.episode_editions=0;self.episode_segments=0;self.episode_samples=0;self.sqlite_busy_by_label={};self.episode_show_skipped=0
     HEAL_WAIT=600.0
     def start(self):
@@ -2263,6 +2282,7 @@ class Service:
         for prop,refs in groups.items():
             for i in range(0,len(refs),genre_sources.BATCH):
                 if self.stop.is_set():break
+                if time.time()<self.wikidata_pause_until:failed+=1;break   # anderer Lauf bekam inzwischen 429
                 chunk=refs[i:i+genre_sources.BATCH]
                 try:found=genre_sources.parse(fetch(prop,chunk))
                 except Exception as e:
