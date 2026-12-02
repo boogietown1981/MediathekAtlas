@@ -156,7 +156,7 @@
       bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(share));
     }
     return C.shell({
-      poster: posterOkay(entry.poster) ? entry.poster : '', empty: (entry.title || '?').slice(0, 40), onOpen: () => openEntry(entry), corner: [bar],
+      poster: posterOkay(entry.poster) ? entry.poster : '', onOpen: () => openEntry(entry), corner: [bar],
       source: SOURCE_LABEL[entry.source] || entry.source || '', title: entry.title,
       meta: [KIND_LABEL[entry.kind], entry.year].filter(Boolean).join(' · '),
       status: cont ? {text: '▶ ' + fmt(entry.pos) + (entry.duration ? ' von ' + fmt(entry.duration) : '') + ' gesehen', tone: 'busy', fill: share} : null,
@@ -166,9 +166,14 @@
   }
   // Eine Zeile Karten, der Rest hinter „Alle n anzeigen“ (kein Querscrollen; Björn 1.12. zur Kinderecke)
   const expanded = {continue: false, marked: false};
+  // 0.6.276 (Mac-Befund 0.6.275 K1: „kompakt“ blieb bei 4 Karten): Spalten so, wie das Raster sie für die gewählte
+  // Kartengröße tatsächlich legt (grid-template-columns), Schätzung nur, solange die Gruppe zugeklappt ist
   function columns(row) {
+    const tracks = row.isConnected && row.clientWidth ? getComputedStyle(row).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+    if (tracks > 0 && row.classList.contains('atlas-uc-grid')) return tracks;
     const width = row.clientWidth || row.parentElement?.clientWidth || 0;
-    return width ? Math.max(1, Math.floor((width + 15) / 250)) : 6;
+    const min = {compact: 191, large: 329}[document.body.dataset.cardSize] || 250;
+    return width ? Math.max(1, Math.floor((width + 15) / min)) : 6;
   }
   function host() {
     let box = $('atlas-watch');
@@ -220,7 +225,9 @@
     render(); repaintButtons(); repaintProgress();
   }
   let resized = 0;
-  window.addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if ($('atlas-watch') && !$('atlas-watch').hidden) render(); }, 250); });
+  const again = () => { clearTimeout(resized); resized = setTimeout(() => { if ($('atlas-watch') && !$('atlas-watch').hidden) render(); }, 250); };
+  window.addEventListener('resize', again);
+  try { new MutationObserver(again).observe(document.body, {attributes: true, attributeFilter: ['data-card-size']}); } catch {}
   // The player reports every ten seconds; one reload shortly after the last report is enough.
   function changed() { clearTimeout(timer); timer = setTimeout(() => load(), 1500); }
 

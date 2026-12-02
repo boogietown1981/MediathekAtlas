@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.276 – Mac-Befund 0.6.275, Einlesen, Informationssender (2. Dezember 2026)
+- Cloud: test_v06276, test_v06274, cards_unify.cjs (K1–K7), catalog_cards, click_all, volle Suite, Node-Tests.
+- Mac: Karten-Bilder mit echten Daten (kompakt, hell, Abos ohne Bild, Archive), Shining/Dalmatiner-Text; probe_06276_einlesen.py zweimal (alte/neue NFO-Rückfragen, Zeiten); lokal_scan walk/read_seconds; probe_06276_infosender.py (was zurückgenommen wird); probe_06276_panorama.py.
+
 ## 0.6.275 – Karten vereinheitlicht (2. Dezember 2026)
 - Cloud: cards_unify.cjs (vier Ansichten, Bilder berichte/karten-06275 vorher-/nachher-), catalog_cards.cjs, click_all, lokal_versions/lokal_parts, volle Suite, Node-Tests.
 - Mac: echte Merkliste/Weiterschauen, YouTube-Abos, Internet Archive an Kopie ansehen (Cover, Fortsetzen, Entfernen, Fassungen prüfen), Kartengröße kompakt/groß; Shining-Hinweis neutral.

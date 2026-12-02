@@ -1285,7 +1285,10 @@ def runtime_hint(cluster):
     mins = sorted({round(r['duration'] / 60) for r in off})
     # 0.6.275 (Mac-Befund 0.6.274, Shining 120/144 ohne NFO-Kennung): ohne eigene NFO-Kennung neutral (andere Schnittfassung)
     nfo = {r['id'] for r in off if r.get('imdb_id') or r.get('tmdb_id')}
-    reason = ('vielleicht ein anderer Film mit falscher NFO-Kennung. Bitte prüfen' if nfo
+    # 0.6.276 (Mac-Befund 0.6.275 B1: Shining/Diktator/Kingsman tragen dieselbe Kennung wie die führende Fassung – das tut die
+    # falsche Dalmatiner-NFO aber auch; aus der Kennung allein ist Schnittfassung und falsche NFO nicht zu unterscheiden):
+    # mit Kennung beide Möglichkeiten nennen, ohne Kennung nur die Schnittfassung
+    reason = ('andere Schnittfassung oder falsche NFO-Kennung? Bitte prüfen' if nfo
               else 'möglicherweise eine andere Schnittfassung')
     return {'ids': {r['id'] for r in off}, 'nfo': nfo,
             'text': 'Laufzeit %s statt %d min – %s; MediathekAtlas ändert nichts.' % (

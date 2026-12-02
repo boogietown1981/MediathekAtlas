@@ -756,6 +756,8 @@ function portalShellItem(item){
   if(item.local_work_id)extra.append(el('small','Möglicher Eintrag im Hauptkatalog (gleicher Titel und Jahr). Keine automatische Zusammenführung.','portal-match'));
   if(item.license_url)extra.append(el('small','Gemeldete Lizenz: '+item.license_url,'portal-licence'));
   if(item.rights)extra.append(el('small','Rechtehinweis: '+item.rights.slice(0,240),'portal-licence'));
+  // 0.6.276 (Mac-Befund 0.6.275 K4): der Lizenzvorbehalt bleibt sichtbar, nicht nur als Tooltip
+  extra.append(el('small',archive?'Lizenzangabe des Uploaders, nicht geprüft · Download über „Fassungen prüfen“':'Rechte und Verfügbarkeit nicht geprüft','portal-rights'));
   let card;
   const holder=el('div',undefined,'portal-archive-detail');
   const inspect=()=>busy(card.querySelector('.atlas-uc-main'),async()=>{
@@ -767,7 +769,7 @@ function portalShellItem(item){
   }).then(()=>{if(card.classList.contains('atlas-uc-expanded'))card.querySelector('.atlas-uc-main').textContent='Details erneut öffnen';});   // busy() setzt den Text zurück
   if(archive)extra.append(holder);
   const kind=work?(work.kind==='series'?'Serie':'Film'):'';
-  card=C.shell({poster:work?.poster||'',empty:portalLabel(item.source),source:portalLabel(item.source),title:item.title,
+  card=C.shell({poster:work?.poster||'',source:portalLabel(item.source),title:item.title,
     meta:[item.year,kind].filter(Boolean).join(' · '),
     badges:typeof work?.rating==='number'?[el('span','★ '+work.rating.toLocaleString('de-DE'),'atlas-uc-lang')]:[],
     description:item.description||'',
@@ -775,7 +777,7 @@ function portalShellItem(item){
       :{text:'↗ Nur Originalseite · kein Download',title:'Nur Originalseite · Rechte und Verfügbarkeit nicht geprüft · kein Download'},
     extra,
     main:archive?{label:'Fassungen prüfen',title:'Fassungen, Folgen und Sprachen prüfen',onClick:inspect}:target?{label:'↗ Originalseite',href:target,title:'Originalseite beim Anbieter öffnen'}:null,
-    icons:archive&&target?[(()=>{const a=el('a',undefined,'atlas-uc-ico');a.href=target;a.target='_blank';a.rel='noopener noreferrer';a.title='Originalseite beim Anbieter öffnen';a.setAttribute('aria-label',a.title);a.append(el('span','↗','atlas-uc-ico-sign'));return a;})()]:[]});
+    icons:archive&&target?[(()=>{const a=el('a',undefined,'atlas-uc-ico');a.href=target;a.target='_blank';a.rel='noopener noreferrer';a.title='Originalseite beim Anbieter öffnen';a.setAttribute('aria-label',a.title);const sign=el('span','↗','atlas-uc-ico-sign');sign.setAttribute('aria-hidden','true');a.append(sign,el('span',a.title,'atlas-uc-sr'));return a;})()]:[]});
   return card;
 }
 function portalItemCard(item){
@@ -1372,10 +1374,10 @@ function portalWorkCard(work){
     const extra=el('div',undefined,'atlas-uc-extra');
     if((work.titles||[]).length>1)extra.append(el('small','Schreibweisen: '+work.titles.join(' · '),'muted'));
     extra.append(portalWorkLine(work,false));
-    return window.AtlasCards.shell({poster:work.poster||'',empty:'Internet Archive',source:'Internet Archive · Werk',title:work.title,onOpen:showUploads,
+    return window.AtlasCards.shell({poster:work.poster||'',source:'Internet Archive · Werk',title:work.title,onOpen:showUploads,
       meta:[work.year,work.kind==='series'?'Serie':'Film',work.uploads+(work.uploads===1?' Upload':' Uploads')].filter(Boolean).join(' · '),
       badges:typeof work.rating==='number'?[el('span','★ '+work.rating.toLocaleString('de-DE'),'atlas-uc-lang')]:[],
-      status:{text:portalWorkStatus(work),tone:work.reference||work.anilist?'ok':''},extra,
+      extra,   // 0.6.276 K7: Zustand steht in der Erkennungsbox, keine zweite Plakette
       main:{label:work.uploads===1?'Upload zeigen':'Alle '+work.uploads+' Uploads zeigen',onClick:showUploads}});
   }
   const card=el('article',undefined,'portal-result');

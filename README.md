@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.275
+# MediathekAtlas · 0.6.276
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.276: Karten nachgeschärft, schnelleres Einlesen
+„Kompakt“ zeigt bei Weiterschauen eine volle Zeile, leere Bildflächen sind im hellen Design hell, der Lizenzvorbehalt beim Internet Archive steht wieder sichtbar auf der Karte. Das Einlesen lokaler Ordner fragt nicht mehr nach NFO-Dateien, die es nicht gibt. Reihen, die nur bei PHOENIX, ZDFinfo oder tagesschau24 laufen, bekommen keine Fiktionsgenres mehr aus einer einzelnen Zuordnung.
 
 ## Neu in 0.6.275: Eine Kartenform überall
 Weiterschauen, Merkliste, YouTube-Abos, Internet Archive und die Werke bei Archive.org zeigen dieselbe Karte wie der Katalog: Bild, Anbieter, Titel, Angaben, eine Zustandszeile und Knöpfe an derselben Stelle. Weiterschauen und Merkliste zeigen eine Zeile und „Alle n anzeigen“ statt Querscrollen. Der Laufzeit-Hinweis bei Dateien ohne eigene NFO-Kennung sagt jetzt „möglicherweise andere Schnittfassung“.

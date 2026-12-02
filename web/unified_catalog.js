@@ -534,7 +534,7 @@
     if (hrefOkay(poster)||/^\/api\/kids-image\?lokal=/.test(poster||'')) {
       const img=el('img');img.src=(window.atlasArtUrl||(u=>u))(poster);img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
       art.append(img);
-    } else art.append(el('span','Kein Cover','atlas-uc-empty-art'));
+    } else {art.classList.add('atlas-uc-art-empty');art.append(el('span','Kein Cover','atlas-uc-empty-art'));}   // 0.6.276 K2: hell im hellen Design
     // 0.6.150: Mehrteiler öffnet seine Teile (Suche nach dem Grundtitel), Filmreihe ihre Filme (wie eine Serie)
     const parts=item.mehrteiler&&item.mehrteiler.query?item.mehrteiler:null;
     // 0.6.154: auch die Filmreihe öffnet die Suche nach ihrem Namen (alle Filme einzeln, neueste zuerst, mit allen Anbietern)
@@ -623,7 +623,7 @@
   function shellCard(s) {
     const card=el('article',undefined,'atlas-uc-card atlas-uc-card-a atlas-uc-shell'+(s.cls?' '+s.cls:''));
     const art=el('div',undefined,'atlas-uc-poster'+(s.wide?' atlas-uc-wide':''));
-    const empty=()=>el('span',s.empty||'Kein Cover','atlas-uc-empty-art');
+    const empty=()=>{art.classList.add('atlas-uc-art-empty');return el('span',s.empty||'Kein Cover','atlas-uc-empty-art');};
     const src=hrefOkay(s.poster)?(window.atlasArtUrl||(u=>u))(s.poster):/^\/api\/kids-image\?/.test(s.poster||'')?s.poster:'';
     if (src) {const img=el('img');img.src=src;img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';img.onerror=()=>img.replaceWith(empty());art.append(img);}
     else art.append(empty());

@@ -1520,3 +1520,5 @@ dialog.person-dialog{width:min(980px,94vw);max-height:90vh;overflow:auto}
 #portal-items.atlas-uc-grid .atlas-uc-card.atlas-uc-expanded{grid-column:1/-1}
 #portal-items.atlas-uc-grid .atlas-uc-card .atlas-uc-icons a.atlas-uc-ico{text-decoration:none;border:1px solid #2b394a;border-radius:8px;color:inherit}
 #portal-items .atlas-uc-shell .atlas-uc-extra .portal-work strong{font-size:11.5px}
+/* 0.6.276 (Mac-Befund 0.6.275 K2): leere Bildfläche ohne „-poster“ im Selektor, damit das helle Design sie aufhellt */
+:is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-art-empty{background:#0d1520}

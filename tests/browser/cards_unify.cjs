@@ -26,7 +26,8 @@ const WATCH = {
   continue: [
     {key: 'lokal:f1', source: 'lokal', kind: 'movie', title: 'Die Reise ins Ungewisse', year: 2019, poster: '', pos: 2400, duration: 6100, ref: {lokal: 'f1'}},
     {key: 'pluto:p2', source: 'pluto', kind: 'movie', title: 'Ein Sommer am Meer', year: 2011, poster: '', pos: 900, duration: 5400, ref: {pluto: 'p2'}},
-    {key: 'mediatheken:w3', source: 'mediatheken', kind: 'episode', title: 'Bretonisches Gold', year: 2015, poster: '', pos: 3000, duration: 5300, ref: {}}],
+    {key: 'mediatheken:w3', source: 'mediatheken', kind: 'episode', title: 'Bretonisches Gold', year: 2015, poster: '', pos: 3000, duration: 5300, ref: {}},
+    ...[4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => ({key: 'pluto:x' + n, source: 'pluto', kind: 'movie', title: 'Weiterer Film ' + n, year: 2000 + n, poster: '', pos: 60 * n, duration: 5400, ref: {pluto: 'x' + n}}))],
   marked: [
     {key: 'netzkino:n1', source: 'netzkino', kind: 'movie', title: 'Nachts im Museum der Träume', year: 2008, poster: ''},
     {key: 'mediatheken:w9', source: 'mediatheken', kind: 'series', title: 'Der Usedom-Krimi', year: 2014, poster: ''},
@@ -90,7 +91,29 @@ const ARCHIVE_WORKS = {total: 2, auto: true, summary: {uploads: 7, works: 2, rec
     await page.evaluate(() => { for (const d of document.querySelectorAll('#atlas-watch details')) d.open = true; });
     await page.waitForTimeout(400);
     const watchCount = await page.locator('#atlas-watch article, #atlas-watch .atlas-uc-card').count();
-    if (watchCount < 6) problems.push('Merkliste/Weiterschauen: ' + watchCount + ' statt 6 Karten');
+    if (watchCount < 6) problems.push('Merkliste/Weiterschauen: ' + watchCount + ' statt mindestens 6 Karten');
+    // K1 (Mac-Befund 0.6.275): eine volle Rasterzeile je Kartengröße, „kompakt“ zeigt mehr
+    const rowFill = () => page.evaluate(() => { const row = document.querySelector('#atlas-watch-continue .atlas-watch-row');
+      return {shown: row.children.length, tracks: getComputedStyle(row).gridTemplateColumns.split(' ').length}; });
+    if (await page.locator('#atlas-watch .atlas-uc-shell').count()) {
+      const normal = await rowFill();
+      if (normal.shown !== Math.min(12, normal.tracks)) problems.push('Weiterschauen: ' + normal.shown + ' Karten bei ' + normal.tracks + ' Spalten');
+      await page.evaluate(() => { document.body.dataset.cardSize = 'compact'; });
+      await page.waitForTimeout(600);
+      const compact = await rowFill();
+      if (!(compact.shown > normal.shown && compact.shown === Math.min(12, compact.tracks))) problems.push('kompakt: ' + JSON.stringify({normal, compact}));
+      await page.evaluate(() => { document.body.dataset.cardSize = 'normal'; });
+      await page.waitForTimeout(600);
+      // K2: leere Bildfläche im hellen Design hell
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+      await page.waitForTimeout(300);
+      const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#atlas-watch .atlas-uc-art-empty')).backgroundColor);
+      const lum = (bg.match(/\d+/g) || [0, 0, 0]).slice(0, 3).reduce((a, b) => a + Number(b), 0) / 3;
+      if (lum < 180) problems.push('helles Design: leere Bildfläche ' + bg);
+      await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+      const artText = await page.locator('#atlas-watch .atlas-uc-empty-art').first().textContent();
+      if (artText !== 'Kein Cover') problems.push('Weiterschauen ohne Bild zeigt „' + artText + '“');
+    }
     await shot('1-merkliste-weiterschauen', '#atlas-watch');
     // 2. YouTube → Abos
     await page.evaluate(() => window.AtlasUnifiedCatalog.activate('youtube'));
@@ -101,6 +124,8 @@ const ARCHIVE_WORKS = {total: 2, auto: true, summary: {uploads: 7, works: 2, rec
     const aboCount = await page.locator('#atlas-abo-shelf .abs-tile, #atlas-abo-shelf .atlas-uc-card').count();
     if (aboCount !== 5) problems.push('Abo-Regal: ' + aboCount + ' statt 5 Videos');
     await shot('2-youtube-abos', '#atlas-abo-shelf');
+    const aboArt = await page.locator('#atlas-abo-shelf .atlas-uc-empty-art').allTextContents();
+    if (aboArt.length && aboArt.some(t => t !== 'Kein Vorschaubild')) problems.push('Abos ohne Bild: Titel doppelt (K3)');
     // 3. Internet Archive – einzelne Uploads
     await page.evaluate(() => window.atlasShowView('portals'));
     await page.locator('.platform-tab[data-platform="archive"]').click();
@@ -112,6 +137,14 @@ const ARCHIVE_WORKS = {total: 2, auto: true, summary: {uploads: 7, works: 2, rec
     await shot('3-internet-archive-uploads', '.portal-browser');
     // Karte Variante A: gleiche Höhe in einer Zeile, „Entfernen“ der Merkliste ruft watch-mark, Prüfen öffnet die Karte über die Zeile
     const shells = await page.locator('#portal-items .atlas-uc-shell').count();
+    if (shells) {
+      const rights = await page.locator('#portal-items .atlas-uc-shell').first().locator('.portal-rights').textContent();
+      if (!/Lizenzangabe des Uploaders, nicht geprüft/.test(rights || '')) problems.push('K4: Lizenzvorbehalt nicht sichtbar');
+      const arts = await page.locator('#portal-items .atlas-uc-empty-art').allTextContents();
+      if (arts.some(t => t !== 'Kein Cover')) problems.push('K6: ' + arts.join(', '));
+      const sr = await page.locator('#portal-items a.atlas-uc-ico .atlas-uc-sr').count();
+      if (!sr) problems.push('K5: ↗ ohne Text für Bildschirmleser');
+    }
     if (shells && shells !== 3) problems.push('Internet Archive: ' + shells + ' von 3 Karten Variante A');
     if (shells) {
       await page.route(/\/api\/portal-archive-detail/, r => r.fulfill(json({detail: {files: [], title: 'Nosferatu'}, probes: {}})));
@@ -128,6 +161,7 @@ const ARCHIVE_WORKS = {total: 2, auto: true, summary: {uploads: 7, works: 2, rec
     await page.waitForFunction(() => /Werke/.test(document.getElementById('portal-total')?.textContent || ''), null, { timeout: 15000 });
     await page.waitForTimeout(400);
     const workCount = await page.locator('#portal-items article').count();
+    if (await page.locator('#portal-items .atlas-uc-shell .atlas-uc-state').count()) problems.push('K7: Werke mit doppelter Zustandsplakette');
     if (workCount !== 2) problems.push('Werke: ' + workCount + ' statt 2 Einträge');
     await shot('4-werkkatalog-archive', '.portal-browser');
   } catch (e) {

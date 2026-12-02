@@ -1,3 +1,11 @@
+## 0.6.276 – Mac-Befund 0.6.275 (B1, K1–K7), Einlesen, Schutzfall Informationssender, Aufräumen; auf 0.6.275
+- B1: lokal.runtime_hint – mit NFO-Kennung „andere Schnittfassung oder falsche NFO-Kennung? Bitte prüfen“ (Schnittfassung und falsche NFO tragen beide dieselbe Kennung wie die führende Fassung, siehe 101 Dalmatiner), ohne Kennung „möglicherweise eine andere Schnittfassung“.
+- K1: Weiterschauen/Merkliste zählt die Spalten des Rasters (grid-template-columns), zeichnet bei Wechsel der Kartengröße neu. K2: leere Bildfläche als .atlas-uc-art-empty (auch Katalogkarte), im hellen Design hell. K3/K6: ohne Bild „Kein Cover“/„Kein Vorschaubild“ statt Titel/Anbieter. K4: Lizenzvorbehalt sichtbar im Kartenkörper. K5: ↗ mit Text für Bildschirmleser. K7: Werke ohne zweite Zustandsplakette.
+- Lokal: _nfo_stamp fragt nur NFO-Dateien ab, die das Auflisten zeigt (keine vergebliche Rückfrage nach movie.nfo/fehlender NFO); lokal_scan meldet walk_seconds/read_seconds. Messwerkzeug werkzeuge/probe_06276_einlesen.py.
+- Katalog: few_sibling_genres breitet bei Reihen nur auf PHOENIX/ZDFinfo/tagesschau24 keine Erzählgenres aus; few_fiction_info_undo nimmt solche nachgetragenen (Quelle „Reihe (einhellig, nachgetragen)“) zurück, andere Genres bleiben (Schutzfall „Alles, was Recht ist“, BEFUND-06264). Probe werkzeuge/probe_06276_infosender.py; Panorama-Probe probe_06276_panorama.py (nur lesen).
+- Aufräumen (Code-Review F7): totes Detailfenster #media-detail mit openDetail/renderDetailExtras/renderPlaySlot/renderRatings entfernt (keine Aufrufer).
+- Tests: tests/test_v06276.py, cards_unify.cjs (K1–K7).
+
 ## 0.6.275 – Karten vereinheitlicht (Code-Review 0.6.252 U1), Laufzeit-Hinweis neutral; auf 0.6.274
 - web/unified_catalog.js: AtlasCards.shell/icon – Kartenhülle Variante A (Bild, Anbieterzeile, Titel, Angaben, Kennzeichen, Beschreibung, Zustandszeile, Zusatzbereich, Hauptknopf + Symbolknöpfe) für Ansichten ohne Katalogzeile; makeCard unverändert.
 - Weiterschauen/Merkliste (watchlist.js): Karten mit Fortschritt am Bild und in der Zustandszeile, ▶ Fortsetzen/Öffnen, ⓘ, ✕; eine Zeile, „Alle n anzeigen“ (kein Querscrollen).

@@ -37,7 +37,7 @@
     let bar = null;
     if (v.progress > 0 && !v.done) { bar = make('span', undefined, 'atlas-uc-bar'); const f = make('i'); f.style.width = Math.round(Math.min(1, v.progress) * 100) + '%'; bar.append(f); }
     return C.shell({
-      poster: v.poster ? image(v.job) : '', wide: true, empty: (v.title || '?').slice(0, 60), onOpen: () => play(v), cls: v.done ? 'is-done' : '',
+      poster: v.poster ? image(v.job) : '', wide: true, empty: 'Kein Vorschaubild', onOpen: () => play(v), cls: v.done ? 'is-done' : '',
       corner: [v.new ? make('span', 'NEU', 'atlas-uc-new') : null, v.duration ? make('span', clock(v.duration), 'atlas-uc-time') : null, bar],
       source: 'YouTube · ' + (ch?.name || 'Abo'), title: v.title,
       meta: [day(v.published), v.duration ? clock(v.duration) : ''].filter(Boolean).join(' · '),

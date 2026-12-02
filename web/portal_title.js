@@ -132,7 +132,7 @@
       const row = make('div', undefined, 'portal-title-job lokal-version' + (v.id === m.id ? ' current' : ''));
       const text = make('span', v.label + (v.duration ? ' · ' + mins(v.duration) : '')); text.title = v.file || '';
       if (v.file) text.append(make('small', v.file, 'muted lokal-file'));     // 0.6.212: Dateiname je Fassung
-      if (v.runtime_off) text.append(make('small', v.runtime_off === 'nfo' ? '⚠ Laufzeit weicht deutlich ab – NFO-Kennung prüfen' : '⚠ Laufzeit weicht deutlich ab, möglicherweise andere Schnittfassung', 'lokal-runtime-hint'));
+      if (v.runtime_off) text.append(make('small', v.runtime_off === 'nfo' ? '⚠ Laufzeit weicht deutlich ab – andere Fassung oder falsche NFO-Kennung' : '⚠ Laufzeit weicht deutlich ab, möglicherweise andere Schnittfassung', 'lokal-runtime-hint'));
       const b = button(v.id === m.id ? '▶ Abspielen' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '', () => play({...m, id: v.id}, label));
       b.disabled = !v.playable; if (!v.playable) b.title = 'Freigabe gerade nicht erreichbar';
       row.append(text, b); list.append(row);
