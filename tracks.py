@@ -24,7 +24,6 @@ Nothing is decoded or circumvented: these are the provider's own text files. Sta
 from __future__ import annotations
 
 import html
-import json
 import re
 import subprocess
 import threading

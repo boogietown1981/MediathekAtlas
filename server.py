@@ -1,4 +1,4 @@
-import subprocess,sys,tempfile,types,platform
+import subprocess,sys,tempfile,types
 import json, os, secrets, signal, socketserver, sqlite3, threading, time, webbrowser, urllib.parse, hashlib, re
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler

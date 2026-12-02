@@ -1,7 +1,6 @@
 """Interruptible catalogue refresh and rate-limited metadata queue."""
 import hashlib,json,random,time,threading,secrets,sqlite3
 from collections import deque
-import platform
 from pathlib import Path
 import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts,version
 
