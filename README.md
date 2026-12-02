@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.274
+# MediathekAtlas · 0.6.275
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.275: Eine Kartenform überall
+Weiterschauen, Merkliste, YouTube-Abos, Internet Archive und die Werke bei Archive.org zeigen dieselbe Karte wie der Katalog: Bild, Anbieter, Titel, Angaben, eine Zustandszeile und Knöpfe an derselben Stelle. Weiterschauen und Merkliste zeigen eine Zeile und „Alle n anzeigen“ statt Querscrollen. Der Laufzeit-Hinweis bei Dateien ohne eigene NFO-Kennung sagt jetzt „möglicherweise andere Schnittfassung“.
 
 ## Neu in 0.6.274: Pausen merken, ehrliche Hinweise
 Drosselt Wikidata, merkt sich MediathekAtlas die Pause auch über einen Neustart. „Miniserie“ und „Seifenoper“ sind Sendeformen und werden nicht mehr als Genre eines Films übernommen. Hat eine Fassung derselben NFO-Kennung eine deutlich andere Laufzeit (z. B. 79 statt 103 min), zeigt die Kachel „⚠“ und die Titelseite einen Hinweis „NFO-Kennung prüfen“ – geändert wird nichts.

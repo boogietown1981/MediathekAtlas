@@ -1,3 +1,12 @@
+## 0.6.275 – Karten vereinheitlicht (Code-Review 0.6.252 U1), Laufzeit-Hinweis neutral; auf 0.6.274
+- web/unified_catalog.js: AtlasCards.shell/icon – Kartenhülle Variante A (Bild, Anbieterzeile, Titel, Angaben, Kennzeichen, Beschreibung, Zustandszeile, Zusatzbereich, Hauptknopf + Symbolknöpfe) für Ansichten ohne Katalogzeile; makeCard unverändert.
+- Weiterschauen/Merkliste (watchlist.js): Karten mit Fortschritt am Bild und in der Zustandszeile, ▶ Fortsetzen/Öffnen, ⓘ, ✕; eine Zeile, „Alle n anzeigen“ (kein Querscrollen).
+- YouTube-Abos (abo_shelf.js): Videos als Karte (16:9, NEU, Dauer, Fortschritt, Zustand Neu/Gesehen/x % gesehen).
+- Internet Archive (app.js portalItemCard) und Werke (portalWorkCard): Karte mit allen bisherigen Angaben (Erkennung, Lizenz, Rechte, möglicher Katalogeintrag) im Zusatzbereich; „Fassungen prüfen“ öffnet die Karte über die ganze Zeile. Alte Darstellung bleibt Rückfall, falls unified_catalog.js fehlt.
+- CSS: Variante-A-Regeln gelten auch in #atlas-watch; .atlas-uc-grid auch im Dashboard-Inhalt.
+- Mac-Befund 0.6.274: Laufzeit-Hinweis ohne eigene NFO-Kennung der abweichenden Datei neutral („möglicherweise eine andere Schnittfassung“), je Fassung runtime_off 'nfo'/'cut'.
+- Tests: tests/browser/cards_unify.cjs (Vorher/Nachher-Bilder, Zahl der Karten, Prüfen öffnet die Karte), test_v06274 erweitert.
+
 ## 0.6.274 – Mängel aus BEFUND-06273 (W1, Sendeformen, Laufzeit-Hinweis); auf 0.6.273
 - W1: Service.wikidata_pause_until ist eine Eigenschaft mit Speicher in catalog_state („wikidata_pause_until“); Knopf und Hintergrundlauf lesen dieselbe Pause, sie übersteht einen Neustart (höchstens 1 Tag ab jetzt, falls die Uhr verstellt war). backfill_wikidata_genres prüft die Pause vor jedem Stapel (ein paralleler Lauf, der inzwischen 429 bekam, stoppt den anderen).
 - Film/Folge: catalog.FILM_EPISODE_FORMATS („Miniserie“, „Seifenoper“) gehen nicht auf den Film über; trägt die Folge nur Sendeformen, bleibt der Film ohne Genre. film_episode_formats_undo nimmt von 0.6.273 übertragene Sendeformen nur bei Werken mit Quelle „Folge derselben Sendung“ zurück.

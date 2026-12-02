@@ -119,8 +119,20 @@ class RuntimeHint(unittest.TestCase):
         self.assertEqual(len(t['versions']), 3)                       # Kachel unverändert
         self.assertIn('79 min statt 103 min', t['runtime_hint'])
         self.assertIn('ändert nichts', t['runtime_hint'])
-        self.assertEqual([v['id'] for v in t['versions'] if v.get('runtime_off')], [rows[2]['id']])
+        self.assertIn('NFO-Kennung', t['runtime_hint'])
+        self.assertEqual([(v['id'], v['runtime_off']) for v in t['versions'] if v.get('runtime_off')], [(rows[2]['id'], 'nfo')])
         self.assertEqual({r['imdb_id'] for r in rows}, {'tt0115433'})   # Kennung unverändert
+
+    def test_without_own_nfo_id_neutral(self):
+        # Mac-Befund 0.6.274: Shining 120/144 – die abweichende Datei hat keine eigene NFO-Kennung
+        rows = [self.row(1, '/m/X (1980)/X (1980) 1080p.mkv', minutes=144),
+                self.row(2, '/m/X (1980)/X (1980) 720p.mkv', minutes=120, nfo=False)]
+        rows[1]['tmdb_id'] = ''
+        t = [r for r in lokal.group_versions(rows) if r.get('runtime_hint')]
+        self.assertEqual(len(t), 1)
+        self.assertIn('andere Schnittfassung', t[0]['runtime_hint'])
+        self.assertNotIn('NFO-Kennung', t[0]['runtime_hint'])
+        self.assertEqual({v.get('runtime_off') for v in t[0]['versions']}, {None, 'cut'})
 
     def test_small_differences_and_editions_quiet(self):
         rows = [self.row(1, '/m/X (1980)/X (1980) 1080p.mkv', minutes=124),

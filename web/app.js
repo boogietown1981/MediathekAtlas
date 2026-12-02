@@ -802,7 +802,39 @@ function portalPageUrl(item){
   return '';
 }
 function portalLabel(source){return source==='internet_archive'?'Internet Archive':source==='netzkino'?'Netzkino':source;}
+// 0.6.275 (Code-Review 0.6.252 U1): Internet Archive und Werke als Katalogkarte Variante A (AtlasCards.shell); alle Angaben
+// (Erkennung, Lizenz, Rechte, Prüfung der Fassungen) stehen im Kartenkörper, die Detailprüfung öffnet die Karte über die ganze Zeile
+function portalShellItem(item){
+  const C=window.AtlasCards,work=item.work||null,target=portalPageUrl(item),archive=item.source==='internet_archive';
+  const extra=el('div',undefined,'atlas-uc-extra');
+  if(work)extra.append(portalWorkLine(work,!portalWork));
+  if(item.local_work_id)extra.append(el('small','Möglicher Eintrag im Hauptkatalog (gleicher Titel und Jahr). Keine automatische Zusammenführung.','portal-match'));
+  if(item.license_url)extra.append(el('small','Gemeldete Lizenz: '+item.license_url,'portal-licence'));
+  if(item.rights)extra.append(el('small','Rechtehinweis: '+item.rights.slice(0,240),'portal-licence'));
+  let card;
+  const holder=el('div',undefined,'portal-archive-detail');
+  const inspect=()=>busy(card.querySelector('.atlas-uc-main'),async()=>{
+    const state=await api('portal-archive-detail?'+new URLSearchParams({id:item.id}));
+    let detail=state.detail;
+    if(!detail)detail=(await api('portal-archive-inspect',{id:item.id})).detail;
+    card.classList.add('atlas-uc-expanded');
+    showArchiveManifest(holder,detail,state.probes||{},item.id);
+  }).then(()=>{if(card.classList.contains('atlas-uc-expanded'))card.querySelector('.atlas-uc-main').textContent='Details erneut öffnen';});   // busy() setzt den Text zurück
+  if(archive)extra.append(holder);
+  const kind=work?(work.kind==='series'?'Serie':'Film'):'';
+  card=C.shell({poster:work?.poster||'',empty:portalLabel(item.source),source:portalLabel(item.source),title:item.title,
+    meta:[item.year,kind].filter(Boolean).join(' · '),
+    badges:typeof work?.rating==='number'?[el('span','★ '+work.rating.toLocaleString('de-DE'),'atlas-uc-lang')]:[],
+    description:item.description||'',
+    status:archive?{text:'⬇ Nach Prüfung ladbar',title:'Download über „Fassungen, Folgen und Sprachen prüfen“ · Lizenzangabe des Uploaders, nicht geprüft'}
+      :{text:'↗ Nur Originalseite · kein Download',title:'Nur Originalseite · Rechte und Verfügbarkeit nicht geprüft · kein Download'},
+    extra,
+    main:archive?{label:'Fassungen prüfen',title:'Fassungen, Folgen und Sprachen prüfen',onClick:inspect}:target?{label:'↗ Originalseite',href:target,title:'Originalseite beim Anbieter öffnen'}:null,
+    icons:archive&&target?[(()=>{const a=el('a',undefined,'atlas-uc-ico');a.href=target;a.target='_blank';a.rel='noopener noreferrer';a.title='Originalseite beim Anbieter öffnen';a.setAttribute('aria-label',a.title);a.append(el('span','↗','atlas-uc-ico-sign'));return a;})()]:[]});
+  return card;
+}
 function portalItemCard(item){
+  if(window.AtlasCards?.shell)return portalShellItem(item);
   const card=el('article',undefined,'portal-result'),h=el('h4',item.title);
   card.append(h);
   const detail=el('p',(item.year?item.year+' · ':'')+portalLabel(item.source),'muted');
@@ -1390,13 +1422,24 @@ function portalWorkLine(work,withUploads){
   return box;
 }
 function portalWorkCard(work){
+  const showUploads=()=>{portalWork={id:work.group,title:work.title};portalOffset=0;$('portal-view').value='uploads';$('portal-source').value='internet_archive';$('portal-language').value='all';$('portal-filter').value='';loadPortals();};
+  if(window.AtlasCards?.shell){   // 0.6.275: Katalogkarte Variante A
+    const extra=el('div',undefined,'atlas-uc-extra');
+    if((work.titles||[]).length>1)extra.append(el('small','Schreibweisen: '+work.titles.join(' · '),'muted'));
+    extra.append(portalWorkLine(work,false));
+    return window.AtlasCards.shell({poster:work.poster||'',empty:'Internet Archive',source:'Internet Archive · Werk',title:work.title,onOpen:showUploads,
+      meta:[work.year,work.kind==='series'?'Serie':'Film',work.uploads+(work.uploads===1?' Upload':' Uploads')].filter(Boolean).join(' · '),
+      badges:typeof work.rating==='number'?[el('span','★ '+work.rating.toLocaleString('de-DE'),'atlas-uc-lang')]:[],
+      status:{text:portalWorkStatus(work),tone:work.reference||work.anilist?'ok':''},extra,
+      main:{label:work.uploads===1?'Upload zeigen':'Alle '+work.uploads+' Uploads zeigen',onClick:showUploads}});
+  }
   const card=el('article',undefined,'portal-result');
   card.append(el('h4',work.title+(work.year?' ('+work.year+')':'')));
   card.append(el('p',(work.kind==='series'?'Serie':'Film')+' · '+work.uploads+(work.uploads===1?' Upload':' Uploads')+' bei Archive.org','muted'));
   if((work.titles||[]).length>1)card.append(el('small','Schreibweisen: '+work.titles.join(' · '),'muted'));
   card.append(portalWorkLine(work,false));
   const open=el('button',work.uploads===1?'Upload zeigen':'Alle '+work.uploads+' Uploads zeigen','primary');open.type='button';
-  open.onclick=()=>{portalWork={id:work.group,title:work.title};portalOffset=0;$('portal-view').value='uploads';$('portal-source').value='internet_archive';$('portal-language').value='all';$('portal-filter').value='';loadPortals();};
+  open.onclick=showUploads;
   card.append(open);
   return card;
 }
@@ -1414,7 +1457,7 @@ async function loadPortalWorks(){
   $('portal-total').textContent='('+countLabel(result.total)+' Werke)';
   $('portal-status').textContent='Internet Archive · '+countLabel(sum.uploads)+' Uploads in '+countLabel(sum.works)+' Werken · '+countLabel(sum.recognised)+' erkannt'+
     (sum.year_repaired?' · '+countLabel(sum.year_repaired)+' mit berichtigtem Jahr':'')+(sum.works>sum.checked?' · '+countLabel(sum.works-sum.checked)+' noch zu prüfen'+(result.auto?' (läuft im Hintergrund)':' (automatischer Abgleich ist ausgeschaltet)'):'');
-  const host=$('portal-items');host.replaceChildren();
+  const host=$('portal-items');host.replaceChildren();host.classList.toggle('atlas-uc-grid',!!window.AtlasCards?.shell);
   if(!result.items.length)host.append(el('p','Noch keine Werke. Oben nach Archivfilmen suchen; gespeicherte Uploads werden hier zu Werken zusammengefasst.','muted'));
   else for(const work of result.items)host.append(portalWorkCard(work));
   $('portal-prev').disabled=portalOffset<=0;
@@ -1437,7 +1480,7 @@ async function loadPortals(){
     $('portal-total').textContent='('+countLabel(result.total)+')';
     const parts=state.sources.map(s=>s.name+': '+countLabel(s.items));
     $('portal-status').textContent='Gespeicherte Angebote · '+parts.join(' · ');
-    const host=$('portal-items');host.replaceChildren();
+    const host=$('portal-items');host.replaceChildren();host.classList.toggle('atlas-uc-grid',!!window.AtlasCards?.shell);
     if(!result.items.length){
       host.append(el('p','Noch keine gespeicherten Filmverweise. Oben nach Archivfilmen suchen oder einen Netzkino-Filmlink hinzufügen.','muted'));
     } else for(const item of result.items)host.append(portalItemCard(item));

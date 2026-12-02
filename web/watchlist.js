@@ -136,6 +136,40 @@
     return card;
   }
 
+  // 0.6.275 (Code-Review 0.6.252 U1): dieselbe Karte wie im Katalog (AtlasCards.shell, Variante A); tile() bleibt Rückfall,
+  // falls unified_catalog.js nicht geladen ist
+  function forget(entry, mode, b) {
+    b.disabled = true;
+    const run = mode === 'continue'
+      ? async () => { await window.api('watch-forget', {key: entry.key}); try { localStorage.removeItem('atlas-play:' + entry.key); } catch {} await load(); }
+      : () => setMark(entry.key, {favorite: false}, null);
+    Promise.resolve().then(run).catch(e => { window.notice?.(e.message, 'error'); b.disabled = false; });
+  }
+  function card(entry, mode) {
+    const C = window.AtlasCards;
+    if (!C?.shell) return tile(entry, mode);
+    const cont = mode === 'continue';
+    const share = cont && entry.duration ? Math.min(100, Math.round(entry.pos / entry.duration * 100)) : 0;
+    let bar = null;
+    if (cont) {
+      bar = el('span', undefined, 'atlas-uc-bar'); const fill = el('i'); fill.style.width = share + '%'; bar.append(fill);
+      bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(share));
+    }
+    return C.shell({
+      poster: posterOkay(entry.poster) ? entry.poster : '', empty: (entry.title || '?').slice(0, 40), onOpen: () => openEntry(entry), corner: [bar],
+      source: SOURCE_LABEL[entry.source] || entry.source || '', title: entry.title,
+      meta: [KIND_LABEL[entry.kind], entry.year].filter(Boolean).join(' · '),
+      status: cont ? {text: '▶ ' + fmt(entry.pos) + (entry.duration ? ' von ' + fmt(entry.duration) : '') + ' gesehen', tone: 'busy', fill: share} : null,
+      main: cont ? {label: '▶ Fortsetzen', play: true, onClick: () => resume(entry)} : {label: 'Öffnen', onClick: () => openEntry(entry)},
+      icons: [cont ? C.icon('ⓘ', 'Details', () => openEntry(entry)) : null,
+              C.icon('✕', cont ? 'Aus „Weiterschauen“ entfernen; der Titel selbst bleibt' : 'Von der Merkliste nehmen', (ev, b) => forget(entry, mode, b))]});
+  }
+  // Eine Zeile Karten, der Rest hinter „Alle n anzeigen“ (kein Querscrollen; Björn 1.12. zur Kinderecke)
+  const expanded = {continue: false, marked: false};
+  function columns(row) {
+    const width = row.clientWidth || row.parentElement?.clientWidth || 0;
+    return width ? Math.max(1, Math.floor((width + 15) / 250)) : 6;
+  }
   function host() {
     let box = $('atlas-watch');
     if (box) return box;
@@ -147,7 +181,7 @@
       let open = id === 'continue';
       try { const saved = localStorage.getItem('atlas-watch-open:' + id); if (saved !== null) open = saved === '1'; } catch {}
       group.open = open;
-      group.addEventListener('toggle', () => { try { localStorage.setItem('atlas-watch-open:' + id, group.open ? '1' : '0'); } catch {} });
+      group.addEventListener('toggle', () => { try { localStorage.setItem('atlas-watch-open:' + id, group.open ? '1' : '0'); } catch {} if (group.open) render(); });
       const summary = el('summary'); summary.append(el('strong', label), el('span', '', 'atlas-watch-count'));
       group.append(summary, el('div', undefined, 'atlas-watch-row'));
       box.append(group);
@@ -163,7 +197,17 @@
       const group = $('atlas-watch-' + id), rows = state[id] || [];
       group.hidden = !rows.length; any = any || rows.length > 0;
       group.querySelector('.atlas-watch-count').textContent = rows.length ? String(rows.length) : '';
-      group.querySelector('.atlas-watch-row').replaceChildren(...rows.map(r => tile(r, id)));
+      const row = group.querySelector('.atlas-watch-row'), shell = !!window.AtlasCards?.shell;
+      row.classList.toggle('atlas-uc-grid', shell);
+      const limit = shell && !expanded[id] ? columns(row) : rows.length;
+      row.replaceChildren(...rows.slice(0, limit).map(r => card(r, id)));
+      let more = group.querySelector('.atlas-uc-more-row');
+      if (shell && rows.length > columns(row)) {
+        if (!more) { more = el('div', undefined, 'atlas-uc-more-row'); group.append(more); }
+        const b = el('button', expanded[id] ? 'Weniger anzeigen' : 'Alle ' + rows.length + ' anzeigen'); b.type = 'button';
+        b.onclick = () => { expanded[id] = !expanded[id]; render(); };
+        more.replaceChildren(b);
+      } else if (more) more.remove();
     }
     box.hidden = !any;
   }
@@ -175,6 +219,8 @@
     try { window.AtlasPlayerSync?.(state.progress); } catch (e) { console.warn(e); }
     render(); repaintButtons(); repaintProgress();
   }
+  let resized = 0;
+  window.addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if ($('atlas-watch') && !$('atlas-watch').hidden) render(); }, 250); });
   // The player reports every ten seconds; one reload shortly after the last report is enough.
   function changed() { clearTimeout(timer); timer = setTimeout(() => load(), 1500); }
 

@@ -1265,10 +1265,13 @@ def runtime_hint(cluster):
     if not off:
         return None
     mins = sorted({round(r['duration'] / 60) for r in off})
-    return {'ids': {r['id'] for r in off},
-            'text': 'Laufzeit %s statt %d min – vielleicht ein anderer Film mit falscher NFO-Kennung. Bitte prüfen; '
-                    'MediathekAtlas ändert nichts.' % ('/'.join('%d' % m for m in mins) + ' min' if len(mins) > 1 else '%d min' % mins[0],
-                                                       round(lead / 60))}
+    # 0.6.275 (Mac-Befund 0.6.274, Shining 120/144 ohne NFO-Kennung): ohne eigene NFO-Kennung neutral (andere Schnittfassung)
+    nfo = {r['id'] for r in off if r.get('imdb_id') or r.get('tmdb_id')}
+    reason = ('vielleicht ein anderer Film mit falscher NFO-Kennung. Bitte prüfen' if nfo
+              else 'möglicherweise eine andere Schnittfassung')
+    return {'ids': {r['id'] for r in off}, 'nfo': nfo,
+            'text': 'Laufzeit %s statt %d min – %s; MediathekAtlas ändert nichts.' % (
+                '/'.join('%d' % m for m in mins) + ' min' if len(mins) > 1 else '%d min' % mins[0], round(lead / 60), reason)}
 
 
 def group_versions(rows):
@@ -1380,7 +1383,7 @@ def group_versions(rows):
                 main['runtime_hint'] = hint['text']
                 for v in main['versions']:
                     if v['id'] in hint['ids']:
-                        v['runtime_off'] = True
+                        v['runtime_off'] = 'nfo' if v['id'] in hint['nfo'] else 'cut'
             # 0.6.188 (Mac-Prüfung 0.6.187: Narnia ohne FSK, weil nur eine Nebenfassung eine NFO-Freigabe hatte): dieselbe
             # Kachel übernimmt Freigabe (die strengste deutsche) und Cover aus den anderen Fassungen
             if main.get('fsk') is None:

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.275 – Karten vereinheitlicht (2. Dezember 2026)
+- Cloud: cards_unify.cjs (vier Ansichten, Bilder berichte/karten-06275 vorher-/nachher-), catalog_cards.cjs, click_all, lokal_versions/lokal_parts, volle Suite, Node-Tests.
+- Mac: echte Merkliste/Weiterschauen, YouTube-Abos, Internet Archive an Kopie ansehen (Cover, Fortsetzen, Entfernen, Fassungen prüfen), Kartengröße kompakt/groß; Shining-Hinweis neutral.
+
 ## 0.6.274 – W1, Sendeformen, Laufzeit-Hinweis (2. Dezember 2026)
 - Cloud: test_v06274 (Pause nach Neustart: Knopf und Hintergrundlauf fragen nicht; Deckel 1 Tag; paralleler Lauf stoppt; Miniserie/Seifenoper nicht auf Film, nur-Sendeform → ohne Genre, Rücknahme nur eigener Quelle; 101 Dalmatiner 79/103 min → Hinweis, Kachel unverändert; kleine Unterschiede und Schnittfassungen still), volle Suite, Node-, Klicktests.
 - Mac (Kopie): nach 429 neu starten → keine Wikidata-Anfrage bis zur Uhrzeit; „Unter weißen Segeln“-Filme ohne Miniserie/Seifenoper; 101 Dalmatiner zeigt ⚠ an Kachel und Titelseite; probe_06273_doppel.py unverändert (Kacheln 1.879).
