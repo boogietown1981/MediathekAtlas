@@ -1463,7 +1463,7 @@ class Service:
             # counting it as a check made "4 of 25,700" look like 25,700 failures.
             if outcome!='retry':self.episode_checked+=1
             if outcome=='matched':self.episode_matched+=1
-            elif outcome=='unresolved':self.episode_unresolved+=1
+            elif outcome in ('unresolved','sendung_only','episodes_mismatch'):self.episode_unresolved+=1
             elif outcome=='suspected':self.episode_suspected+=1
             elif outcome=='extra':self.episode_extras+=1
             elif outcome=='retry':self.episode_retried+=1
@@ -1874,6 +1874,9 @@ class Service:
                 else:
                     outcome='unresolved'
                     delay=7*86400 if sender_budget else 30*86400
+                    # 0.6.279: nach 3 Versuchen ruhen statt kreisen („Sendung erkannt, keine DB-Folge“ / „Folgen passen nicht“)
+                    rest=None if sender_budget else catalog.episode_rest(c,selected_id,row['show_key'],enriched,imdb_without_episodes)
+                    if rest:outcome,delay=rest
                 c.execute("""UPDATE episode_queue SET attempts=attempts+1,
                     last_outcome=?,next_try=?,updated=? WHERE work_id=?""",
                     (outcome,time.time()+delay,time.time(),selected_id))
@@ -1882,10 +1885,10 @@ class Service:
                     self.classify_sibling_editions(c,row['show_key'],m,selected_id,allow_editions=imdb_without_episodes)
                 elif outcome=='segment':
                     self.classify_sibling_editions(c,row['show_key'],m,selected_id,allow_editions=False,clip_sendung=True)
-                if outcome=='unresolved':
+                if outcome in ('unresolved',*catalog.EPISODE_REST_OUTCOMES):
                     self.after_commit(lambda:self.sample_unresolved(m,source,evidence))
                     self.mesh_episode_publish(c,selected_id,time.time()+delay,archive.updated,config.get('sender_direct_lookup',False))
-                if outcome=='unresolved' and imdb_without_episodes:
+                if outcome in ('unresolved',*catalog.EPISODE_REST_OUTCOMES) and imdb_without_episodes:
                     # 0.6.113: siblings 0.6.88 filed as Folge of this suggested Sendung become its contributions, even when
                     # the work searched here does not carry the marker (before, they were parked for 30 days with the rest).
                     siblings=catalog.refile_sendung_suggestions(c,row['show_key'],m.get('provider'),m.get('reference_id')) if not imdb_error and not sender_candidate else 0

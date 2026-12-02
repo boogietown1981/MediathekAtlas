@@ -2191,7 +2191,7 @@ def editions_waiting(c,limit=5000,after='',refs=()):
     rows=c.execute("""SELECT q.work_id,w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=q.work_id AND o.active=1
             ORDER BY o.rank DESC LIMIT 1) payload
         FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.work_id>? AND q.last_outcome='unresolved' ORDER BY q.work_id LIMIT ?""",(after,limit)).fetchall()
+        WHERE q.work_id>? AND q.last_outcome IN ('unresolved','episodes_mismatch','sendung_only') ORDER BY q.work_id LIMIT ?""",(after,limit)).fetchall()
     out=[]
     for row in rows:
         if not row[2]:continue
@@ -2277,7 +2277,7 @@ def parked_refilable(c,limit=2000,after=''):
     rows=c.execute("""SELECT q.work_id,w.meta,w.show_key,(SELECT o.payload FROM offers o WHERE o.work_id=q.work_id
             AND o.active=1 ORDER BY o.rank DESC LIMIT 1) payload
         FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.work_id>? AND q.last_outcome IN ('unresolved','no_imdb_episodes') AND q.next_try>?
+        WHERE q.work_id>? AND q.last_outcome IN ('unresolved','no_imdb_episodes','episodes_mismatch','sendung_only') AND q.next_try>?
           AND w.state='identified' ORDER BY q.work_id LIMIT ?""",(after,time.time(),limit)).fetchall()
     out=[];sendung={};clips={}
     for wid,raw,show,payload in rows:
@@ -2294,7 +2294,7 @@ def parked_refilable(c,limit=2000,after=''):
 def unresolved_imdb_series(c):
     """0.6.75: IMDb series IDs of queue entries without a result (read only, one pass over the queue)."""
     return [r[0] for r in c.execute("""SELECT DISTINCT json_extract(w.meta,'$.reference_id') FROM episode_queue q
-        JOIN works w ON w.id=q.work_id WHERE q.last_outcome='unresolved'
+        JOIN works w ON w.id=q.work_id WHERE q.last_outcome IN ('unresolved','episodes_mismatch')
         AND json_extract(w.meta,'$.provider')='IMDb Offline' AND json_extract(w.meta,'$.reference_id') LIKE 'tt%'""")]
 
 def reset_identity(c,row,source,reason):
@@ -6560,6 +6560,47 @@ def heal_derived_kids_v06106(c,event=None):
 ARCHIVE_RECHECK_SPREAD=3*86400
 ARCHIVE_RECHECK_OUTCOMES=('unresolved','unresolved_remote')
 
+# 0.6.279 (Probe Folgen-Warteschlange 2.12.: 122.407 Einträge, 78.372 kreisen ab 3 Versuchen in 2.733 Sendungen, weil „ohne
+# Treffer“ nur neu eingeplant wird und jede Woche mit dem neuen IMDb-Archiv wiederkommt). Zwei Ruhezustände der Warteschlange –
+# das Werk selbst bleibt unverändert erkannt (Sendung erkannt, Folge NICHT bestätigt, episode_verified bleibt 0):
+#  'sendung_only'       Sendung erkannt, keine Datenbank-Folge: nach EPISODE_REST_ATTEMPTS Versuchen, wenn die Reihe nur eine
+#                       Senderkennung (ARD/ZDF Mediathek) hat oder das IMDb-Archiv für sie keine Folgen führt (Nachrichten,
+#                       Magazine, Talk, Parlament). Ruht EPISODE_FINAL_REST; kommt zurück, sobald das Archiv Folgen der Reihe
+#                       kennt (release_no_episode_siblings) – je Sendung prüft ein Vertreter das bei jedem neuen Archiv.
+#                       Neue Folgen einer Sendung mit ≥ EPISODE_REST_ATTEMPTS ruhenden Geschwistern erben den Zustand nach ihrer
+#                       ersten Suche.
+#  'episodes_mismatch'  Folgen passen nicht: die Datenbank führt Folgen, die Zuordnung scheitert (In aller Freundschaft, Terra X).
+#                       Ruht EPISODE_MISMATCH_REST statt jede Woche wiederzukommen; wird gezählt, damit die Lücke sichtbar bleibt.
+EPISODE_REST_ATTEMPTS=3
+EPISODE_FINAL_REST=365*86400
+EPISODE_MISMATCH_REST=90*86400
+EPISODE_REST_OUTCOMES=('sendung_only','episodes_mismatch')
+
+def episode_rest(c,work_id,show_key,meta,imdb_without_episodes):
+    """Ruhezustand für eine Folgensuche ohne Treffer: ('sendung_only'|'episodes_mismatch', Sekunden) oder None (wie bisher
+    'unresolved'). Nur lesen."""
+    row=c.execute('SELECT attempts FROM episode_queue WHERE work_id=?',(work_id,)).fetchone()
+    attempts=(int(row[0]) if row else 0)+1
+    sendung=bool(imdb_without_episodes) or meta.get('provider') in SENDER_PROVIDER_FAMILIES
+    if sendung:
+        if attempts>=EPISODE_REST_ATTEMPTS:return 'sendung_only',EPISODE_FINAL_REST
+        if show_key and meta.get('provider') and meta.get('reference_id'):
+            resting=c.execute("""SELECT COUNT(*) FROM (SELECT 1 FROM episode_queue q JOIN works w ON w.id=q.work_id
+                WHERE q.last_outcome='sendung_only' AND w.show_key=? AND w.id!=? AND json_extract(w.meta,'$.provider')=?
+                AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=? LIMIT ?)""",
+                (show_key,work_id,meta['provider'],str(meta['reference_id']),EPISODE_REST_ATTEMPTS)).fetchone()[0]
+            if resting>=EPISODE_REST_ATTEMPTS:return 'sendung_only',EPISODE_FINAL_REST
+        return None
+    if attempts>=EPISODE_REST_ATTEMPTS:return 'episodes_mismatch',EPISODE_MISMATCH_REST
+    return None
+
+def episode_rest_counts(c):
+    """{'sendung_only': n, 'episodes_mismatch': n} – für Verwaltung und Diagnose."""
+    out={k:0 for k in EPISODE_REST_OUTCOMES}
+    for o,n in c.execute("SELECT last_outcome,COUNT(*) FROM episode_queue WHERE last_outcome IN (?,?) GROUP BY 1",EPISODE_REST_OUTCOMES):
+        out[o]=n
+    return out
+
 def archive_recheck_ids(c,archive_updated,now=None):
     """Queue entries checked against an IMDb archive older than ``archive_updated`` that rest beyond now.
 
@@ -6568,10 +6609,14 @@ def archive_recheck_ids(c,archive_updated,now=None):
     (CatalogService.release_siblings / defer_series_without_episodes). Ordered oldest check first."""
     now=time.time() if now is None else now
     if not archive_updated:return []
+    # 0.6.279: 'sendung_only' wie 'no_imdb_episodes' mit einem Vertreter je Sendung – außer bei Senderkennungen (ARD/ZDF
+    # Mediathek), deren Ruhe hängt nicht am IMDb-Archiv
     rows=c.execute("""SELECT q.work_id,q.last_outcome,w.show_key FROM episode_queue q JOIN works w ON w.id=q.work_id
         WHERE q.updated>0 AND q.updated<? AND q.next_try>?
-          AND q.last_outcome IN ('unresolved','unresolved_remote','no_imdb_episodes')
-        ORDER BY q.updated,q.work_id""",(float(archive_updated),now)).fetchall()
+          AND (q.last_outcome IN ('unresolved','unresolved_remote','no_imdb_episodes') OR q.last_outcome='sendung_only'
+               AND COALESCE(json_extract(w.meta,'$.provider'),'') NOT IN (%s))
+        ORDER BY q.updated,q.work_id"""%','.join('?'*len(SENDER_PROVIDER_FAMILIES)),
+        (float(archive_updated),now,*SENDER_PROVIDER_FAMILIES)).fetchall()
     shows={r['show_key'] for r in rows if r['last_outcome'] in ARCHIVE_RECHECK_OUTCOMES and r['show_key']}
     out=[]
     for r in rows:
@@ -6585,10 +6630,12 @@ def release_no_episode_siblings(c,show_key,provider,reference,now=None,spread=6*
     (spread over ``spread`` seconds). Returns the number released."""
     if not show_key or not provider or not reference:return 0
     now=time.time() if now is None else now
+    # 0.6.279: ruhende 'sendung_only' kommen mit zurück, außer bei Senderkennungen (ihre Ruhe hängt nicht an IMDb-Folgen)
+    outcomes=('no_imdb_episodes',) if provider in SENDER_PROVIDER_FAMILIES else ('no_imdb_episodes','sendung_only')
     ids=[r[0] for r in c.execute("""SELECT q.work_id FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.last_outcome='no_imdb_episodes' AND q.next_try>? AND w.show_key=?
-          AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?""",
-        (now,show_key,provider,str(reference)))]
+        WHERE q.last_outcome IN (%s) AND q.next_try>? AND w.show_key=?
+          AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?"""%','.join('?'*len(outcomes)),
+        (*outcomes,now,show_key,provider,str(reference)))]
     c.executemany('UPDATE episode_queue SET next_try=? WHERE work_id=?',
                   [(now+(i*spread/max(1,len(ids)) if len(ids)>1 else 0),w) for i,w in enumerate(ids)])
     return len(ids)
