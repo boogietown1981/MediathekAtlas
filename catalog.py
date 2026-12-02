@@ -6232,13 +6232,27 @@ FEW_CONTAINER=re.compile(r'(?i)\b(?:trailer|teaser|beitr[aä]ge?|clips?|ausschni
 # Fiktion – läuft eine Reihe nur dort, breitet die Regel „1–2 einhellige Folgen“ keine Erzählgenres aus (andere bleiben)
 FEW_INFO_CHANNELS=frozenset({'phoenix','zdfinfo','tagesschau24'})
 
+# 0.6.277 (BEFUND-06276 P1): ein einzelner fremder Kurzspot (ORF „Information im öffentlichen Interesse“, 1 min) hob den
+# Schutz auf – Angebote unter FEW_INFO_SHORT Sekunden zählen nicht, und es reicht ein Anteil von FEW_INFO_SHARE
+FEW_INFO_SHORT=180
+FEW_INFO_SHARE=0.9
+
 def _show_channels(c,show_key):
-    return {str(ch or '').strip().lower() for (ch,) in c.execute("""SELECT DISTINCT json_extract(o.payload,'$.channel')
-        FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND o.active=1""",(show_key,))}
+    """Angebote je Sender einer Reihe: {sender: [alle, ohne Kurzangebote]}."""
+    out={}
+    for ch,dur in c.execute("""SELECT json_extract(o.payload,'$.channel'),CAST(json_extract(o.payload,'$.duration') AS INTEGER)
+            FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND o.active=1""",(show_key,)):
+        entry=out.setdefault(str(ch or '').strip().lower(),[0,0]);entry[0]+=1
+        if not dur or dur>=FEW_INFO_SHORT:entry[1]+=1
+    return out
 
 def few_info_only(c,show_key):
     chans=_show_channels(c,show_key)
-    return bool(chans) and chans<=FEW_INFO_CHANNELS
+    if not chans:return False
+    col=1 if any(v[1] for v in chans.values()) else 0                 # nur Kurzangebote: dann alle zählen
+    total=sum(v[col] for v in chans.values())
+    info=sum(v[col] for ch,v in chans.items() if ch in FEW_INFO_CHANNELS)
+    return total>0 and info>=FEW_INFO_SHARE*total
 
 def few_fiction_info_undo(c):
     """Nimmt nachgetragene Erzählgenres (Quelle FEW_SOURCE) bei Reihen nur auf Informationssendern zurück; andere Genres

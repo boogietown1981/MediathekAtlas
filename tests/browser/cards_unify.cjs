@@ -102,6 +102,9 @@ const ARCHIVE_WORKS = {total: 2, auto: true, summary: {uploads: 7, works: 2, rec
       await page.waitForTimeout(600);
       const compact = await rowFill();
       if (!(compact.shown > normal.shown && compact.shown === Math.min(12, compact.tracks))) problems.push('kompakt: ' + JSON.stringify({normal, compact}));
+      // 0.6.277 (BEFUND-06276): Statuszeile „… von … gesehen“ in kompakt nicht abgeschnitten
+      const cut = await page.evaluate(() => [...document.querySelectorAll('#atlas-watch .atlas-uc-state')].filter(e => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).length);
+      if (cut) problems.push('kompakt: ' + cut + ' Statuszeilen abgeschnitten');
       await page.evaluate(() => { document.body.dataset.cardSize = 'normal'; });
       await page.waitForTimeout(600);
       // K2: leere Bildfläche im hellen Design hell

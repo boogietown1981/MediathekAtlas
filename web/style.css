@@ -910,6 +910,7 @@ dialog.atlas-offline-choice::backdrop{background:#000a}
 body[data-card-size="compact"] #atlas-source-content #atlas-cross-items,body[data-card-size="compact"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:11px}
 body[data-card-size="compact"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-poster{height:130px}
 body[data-card-size="compact"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-body{min-height:0;padding:10px 11px;gap:7px}
+body[data-card-size="compact"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-card-a .atlas-uc-state{white-space:normal;text-overflow:clip;line-height:1.3;padding:3px 8px}
 body[data-card-size="large"] #atlas-source-content #atlas-cross-items,body[data-card-size="large"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:19px}
 body[data-card-size="large"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-poster{height:260px}
 body[data-card-size="large"] :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-body h3{font-size:17px}

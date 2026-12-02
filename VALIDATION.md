@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.277 – P1 Informationssender, kompakte Statuszeile (2. Dezember 2026)
+- Cloud: test_v06277 (ORF-Kurzspot ignoriert, Rücknahme; drei lange Fremdfolgen heben Schutz auf; 95 % genügt; nur Kurzangebote), test_v06276, cards_unify.cjs (abgeschnittene Zustandszeile, Gegenprobe ohne CSS rot), volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06276_infosender.py erneut (taken_back_works > 0, „Alles, was Recht ist“ ohne Drama/Komödie, die 11 übrigen Reihen unverändert); Weiterschauen kompakt ansehen; probe_06277_mischkacheln.py an Kopie (Zahlen A–D, Kontrollkacheln).
+
 ## 0.6.276 – Mac-Befund 0.6.275, Einlesen, Informationssender (2. Dezember 2026)
 - Cloud: test_v06276, test_v06274, cards_unify.cjs (K1–K7), catalog_cards, click_all, volle Suite, Node-Tests.
 - Mac: Karten-Bilder mit echten Daten (kompakt, hell, Abos ohne Bild, Archive), Shining/Dalmatiner-Text; probe_06276_einlesen.py zweimal (alte/neue NFO-Rückfragen, Zeiten); lokal_scan walk/read_seconds; probe_06276_infosender.py (was zurückgenommen wird); probe_06276_panorama.py.

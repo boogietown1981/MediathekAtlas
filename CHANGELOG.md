@@ -1,3 +1,9 @@
+## 0.6.277 – Mac-Befund 0.6.276 (P1, kompakte Statuszeile), Probe Mischkacheln; auf 0.6.276
+- P1: catalog.few_info_only wertet nach Anteil: Angebote unter FEW_INFO_SHORT (180 s) zählen nicht, Reihe gilt als Informationssender ab FEW_INFO_SHARE (90 %) der übrigen Angebote auf PHOENIX/ZDFinfo/tagesschau24 (nur Kurzangebote: alle zählen). „Alles, was Recht ist“ mit 20 PHOENIX-Folgen und einem ORF-Spot (1 min) ist damit geschützt; few_fiction_info_undo nimmt die nachgetragenen Erzählgenres beim nächsten Genre-Lauf zurück.
+- Karten: in „kompakt“ bricht die Zustandszeile um statt „…“ (Weiterschauen „42:03 von 1:59:08 gesehen“); cards_unify.cjs prüft abgeschnittene Zustandszeilen.
+- P2 Panorama (nur Probe, keine Regel): werkzeuge/probe_06277_mischkacheln.py misst Serienkacheln mit mehreren gleichnamigen Sendungen verschiedener Sendergruppen (Stufen A–D, Kontrollkacheln).
+- Tests: tests/test_v06277.py.
+
 ## 0.6.276 – Mac-Befund 0.6.275 (B1, K1–K7), Einlesen, Schutzfall Informationssender, Aufräumen; auf 0.6.275
 - B1: lokal.runtime_hint – mit NFO-Kennung „andere Schnittfassung oder falsche NFO-Kennung? Bitte prüfen“ (Schnittfassung und falsche NFO tragen beide dieselbe Kennung wie die führende Fassung, siehe 101 Dalmatiner), ohne Kennung „möglicherweise eine andere Schnittfassung“.
 - K1: Weiterschauen/Merkliste zählt die Spalten des Rasters (grid-template-columns), zeichnet bei Wechsel der Kartengröße neu. K2: leere Bildfläche als .atlas-uc-art-empty (auch Katalogkarte), im hellen Design hell. K3/K6: ohne Bild „Kein Cover“/„Kein Vorschaubild“ statt Titel/Anbieter. K4: Lizenzvorbehalt sichtbar im Kartenkörper. K5: ↗ mit Text für Bildschirmleser. K7: Werke ohne zweite Zustandsplakette.

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.276
+# MediathekAtlas · 0.6.277
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.277: Schutz für Informationssender greift
+Ein einzelner kurzer Fremdbeitrag (z. B. ein 1-Minuten-Spot eines anderen Senders) hebt den Schutz für Reihen auf PHOENIX, ZDFinfo und tagesschau24 nicht mehr auf. In der kompakten Kartengröße steht die Fortschrittszeile „… von … gesehen“ wieder vollständig.
 
 ## Neu in 0.6.276: Karten nachgeschärft, schnelleres Einlesen
 „Kompakt“ zeigt bei Weiterschauen eine volle Zeile, leere Bildflächen sind im hellen Design hell, der Lizenzvorbehalt beim Internet Archive steht wieder sichtbar auf der Karte. Das Einlesen lokaler Ordner fragt nicht mehr nach NFO-Dateien, die es nicht gibt. Reihen, die nur bei PHOENIX, ZDFinfo oder tagesschau24 laufen, bekommen keine Fiktionsgenres mehr aus einer einzelnen Zuordnung.
