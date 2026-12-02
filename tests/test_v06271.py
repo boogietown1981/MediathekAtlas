@@ -127,9 +127,33 @@ class GenreNow(Base):
         r = self.service.genre_now(work_ids=[self.billy[1]], wikidata_fetch=broken)
         self.assertEqual(r['outcome'], 'error')
         self.assertIn('Wikidata', r['text'])
-        r = self.service.genre_now(work_ids=[self.billy[1]], wikidata_fetch=lambda p, i: [])   # gezielt trotz Pause
+        # 0.6.272 (Koordinator 2.12.): die Pause gilt auch für den Knopf – weitere Klicks lösen keine Anfrage aus
+        calls = []
+        for _ in range(3):
+            r = self.service.genre_now(work_ids=[self.billy[1]], wikidata_fetch=lambda p, i: calls.append(i) or [])
+            self.assertEqual(r['outcome'], 'error')
+            self.assertIn('nachgeholt', r['text'])
+        self.assertEqual(calls, [])
+        with _db(self.path) as c:
+            self.assertIn('billy kuckuck', catalog.genre_interest(c))             # Warteschlange vorn
+        self.service.wikidata_pause_until = 0
+        r = self.service.genre_now(work_ids=[self.billy[1]], wikidata_fetch=lambda p, i: [])
         self.assertEqual(r['outcome'], 'nothing')
         self.assertIn('ausgeschaltet', r['text'])
+
+    def test_retry_after_respected(self):
+        import email.message
+        import urllib.error
+        headers = email.message.Message();headers['Retry-After'] = '7200'
+
+        def throttled(prop, ids):
+            raise urllib.error.HTTPError('https://query.wikidata.org/sparql', 429, 'Too Many Requests', headers, None)
+        self.settings['fernsehserien'] = False
+        started = time.time()
+        r = self.service.genre_now(shows=['billy kuckuck'], wikidata_fetch=throttled)
+        self.assertEqual(r['outcome'], 'error')
+        self.assertGreaterEqual(self.service.wikidata_pause_until, started + 7200)
+        self.assertLess(self.service.wikidata_pause_until, started + 7300)
 
     def test_nothing_to_do_and_bad_input(self):
         self.assertIn('error', self.service.genre_now(query='ab'))

@@ -2246,8 +2246,8 @@ class Service:
         """Genre/Regie/Drehbuch/Reihe/Wikipedia-Link aus Wikidata für Werke ohne Genre mit TMDB-/IMDb-/Wikidata-Kennung
         (genre_sources). Keine Datenbankverbindung während der Abrufe; ein Stapel, der scheitert, wird nicht gemerkt."""
         import genre_sources
-        # 0.6.271: gezielt (work_ids) auch während der Pause nach 429 – ein einzelner Abruf auf Björns Klick
-        if work_ids is None and time.time()<getattr(self,'wikidata_pause_until',0):return 0
+        # 0.6.272 (Koordinator 2.12.): die Pause nach 429/Fehler gilt auch für den Knopf – kein Abruf, solange Wikidata drosselt
+        if time.time()<getattr(self,'wikidata_pause_until',0):return 0
         with self.db() as c:todo=genre_sources.candidates(c,self.WIKIDATA_GENRE_LIMIT,work_ids=work_ids)
         if not todo:return 0
         fetch=fetch or (lambda prop,ids:genre_sources.fetch(prop,ids,version.VERSION))
@@ -2260,7 +2260,9 @@ class Service:
                 chunk=refs[i:i+genre_sources.BATCH]
                 try:found=genre_sources.parse(fetch(prop,chunk))
                 except Exception as e:
-                    failed+=1;self.wikidata_pause_until=time.time()+3600
+                    # 0.6.272: Retry-After des Dienstes achten (Sekunden), mindestens eine Stunde
+                    after=str(getattr(getattr(e,'headers',None),'get',lambda *_:'')('Retry-After','') or '').strip()
+                    failed+=1;self.wikidata_pause_until=time.time()+max(3600,min(int(after),86400) if after.isdigit() else 0)
                     diagnostics.event('wikidata_genres_unavailable','WARNING',reason=str(e)[:160]);break
                 answers.update(found)
                 for ref in chunk:asked[(prop,ref)]=todo[(prop,ref)]
@@ -2368,9 +2370,12 @@ class Service:
         rest=still()
         if rest:
             paused_before=getattr(self,'wikidata_pause_until',0)
-            try:out['wikidata']=self.backfill_wikidata_genres(fetch=wikidata_fetch,pause=0,work_ids=rest) or 0
-            except Exception as e:errors.append('Wikidata');diagnostics.error('genre_now_wikidata_failed',e)
-            if getattr(self,'wikidata_pause_until',0)!=paused_before:errors.append('Wikidata')   # Abruf scheiterte (z. B. 429)
+            if time.time()<paused_before:
+                errors.append('Wikidata')                                   # drosselt noch: kein Abruf, wird nachgeholt
+            else:
+                try:out['wikidata']=self.backfill_wikidata_genres(fetch=wikidata_fetch,pause=0,work_ids=rest) or 0
+                except Exception as e:errors.append('Wikidata');diagnostics.error('genre_now_wikidata_failed',e)
+                if getattr(self,'wikidata_pause_until',0)!=paused_before:errors.append('Wikidata')   # Abruf scheiterte (z. B. 429)
             rest=still()
         rest_shows=[]
         if rest:
@@ -2391,9 +2396,18 @@ class Service:
                 try:hook()
                 except Exception as e:diagnostics.error('after_genres_hook_failed',e)
         errors=sorted(set(errors))
+        if rest and errors:
+            # nicht erreichbare Quelle: die Reihe kommt in der Warteschlange nach vorn und wird nach der Pause nachgeholt
+            try:
+                with self.db() as c:
+                    for key in (rest_shows or [None]):catalog.genre_interest_add(c,key or '',None if key else rest[0])
+            except Exception as e:diagnostics.error('genre_now_interest_failed',e)
         if gained and not rest:out.update(outcome='all',text='Genre gefunden für %d %s.'%(gained,'Werk' if gained==1 else 'Werke'))
         elif gained:out.update(outcome='some',text='Genre gefunden für %d von %d Werken; %d bleiben ohne Genre.'%(gained,len(targets),len(rest)))
-        elif errors:out.update(outcome='error',text='Nicht vollständig geprüft – %s gerade nicht erreichbar. Später noch einmal versuchen.'%', '.join(errors))
+        elif errors:
+            until=getattr(self,'wikidata_pause_until',0) if 'Wikidata' in errors else 0
+            when=' (ab %s Uhr)'%time.strftime('%H:%M',time.localtime(until)) if until>time.time() else ''
+            out.update(outcome='error',text='Nicht vollständig geprüft – %s gerade nicht erreichbar%s. Wird automatisch nachgeholt; die Reihe steht in der Warteschlange vorn.'%(', '.join(errors),when))
         else:
             pages=out.get('fernsehserien_pages') or {}
             extra=' fernsehserien.de: Seite gefunden, aber Name/Sender/Jahre passen nicht eindeutig – bleibt offen statt falsch.' if pages.get('prüfen') else ''
