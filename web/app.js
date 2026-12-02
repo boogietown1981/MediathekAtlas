@@ -587,60 +587,6 @@ function renderImdb(s={}){
 $('imdb-update').onclick=e=>busy(e.target,async()=>{const d=await api('imdb-update',{});notice(d.queued?'IMDb-Aktualisierung angefordert.':'IMDb-Aktualisierung läuft bereits.');await refresh();});
 
 function safeArt(url){try{const u=new URL(url);return u.protocol==='https:'&&['assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'].includes(u.hostname);}catch{return false;}}
-function openDetail(item){const m=item.metadata;$('detail-title').textContent=m.title||item.source.title;$('detail-type').textContent=m.kind==='series'?'Serie':'Film';$('detail-facts').textContent=[m.year,(m.genres||[]).join(' · '),'',item.series_parent?item.episodes+' angebotene Folgen':''].filter(Boolean).join(' · ');$('detail-plot').textContent=m.description||item.source.description||'Noch keine Beschreibung vorhanden.';const credits=m.show_credits||m;$('detail-credits').textContent=[credits.directors?.length?'Regie: '+credits.directors.join(', '):'',credits.cast?.length?'Besetzung: '+credits.cast.slice(0,8).map(x=>x.name).join(', '):''].filter(Boolean).join(' · ');$('detail-art-status').textContent=(m.artwork_provider?'Bilder: '+m.artwork_provider:(!latestSettings.tmdb_set&&!latestSettings.tvdb_set?'Für zusätzliche Bilder einen TMDB- oder TVDB-Zugang in Einstellungen hinterlegen.':latestSettings.auto_metadata===false?'Automatische Bildergänzung ist mit dem Metadatenabgleich pausiert.':'Bilder werden bei eindeutiger Zuordnung ergänzt.'))+(!m.poster||!m.fanart?' · Noch nicht alle Bildtypen vorhanden.':'');for(const [id,url] of [['detail-cover',m.poster],['detail-backdrop',m.fanart]]){const box=$(id);box.replaceChildren();if(safeArt(url)){const img=el('img');img.src=window.atlasArtUrl(url);img.alt=id==='detail-cover'?'Cover: '+m.title:'';img.onerror=()=>{img.remove();$('detail-art-status').textContent='Bild derzeit nicht abrufbar. Metadaten bleiben verfügbar.';};box.append(img);}else if(id==='detail-cover')box.append(el('span','Cover folgt'));}const subscribe=$('detail-subscribe');
- subscribe.onclick=()=>{
-   $('media-detail').close();
-   $('subscription-title').value=m.title||item.source.title||'';
-   $('subscription-kind').value=m.kind==='movie'?'movie':'series';
-   $('subscription-year').value=m.kind==='movie'?(m.year||''):'';
-   $('subscription-show-key').value=m.kind==='series'?item.show_key||'':'';
-   $('subscription-existing').checked=m.kind==='movie';
-   $('subscription-consent').checked=false;
-   openSubscriptionView();
- };
- const action=$('detail-action');action.textContent=item.series_parent?'Folgen ansehen':'Metadaten prüfen & herunterladen';action.onclick=()=>{$('media-detail').close();if(item.series_parent)selectFilter({kind:'series',show:item.show_key});else edit(item);};renderDetailExtras(item);$('media-detail').showModal();}
-$('detail-close').onclick=()=>$('media-detail').close();
-
-// Sendetermine bei TV Wunschliste (imfernsehen GmbH): nur als Link, MediathekAtlas liest die Seite nicht aus
-// (Impressum: Inhalte nur zum privaten Gebrauch). Die Suche dort nimmt nur POST an, darum ein kleines Formular,
-// das erst auf Klick in einem neuen Tab abgeschickt wird.
-function wunschlisteLink(data,item){
- const m=item.metadata||{},r=item.source||{};
- const name=String(m.title||r.topic||'').trim().slice(0,120);
- if(!name)return;
- const form=document.createElement('form');form.method='post';form.action='https://www.wunschliste.de/suche';form.target='_blank';form.rel='noopener noreferrer';
- const q=document.createElement('input');q.type='hidden';q.name='query';q.value=name;form.append(q);
- const b=el('button','↗ Sendetermine bei Wunschliste','linklike');b.type='submit';b.title='Sucht „'+name+'“ bei TV Wunschliste (öffnet einen neuen Tab)';form.append(b);
- const dd=el('dd');dd.append(form);data.append(el('dt','Sendetermine'),dd);
-}
-function renderDetailExtras(item){
- const m=item.metadata,r=item.source,credits=item.series_parent?(m.show_credits||m):m;
- const rating=Number(m.rating);$('detail-rating').textContent=m.rating!=null&&m.rating!==''&&Number.isFinite(rating)?'★ '+rating.toLocaleString('de-DE')+' / 10 · '+(m.rating_source||(['OMDb','IMDb Offline'].includes(m.provider)?'IMDb':m.provider||'Quelle unbekannt'))+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':''):'Bewertung noch nicht vorhanden';
- renderRatings(m);
- const data=$('detail-data');data.replaceChildren();const add=(k,v)=>{if(v!==undefined&&v!==null&&v!==''){data.append(el('dt',k),el('dd',String(v)));}};
- add('Empfehlung',pickLabel(m,item.state)?pickReason(m):null);add('Originalsender / Netzwerk',(m.networks||[]).join(', '));add('Produktionsfirmen',(m.studios||[]).join(', '));add('Metadatenquelle',m.provider);add('Anbieter-ID',m.reference_id);add('Zuordnung',({manual:'Manuell bestätigt',matched:'Automatisch bestätigt',identified:'Werk erkannt · Folge noch prüfen',pending:'Noch offen',review:'Prüfung erforderlich',retry:'Abgleich vorgemerkt',format:formatLabel(m)+' · nicht mit Filmdatenbanken abgeglichen'})[item.state]||item.state);
- if(m.video_role){
-   add('Videotyp / Plausibilität',m.video_role_needs_review?'Vermutetes Kurzformat – keine bestätigte Episode':'Trailer, Ausschnitt oder Extra');
-   add('Grund',m.video_role_reason);
-   add('Videolaufzeit',readableMinutes(m.source_duration_seconds||r.duration));
-   add('Erwartete Episodenlaufzeit',readableMinutes(m.expected_runtime_seconds));
-   add('Referenz zur Laufzeit',m.expected_runtime_source);
-   add('Laufzeitangabe des Angebots',m.source_runtime_source||'Sender-Katalogimport');
- }
- if(!item.series_parent){add('Laufzeit des Angebots',r.duration?Math.round(r.duration/60)+' Minuten':null);add('Sender',r.channel);add('Fassung',item.special||'Regulär');add('Verfügbarkeit',item.available?'Aktuell gelistet':'Nicht mehr gelistet');add('Ablaufdatum',availabilityLabel(r));if(m.kind==='series'){add('Staffel / Folge',Number.isInteger(m.season)&&Number.isInteger(m.episode)?'S'+String(m.season).padStart(2,'0')+'E'+String(m.episode).padStart(2,'0'):'Noch nicht bestätigt');add('Episodentitel',m.episode_title);}}
- add('Drehbuch',(credits.writers||[]).join(', '));
- wunschlisteLink(data,item);
- $('detail-credits').textContent=[credits.directors?.length?'Regie: '+credits.directors.join(', '):'',credits.cast?.length?'Besetzung: '+credits.cast.map(x=>x.name+(x.role?' ('+x.role+')':'')).join(', '):''].filter(Boolean).join(' · ');
- renderPlaySlot(item);
- const host=$('detail-downloads');host.replaceChildren();
- if(item.series_parent){const b=el('button','Folgen auswählen & herunterladen');b.onclick=()=>{$('media-detail').close();openSeries(item.show_key);};host.append(b);return;}
- host.append(el('h3','Downloadlinks & Qualität'),sourceLinks(item.links),el('p','Quelllinks öffnen die Originaldatei. Für saubere Dateinamen, NFO und eingebettete Metadaten den Download über die App starten.','muted'));
- const alternatives=el('details',undefined,'alternatives');alternatives.append(el('summary','Weitere Angebote / Fassungen ('+(item.offer_count||1)+')'));host.append(alternatives);
- alternatives.ontoggle=async()=>{if(!alternatives.open||alternatives.dataset.loading||alternatives.dataset.loaded)return;alternatives.dataset.loading='1';try{const d=await api('alternatives?work_id='+encodeURIComponent(item.work_id));for(const a of d.items){const box=el('div',undefined,'alternative');box.append(el('strong',(a.source.channel||'Quelle')+' · '+(a.special||'Regulär')+(a.available?'':' · nicht mehr gelistet')),sourceLinks(a.links));const b=el('button','Diese Fassung prüfen & laden');b.onclick=()=>{$('media-detail').close();edit(a);};box.append(b);alternatives.append(box);}alternatives.dataset.loaded='1';}catch(e){alternatives.append(el('p',e.message,'muted'));}finally{delete alternatives.dataset.loading;}};
-}
-
-// Play button above the download actions of the detail view (film, episode or whole series).
-function renderPlaySlot(item){const slot=$('detail-play');slot.replaceChildren();if(!playable(item))return;const b=el('button',item.series_parent?'▶ Serie abspielen':'▶ Abspielen','play-button');b.onclick=()=>{$('media-detail').close();playMedia(item);};slot.append(b);}
 let completedRevision='';
 const openJobDetails=new Set();
 function fileUrl(j,inline){return '/api/download-file?'+new URLSearchParams({id:j.id,token,inline:inline?'1':'0'});}
@@ -785,7 +731,6 @@ function renderQueue(jobs,server){
 function ratingSource(m){return m.rating_source||(['OMDb','IMDb Offline'].includes(m.provider)?'IMDb':m.provider||'Quelle unbekannt');}
 function pickLabel(m,state){const source=ratingSource(m),threshold=source==='IMDb'?10000:source==='TMDB'?1000:Infinity;return ['matched','manual','identified'].includes(state)&&Number(m.rating)>=7.5&&Number(m.rating)<=10&&Number(m.votes)>=threshold?(m.kind==='movie'?'Großes Kino':m.kind==='series'?'Serienfavorit':''):'';}
 function pickReason(m){return 'Automatische Auswahl: mindestens 7,5 / 10 bei IMDb (10.000 Stimmen) oder TMDB (1.000 Stimmen). Hier: '+m.rating+' / 10 · '+ratingSource(m)+' · '+countLabel(Number(m.votes))+' Stimmen. Kein Nachweis für Kino-Umsatz oder Exklusivrechte.';}
-function renderRatings(m){const host=$('detail-rating'),chips=el('div',undefined,'rating-chips');for(const r of m.ratings||[]){if(!r.source||!r.value)continue;chips.append(window.AtlasRatingIcons?.badge({source:r.source,value:r.value},'via OMDb')||el('span',r.source+' · '+r.value+' (via OMDb)','rating-chip'));}if(chips.childElementCount)host.append(chips);else host.append(el('p','Weitere Kritikerwertungen sind noch nicht verfügbar. Rotten Tomatoes und Metacritic werden ergänzt, wenn OMDb sie liefert und das Kontingent verfügbar ist.','muted'));}
 function renderServer(server){meshServer=server||{};$('mesh-share').hidden=!meshServer.network;$('mesh-share-hint').hidden=!!meshServer.network;$('access-panel').hidden=$('logout').hidden=!server.network;$('quit-app').hidden=!!server.managed;if(server.network){$('edition').textContent='v'+server.version+' · NAS-Dienst';$('location-pill').textContent='● Auf dem NAS · Anmeldung aktiv';}}
 $('logout').onclick=e=>busy(e.target,async()=>{await api('logout',{});location.reload();});
 $('access-panel').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{try{await api('password',{current:$('access-current').value,new:$('access-new').value});$('access-result').textContent='Passwort geändert.';$('access-current').value=$('access-new').value='';}catch(err){$('access-result').textContent=err.message;}});};
