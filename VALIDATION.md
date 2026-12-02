@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.271 – Genre gezielt nachschlagen (2. Dezember 2026)
+- Cloud: test_v06271 (Wikidata trotz 30-Tage-Frist, ganze Reihe aus einer Folge, andere Reihe unberührt; fernsehserien.de falscher Sender bleibt offen, richtiger Sender ganze Reihe; 429 → „nicht erreichbar“ statt „kein Genre“; Schalter aus; Vorrang geöffneter Reihen in beiden Warteschlangen, Frist 7 Tage; HTTP-Weg), volle Suite, Node-, Klicktests.
+- Mac (Kopie): Billy Kuckuck Titelseite → Knopf; Ergebnistext und Zahlen (Ereignis genre_now); falls Genre: alle Folgen und Werkkatalog „Ohne Genre“ zählt weniger; Zeit bis Antwort (< 60 s); zwei weitere Reihenfilme ohne Genre; Einstellungsfeld „Billy Kuckuck“.
+
 ## 0.6.270 – Ein ffprobe-Aufruf (2. Dezember 2026)
 - Cloud: test_v06270, alle 970 Tests rund um ffprobe/Spuren/Encoder/Streaming, volle Suite, Node-, Klicktests.
 - Mac: Filmseite Tonspuren (lokal, Freigabe), Download mit NFO-Spuren, Umwandlung eines Downloads, Wiedergabe mit Tonspurwahl – je einmal.

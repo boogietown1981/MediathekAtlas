@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.270
+# MediathekAtlas · 0.6.271
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.271: „Genre jetzt nachschlagen“
+Steht ein Film oder eine Reihe ohne Genre da, fragt der Knopf auf der Titelseite sofort das IMDb-Archiv, Wikidata und fernsehserien.de – für die ganze Reihe, ohne tagelang auf die Warteschlange zu warten. Übernommen wird nur, was eindeutig passt; findet keine Quelle ein Genre, steht das ehrlich da. Titelseiten ohne Genre, die du öffnest, kommen außerdem in der Warteschlange nach vorn. Unter Einstellungen → Erkennung geht dasselbe über den Titel.
 
 ## Neu in 0.6.270: Aufgeräumt – ein Weg zum Lesen von Mediendateien
 Downloads, Wiedergabe, Tonspuren, lokales Archiv und Umwandlung lesen Mediendateien jetzt über denselben ffprobe-Aufruf. Für Nutzer ändert sich nichts; Fehler beim Lesen werden überall gleich erkannt.

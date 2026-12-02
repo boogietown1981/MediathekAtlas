@@ -6019,15 +6019,18 @@ def apply_tmdb_genres(c,answers,now=None):
     set_state(c,'tmdb_genre_tried',tried)
     return changed,samples
 
-def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None):
+def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
     Angebot und ohne Genre bekommen es nachgetragen – aus dem lokalen IMDb-Archiv, wenn sie mit einer IMDb-Kennung
     verknüpft/erkannt sind, sonst als Folge einer Reihe die Genres, die mindestens die Hälfte der Geschwister mit Genre
     trägt (höchstens drei). Art, Zustand und Identität bleiben. Returns (changed, samples, last id)."""
+    # 0.6.271: work_ids – gezielter Nachtrag nur für diese Werke („Genre jetzt nachschlagen“)
+    ids=[] if work_ids is None else [str(x) for x in list(work_ids)[:900]]
+    only='' if work_ids is None else 'AND w.id IN (%s)'%(','.join('?'*len(ids)) or 'NULL')
     rows=c.execute("""SELECT w.id,w.kind,w.show_key,w.meta,w.title FROM works w WHERE w.id>? AND w.state!='manual'
         AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) ORDER BY w.id LIMIT ?""",(after,limit)).fetchall()
+        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s ORDER BY w.id LIMIT ?"""%only,(after,*ids,limit)).fetchall()
     # 0.6.135 (Prüfvermerk 0.6.134: Nachtrag auf dem Air-Weg 43 min): the siblings' own genres do not change during a
     # run (backfilled ones never count), so the caller may keep one cache across all batches of a run.
     changed=0;samples=[];siblings={} if cache is None else cache
@@ -6163,12 +6166,37 @@ def undo_few_sibling(c):
 # 0.6.265: fernsehserien.de (Modul fernsehserien) – Kandidaten und Übernahme
 FS_REPLACEABLE=('Sender (abgeleitet)','Reihe (nachgetragen)','Reihe (einhellig, nachgetragen)','Unbekannt')
 
-def fs_candidates(c,limit,found_days,missing_days,now=None):
+# 0.6.271 (Koordinator 2.12.: „Warteschlange soll Reihen bevorzugen, die Björn gerade geöffnet hat“): Titelseite ohne Genre
+# merkt die Reihe/das Werk 7 Tage vor; fernsehserien.de und Wikidata nehmen diese zuerst
+GENRE_INTEREST_DAYS=7;GENRE_INTEREST_MAX=100
+def genre_interest_add(c,show='',work_id=None,now=None):
+    now=time.time() if now is None else now
+    keep={k:t for k,t in (get_state(c,'genre_interest',{}) or {}).items() if now-float(t or 0)<GENRE_INTEREST_DAYS*86400}
+    if not show and work_id is not None:
+        row=c.execute('SELECT show_key FROM works WHERE id=?',(str(work_id),)).fetchone()
+        if not row:return 0
+        show=row[0] or '#%s'%work_id
+    show=str(show or '')[:200]
+    if not show:return 0
+    keep[show]=now
+    keep=dict(sorted(keep.items(),key=lambda kv:-float(kv[1]))[:GENRE_INTEREST_MAX])
+    set_state(c,'genre_interest',keep);return len(keep)
+def genre_interest(c,now=None):
+    """{show_key oder '#Werk-Id': Zeitpunkt} der zuletzt geöffneten Titelseiten ohne Genre (höchstens 7 Tage)."""
+    now=time.time() if now is None else now
+    return {k:t for k,t in (get_state(c,'genre_interest',{}) or {}).items() if now-float(t or 0)<GENRE_INTEREST_DAYS*86400}
+
+def fs_candidates(c,limit,found_days,missing_days,now=None,shows=None):
     """Reihen mit aktiven Folgen ohne Genre, größte zuerst, ohne die in der Frist schon geprüften (catalog_state
-    fs_checked). [{show_key,title,channels,years}]"""
+    fs_checked). shows (0.6.271, gezielter Nachtrag): nur diese Reihen, ohne Frist. [{show_key,title,channels,years}]"""
     import datetime
     now=time.time() if now is None else now
-    checked=get_state(c,'fs_checked',{}) or {}
+    checked={} if shows is not None else (get_state(c,'fs_checked',{}) or {})
+    only='';args=()
+    if shows is not None:
+        args=tuple(sorted({str(s) for s in shows if s}))[:200]
+        if not args:return []
+        only='AND w.show_key IN (%s)'%','.join('?'*len(args))
     out=[]
     # 0.6.269 (Mac-Befund F1: Celebrate Culture an Stelle 2.834 von 3.014, ~57 h): abwechselnd eine große Reihe (viele Werke
     # auf einmal) und eine kleine Reihe ganz ohne Genre (kleinste zuerst) – kleine Reihen warten nicht mehr tagelang
@@ -6176,12 +6204,14 @@ def fs_candidates(c,limit,found_days,missing_days,now=None):
             w.show_key IN (%s) any_genre
             FROM works w WHERE w.kind='series'
             AND COALESCE(w.show_key,'')!='' AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""%SHOWS_WITH_GENRE).fetchall()
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""%(SHOWS_WITH_GENRE,only),args).fetchall()
     big=[r for r in rows];small=sorted((r for r in rows if not r[3]),key=lambda r:(r[2],r[0]))
     order=[];seen_keys=set()
     for i in range(max(len(big),len(small))):
         for r in ((big[i] if i<len(big) else None),(small[i] if i<len(small) else None)):
             if r and r[0] not in seen_keys:seen_keys.add(r[0]);order.append(r)
+    wanted=genre_interest(c,now) if shows is None else {}
+    if wanted:order.sort(key=lambda r:0 if r[0] in wanted else 1)   # zuletzt geöffnete zuerst, sonst Reihenfolge wie oben
     for show,title,n,_any in order:
         seen=checked.get(show)
         if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue

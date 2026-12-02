@@ -1667,6 +1667,21 @@ def post_lokal_online(self,path,d):
     unified_index.invalidate(soft=True)
     return self.send({'allowed':len(allowed)})
 
+# 0.6.271 (Björn 2.12.2026 00:02, Billy Kuckuck ohne Genre): „Genre jetzt nachschlagen“ auf der Titelseite (Werk oder ganze
+# Reihe) und in den Einstellungen (Titel); Titelseiten ohne Genre merken die Reihe für die Warteschlange vor
+@ROUTES.post('/api/genre-now')
+def post_genre_now(self,path,d):
+    wid=d.get('work_id');show=str(d.get('show') or '')[:200];query=str(d.get('query') or '')[:120]
+    ids=[str(wid)[:64]] if isinstance(wid,(str,int)) and str(wid).strip() else []
+    result=SERVICE.genre_now(work_ids=ids,shows=[show] if show else [],query=query)
+    return self.send(result,(409 if 'läuft schon' in result['error'] else 400) if result.get('error') else 200)
+
+@ROUTES.post('/api/genre-interest')
+def post_genre_interest(self,path,d):
+    wid=d.get('work_id');show=str(d.get('show') or '')[:200]
+    with db() as c:n=catalog.genre_interest_add(c,show,str(wid)[:64] if isinstance(wid,(str,int)) and str(wid).strip() else None)
+    return self.send({'marked':n})
+
 # 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“): Rotten Tomatoes/Metacritic aus Wikidata (CC0), zwischengespeichert
 @ROUTES.get('/api/title-ratings')
 def get_title_ratings(self,path):

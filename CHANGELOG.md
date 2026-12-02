@@ -1,3 +1,10 @@
+## 0.6.271 – Genre gezielt nachschlagen; auf 0.6.270
+- Björn 2.12.2026 00:02 („Billy Kuckuck – Aber bitte mit Sahne ist immer noch bei den Filmen ohne Genre … warum“): das Werk ist Folge S1E3 der IMDb-Reihe tt15499188 (Reihenfilm unter Filme). Ohne IMDb-Genre warteten die Folgen auf Wikidata (30-Tage-Frist je Kennung, Pause nach 429) und auf fernsehserien.de (Warteschlange über Tage).
+- Neu CatalogService.genre_now(work_ids, shows, query): nimmt die genrelosen Werke des Titels samt ganzer Reihe (höchstens 400) und fragt sofort IMDb-Archiv (catalog.backfill_genres work_ids), Wikidata (genre_sources.candidates work_ids, ohne Frist, auch während der 429-Pause) und fernsehserien.de (catalog.fs_candidates shows, ohne Frist, höchstens 3 Reihen). Gleiche Annahmeregeln. Ergebnis: all/some/nothing/error/none mit ehrlichem Text („Keine Quelle nennt ein Genre“, „Seite gefunden, aber Name/Sender/Jahre passen nicht eindeutig“, „… gerade nicht erreichbar“, „fernsehserien.de ausgeschaltet“). Ereignis genre_now.
+- POST /api/genre-now, POST /api/genre-interest. Titelseite (Reihe und Film) zeigt „🔎 Genre jetzt nachschlagen“, wenn das Werk oder eine Folge kein Genre hat; Einstellungen → Erkennung: Titelfeld.
+- Vorrang (Koordinator 2.12.): geöffnete Titelseiten ohne Genre merken die Reihe 7 Tage (catalog_state genre_interest, höchstens 100); fs_candidates und Wikidata-Kandidaten nehmen sie zuerst.
+- Tests: tests/test_v06271.py (auch über den echten HTTP-Weg).
+
 ## 0.6.270 – Ein ffprobe-Aufruf (Code-Review 0.6.252 D3); auf 0.6.269
 - runtime_tools.probe_json(target, binary, timeout, streams_only, headers, runner) mit ProbeFailed(kind: missing/start/timeout/exit/json). downloads.probe (120 s), streaming.probe (30 s), tracks._probe (25 s, nur Spuren, Kopfzeilen für Online-Adressen), lokal_details._probe (PROBE_TIMEOUT) und encoder.probe (120 s) nutzen ihn; Zeitgrenzen, Werkzeugsuche und Meldungen je Stelle bleiben. Der Werkzeugfinder war schon einer (streaming.tool = runtime_tools.resolve). vendor/ bleibt unberührt.
 - Tests: tests/test_v06270.py.
