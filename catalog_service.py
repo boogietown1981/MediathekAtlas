@@ -2199,6 +2199,12 @@ class Service:
             cache={};stats={};started=time.monotonic()
             done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
             seconds=round(time.monotonic()-started,1)
+            # 0.6.273: Filmwerk „Reihe – Folgentitel“ neben der erkannten Folge (Billy Kuckuck) übernimmt deren Genre
+            twins=0
+            try:
+                with self.db() as c:pairs,twins,tw_samples=catalog.film_episode_genres(c)
+                if pairs:diagnostics.event('catalog_film_episode_twins',pairs=pairs,works=twins,samples=tw_samples)
+            except Exception as e:diagnostics.error('film_episode_twins_failed',e)
             tmdb=self.backfill_tmdb_genres()
             # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
             wiki=ard=0
@@ -2208,7 +2214,7 @@ class Service:
             except Exception as e:diagnostics.error('ard_kids_failed',e)
             if done and done[0]:
                 diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
-            if (done and done[0]) or tmdb or wiki or ard:
+            if (done and done[0]) or tmdb or wiki or ard or twins:
                 catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
                 for hook in list(AFTER_GENRES):
                     try:hook()
@@ -2353,7 +2359,7 @@ class Service:
                 for wid,show in c.execute("SELECT w.id,w.show_key FROM works w WHERE w.kind='series' AND w.show_key IN (%s) %s LIMIT ?"%(','.join('?'*len(keys)),missing),
                                           (*keys,self.GENRE_NOW_WORKS)):found[wid]=show
         targets=sorted(found)[:self.GENRE_NOW_WORKS]
-        out={'works':len(targets),'before':len(targets),'imdb':0,'wikidata':0,'fernsehserien':0,'still_without':len(targets)}
+        out={'works':len(targets),'before':len(targets),'imdb':0,'episode':0,'wikidata':0,'fernsehserien':0,'still_without':len(targets)}
         if not targets:
             out.update(outcome='none',text='Kein Werk ohne Genre gefunden – vielleicht hat es schon eins (Seite neu öffnen).')
             return out
@@ -2364,6 +2370,9 @@ class Service:
         try:
             with self.db() as c:out['imdb']=catalog.backfill_genres(c,lookup,'',limit=len(targets),work_ids=targets)[0]
         except Exception as e:errors.append('IMDb');diagnostics.error('genre_now_imdb_failed',e)
+        try:
+            with self.db() as c:out['episode']=catalog.film_episode_genres(c,targets)[1]
+        except Exception as e:errors.append('Folge');diagnostics.error('genre_now_episode_failed',e)
         def still():
             with self.db() as c:
                 return [r[0] for r in c.execute('SELECT w.id FROM works w WHERE w.id IN (%s) %s'%(','.join('?'*len(targets)),missing),targets)]
@@ -2404,13 +2413,15 @@ class Service:
             except Exception as e:diagnostics.error('genre_now_interest_failed',e)
         if gained and not rest:out.update(outcome='all',text='Genre gefunden für %d %s.'%(gained,'Werk' if gained==1 else 'Werke'))
         elif gained:out.update(outcome='some',text='Genre gefunden für %d von %d Werken; %d bleiben ohne Genre.'%(gained,len(targets),len(rest)))
+        pages=out.get('fernsehserien_pages') or {}
+        extra=' fernsehserien.de: Seite gefunden, aber Name/Sender/Jahre passen nicht eindeutig – bleibt offen statt falsch.' if pages.get('prüfen') else ''
+        if gained:pass
         elif errors:
             until=getattr(self,'wikidata_pause_until',0) if 'Wikidata' in errors else 0
             when=' (ab %s Uhr)'%time.strftime('%H:%M',time.localtime(until)) if until>time.time() else ''
-            out.update(outcome='error',text='Nicht vollständig geprüft – %s gerade nicht erreichbar%s. Wird automatisch nachgeholt; die Reihe steht in der Warteschlange vorn.'%(', '.join(errors),when))
+            # 0.6.273 (Mac-Befund 0.6.272): auch in der Pause den Grund der anderen Quelle nennen
+            out.update(outcome='error',text='Nicht vollständig geprüft – %s gerade nicht erreichbar%s. Wird automatisch nachgeholt; die Reihe steht in der Warteschlange vorn.%s'%(', '.join(errors),when,extra))
         else:
-            pages=out.get('fernsehserien_pages') or {}
-            extra=' fernsehserien.de: Seite gefunden, aber Name/Sender/Jahre passen nicht eindeutig – bleibt offen statt falsch.' if pages.get('prüfen') else ''
             fs_on=(self.settings() or {}).get('fernsehserien',True) is not False
             if rest_shows and not fs_on:extra+=' fernsehserien.de ist in den Einstellungen ausgeschaltet.'
             out.update(outcome='nothing',text='Keine Quelle nennt ein Genre (IMDb-Archiv, Wikidata%s).%s'%(', fernsehserien.de' if rest_shows and fs_on else '',extra))

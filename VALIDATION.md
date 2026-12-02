@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.273 – Mängel BEFUND-06272, Titel-Normalisierung (2. Dezember 2026)
+- Cloud: test_v06273 (alle 31 Kennungen der Mac-Probe als Soll/Ist, jede Datei genau einmal, keine Teile nebenbei; Reihenfolge egal; harte Gründe; Teilname ohne 240p/Kopie, Four Seasons bleibt Teilname; NFO-Randfälle; F1 mit abgeleitetem Genre; Film/Folge-Paar exakt, Laufzeit, andere Reihe, abgeleitetes Folgengenre nicht weiter; Titel-Normalisierung gegen alte Fassungen), volle Suite, Node-, Klicktests.
+- Mac (Kopie): probe_06273_doppel.py erneut (Soll: Star Wars ×5, Eiskönigin, 101 Dalmatiner, Terminator 2/3 je eine Kachel; Barbie, Hobbit, Rio 2, Mad Max, Knast, Susi wie bisher; Teile-Kacheln 17); probe_06273_film_folge.py (Zahl der Paare, Stichprobe); NFO-Testsatz 26/26 wie 0.6.266; Genre-Knopf Filmseite sofort; Warteschlangen-Stelle Celebrate Culture.
+
 ## 0.6.272 – Wikidata-Pause auch für den Knopf (2. Dezember 2026)
 - Cloud: test_v06271 (Pause: keine Anfrage bei drei Klicks, Text „nachgeholt“, Warteschlange vorn; Retry-After 7200 s), volle Suite, Node-, Klicktests.
 - Mac: wie 0.6.271; zusätzlich bei 429 (falls auftritt) Text mit Uhrzeit und keine weiteren Abrufe im Netzwerkprotokoll.

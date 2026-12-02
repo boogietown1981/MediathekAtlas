@@ -478,7 +478,7 @@ def read_nfo(path):
     found = nfo_streams.ids(node)       # 0.6.267: ein Kennungsleser mit den Downloads (Code-Review D4)
     if IMDB.fullmatch(found.get('imdb', '')):
         out['imdb_id'] = found['imdb']
-    tmdb = found.get('tmdb') or found.get('themoviedb') or ''
+    tmdb = nfo_streams.tmdb(node)         # 0.6.273: Reihenfolge tmdb/themoviedb wie bis 0.6.266
     if tmdb.isdigit():
         out['tmdb_id'] = tmdb
     for thumb in list(node.findall('thumb')) + list(node.findall('art/poster')):
@@ -1195,6 +1195,49 @@ def _version_conflict(a, b):
     return ''
 
 
+# 0.6.273 (Mac-Befund 0.6.272 D1: Star Wars ×5, Eiskönigin, 101 Dalmatiner blieben trotz gleicher NFO-Kennung und Laufzeit zwei
+# Kacheln; why verglich nur die führende Datei): Trenngründe, die auch gleiche NFO-Kennung + Laufzeit nicht aufheben
+HARD_CONFLICTS = ('Teilnummer verschieden', 'Endnummer verschieden', 'Jahr im Dateinamen verschieden', 'Laufzeit mehr als 35')
+
+
+def _hard_conflict(a, b):
+    why = _version_conflict(a, b)
+    if why.startswith(HARD_CONFLICTS):
+        return why
+    # Teilname im selben Ordner: Teile einer Disc (Four Seasons) – bleibt hart
+    if why == 'Teilname verschieden' and a['_facts'].get('dir') == b['_facts'].get('dir'):
+        return why
+    return ''
+
+
+def _soft_ok(p, q, members):
+    """Ein weicher Trenngrund zwischen p und q zählt nicht, wenn eine dritte Datei r der Kachel mit p dieselbe NFO-Kennung und
+    Laufzeit hat und q nach den normalen Regeln zu r passt (oder umgekehrt) – p und q sind dann über r derselbe Film."""
+    return any((_strong_pair(p, r) and _same_version_group(q, r)) or (_strong_pair(q, r) and _same_version_group(p, r))
+               for r in members if r is not p and r is not q)
+
+
+def _pair_ok(p, q, members):
+    if _same_version_group(p, q) or _strong_pair(p, q) and not _hard_conflict(p, q):
+        return True
+    return not _hard_conflict(p, q) and _soft_ok(p, q, members)
+
+
+def _joins(row, cluster):
+    """Passt die Datei in die Kachel? Zu jeder Datei ohne Trenngrund, als eindeutig gleiche Datei (gleiche NFO-Kennung und
+    Laufzeit) ohne harten Grund – oder (0.6.273) über eine dritte Datei, die mit einer der beiden eindeutig gleich ist und zur
+    anderen passt. Weiche Gründe (Titelwörter, Zusatztitel, Teilname über Ordner) heben sich nur so auf; harte nie.
+    Barbie Dreamtopia/„… – Chelsea“ bleibt getrennt: die Chelsea-Datei passt zu keiner Dreamtopia-Datei."""
+    members = cluster + [row]
+    return all(_pair_ok(row, m, members) for m in cluster)
+
+
+def _clusters_merge(a, b):
+    members = a + b
+    linked = any(_same_version_group(x, y) or _strong_pair(x, y) for x in a for y in b)
+    return linked and all(_pair_ok(x, y, members) for x in a for y in b)
+
+
 def _name_key(row):
     """(Titelwörter, Jahr) aus Kennung, NFO oder Dateiname – None ohne Jahr oder Titel."""
     year = _ref_year(row) or row['_facts'].get('name_year')
@@ -1273,11 +1316,25 @@ def group_versions(rows):
         # 0.6.196 (Mac-Prüfung 0.6.195: 160 / 178 Extended / 240 min → „240+178“ und „160“ allein, weil die größte Datei
         # zuerst kam): nach Laufzeit gruppieren (kürzeste zuerst, ohne Laufzeit zuletzt), die beste Fassung führt die Kachel
         for row in sorted(members, key=lambda r: (not r.get('duration'), r.get('duration') or 0)):
-            home = next((c for c in clusters if all(_same_version_group(row, m) for m in c)), None)
+            home = next((c for c in clusters if _joins(row, c)), None)
             if home is None:
                 clusters.append([row])
             else:
                 home.append(row)
+        # 0.6.273: Reihenfolge darf nicht entscheiden – Kacheln nachträglich zusammenlegen, wenn jedes Paar nach _joins passt
+        merged = True
+        while merged and len(clusters) > 1:
+            merged = False
+            for i in range(len(clusters)):
+                for j in range(i + 1, len(clusters)):
+                    a_, b_ = clusters[i], clusters[j]
+                    if _clusters_merge(a_, b_):
+                        a_.extend(b_)
+                        del clusters[j]
+                        merged = True
+                        break
+                if merged:
+                    break
         for cluster in clusters:
             if len(cluster) < 2:
                 continue
@@ -1343,8 +1400,25 @@ def _part_name(row):
     for rx in (_RES, _CODEC, _AUDIO):
         stem = rx.sub(' ', stem)
     words = [w for w in re.split(r'[\s._\-–—:()\[\],]+', stem) if w]
-    rest = [w for w in words if not (_norm_words(w) and set(_norm_words(w)) <= known | _RELEASE_WORDS)]
+    # 0.6.273 (Probe D1 am Mac: „Terminator 2 … 240p“, „Die Eiskönigin … Kopieren 1“): jede Auflösung (auch 240p/360p) und
+    # Kopie-Vermerke („Kopie 2“, „Kopieren 1“, „copy“) samt ihrer Nummer sind kein Teilname
+    kept, skip_number = [], False
+    for w in words:
+        low = w.casefold()
+        if _ANY_RES.fullmatch(low) or low in _COPY_WORDS:
+            skip_number = low in _COPY_WORDS
+            continue
+        if skip_number and w.isdigit():
+            skip_number = False
+            continue
+        skip_number = False
+        kept.append(w)
+    rest = [w for w in kept if not (_norm_words(w) and set(_norm_words(w)) <= known | _RELEASE_WORDS)]
     return ' '.join(rest).strip()[:80]
+
+
+_ANY_RES = re.compile(r'\d{3,4}[pi]|[248]k|uhd|hd|sd|fullhd')
+_COPY_WORDS = frozenset(('kopie', 'kopieren', 'copy', 'kopia', 'copie'))
 
 
 # Wörter, die eine Fassung beschreiben, keinen Teil (Sprache, Schnitt, Bearbeitung)
@@ -1523,6 +1597,12 @@ def duplicate_candidates(root, limit=80):
     folders = dirs(root)
     items = listing(root, 'movies', limit='all', keep_facts=True)['items']
     canon = _canonical_keys(items)
+    # 0.6.273 (Mac-Befund D1): Grund gegen JEDE Datei der anderen Kachel, nicht nur gegen die führende
+    raw = {r['id']: r for r in listing(root, 'movies', limit='all', versions=False, keep_facts=True)['items']}
+    for r in raw.values():
+        _fits_reference(r)
+    files = lambda t: [raw[v['id']] for v in (t.get('versions') or [{'id': t['id']}]) if v.get('id') in raw] or [t]
+    canon = _canonical_keys(list(raw.values())) or canon
     groups = {}
     for r in items:
         words = ' '.join(_norm_words(r.get('title')))
@@ -1537,12 +1617,24 @@ def duplicate_candidates(root, limit=80):
                      'folder': (folders.index(r.get('folder')) + 1) if r.get('folder') in folders else None,
                      'status': r.get('reference_status'), 'versions': len(r.get('versions') or []) or 1,
                      # 0.6.265: warum diese Kachel nicht mit der ersten der Gruppe zusammengelegt ist (Regelname, ohne Dateinamen)
-                     'why': split_reason(members[0], r, canon) if i else ''} for i, r in enumerate(members)])
+                     'why': tile_split_reason(files(members[0]), files(r), canon) if i else ''} for i, r in enumerate(members)])
         for r in members:
             r.pop('_facts', None)
         if len(out) >= limit:
             break
     return {'tiles': len(items), 'same_title_groups': sum(1 for m in groups.values() if len(m) > 1), 'examples': out}
+
+
+def tile_split_reason(left, right, canon=None):
+    """0.6.273: Trenngründe zwischen allen Dateien zweier Kacheln (verschiedene Gründe mit „ · “; der Grund der führenden
+    Dateien zuerst). Hält keine Regel ein Paar auseinander, steht „keine Regel trennt“."""
+    reasons = []
+    for a in left:
+        for b in right:
+            why = split_reason(a, b, canon)
+            if why and not why.startswith('keine Regel') and why not in reasons:
+                reasons.append(why)
+    return ' · '.join(reasons[:4]) or split_reason(left[0], right[0], canon)
 
 
 def split_reason(a, b, canon=None):

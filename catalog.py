@@ -6018,6 +6018,72 @@ def apply_tmdb_genres(c,answers,now=None):
     set_state(c,'tmdb_genre_tried',tried)
     return changed,samples
 
+# 0.6.273 (Mac-Befund 0.6.272 Billy Kuckuck): neben der erkannten Folge „Aber bitte mit Sahne!“ (Reihe Billy Kuckuck, S1E3) stand
+# ein eigenes FILM-Werk „Billy Kuckuck - Aber bitte mit Sahne“ (TMDB ohne Genre) – dieselbe Sendung zweimal. Ein Film, dessen
+# Titel genau „Reihe – Folgentitel“ (oder „Folgentitel – Reihe“) einer erkannten Folge ist und dessen Laufzeit passt (±10 %),
+# übernimmt deren Genre und merkt sich die Folge (meta.episode_twin). Zusammenlegen der Werke erst nach Mac-Vorschau.
+FILM_EPISODE_SOURCE='Folge derselben Sendung'
+FILM_EPISODE_SPREAD=.10
+_FILM_EPISODE_SPLIT=re.compile(r'\s+[-–—]\s+|:\s+')
+def film_episode_twins(c,work_ids=None,limit=20000):
+    """[(film_id, episode_id, genres)] – je Film genau eine passende Folge mit Genre, sonst nichts."""
+    import title_norm
+    only='';args=[]
+    if work_ids is not None:
+        args=[str(x) for x in list(work_ids)[:900]]
+        if not args:return []
+        only='AND w.id IN (%s)'%','.join('?'*len(args))
+    films=[];wanted=set()
+    for wid,title in c.execute("""SELECT w.id,w.title FROM works w WHERE w.kind='movie' AND w.state!='manual' %s
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) LIMIT ?"""%only,(*args,limit)):
+        parts=_FILM_EPISODE_SPLIT.split(str(title or ''),maxsplit=1)
+        if len(parts)!=2:continue
+        a,b_=title_norm.strict(parts[0]),title_norm.strict(parts[1])
+        if a and b_:films.append((wid,a,b_));wanted.update((parts[0].strip(),parts[1].strip()))
+    if not films:return []
+    eps={}
+    weak=FS_REPLACEABLE+('Senderhinweis','')            # nur Genres aus echter Quelle weitergeben, keine abgeleiteten
+    names=sorted(wanted)
+    for i in range(0,len(names),400):
+        chunk=names[i:i+400]
+        for wid,show,ep,genres in c.execute("""SELECT w.id,w.title,json_extract(w.meta,'$.episode_title'),
+                (SELECT group_concat(g.genre,'|') FROM work_genres g WHERE g.work_id=w.id)
+                FROM works w WHERE w.kind='series' AND w.title IN (%s)
+                AND w.state IN ('matched','identified','manual')
+                AND COALESCE(json_extract(w.meta,'$.genre_source'),'') NOT IN (%s)"""%(','.join('?'*len(chunk)),','.join('?'*len(weak))),
+                [*chunk,*weak]):
+            k=(title_norm.strict(show),title_norm.strict(ep))
+            if k[1] and genres:eps.setdefault(k,[]).append((wid,sorted(set(genres.split('|')))))
+    def minutes(wid):
+        row=c.execute("SELECT MAX(CAST(json_extract(payload,'$.duration') AS INTEGER)) FROM offers WHERE work_id=? AND active=1",(wid,)).fetchone()
+        return (row[0] or 0) if row else 0
+    out=[]
+    for wid,a,b_ in films:
+        hits=eps.get((a,b_),[])+eps.get((b_,a),[])
+        if len(hits)!=1:continue
+        ep,genres=hits[0]
+        fd,ed=minutes(wid),minutes(ep)
+        if not fd or not ed or max(fd,ed)/min(fd,ed)-1>FILM_EPISODE_SPREAD:continue
+        out.append((wid,ep,genres))
+    return out
+
+def film_episode_genres(c,work_ids=None):
+    """Genre der Folge für Filmwerke ohne Genre (film_episode_twins). Returns (Paare gefunden, Filme mit neuem Genre, Beispiele)."""
+    pairs=film_episode_twins(c,work_ids);changed=0;samples=[]
+    for wid,ep,genres in pairs:
+        row=c.execute("SELECT title,meta FROM works WHERE id=? AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=works.id)",(wid,)).fetchone()
+        m=json.loads(c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()[0] or '{}')
+        if m.get('episode_twin')!=ep:
+            m['episode_twin']=ep
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        if not row:continue
+        m.update(genres=genres,genre_source=FILM_EPISODE_SOURCE)
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        for g in genres:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        changed+=1
+        if len(samples)<10:samples.append({'title':str(row[0] or '')[:80],'genres':genres})
+    return len(pairs),changed,samples
+
 def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
@@ -6199,11 +6265,16 @@ def fs_candidates(c,limit,found_days,missing_days,now=None,shows=None):
     out=[]
     # 0.6.269 (Mac-Befund F1: Celebrate Culture an Stelle 2.834 von 3.014, ~57 h): abwechselnd eine große Reihe (viele Werke
     # auf einmal) und eine kleine Reihe ganz ohne Genre (kleinste zuerst) – kleine Reihen warten nicht mehr tagelang
+    # 0.6.273 (Mac-Befund 0.6.272 F1: Celebrate Culture an Stelle 3.007, weil eine Folge ein abgeleitetes „Kultur“ trug):
+    # „ganz ohne Genre“ heißt ohne Genre aus einer echten Quelle – abgeleitete und übertragene zählen nicht
+    weak=FS_REPLACEABLE+('Senderhinweis','')
+    real=("SELECT s.show_key FROM work_genres g JOIN works s ON s.id=g.work_id WHERE s.kind='series' AND COALESCE(s.show_key,'')!='' "
+          "AND COALESCE(json_extract(s.meta,'$.genre_source'),'') NOT IN (%s)"%','.join("'%s'"%x.replace("'","''") for x in weak))
     rows=c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n,
             w.show_key IN (%s) any_genre
             FROM works w WHERE w.kind='series'
             AND COALESCE(w.show_key,'')!='' AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""%(SHOWS_WITH_GENRE,only),args).fetchall()
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""%(real,only),args).fetchall()
     big=[r for r in rows];small=sorted((r for r in rows if not r[3]),key=lambda r:(r[2],r[0]))
     order=[];seen_keys=set()
     for i in range(max(len(big),len(small))):

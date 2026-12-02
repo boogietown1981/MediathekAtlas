@@ -241,10 +241,16 @@ def ids(root):
     out = {}
     if root is None:
         return out
+    valid = lambda kind, v: bool(_TT.fullmatch(v)) if kind == 'imdb' else (v.isdigit() if kind in ('tmdb', 'themoviedb') else True)
     for u in root.iter('uniqueid'):
         value = (u.text or '').strip()
-        if value:
-            out[(u.get('type') or '').strip().lower() or 'unknown'] = value
+        kind = (u.get('type') or '').strip().lower() or 'unknown'
+        if not value:
+            continue
+        # 0.6.273 (Mac-Befund 0.6.272 NFO): eine ungültige zweite Angabe verdrängt keine gültige („tt0000000x“ nach der echten)
+        if kind in out and valid(kind, out[kind]) and not valid(kind, value):
+            continue
+        out[kind] = value
     for tag in ('imdbid', 'imdb_id', 'id'):
         value = (root.findtext(tag) or '').strip()
         if _TT.fullmatch(value) and not _TT.fullmatch(out.get('imdb', '')):
@@ -253,6 +259,19 @@ def ids(root):
     if value.isdigit() and not (out.get('tmdb') or out.get('themoviedb') or '').isdigit():
         out['tmdb'] = value
     return out
+
+
+def tmdb(root):
+    """Maßgebliche TMDB-Nummer wie bis 0.6.266: die letzte gültige <uniqueid type="tmdb"|"themoviedb">, sonst <tmdbid>."""
+    found = ''
+    if root is None:
+        return found
+    for u in root.iter('uniqueid'):
+        value = (u.text or '').strip()
+        if (u.get('type') or '').strip().lower() in ('tmdb', 'themoviedb') and value.isdigit():
+            found = value
+    value = (root.findtext('tmdbid') or '').strip()
+    return found or (value if value.isdigit() else '')
 
 
 def write(path, data, backup=False):
