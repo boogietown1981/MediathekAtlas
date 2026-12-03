@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.278
+# MediathekAtlas · 0.6.279
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.279: Zweiteilige Filme, Laufzeit-Hinweis, ruhigere Folgensuche
+Lokale Filme in zwei Teilen (CD1/CD2, „Teil 1/2“) ohne Kennung stehen als eine Kachel mit Teilen, wenn Titel, Jahr und Ordner übereinstimmen. Passt die Laufzeit einer Datei deutlich nicht zum Film ihrer Kennung (z. B. 76 statt 103 min), zeigt die Titelseite den Hinweis „falsche NFO-Kennung? Bitte prüfen“ und der Film erscheint unter „NFO prüfen“ – geändert wird nichts. Die Folgensuche lässt Einträge ruhen, die sie nicht weiterbringen (Sendung erkannt, aber keine Folge in der Datenbank; Folgen passen nicht; Werk ohne Angebot). Die Diagnose enthält keine Dateinamen aus dem Spurenlauf mehr. YouTube-Fehler „HTTP 403“ erscheint auf Deutsch.
 
 ## Neu in 0.6.278: Aufgeräumt unter der Haube
 Keine sichtbaren Änderungen. Doppelter Fremdcode ist entfernt, die gemeinsamen Teile der Anbieter liegen an einer Stelle, und Untertitel- und Spurlisten aus dem Netz werden so vorsichtig gelesen wie NFO-Dateien.

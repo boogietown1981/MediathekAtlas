@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.279 – Folgen-Warteschlange, Diagnose-Befunde, Teile ohne Kennung (3. Dezember 2026)
+- Cloud: test_v06279 (Ruhezustände, no_offer: Parken/Rückkehr/Import/ingest, bind, token_ok), test_v06279_fs (Regel, Wiederholung mit Staffelbeleg, Versatz Bergdoktor, Ablauf, Tagesgrenze), test_v06279_privacy (keine Dateinamen in Zustand/Ereignis), test_v06279_lokal (CD1/CD2 ohne Kennung, Laufzeit gegen Kennung, YouTube 403), volle Suite, Node-Tests, Klicktests.
+- Mac: Diagnose nach dem Update – Folgen-Warteschlange total − waiting ≈ 0 nach dem Import, status.json ohne Dateinamen; probe_06279_lokal_doppel.py an Kopie (LD1 Firefox & Co. eine Kachel, LD3 Star Wars Ursache); Titelseite eines Films mit LD2-Hinweis (Susi und Strolch/101 Dalmatiner) ansehen, „NFO prüfen“; fs_episodes bleibt aus.
+
 ## 0.6.278 – Aufräumen D9/D1/S4 (2. Dezember 2026)
 - Cloud: test_v06278 (kein doppelter Fremdcode, Anbieter-Gerüst je Anbieter: set_auto/_run/_notify, Zahlenhelfer, DOCTYPE in TTML/MPD abgewiesen), volle Suite, Node-Tests, Klicktests.
 - Mac: Suite; Anbieterseite einmal öffnen (Automatik an/aus bei 2 Anbietern an Kopie); Internet Archive „Fassungen prüfen“ (media_probe aus vendor/archivemedia).
