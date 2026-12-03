@@ -1294,6 +1294,74 @@ def runtime_hint(cluster):
                 '/'.join('%d' % m for m in mins) + ' min' if len(mins) > 1 else '%d min' % mins[0], round(lead / 60), reason)}
 
 
+# 0.6.279 (Air-Diagnose 0.6.278, LD2: Susi und Strolch 76 min unter der Kennung von 2019, 101 Dalmatiner 79 min unter der von
+# 1996, Dumbo 112 min unter der von 1941 – als eigene Kacheln ohne jeden Hinweis): Laufzeit der Datei gegen die Laufzeit, die
+# das IMDb-Archiv zur Kennung nennt. Nur Anzeige „NFO-Kennung prüfen“; Kachel, Kennung und NFO bleiben unverändert.
+REFERENCE_RUNTIME_SPREAD = 0.25
+_REF_MINUTES = {}
+
+
+def _reference_minutes(tconsts):
+    """{tt: Minuten} aus dem lokalen IMDb-Archiv (ohne Netz); fehlt das Archiv, leer."""
+    want = [t for t in tconsts if t not in _REF_MINUTES]
+    if want:
+        try:
+            import imdb_archive
+            archive = imdb_archive.ACTIVE
+            reader = archive._reader() if archive and getattr(archive, 'updated', 0) else None
+        except Exception:
+            reader = None
+        if reader is None:
+            return {t: _REF_MINUTES[t] for t in tconsts if t in _REF_MINUTES}
+        if len(_REF_MINUTES) > 50000:
+            _REF_MINUTES.clear()
+        for i in range(0, len(want), 500):
+            chunk = want[i:i + 500]
+            try:
+                found = dict(reader.execute('SELECT tconst, runtimeMinutes FROM title_basics WHERE tconst IN (%s)'
+                                            % ','.join('?' * len(chunk)), chunk).fetchall())
+            except Exception:
+                return {t: _REF_MINUTES[t] for t in tconsts if t in _REF_MINUTES}
+            for t in chunk:
+                try:
+                    _REF_MINUTES[t] = int(found.get(t) or 0)
+                except (TypeError, ValueError):
+                    _REF_MINUTES[t] = 0
+    return {t: _REF_MINUTES.get(t, 0) for t in tconsts}
+
+
+def _row_tconst(row):
+    if str(row.get('imdb_id') or '').startswith('tt'):
+        return str(row['imdb_id'])
+    return next((k[5:] for k in _ref_keys(row) if k.startswith('imdb:tt')), '')
+
+
+def reference_runtime_hints(rows, minutes=None):
+    """Hinweis an Kacheln, deren Datei deutlich anders lang ist als der Film der Kennung. Nicht bei Teilen, Schnittfassungen
+    mit Namen, Kacheln mit eigenem Fassungs-Hinweis und Dateien unter 20 min."""
+    todo = []
+    for r in rows:
+        f = r.get('_facts') or {}
+        if r.get('runtime_hint') or r.get('parts') or f.get('part') or f.get('edition') or f.get('episode'):
+            continue
+        if (r.get('duration') or 0) < 1200:
+            continue
+        t = _row_tconst(r)
+        if t:
+            todo.append((r, t))
+    if not todo:
+        return rows
+    ref = minutes if minutes is not None else _reference_minutes(sorted({t for _, t in todo}))
+    for r, t in todo:
+        want = (ref.get(t) or 0) * 60
+        have = r['duration']
+        if want and max(want, have) / min(want, have) - 1 > REFERENCE_RUNTIME_SPREAD:
+            r['runtime_hint'] = ('Datei %d min, der Film der Kennung %d min – falsche NFO-Kennung? Bitte prüfen; '
+                                 'MediathekAtlas ändert nichts.' % (round(have / 60), round(want / 60)))
+            r['runtime_reference_off'] = True
+    return rows
+
+
 def group_versions(rows):
     """Filme gleicher Kennung als Fassungen einer Kachel: die beste (abspielbar, höchste Auflösung, größte Datei) bleibt
     mit ``versions`` (alle Fassungen, beste zuerst), die übrigen entfallen aus der Liste. Reihenfolge bleibt erhalten."""
@@ -1521,7 +1589,15 @@ def group_parts(rows, all_rows=None):
     groups = {}
     for r in rows:
         f = r.get('_facts')
-        if not f or f.get('episode') or not f.get('dir') or not rk(r):
+        if not f or f.get('episode') or not f.get('dir'):
+            continue
+        if not rk(r):
+            # 0.6.279 (Air-Diagnose 0.6.278, LD1: neun Filme in zwei Teilen ohne Kennung – Firefox, Heartbreak Ridge … – blieben
+            # zwei Kacheln): ohne Kennung nur mit ausdrücklicher Teilnummer (CD1/CD2, part1/part2) bei gleichem Titel und
+            # gleichem Jahr im selben Ordner; Teilnamen aus Wörtern brauchen weiter eine Kennung
+            nk = _name_key(r)
+            if nk and str(f.get('part') or '').isdigit():
+                groups.setdefault(('name:%s|%d' % nk, f['dir']), []).append(r)
             continue
         year = _ref_year(r)
         if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
@@ -1533,7 +1609,7 @@ def group_parts(rows, all_rows=None):
             continue
         markers = [_part_marker(r) for r in members]
         numbered = None not in markers and len(set(markers)) == len(markers)
-        named = _named_parts(members, in_dir, key)
+        named = not key.startswith('name:') and _named_parts(members, in_dir, key)
         if not numbered and not named:
             continue
         # zwei Dateien gleicher Laufzeit und gleichen Teilnamens wären Fassungen – das hat group_versions schon entschieden
@@ -1603,6 +1679,7 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
             versions = _merge_versions(root)
         if versions:
             rows = group_versions(rows)
+        rows = reference_runtime_hints(rows)
         for r in rows:
             r.setdefault('version_label', version_label(r))
             if not keep_facts:
@@ -1610,7 +1687,8 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
     counts = portal_reference.facets(rows)
     if collection == NFO_COLLECTION:
         # 0.6.212 (Björn 1.12.: falsche NFO erkennen und korrigieren): NFO eines anderen Films oder gar keine NFO
-        rows = [r for r in rows if (r.get('nfo_note') or not r.get('nfo')) and portal_reference.matches(r, genre)]
+        rows = [r for r in rows if (r.get('nfo_note') or not r.get('nfo') or r.get('runtime_reference_off'))
+                and portal_reference.matches(r, genre)]
     elif collection == MULTI_FILE_COLLECTION:
         # 0.6.199 (Björn 30.11.: „Filme mit mehr als einer Datei kennzeichnen“): nur Kacheln mit mehreren Dateien – zum Aufräumen
         rows = [r for r in rows if len(r.get('versions') or []) > 1 and portal_reference.matches(r, genre)]

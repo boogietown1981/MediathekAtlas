@@ -412,6 +412,8 @@
     if (m.kind === 'series') episodesSection(m, host);
     if (m.source === 'lokal' && (m.parts || []).length > 1) lokalParts(m, label, host);
     if (m.source === 'lokal' && (m.versions || []).length > 1) lokalVersions(m, label, host);
+    // 0.6.279 (Air-Diagnose LD2): eine Datei, deren Laufzeit nicht zum Film der Kennung passt – nur Hinweis
+    else if (m.source === 'lokal' && m.runtime_hint && !(m.parts || []).length) { const sec = section('Hinweis'); sec.append(make('p', '⚠ ' + m.runtime_hint, 'lokal-runtime-hint')); host.append(sec); }
     if (m.offline?.allowed && m.kind !== 'series' && !m.offline.night) versionSection(m, host);
     if (m.offline?.allowed) offlineSection(m, host).catch(() => {});
     const expert = make('details', undefined, 'tv-section portal-title-expert');
