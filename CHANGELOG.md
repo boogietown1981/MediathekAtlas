@@ -1,3 +1,13 @@
+## 0.6.279 – Folgen-Warteschlange, Diagnose-Befunde Pro 0.6.266 und Air 0.6.278, Code-Review D2/S3/F8; auf 0.6.278
+- Folgen-Warteschlange: Ruhezustände catalog.episode_rest – 'sendung_only' (365 Tage; Senderkennung oder IMDb ohne Folgen nach 3 Versuchen, neue Folgen erben bei ≥3 ruhenden Geschwistern) und 'episodes_mismatch' (90 Tage); nicht mehr in der wöchentlichen Archiv-Neuprüfung. N2 (Pro 0.6.266): fällige Einträge ohne aktives Angebot ruhen als 'no_offer' und werden mit dem Angebot wieder fällig (Import, ingest).
+- fernsehserien.de-Folgen (fs_episodes, standardmäßig AUS bis Björns Ja): Folgentitel eindeutig + Erstausstrahlung ±1 Tag + Staffel/Nummer; Wiederholungen nur, wenn ≥3 anderweitig bestätigte Folgen der Staffel mit dem Führer übereinstimmen; 40 Sendungen/Tag.
+- N1 (Pro 0.6.266): lokal_tracks schreibt keine Datei-/NFO-Namen mehr in Zustand, status.json und Protokoll; Hinweise ohne Pfad.
+- LD1 (Air 0.6.278): Teile ohne Kennung (ausdrückliche Teilnummer, gleicher Titel, Jahr, Ordner) = eine Kachel mit Teilen.
+- LD2 (Air 0.6.278): Dateilaufzeit gegen IMDb-Laufzeit der Kennung (lokales Archiv), > 25 % → Hinweis „falsche NFO-Kennung? Bitte prüfen“, auch in „NFO prüfen“; nichts wird geändert.
+- Y1 (Air 0.6.278): YouTube „HTTP Error 403“ deutsch, vorübergehend, ohne Pause für ganz YouTube.
+- Code-Review: D2 portal_enrichment.bind statt 14 Weiterleitungskopien, S3 Seitenschlüssel zeitkonstant (server.token_ok), F8 ungenutzte Importe entfernt.
+- Tests: tests/test_v06279.py, test_v06279_fs.py, test_v06279_privacy.py, test_v06279_lokal.py. Proben: werkzeuge/probe_06279_folgenwarteschlange.py, probe_06279_fs_folgen.py, probe_06279_fs_regel.py, probe_06279_lokal_doppel.py.
+
 ## 0.6.278 – Code-Review 0.6.252 D9/D1/S4 (ohne sichtbare Änderung); auf 0.6.277
 - D9: vendor/archive_portals/catalog_identity.py und media_probe.py waren inhaltsgleich mit vendor/archivemedia und wurden unter zwei Modulnamen geladen – entfernt, portal_sources/archive_recognition laden vendor.archivemedia. Test: kein inhaltsgleicher Fremdcode.
 - D1: provider_base.notify/text/int_range/number_range/float_range/set_auto(mod,…)/run_sync(mod,…); 14 Anbietermodule nutzen sie statt eigener wortgleicher Kopien (−328 Zeilen). Namen (_notify, set_auto, _run, _int …) bleiben für Aufrufer und Tests.
