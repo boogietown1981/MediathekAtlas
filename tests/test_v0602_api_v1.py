@@ -129,7 +129,7 @@ class WiringTests(unittest.TestCase):
         marks = [post.index(x) for x in ('if not self.valid_host()', "return self.v1('POST',", 'if not self.authorized()')]
         self.assertEqual(marks, sorted(marks))
         allowed = SERVER[SERVER.index('    def v1_allowed(self'):SERVER.index('    def v1(self,method,path):')]
-        for part in ("if media and api_keys.ticket_valid(TOKEN,", "self.authorized() and self.headers.get('X-Atlas-Token')==TOKEN",
+        for part in ("if media and api_keys.ticket_valid(TOKEN,", "self.authorized() and token_ok(self.headers.get('X-Atlas-Token'))",
                      "head.startswith('Bearer ')", 'ACCESS.blocked(client)', 'api_keys.verify(ROOT,', 'ACCESS._failed(client)'):
             self.assertIn(part, allowed)
         v1 = SERVER[SERVER.index('    def v1(self,method,path):'):SERVER.index('    def login(self):')]

@@ -1,7 +1,6 @@
 """Interruptible catalogue refresh and rate-limited metadata queue."""
 import hashlib,json,random,time,threading,secrets,sqlite3
 from collections import deque
-import platform
 from pathlib import Path
 import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts,version
 
@@ -61,6 +60,25 @@ class _Skip(Exception):
 
 
 class Service:
+    # 0.6.274 (Mac-Befund 0.6.273 W1: nach Neustart sofort wieder zwei 429 binnen 8 s): die Wikidata-Pause (Retry-After,
+    # mind. 1 h, höchstens 1 Tag) liegt in catalog_state und übersteht einen Neustart; Knopf und Hintergrundlauf lesen dieselbe
+    WIKIDATA_PAUSE_KEY='wikidata_pause_until'
+    @property
+    def wikidata_pause_until(self):
+        until=self.__dict__.get('_wikidata_pause')
+        if until is None:
+            try:
+                with self.db() as c:until=float(catalog.get_state(c,self.WIKIDATA_PAUSE_KEY,0) or 0)
+            except Exception:until=0.0
+            until=min(until,time.time()+86400)          # verstellte Uhr: nie länger als einen Tag
+            self.__dict__['_wikidata_pause']=until
+        return until
+    @wikidata_pause_until.setter
+    def wikidata_pause_until(self,until):
+        until=float(until or 0);self.__dict__['_wikidata_pause']=until
+        try:
+            with self.db() as c:catalog.set_state(c,self.WIKIDATA_PAUSE_KEY,until)
+        except Exception as e:diagnostics.error('wikidata_pause_save_failed',e)
     def __init__(self,db,settings,stop,root):self.db=db;self.settings=settings;self.stop=stop;self.root=root;self.wake=threading.Event();self.restart=threading.Event();self.current={};self.last_log=0;self.metadata_status={};self.reclassification={};self.turn=0;self.checked=0;self.artwork_checked=0;self.metadata_wake=threading.Event();self.format_wake=threading.Event();self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_saved={'results':0,'episodes':0,'episodes_skipped':0};self.mesh_waiting={};self.mesh_usage={};self.mesh_status={'enabled':False};self.mesh_lock=threading.RLock();self.mesh_names={};self.mesh_running=threading.Lock();self.mesh_peers={};self.mesh_backlog={};self.mesh_pending=False;self.mesh_backfill_at=0.0;self.mesh_rate=0.0;self.mesh_mark=(time.monotonic(),0);self.mesh_beat=0;self.mesh_imported=0;self.mesh_invalid=0;self.first_pass_checks=0;self.repeat_checks=0;self.template_hits=0;self.news_shortcuts=0;self.recent_first=deque();self.started_at=time.monotonic();self.worker_lock=threading.RLock();self.active_checks=0;self.active_work={};self.provider_slots=threading.BoundedSemaphore(2);self.quality_counts={'matched':0,'identified':0,'review':0,'retry':0};self.sqlite_busy_count=0;self.subscription_wake=threading.Event();self.lease_gc_at=0;self.episode_checked=0;self.episode_matched=0;self.episode_unresolved=0;self.episode_suspected=0;self.episode_extras=0;self.episode_retried=0;self.episode_resets=0;self.episode_active=0;self.episode_last_count=(0,0,0);self.episode_sender_imported=0;self.episode_sender_items=0;self.episode_sender_matched=0;self.episode_sender_deferred=0;self.episode_sender_budget=0;self.episode_series_deferred=0;self.episode_editions=0;self.episode_segments=0;self.episode_samples=0;self.sqlite_busy_by_label={};self.episode_show_skipped=0
     HEAL_WAIT=600.0
     def start(self):
@@ -1445,7 +1463,7 @@ class Service:
             # counting it as a check made "4 of 25,700" look like 25,700 failures.
             if outcome!='retry':self.episode_checked+=1
             if outcome=='matched':self.episode_matched+=1
-            elif outcome=='unresolved':self.episode_unresolved+=1
+            elif outcome in ('unresolved','sendung_only','episodes_mismatch'):self.episode_unresolved+=1
             elif outcome=='suspected':self.episode_suspected+=1
             elif outcome=='extra':self.episode_extras+=1
             elif outcome=='retry':self.episode_retried+=1
@@ -1856,6 +1874,9 @@ class Service:
                 else:
                     outcome='unresolved'
                     delay=7*86400 if sender_budget else 30*86400
+                    # 0.6.279: nach 3 Versuchen ruhen statt kreisen („Sendung erkannt, keine DB-Folge“ / „Folgen passen nicht“)
+                    rest=None if sender_budget else catalog.episode_rest(c,selected_id,row['show_key'],enriched,imdb_without_episodes)
+                    if rest:outcome,delay=rest
                 c.execute("""UPDATE episode_queue SET attempts=attempts+1,
                     last_outcome=?,next_try=?,updated=? WHERE work_id=?""",
                     (outcome,time.time()+delay,time.time(),selected_id))
@@ -1864,10 +1885,10 @@ class Service:
                     self.classify_sibling_editions(c,row['show_key'],m,selected_id,allow_editions=imdb_without_episodes)
                 elif outcome=='segment':
                     self.classify_sibling_editions(c,row['show_key'],m,selected_id,allow_editions=False,clip_sendung=True)
-                if outcome=='unresolved':
+                if outcome in ('unresolved',*catalog.EPISODE_REST_OUTCOMES):
                     self.after_commit(lambda:self.sample_unresolved(m,source,evidence))
                     self.mesh_episode_publish(c,selected_id,time.time()+delay,archive.updated,config.get('sender_direct_lookup',False))
-                if outcome=='unresolved' and imdb_without_episodes:
+                if outcome in ('unresolved',*catalog.EPISODE_REST_OUTCOMES) and imdb_without_episodes:
                     # 0.6.113: siblings 0.6.88 filed as Folge of this suggested Sendung become its contributions, even when
                     # the work searched here does not carry the marker (before, they were parked for 30 days with the rest).
                     siblings=catalog.refile_sendung_suggestions(c,row['show_key'],m.get('provider'),m.get('reference_id')) if not imdb_error and not sender_candidate else 0
@@ -2126,6 +2147,8 @@ class Service:
             self.unify_show_spelling()
             self.backfill_genres()
             self.ard_kids_hourly()
+            self.fernsehserien_hourly()
+            self.fs_episodes_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2198,6 +2221,12 @@ class Service:
             cache={};stats={};started=time.monotonic()
             done=self.batched(lambda c,after:catalog.backfill_genres(c,lookup,after,cache=cache,stats=stats),'genre_backfill')
             seconds=round(time.monotonic()-started,1)
+            # 0.6.273: Filmwerk „Reihe – Folgentitel“ neben der erkannten Folge (Billy Kuckuck) übernimmt deren Genre
+            twins=0
+            try:
+                with self.db() as c:pairs,twins,tw_samples=catalog.film_episode_genres(c)
+                if pairs:diagnostics.event('catalog_film_episode_twins',pairs=pairs,works=twins,samples=tw_samples)
+            except Exception as e:diagnostics.error('film_episode_twins_failed',e)
             tmdb=self.backfill_tmdb_genres()
             # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
             wiki=ard=0
@@ -2207,7 +2236,7 @@ class Service:
             except Exception as e:diagnostics.error('ard_kids_failed',e)
             if done and done[0]:
                 diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
-            if (done and done[0]) or tmdb or wiki or ard:
+            if (done and done[0]) or tmdb or wiki or ard or twins:
                 catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
                 for hook in list(AFTER_GENRES):
                     try:hook()
@@ -2241,12 +2270,13 @@ class Service:
         return n
     # 0.6.262: Wikidata über Kennung – je Lauf höchstens 600 Kennungen in Stapeln zu 120, 2 s Abstand; Netzfehler → Pause
     WIKIDATA_GENRE_LIMIT=600
-    def backfill_wikidata_genres(self,fetch=None,pause=2.0):
+    def backfill_wikidata_genres(self,fetch=None,pause=2.0,work_ids=None):
         """Genre/Regie/Drehbuch/Reihe/Wikipedia-Link aus Wikidata für Werke ohne Genre mit TMDB-/IMDb-/Wikidata-Kennung
         (genre_sources). Keine Datenbankverbindung während der Abrufe; ein Stapel, der scheitert, wird nicht gemerkt."""
         import genre_sources
+        # 0.6.272 (Koordinator 2.12.): die Pause nach 429/Fehler gilt auch für den Knopf – kein Abruf, solange Wikidata drosselt
         if time.time()<getattr(self,'wikidata_pause_until',0):return 0
-        with self.db() as c:todo=genre_sources.candidates(c,self.WIKIDATA_GENRE_LIMIT)
+        with self.db() as c:todo=genre_sources.candidates(c,self.WIKIDATA_GENRE_LIMIT,work_ids=work_ids)
         if not todo:return 0
         fetch=fetch or (lambda prop,ids:genre_sources.fetch(prop,ids,version.VERSION))
         groups={}
@@ -2255,10 +2285,13 @@ class Service:
         for prop,refs in groups.items():
             for i in range(0,len(refs),genre_sources.BATCH):
                 if self.stop.is_set():break
+                if time.time()<self.wikidata_pause_until:failed+=1;break   # anderer Lauf bekam inzwischen 429
                 chunk=refs[i:i+genre_sources.BATCH]
                 try:found=genre_sources.parse(fetch(prop,chunk))
                 except Exception as e:
-                    failed+=1;self.wikidata_pause_until=time.time()+3600
+                    # 0.6.272: Retry-After des Dienstes achten (Sekunden), mindestens eine Stunde
+                    after=str(getattr(getattr(e,'headers',None),'get',lambda *_:'')('Retry-After','') or '').strip()
+                    failed+=1;self.wikidata_pause_until=time.time()+max(3600,min(int(after),86400) if after.isdigit() else 0)
                     diagnostics.event('wikidata_genres_unavailable','WARNING',reason=str(e)[:160]);break
                 answers.update(found)
                 for ref in chunk:asked[(prop,ref)]=todo[(prop,ref)]
@@ -2271,6 +2304,198 @@ class Service:
         return n
     # 0.6.262: ARD-Kinderkennzeichen – je Lauf höchstens 60 Seiten im Stundenlimit von broadcaster (Zweck „genres“)
     ARD_KIDS_LIMIT=60
+    # 0.6.265 (Björn 1.12. 22:44: fernsehserien.de freigegeben, rein privat): Reihen-Genre und Folgenliste, stündlich höchstens
+    # FS_SHOWS Reihen (je 1–3 Seiten, 3 s Abstand, Stundenlimit im Modul), abschaltbar (Einstellung „fernsehserien“)
+    FS_EVERY=3600;FS_SHOWS=50
+    def fernsehserien_hourly(self,force=False):
+        if not force and time.monotonic()-getattr(self,'fs_at',-1e9)<self.FS_EVERY:return None
+        self.fs_at=time.monotonic()
+        if (self.settings() or {}).get('fernsehserien',True) is False:return None
+        try:n=self.backfill_fernsehserien()
+        except Exception as e:
+            diagnostics.error('fernsehserien_failed',e);return None
+        if n:
+            catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+            for hook in list(AFTER_GENRES):
+                try:hook()
+                except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+        return n
+    def backfill_fernsehserien(self,opener=None,limit=None,shows=None):
+        """Reihen mit Folgen ohne Genre: Seite auf fernsehserien.de (Zwischenspeicher), Abgleich über Name, Sender und Jahre;
+        angenommen → Genre für alle genrelosen Folgen, Folgen mit eindeutig gleichem Titel bekommen die Folgenangabe.
+        Keine Datenbankverbindung während der Abrufe. Returns Zahl der Werke mit neuem Genre."""
+        import fernsehserien as fs
+        with self.db() as c:todo=catalog.fs_candidates(c,limit or self.FS_SHOWS,fs.FOUND_DAYS,fs.MISSING_DAYS,shows=shows)
+        if not todo:return 0
+        results=[];outcomes={};started=time.monotonic();paused=''
+        for cand in todo:
+            if self.stop.is_set():break
+            try:
+                path,info=fs.series_page(self.root,cand['title'],opener,self.stop)
+                ok,why=fs.judge(info,cand['title'],cand['channels'],cand['years'])
+                episodes=fs.guide(self.root,path,opener,self.stop) if ok and info.get('guide') else []
+            except fs.Paused as e:
+                paused=str(e);break
+            outcome='ok' if ok else ('keine Seite' if not info else 'prüfen')
+            outcomes[outcome]=outcomes.get(outcome,0)+1
+            results.append((cand,path,info if ok else None,why,episodes))
+        self.fs_last_paused=paused;self.fs_last_outcomes=outcomes
+        if not results:
+            if paused:diagnostics.event('fernsehserien_paused','WARNING',reason=paused[:120])
+            return 0
+        with self.db() as c:n,matched,samples=catalog.fs_apply(c,results,fs.SOURCE)
+        diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,
+                          paused=paused[:120],samples=samples[:15],seconds=round(time.monotonic()-started,1))
+        return n
+    # 0.6.279 (Koordinator 2.12., Probe fs_folgen): Folgen echter Serien, deren Datenbank-Folgentitel nicht passen, über den
+    # Episodenführer von fernsehserien.de bestätigen (Titel + Erstausstrahlung ±1 Tag, eindeutig). Erst nach Björns Ja:
+    # Einstellung „fs_episodes“ (Standard aus) und „fernsehserien“ an; höchstens catalog.FS_EPISODE_SHOWS_PER_DAY Sendungen je Tag.
+    def fs_episodes_hourly(self,force=False,opener=None,archive=None):
+        if not force and time.monotonic()-getattr(self,'fs_ep_at',-1e9)<self.FS_EVERY:return None
+        self.fs_ep_at=time.monotonic()
+        config=self.settings() or {}
+        if config.get('fs_episodes',False) is not True or config.get('fernsehserien',True) is False:return None
+        try:return self.backfill_fs_episodes(opener=opener,archive=archive)
+        except Exception as e:
+            diagnostics.error('fs_episodes_failed',e);return None
+
+    def backfill_fs_episodes(self,opener=None,archive=None,now=None):
+        """Returns {'shows','confirmed',…} oder None (Tagesgrenze erreicht/nichts zu tun). Keine Datenbankverbindung während der Abrufe."""
+        import fernsehserien as fs
+        import imdb_archive
+        now=time.time() if now is None else now
+        today=time.strftime('%Y-%m-%d',time.localtime(now))
+        with self.db() as c:
+            used=(catalog.get_state(c,'fs_episode_day',{}) or {}).get(today,0)
+            left=catalog.FS_EPISODE_SHOWS_PER_DAY-int(used)
+            todo=catalog.fs_episode_candidates(c,min(left,self.FS_SHOWS),fs.FOUND_DAYS,fs.MISSING_DAYS,now) if left>0 else []
+        if not todo:return None
+        archive=archive if archive is not None else imdb_archive.ACTIVE
+        out={'shows':0,'confirmed':0,'checked':0};paused='';started=time.monotonic()
+        for cand in todo:
+            if self.stop.is_set():break
+            try:
+                path,info=fs.series_page(self.root,cand['title'],opener,self.stop)
+                ok,why=fs.judge(info,cand['title'],cand['channels'],cand['years'],need_genre=False)
+                episodes=fs.guide(self.root,path,opener,self.stop) if ok and info.get('guide') else []
+            except fs.Paused as e:
+                paused=str(e);break
+            with self.db() as c:
+                counts=catalog.fs_episode_apply(c,cand,path,episodes,why if not ok else ('' if episodes else 'kein Episodenführer'),now,archive)
+                day=catalog.get_state(c,'fs_episode_day',{}) or {}
+                catalog.set_state(c,'fs_episode_day',{today:int(day.get(today,0))+1})
+            out['shows']+=1
+            for k,v in counts.items():out[k]=out.get(k,0)+v
+        diagnostics.event('fs_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],paused=paused[:120],
+                          reasons={k:v for k,v in out.items() if k not in ('shows','confirmed','checked')},
+                          seconds=round(time.monotonic()-started,1))
+        return out
+
+    # 0.6.271 (Björn 2.12. 00:02: „Billy Kuckuck – Aber bitte mit Sahne ist immer noch bei den Filmen ohne Genre … warum“):
+    # gezielter Nachtrag für genau ein Werk, eine Reihe oder einen Titel – sofort, ohne Warteschlange und ohne „schon
+    # versucht“-Frist; gleiche Annahmeregeln wie die Läufe (IMDb-Archiv, Wikidata über Kennung, fernsehserien.de exakt)
+    GENRE_NOW_WORKS=400
+    def genre_now(self,work_ids=None,shows=None,query='',wikidata_fetch=None,fs_opener=None):
+        """Returns {works, before, imdb, wikidata, fernsehserien, still_without, outcome, text}."""
+        lock=self.__dict__.setdefault('genre_now_lock',threading.Lock())
+        if not lock.acquire(blocking=False):return {'error':'Ein Nachschlagen läuft schon – bitte kurz warten.'}
+        try:return self._genre_now(work_ids,shows,query,wikidata_fetch,fs_opener)
+        finally:lock.release()
+    def _genre_now(self,work_ids,shows,query,wikidata_fetch,fs_opener):
+        ids=[str(x)[:64] for x in (work_ids or []) if str(x or '').strip()][:50]
+        shows=[str(x)[:200] for x in (shows or []) if str(x or '').strip()][:10]
+        query=' '.join(str(query or '').split())[:120]
+        if not ids and not shows and len(query)<3:return {'error':'Bitte ein Werk, eine Reihe oder mindestens 3 Zeichen Titel angeben.'}
+        missing="""AND w.state!='manual' AND w.kind IN ('movie','series') AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)"""
+        with self.db() as c:
+            found={}
+            if ids:
+                for wid,show in c.execute('SELECT w.id,w.show_key FROM works w WHERE w.id IN (%s) %s'%(','.join('?'*len(ids)),missing),ids):found[wid]=show
+            if shows:
+                for wid,show in c.execute("SELECT w.id,w.show_key FROM works w WHERE w.show_key IN (%s) %s LIMIT ?"%(','.join('?'*len(shows)),missing),
+                                          (*shows,self.GENRE_NOW_WORKS)):found[wid]=show
+            if query:
+                like='%'+query.lower().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+                for wid,show in c.execute("""SELECT w.id,w.show_key FROM works w WHERE (lower(w.title) LIKE ? ESCAPE '\\'
+                        OR lower(COALESCE(w.topic,'')) LIKE ? ESCAPE '\\' OR COALESCE(w.show_key,'') LIKE ? ESCAPE '\\') %s LIMIT ?"""%missing,
+                        (like,like,like,self.GENRE_NOW_WORKS)):found[wid]=show
+            # die ganze Reihe mitnehmen, zu der ein gewähltes Werk gehört (Björns Regel: Reihen-Genre gilt für alle Folgen)
+            keys=sorted({k for k in found.values() if k})[:10]
+            if keys:
+                for wid,show in c.execute("SELECT w.id,w.show_key FROM works w WHERE w.kind='series' AND w.show_key IN (%s) %s LIMIT ?"%(','.join('?'*len(keys)),missing),
+                                          (*keys,self.GENRE_NOW_WORKS)):found[wid]=show
+        targets=sorted(found)[:self.GENRE_NOW_WORKS]
+        out={'works':len(targets),'before':len(targets),'imdb':0,'episode':0,'wikidata':0,'fernsehserien':0,'still_without':len(targets)}
+        if not targets:
+            out.update(outcome='none',text='Kein Werk ohne Genre gefunden – vielleicht hat es schon eins (Seite neu öffnen).')
+            return out
+        started=time.monotonic();errors=[]
+        import imdb_archive
+        archive=imdb_archive.ACTIVE
+        lookup=archive.genres if archive is not None and getattr(archive,'updated',None) and hasattr(archive,'genres') else None
+        try:
+            with self.db() as c:out['imdb']=catalog.backfill_genres(c,lookup,'',limit=len(targets),work_ids=targets)[0]
+        except Exception as e:errors.append('IMDb');diagnostics.error('genre_now_imdb_failed',e)
+        try:
+            with self.db() as c:out['episode']=catalog.film_episode_genres(c,targets)[1]
+        except Exception as e:errors.append('Folge');diagnostics.error('genre_now_episode_failed',e)
+        def still():
+            with self.db() as c:
+                return [r[0] for r in c.execute('SELECT w.id FROM works w WHERE w.id IN (%s) %s'%(','.join('?'*len(targets)),missing),targets)]
+        rest=still()
+        if rest:
+            paused_before=getattr(self,'wikidata_pause_until',0)
+            if time.time()<paused_before:
+                errors.append('Wikidata')                                   # drosselt noch: kein Abruf, wird nachgeholt
+            else:
+                try:out['wikidata']=self.backfill_wikidata_genres(fetch=wikidata_fetch,pause=0,work_ids=rest) or 0
+                except Exception as e:errors.append('Wikidata');diagnostics.error('genre_now_wikidata_failed',e)
+                if getattr(self,'wikidata_pause_until',0)!=paused_before:errors.append('Wikidata')   # Abruf scheiterte (z. B. 429)
+            rest=still()
+        rest_shows=[]
+        if rest:
+            with self.db() as c:
+                rest_shows=sorted({r[0] for r in c.execute("SELECT DISTINCT w.show_key FROM works w WHERE w.kind='series' AND COALESCE(w.show_key,'')!='' AND w.id IN (%s)"%','.join('?'*len(rest)),rest)})[:3]   # je Reihe bis 3 Seiten à 3 s: unter dem 60-s-Zeitlimit der Oberfläche
+        if rest_shows and (self.settings() or {}).get('fernsehserien',True) is not False:
+            self.fs_last_paused='';self.fs_last_outcomes={}
+            try:out['fernsehserien']=self.backfill_fernsehserien(opener=fs_opener,limit=len(rest_shows),shows=rest_shows) or 0
+            except Exception as e:errors.append('fernsehserien.de');diagnostics.error('genre_now_fernsehserien_failed',e)
+            if self.fs_last_paused:errors.append('fernsehserien.de')
+            out['fernsehserien_pages']=dict(self.fs_last_outcomes or {})   # ok / keine Seite / prüfen (Name, Sender oder Jahre passen nicht)
+            rest=still()
+        out['still_without']=len(rest)
+        gained=len(targets)-len(rest)
+        if gained:
+            catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+            for hook in list(AFTER_GENRES):
+                try:hook()
+                except Exception as e:diagnostics.error('after_genres_hook_failed',e)
+        errors=sorted(set(errors))
+        if rest and errors:
+            # nicht erreichbare Quelle: die Reihe kommt in der Warteschlange nach vorn und wird nach der Pause nachgeholt
+            try:
+                with self.db() as c:
+                    for key in (rest_shows or [None]):catalog.genre_interest_add(c,key or '',None if key else rest[0])
+            except Exception as e:diagnostics.error('genre_now_interest_failed',e)
+        if gained and not rest:out.update(outcome='all',text='Genre gefunden für %d %s.'%(gained,'Werk' if gained==1 else 'Werke'))
+        elif gained:out.update(outcome='some',text='Genre gefunden für %d von %d Werken; %d bleiben ohne Genre.'%(gained,len(targets),len(rest)))
+        pages=out.get('fernsehserien_pages') or {}
+        extra=' fernsehserien.de: Seite gefunden, aber Name/Sender/Jahre passen nicht eindeutig – bleibt offen statt falsch.' if pages.get('prüfen') else ''
+        if gained:pass
+        elif errors:
+            until=getattr(self,'wikidata_pause_until',0) if 'Wikidata' in errors else 0
+            when=' (ab %s Uhr)'%time.strftime('%H:%M',time.localtime(until)) if until>time.time() else ''
+            # 0.6.273 (Mac-Befund 0.6.272): auch in der Pause den Grund der anderen Quelle nennen
+            out.update(outcome='error',text='Nicht vollständig geprüft – %s gerade nicht erreichbar%s. Wird automatisch nachgeholt; die Reihe steht in der Warteschlange vorn.%s'%(', '.join(errors),when,extra))
+        else:
+            fs_on=(self.settings() or {}).get('fernsehserien',True) is not False
+            if rest_shows and not fs_on:extra+=' fernsehserien.de ist in den Einstellungen ausgeschaltet.'
+            out.update(outcome='nothing',text='Keine Quelle nennt ein Genre (IMDb-Archiv, Wikidata%s).%s'%(', fernsehserien.de' if rest_shows and fs_on else '',extra))
+        out['unreachable']=errors
+        diagnostics.event('genre_now',works=len(targets),gained=gained,imdb=out['imdb'],wikidata=out['wikidata'],
+                          fernsehserien=out['fernsehserien'],unreachable=errors,seconds=round(time.monotonic()-started,1))
+        return out
     # 0.6.264 (BEFUND-06263 K1: 1.250 Reihen/Filme, im Stundenlimit je Lauf ~40–60 Seiten – alle 6 h hätte über eine Woche
     # gedauert): zwischen den Genre-Nachträgen stündlich ein Durchgang
     ARD_KIDS_EVERY=3600

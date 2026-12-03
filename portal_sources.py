@@ -8,23 +8,23 @@ metadata on its own never grants redistribution or offline-download rights.
 The table is intentionally separate from downloadable MediathekView offers.
 No portal item can accidentally enter a local download or stream queue.
 """
+import title_norm
 import hashlib
 import json
 import re
 import time
-import unicodedata
 import urllib.parse
 from urllib.error import HTTPError, URLError
 from pathlib import PurePosixPath
 
 import core
 # ArchiveMedia v0.10.53 helpers, vendored with original MIT license.
-from vendor.archive_portals import catalog_identity as archive_identity
+from vendor.archivemedia import catalog_identity as archive_identity
 from vendor.archive_portals import item_language_hints as archive_languages
 from vendor.archive_portals import unified_inventory as archive_inventory
 from vendor.archive_portals import video_triage as archive_triage
 from vendor.archive_portals import catalog_repair as archive_families
-from vendor.archive_portals import media_probe as archive_probe
+from vendor.archivemedia import media_probe as archive_probe
 from vendor.archivemedia import linguistics as archive_tracks
 
 MAX_SEARCH_RESULTS=30
@@ -93,8 +93,7 @@ def year_number(value):
 
 
 def title_key(value):
-    normal=unicodedata.normalize('NFKD',text(value,300).casefold())
-    return re.sub(r'[^\w]+',' ',''.join(ch for ch in normal if not unicodedata.combining(ch))).strip()
+    return title_norm.loose(text(value,300))
 
 
 def netzkino_page(url):

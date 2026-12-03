@@ -1,5 +1,61 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.278 – Aufräumen D9/D1/S4 (2. Dezember 2026)
+- Cloud: test_v06278 (kein doppelter Fremdcode, Anbieter-Gerüst je Anbieter: set_auto/_run/_notify, Zahlenhelfer, DOCTYPE in TTML/MPD abgewiesen), volle Suite, Node-Tests, Klicktests.
+- Mac: Suite; Anbieterseite einmal öffnen (Automatik an/aus bei 2 Anbietern an Kopie); Internet Archive „Fassungen prüfen“ (media_probe aus vendor/archivemedia).
+
+## 0.6.277 – P1 Informationssender, kompakte Statuszeile (2. Dezember 2026)
+- Cloud: test_v06277 (ORF-Kurzspot ignoriert, Rücknahme; drei lange Fremdfolgen heben Schutz auf; 95 % genügt; nur Kurzangebote), test_v06276, cards_unify.cjs (abgeschnittene Zustandszeile, Gegenprobe ohne CSS rot), volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06276_infosender.py erneut (taken_back_works > 0, „Alles, was Recht ist“ ohne Drama/Komödie, die 11 übrigen Reihen unverändert); Weiterschauen kompakt ansehen; probe_06277_mischkacheln.py an Kopie (Zahlen A–D, Kontrollkacheln).
+
+## 0.6.276 – Mac-Befund 0.6.275, Einlesen, Informationssender (2. Dezember 2026)
+- Cloud: test_v06276, test_v06274, cards_unify.cjs (K1–K7), catalog_cards, click_all, volle Suite, Node-Tests.
+- Mac: Karten-Bilder mit echten Daten (kompakt, hell, Abos ohne Bild, Archive), Shining/Dalmatiner-Text; probe_06276_einlesen.py zweimal (alte/neue NFO-Rückfragen, Zeiten); lokal_scan walk/read_seconds; probe_06276_infosender.py (was zurückgenommen wird); probe_06276_panorama.py.
+
+## 0.6.275 – Karten vereinheitlicht (2. Dezember 2026)
+- Cloud: cards_unify.cjs (vier Ansichten, Bilder berichte/karten-06275 vorher-/nachher-), catalog_cards.cjs, click_all, lokal_versions/lokal_parts, volle Suite, Node-Tests.
+- Mac: echte Merkliste/Weiterschauen, YouTube-Abos, Internet Archive an Kopie ansehen (Cover, Fortsetzen, Entfernen, Fassungen prüfen), Kartengröße kompakt/groß; Shining-Hinweis neutral.
+
+## 0.6.274 – W1, Sendeformen, Laufzeit-Hinweis (2. Dezember 2026)
+- Cloud: test_v06274 (Pause nach Neustart: Knopf und Hintergrundlauf fragen nicht; Deckel 1 Tag; paralleler Lauf stoppt; Miniserie/Seifenoper nicht auf Film, nur-Sendeform → ohne Genre, Rücknahme nur eigener Quelle; 101 Dalmatiner 79/103 min → Hinweis, Kachel unverändert; kleine Unterschiede und Schnittfassungen still), volle Suite, Node-, Klicktests.
+- Mac (Kopie): nach 429 neu starten → keine Wikidata-Anfrage bis zur Uhrzeit; „Unter weißen Segeln“-Filme ohne Miniserie/Seifenoper; 101 Dalmatiner zeigt ⚠ an Kachel und Titelseite; probe_06273_doppel.py unverändert (Kacheln 1.879).
+
+## 0.6.273 – Mängel BEFUND-06272, Titel-Normalisierung (2. Dezember 2026)
+- Cloud: test_v06273 (alle 31 Kennungen der Mac-Probe als Soll/Ist, jede Datei genau einmal, keine Teile nebenbei; Reihenfolge egal; harte Gründe; Teilname ohne 240p/Kopie, Four Seasons bleibt Teilname; NFO-Randfälle; F1 mit abgeleitetem Genre; Film/Folge-Paar exakt, Laufzeit, andere Reihe, abgeleitetes Folgengenre nicht weiter; Titel-Normalisierung gegen alte Fassungen), volle Suite, Node-, Klicktests.
+- Mac (Kopie): probe_06273_doppel.py erneut (Soll: Star Wars ×5, Eiskönigin, 101 Dalmatiner, Terminator 2/3 je eine Kachel; Barbie, Hobbit, Rio 2, Mad Max, Knast, Susi wie bisher; Teile-Kacheln 17); probe_06273_film_folge.py (Zahl der Paare, Stichprobe); NFO-Testsatz 26/26 wie 0.6.266; Genre-Knopf Filmseite sofort; Warteschlangen-Stelle Celebrate Culture.
+
+## 0.6.272 – Wikidata-Pause auch für den Knopf (2. Dezember 2026)
+- Cloud: test_v06271 (Pause: keine Anfrage bei drei Klicks, Text „nachgeholt“, Warteschlange vorn; Retry-After 7200 s), volle Suite, Node-, Klicktests.
+- Mac: wie 0.6.271; zusätzlich bei 429 (falls auftritt) Text mit Uhrzeit und keine weiteren Abrufe im Netzwerkprotokoll.
+
+## 0.6.271 – Genre gezielt nachschlagen (2. Dezember 2026)
+- Cloud: test_v06271 (Wikidata trotz 30-Tage-Frist, ganze Reihe aus einer Folge, andere Reihe unberührt; fernsehserien.de falscher Sender bleibt offen, richtiger Sender ganze Reihe; 429 → „nicht erreichbar“ statt „kein Genre“; Schalter aus; Vorrang geöffneter Reihen in beiden Warteschlangen, Frist 7 Tage; HTTP-Weg), volle Suite, Node-, Klicktests.
+- Mac (Kopie): Billy Kuckuck Titelseite → Knopf; Ergebnistext und Zahlen (Ereignis genre_now); falls Genre: alle Folgen und Werkkatalog „Ohne Genre“ zählt weniger; Zeit bis Antwort (< 60 s); zwei weitere Reihenfilme ohne Genre; Einstellungsfeld „Billy Kuckuck“.
+
+## 0.6.270 – Ein ffprobe-Aufruf (2. Dezember 2026)
+- Cloud: test_v06270, alle 970 Tests rund um ffprobe/Spuren/Encoder/Streaming, volle Suite, Node-, Klicktests.
+- Mac: Filmseite Tonspuren (lokal, Freigabe), Download mit NFO-Spuren, Umwandlung eines Downloads, Wiedergabe mit Tonspurwahl – je einmal.
+
+## 0.6.269 – Lokale Doppel D1, F1, Netzkino aufgeräumt (2. Dezember 2026)
+- Cloud: test_v06269 (echte Dateimuster Star Wars/Frozen/Mad Max; getrennt: ohne NFO, Barbie, Terminator mit falscher Kennung, Four Seasons, CD1/CD2; fs-Reihenfolge; Swift/Route weg, Modulliste Pflicht; Abdeckung unbekannt), volle Suite, Node-, Klicktests.
+- Mac: doppel-Probe an Kopie von lokal.sqlite3 (35 Gruppen: welche fallen zusammen, why der übrigen), Four Seasons 4 Teile, Teile-Kacheln unverändert; fernsehserien Reihenfolge (Celebrate in den ersten Läufen); Netzkino-Seite Abdeckungszeile.
+
+## 0.6.268 – Geteilte Anbieterantworten absichern (2. Dezember 2026)
+- Cloud: test_v06268 (Laufzeit je Angebot, Trailer erbt nichts, Folgenbestätigung nicht geteilt, Fehler/Pause nicht gespeichert, neuer Schlüssel, alte Einträge gezählt/entfernt, Heilung einmal verdrahtet), volle Suite, Node-, Klicktests.
+- Mac: Probe probe_06268_referenzcache.py an Kopie vor dem Update (Zahlen), Ereignis reference_share_healed nach Start, Plattform-Zuordnungen (Netzkino, Pluto, JustWatch …) vorher/nachher nach einem Abgleichlauf.
+
+## 0.6.267 – Kinderecke ohne Querscrollen, NFO an einer Stelle (2. Dezember 2026)
+- Cloud: test_v06267, kids_corner.cjs mit Bildschirmfoto (zwei Zeilen, kein Überstand), volle Suite, Node-, Klicktests.
+- Mac: Kinderecke am echten Bestand (543 Titel) in Chrome und Safari, Fensterbreite klein/groß, „Alle anzeigen“ je Reihe, iPad falls verfügbar; NFO-Ergänzung an Kopie (Spuren, .bak einmal).
+
+## 0.6.266 – Startseite zwischenspeicherbar (1. Dezember 2026)
+- Cloud: test_v06266 (gzip gleich Klartext, Seite no-store mit Sitzungszeichen und eingebetteten Skripten, einmal zusammengesetzt, nach Dateiänderung neu; Dateien ETag/304), volle Suite, Node-, Klicktests (Chromium lädt die komprimierte Seite).
+- Mac: Chrome-Entwicklerwerkzeuge Netzwerk: „/“ übertragen ~240 KB, zweiter Aufruf style.css 304; Ladezeit Startseite vorher/nachher; Safari einmal öffnen; Kinderecke lädt.
+
+## 0.6.265 – fernsehserien.de, lokale Fassungen mit Reihennamen (1. Dezember 2026)
+- Cloud: test_v06265 (Seitenleser Reihe/Episodenführer an nachgebauten Seiten, Annahme nur mit Name+Sender+Jahren, Ersatz abgeleiteter Genres, Folgenangabe, Zwischenspeicher ohne zweiten Abruf, Sperre → Pause ohne Merker, Schalter; Reihenname vor dem Titel = eine Kachel, Barbie-Zusatz bleibt getrennt, Trenngrund für die Diagnose), volle Suite, Node-, Klicktests. fernsehserien.de ist aus der Cloud gesperrt – echte Abrufe nicht geprüft.
+- Mac: echte Abrufe an Kopie (Celebrate Culture – Black SHEroes Genre + Folgen, Flohmarkt „prüfen“, Abstand ≥3 s, Zwischenspeicher, Schalter aus), Ereignis catalog_genres_fernsehserien (Zahlen, ersetzt, Stichproben); Imperium-Kachel am echten Archiv bzw. „why“ in der Doppel-Diagnose.
+
 ## 0.6.264 – Korrekturen Mac-Befund 0.6.263 (1. Dezember 2026)
 - Cloud: test_v06264 (abgeleitetes Genre breitet sich nicht aus, Widerspruch Kennung/abgeleitet, Sammelthemen, eigene Quelle + Rücknahme; Folgen-Kennzeichen bleibt an der Folge, Sendungs-Kennzeichen für die Reihe; Vorrang ohne Wortliste; Filter-Listen verworfen), volle Suite, Node-, Klicktests.
 - Mac: reihe_wenige_einhellig (Zahl, Stichproben; erwartet deutlich weniger als 2.002), Klassik ohne Kinder, Anna in den ersten Stunden, Filter = Baum direkt nach Nachtrag.

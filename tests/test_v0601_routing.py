@@ -93,11 +93,11 @@ class ServerTableTests(unittest.TestCase):
     def test_stage_order_in_the_handler(self):
         get = SERVER[SERVER.index('    def get(self):'):SERVER.index('    def download_file(self,q')]
         marks = [get.index(x) for x in ("ROUTES.find('GET',path,'open')", 'if not self.authorized():', "ROUTES.find('GET',path,'signed')",
-                                        "self.headers.get('X-Atlas-Token')!=TOKEN", "ROUTES.find('GET',path,'api')",
+                                        "not token_ok(self.headers.get('X-Atlas-Token'))", "ROUTES.find('GET',path,'api')",
                                         'platform_registry.handle_get(')]
         self.assertEqual(marks, sorted(marks))
         post = SERVER[SERVER.index('    def post(self):'):SERVER.index('    def login(self):')]
-        marks = [post.index(x) for x in ("if self.headers.get('X-Atlas-Token')!=TOKEN", 'platform_registry.handle_post(', "ROUTES.find('POST',path,'api')")]
+        marks = [post.index(x) for x in ("if not token_ok(self.headers.get('X-Atlas-Token'))", 'platform_registry.handle_post(', "ROUTES.find('POST',path,'api')")]
         self.assertEqual(marks, sorted(marks), 'no POST route runs before the page token is checked')
 
     def test_what_is_open_before_the_login(self):

@@ -1,5 +1,6 @@
 """Local work/episode catalogue, alternative offers and conservative matching."""
-import hashlib,json,re,sqlite3,threading,time,unicodedata
+import title_norm
+import hashlib,json,re,sqlite3,threading,time
 import core
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS downloaded_items(identity TEXT PRIMARY KEY,path TEXT,finished REAL);
@@ -73,9 +74,7 @@ SUFFIX=re.compile(r'(?i)\s*[([](?:mit\s+)?(?:audiodeskription|audio[- ]?descript
 EP=re.compile(r'(?i)\bS(\d{1,2})[\s/._-]*E(\d{1,4})\b|\b(\d{1,2})x(\d{1,4})\b|\bStaffel\s*(\d+)\D{1,20}Folge\s*(\d+)\b')
 GENRES={'Krimi':r'\b(?:krimi|kriminalfilm|krimiserie|tatort|polizeiruf)\b','Komödie':r'\b(?:komödie|comedy|sitcom)\b','Drama':r'\b(?:drama|melodram)\b','Thriller':r'\bthriller\b','Science-Fiction':r'\b(?:science.fiction|sci.fi)\b','Fantasy':r'\bfantasy\b','Animation':r'\b(?:animation|zeichentrick|anime)\b','Dokumentation':r'\b(?:dokumentation|dokumentarfilm|dokumentarserie|doku)\b','Kinder':r'\b(?:kinderfilm|kinderserie)\b','Familie':r'\bfamilienfilm\b','Romantik':r'\b(?:liebesfilm|romantik|romantische komödie)\b'}
 
-def key(s):
-    s=unicodedata.normalize('NFKD',str(s or '').casefold())
-    return re.sub(r'[^\w]+',' ',''.join(c for c in s if not unicodedata.combining(c))).strip()
+def key(s):return title_norm.loose(s or '')   # 0.6.273: gleiche Fassung wie portal_sources.title_key
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()[:28]
 def cleaned(s):return re.sub(r'\s+',' ',SUFFIX.sub('',core.clean(s))).strip(' -')
 def special(row):
@@ -522,6 +521,7 @@ def ingest(c,rows,seen=None):
             for genre in m['genres']:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,genre))
         if str(row.get('topic') or '').strip() in LIVE_TOPICS:mark_live(c,wid)
         c.execute('INSERT INTO offers VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,special=excluded.special,rank=excluded.rank,seen=excluded.seen,active=1',(oid,wid,json.dumps(row),special(row),ranking(row),seen));ids.append(oid)
+        c.execute("UPDATE episode_queue SET next_try=? WHERE work_id=? AND last_outcome='no_offer'",(seen,wid))   # 0.6.279 N2
     return ids
 
 LIVE_TOPICS=('Livestream','Livestreams','livestream','LIVESTREAM','Live-Stream')
@@ -571,8 +571,23 @@ def finish_snapshot(c,seen,changes):
     changes['removed']=retired.rowcount
     c.execute('UPDATE offers SET active=1,seen=? WHERE active=0 AND EXISTS(SELECT 1 FROM scan_seen s WHERE s.id=offers.id)',(seen,))
     c.execute('DELETE FROM scan_seen')
+    changes.update({k:v for k,v in episode_queue_offers(c).items() if v})   # nur wenn etwas ruht/zurückkommt
     set_state(c,'last_import_diff',changes)
     return changes
+
+# 0.6.279 (Diagnose 0.6.266 M4, N2): fällige Einträge der Folgen-Schlange, deren Werk kein aktives Angebot mehr hat, nimmt kein
+# Arbeiter (pick verlangt ein aktives Angebot) und nichts räumte sie weg – 6.152 „fällig“, aber nirgends gezählt. Sie ruhen jetzt
+# als 'no_offer' und werden wieder fällig, sobald ein Angebot des Werks zurückkommt (Import oder ingest).
+EPISODE_NO_OFFER_REST=365*86400
+
+def episode_queue_offers(c,now=None):
+    """Fällige Einträge ohne aktives Angebot ruhen lassen, ruhende mit Angebot wieder einplanen. Returns Zähler."""
+    now=time.time() if now is None else now
+    parked=c.execute("""UPDATE episode_queue SET last_outcome='no_offer',next_try=? WHERE next_try<=? AND last_outcome!='no_offer'
+        AND NOT EXISTS(SELECT 1 FROM offers o WHERE o.work_id=episode_queue.work_id AND o.active=1)""",(now+EPISODE_NO_OFFER_REST,now)).rowcount
+    back=c.execute("""UPDATE episode_queue SET next_try=? WHERE last_outcome='no_offer' AND next_try>?
+        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=episode_queue.work_id AND o.active=1)""",(now,now)).rowcount
+    return {'episode_queue_parked':parked,'episode_queue_back':back}
 
 def offer_expiry(c,oid):
     r=c.execute('SELECT available_until,source,checked FROM offer_availability WHERE offer_id=?',(oid,)).fetchone()
@@ -674,7 +689,7 @@ def alternatives(c,wid):
     return out
 
 SHOW_FIELDS=('title','year','kind','provider','reference_id','imdb_id','poster','fanart','genres','genre_source','rating','votes','rating_source','ratings','networks','studios','show_credits','artwork_provider','show_description',
-           'sender_audience','film_series','wikipedia_de','wikidata_qid')   # 0.6.262: genre_sources
+           'sender_audience','film_series','wikipedia_de','wikidata_qid','fs_path')   # 0.6.262: genre_sources
 STATE_ORDER={'manual':0,'matched':1,'identified':2,'review':3,'retry':4,'pending':5,'format':6}
 
 def series_credits_from_works(metas,limit=40):
@@ -2192,7 +2207,7 @@ def editions_waiting(c,limit=5000,after='',refs=()):
     rows=c.execute("""SELECT q.work_id,w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=q.work_id AND o.active=1
             ORDER BY o.rank DESC LIMIT 1) payload
         FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.work_id>? AND q.last_outcome='unresolved' ORDER BY q.work_id LIMIT ?""",(after,limit)).fetchall()
+        WHERE q.work_id>? AND q.last_outcome IN ('unresolved','episodes_mismatch','sendung_only') ORDER BY q.work_id LIMIT ?""",(after,limit)).fetchall()
     out=[]
     for row in rows:
         if not row[2]:continue
@@ -2278,7 +2293,7 @@ def parked_refilable(c,limit=2000,after=''):
     rows=c.execute("""SELECT q.work_id,w.meta,w.show_key,(SELECT o.payload FROM offers o WHERE o.work_id=q.work_id
             AND o.active=1 ORDER BY o.rank DESC LIMIT 1) payload
         FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.work_id>? AND q.last_outcome IN ('unresolved','no_imdb_episodes') AND q.next_try>?
+        WHERE q.work_id>? AND q.last_outcome IN ('unresolved','no_imdb_episodes','episodes_mismatch','sendung_only') AND q.next_try>?
           AND w.state='identified' ORDER BY q.work_id LIMIT ?""",(after,time.time(),limit)).fetchall()
     out=[];sendung={};clips={}
     for wid,raw,show,payload in rows:
@@ -2295,7 +2310,7 @@ def parked_refilable(c,limit=2000,after=''):
 def unresolved_imdb_series(c):
     """0.6.75: IMDb series IDs of queue entries without a result (read only, one pass over the queue)."""
     return [r[0] for r in c.execute("""SELECT DISTINCT json_extract(w.meta,'$.reference_id') FROM episode_queue q
-        JOIN works w ON w.id=q.work_id WHERE q.last_outcome='unresolved'
+        JOIN works w ON w.id=q.work_id WHERE q.last_outcome IN ('unresolved','episodes_mismatch')
         AND json_extract(w.meta,'$.provider')='IMDb Offline' AND json_extract(w.meta,'$.reference_id') LIKE 'tt%'""")]
 
 def reset_identity(c,row,source,reason):
@@ -6019,15 +6034,112 @@ def apply_tmdb_genres(c,answers,now=None):
     set_state(c,'tmdb_genre_tried',tried)
     return changed,samples
 
-def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None):
+# 0.6.273 (Mac-Befund 0.6.272 Billy Kuckuck): neben der erkannten Folge „Aber bitte mit Sahne!“ (Reihe Billy Kuckuck, S1E3) stand
+# ein eigenes FILM-Werk „Billy Kuckuck - Aber bitte mit Sahne“ (TMDB ohne Genre) – dieselbe Sendung zweimal. Ein Film, dessen
+# Titel genau „Reihe – Folgentitel“ (oder „Folgentitel – Reihe“) einer erkannten Folge ist und dessen Laufzeit passt (±10 %),
+# übernimmt deren Genre und merkt sich die Folge (meta.episode_twin). Zusammenlegen der Werke erst nach Mac-Vorschau.
+FILM_EPISODE_SOURCE='Folge derselben Sendung'
+FILM_EPISODE_SPREAD=.10
+# 0.6.274 (Mac-Befund 0.6.273: „Unter weißen Segeln“-Filme bekamen „Miniserie“/„Seifenoper“): das sind Sendeformen der Reihe,
+# keine Genres eines Films – gehen nicht auf den Film über; bleibt sonst nichts, bleibt der Film ohne Genre
+FILM_EPISODE_FORMATS=frozenset({'Miniserie','Seifenoper'})
+_FILM_EPISODE_SPLIT=re.compile(r'\s+[-–—]\s+|:\s+')
+def film_episode_twins(c,work_ids=None,limit=20000):
+    """[(film_id, episode_id, genres)] – je Film genau eine passende Folge mit Genre, sonst nichts."""
+    import title_norm
+    only='';args=[]
+    if work_ids is not None:
+        args=[str(x) for x in list(work_ids)[:900]]
+        if not args:return []
+        only='AND w.id IN (%s)'%','.join('?'*len(args))
+    films=[];wanted=set()
+    for wid,title in c.execute("""SELECT w.id,w.title FROM works w WHERE w.kind='movie' AND w.state!='manual' %s
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) LIMIT ?"""%only,(*args,limit)):
+        parts=_FILM_EPISODE_SPLIT.split(str(title or ''),maxsplit=1)
+        if len(parts)!=2:continue
+        a,b_=title_norm.strict(parts[0]),title_norm.strict(parts[1])
+        if a and b_:films.append((wid,a,b_));wanted.update((parts[0].strip(),parts[1].strip()))
+    if not films:return []
+    eps={}
+    weak=FS_REPLACEABLE+('Senderhinweis','')            # nur Genres aus echter Quelle weitergeben, keine abgeleiteten
+    names=sorted(wanted)
+    for i in range(0,len(names),400):
+        chunk=names[i:i+400]
+        for wid,show,ep,genres in c.execute("""SELECT w.id,w.title,json_extract(w.meta,'$.episode_title'),
+                (SELECT group_concat(g.genre,'|') FROM work_genres g WHERE g.work_id=w.id)
+                FROM works w WHERE w.kind='series' AND w.title IN (%s)
+                AND w.state IN ('matched','identified','manual')
+                AND COALESCE(json_extract(w.meta,'$.genre_source'),'') NOT IN (%s)"""%(','.join('?'*len(chunk)),','.join('?'*len(weak))),
+                [*chunk,*weak]):
+            k=(title_norm.strict(show),title_norm.strict(ep))
+            if k[1] and genres:eps.setdefault(k,[]).append((wid,sorted(set(genres.split('|'))-FILM_EPISODE_FORMATS)))
+    def minutes(wid):
+        row=c.execute("SELECT MAX(CAST(json_extract(payload,'$.duration') AS INTEGER)) FROM offers WHERE work_id=? AND active=1",(wid,)).fetchone()
+        return (row[0] or 0) if row else 0
+    out=[]
+    for wid,a,b_ in films:
+        hits=eps.get((a,b_),[])+eps.get((b_,a),[])
+        if len(hits)!=1:continue
+        ep,genres=hits[0]
+        fd,ed=minutes(wid),minutes(ep)
+        if not fd or not ed or max(fd,ed)/min(fd,ed)-1>FILM_EPISODE_SPREAD:continue
+        out.append((wid,ep,genres))
+    return out
+
+def film_episode_genres(c,work_ids=None):
+    """Genre der Folge für Filmwerke ohne Genre (film_episode_twins). Returns (Paare gefunden, Filme mit neuem Genre, Beispiele)."""
+    pairs=film_episode_twins(c,work_ids);changed=0;samples=[]
+    film_episode_formats_undo(c,work_ids)
+    for wid,ep,genres in pairs:
+        if not genres:continue                          # Folge trägt nur Sendeformen (Miniserie/Seifenoper)
+        row=c.execute("SELECT title,meta FROM works WHERE id=? AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=works.id)",(wid,)).fetchone()
+        m=json.loads(c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()[0] or '{}')
+        if m.get('episode_twin')!=ep:
+            m['episode_twin']=ep
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        if not row:continue
+        m.update(genres=genres,genre_source=FILM_EPISODE_SOURCE)
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        for g in genres:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        changed+=1
+        if len(samples)<10:samples.append({'title':str(row[0] or '')[:80],'genres':genres})
+    return len(pairs),changed,samples
+
+def film_episode_formats_undo(c,work_ids=None):
+    """0.6.274: von 0.6.273 übertragene Sendeformen (FILM_EPISODE_FORMATS) wieder vom Film nehmen – nur Werke mit Quelle
+    FILM_EPISODE_SOURCE; bleibt kein Genre, ist der Film wieder ohne Genre (kommt erneut in die Nachschlage-Warteschlange)."""
+    only='';args=[]
+    if work_ids is not None:
+        args=[str(x) for x in list(work_ids)[:900]]
+        if not args:return 0
+        only='AND w.id IN (%s)'%','.join('?'*len(args))
+    formats=sorted(FILM_EPISODE_FORMATS);fixed=0
+    for wid,meta in c.execute("""SELECT w.id,w.meta FROM works w WHERE w.kind='movie'
+            AND json_extract(w.meta,'$.genre_source')=? %s
+            AND EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id AND g.genre IN (%s))"""%(only,','.join('?'*len(formats))),
+            (FILM_EPISODE_SOURCE,*args,*formats)).fetchall():
+        c.execute('DELETE FROM work_genres WHERE work_id=? AND genre IN (%s)'%','.join('?'*len(formats)),(wid,*formats))
+        m=json.loads(meta or '{}');left=[g for g in m.get('genres') or [] if g not in FILM_EPISODE_FORMATS]
+        if left:m['genres']=left
+        else:m.pop('genres',None);m.pop('genre_source',None)
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
+    return fixed
+
+def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
     Angebot und ohne Genre bekommen es nachgetragen – aus dem lokalen IMDb-Archiv, wenn sie mit einer IMDb-Kennung
     verknüpft/erkannt sind, sonst als Folge einer Reihe die Genres, die mindestens die Hälfte der Geschwister mit Genre
     trägt (höchstens drei). Art, Zustand und Identität bleiben. Returns (changed, samples, last id)."""
+    # 0.6.271: work_ids – gezielter Nachtrag nur für diese Werke („Genre jetzt nachschlagen“)
+    ids=[] if work_ids is None else [str(x) for x in list(work_ids)[:900]]
+    only='' if work_ids is None else 'AND w.id IN (%s)'%(','.join('?'*len(ids)) or 'NULL')
+    if not after and work_ids is None:
+        undone=few_fiction_info_undo(c)          # 0.6.276: Schutzfall Informationssender, einmal je Gesamtlauf
+        if undone and stats is not None:stats['few_fiction_info_undo']=undone
     rows=c.execute("""SELECT w.id,w.kind,w.show_key,w.meta,w.title FROM works w WHERE w.id>? AND w.state!='manual'
         AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) ORDER BY w.id LIMIT ?""",(after,limit)).fetchall()
+        AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s ORDER BY w.id LIMIT ?"""%only,(after,*ids,limit)).fetchall()
     # 0.6.135 (Prüfvermerk 0.6.134: Nachtrag auf dem Air-Weg 43 min): the siblings' own genres do not change during a
     # run (backfilled ones never count), so the caller may keep one cache across all batches of a run.
     changed=0;samples=[];siblings={} if cache is None else cache
@@ -6131,6 +6243,50 @@ FEW_REFERENCE_SOURCES=('IMDb Offline','IMDb','TMDB','TVDB','OMDb','Wikidata','IM
 FEW_CONTAINER=re.compile(r'(?i)\b(?:trailer|teaser|beitr[aä]ge?|clips?|ausschnitte?|highlights?|best of|kurzfassung|vorschau|'
                          r'extras?|bonus|making of|sammlung|mediathek|sendungen|programm(?:tipps?)?|magazin(?:beitr[aä]ge)?)\b')
 
+# 0.6.276 (BEFUND-06264, Schutzfall „Alles, was Recht ist“: PHOENIX-Reihe, 20 von 21 Folgen bekamen Drama/Komödie, weil eine
+# einzige Folge per IMDb-Archiv der gleichnamigen Fiktionsserie zugeordnet war): reine Informationssender zeigen keine
+# Fiktion – läuft eine Reihe nur dort, breitet die Regel „1–2 einhellige Folgen“ keine Erzählgenres aus (andere bleiben)
+FEW_INFO_CHANNELS=frozenset({'phoenix','zdfinfo','tagesschau24'})
+
+# 0.6.277 (BEFUND-06276 P1): ein einzelner fremder Kurzspot (ORF „Information im öffentlichen Interesse“, 1 min) hob den
+# Schutz auf – Angebote unter FEW_INFO_SHORT Sekunden zählen nicht, und es reicht ein Anteil von FEW_INFO_SHARE
+FEW_INFO_SHORT=180
+FEW_INFO_SHARE=0.9
+
+def _show_channels(c,show_key):
+    """Angebote je Sender einer Reihe: {sender: [alle, ohne Kurzangebote]}."""
+    out={}
+    for ch,dur in c.execute("""SELECT json_extract(o.payload,'$.channel'),CAST(json_extract(o.payload,'$.duration') AS INTEGER)
+            FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND o.active=1""",(show_key,)):
+        entry=out.setdefault(str(ch or '').strip().lower(),[0,0]);entry[0]+=1
+        if not dur or dur>=FEW_INFO_SHORT:entry[1]+=1
+    return out
+
+def few_info_only(c,show_key):
+    chans=_show_channels(c,show_key)
+    if not chans:return False
+    col=1 if any(v[1] for v in chans.values()) else 0                 # nur Kurzangebote: dann alle zählen
+    total=sum(v[col] for v in chans.values())
+    info=sum(v[col] for ch,v in chans.items() if ch in FEW_INFO_CHANNELS)
+    return total>0 and info>=FEW_INFO_SHARE*total
+
+def few_fiction_info_undo(c):
+    """Nimmt nachgetragene Erzählgenres (Quelle FEW_SOURCE) bei Reihen nur auf Informationssendern zurück; andere Genres
+    bleiben. Nur eigene, regelbasiert nachgetragene Werte. Returns Zahl der Werke."""
+    fixed=0;checked={}
+    for wid,show,meta in c.execute("""SELECT id,show_key,meta FROM works WHERE json_valid(meta)
+            AND json_extract(meta,'$.genre_source')=?""",(FEW_SOURCE,)).fetchall():
+        m=json.loads(meta or '{}');genres=list(m.get('genres') or [])
+        if not set(genres)&BACKFILL_FICTION:continue
+        if show not in checked:checked[show]=few_info_only(c,show)
+        if not checked[show]:continue
+        left=[g for g in genres if g not in BACKFILL_FICTION]
+        c.execute('DELETE FROM work_genres WHERE work_id=? AND genre IN (%s)'%','.join('?'*len(BACKFILL_FICTION)),(wid,*sorted(BACKFILL_FICTION)))
+        if left:m['genres']=left
+        else:m['genres']=[];m['genre_source']='Unbekannt'
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
+    return fixed
+
 def few_sibling_genres(c,show_key):
     import broadcaster
     total,topic=c.execute("""SELECT COUNT(*),MAX(topic) FROM works WHERE show_key=? AND kind='series'
@@ -6147,6 +6303,7 @@ def few_sibling_genres(c,show_key):
     if total>FEW_SIBLINGS_MAX_WORKS and len(own)*10<total:return []
     if not all(src in FEW_REFERENCE_SOURCES for src,_ in own.values()):return []
     common=set.intersection(*[g for _,g in own.values()])
+    if common&BACKFILL_FICTION and few_info_only(c,show_key):common-=BACKFILL_FICTION   # 0.6.276: Schutzfall Informationssender
     return sorted(common)
 
 def undo_few_sibling(c):
@@ -6158,6 +6315,231 @@ def undo_few_sibling(c):
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
     return len(ids)
+
+
+# 0.6.265: fernsehserien.de (Modul fernsehserien) – Kandidaten und Übernahme
+FS_REPLACEABLE=('Sender (abgeleitet)','Reihe (nachgetragen)','Reihe (einhellig, nachgetragen)','Unbekannt')
+
+# 0.6.271 (Koordinator 2.12.: „Warteschlange soll Reihen bevorzugen, die Björn gerade geöffnet hat“): Titelseite ohne Genre
+# merkt die Reihe/das Werk 7 Tage vor; fernsehserien.de und Wikidata nehmen diese zuerst
+GENRE_INTEREST_DAYS=7;GENRE_INTEREST_MAX=100
+def genre_interest_add(c,show='',work_id=None,now=None):
+    now=time.time() if now is None else now
+    keep={k:t for k,t in (get_state(c,'genre_interest',{}) or {}).items() if now-float(t or 0)<GENRE_INTEREST_DAYS*86400}
+    if not show and work_id is not None:
+        row=c.execute('SELECT show_key FROM works WHERE id=?',(str(work_id),)).fetchone()
+        if not row:return 0
+        show=row[0] or '#%s'%work_id
+    show=str(show or '')[:200]
+    if not show:return 0
+    keep[show]=now
+    keep=dict(sorted(keep.items(),key=lambda kv:-float(kv[1]))[:GENRE_INTEREST_MAX])
+    set_state(c,'genre_interest',keep);return len(keep)
+def genre_interest(c,now=None):
+    """{show_key oder '#Werk-Id': Zeitpunkt} der zuletzt geöffneten Titelseiten ohne Genre (höchstens 7 Tage)."""
+    now=time.time() if now is None else now
+    return {k:t for k,t in (get_state(c,'genre_interest',{}) or {}).items() if now-float(t or 0)<GENRE_INTEREST_DAYS*86400}
+
+def fs_candidates(c,limit,found_days,missing_days,now=None,shows=None):
+    """Reihen mit aktiven Folgen ohne Genre, größte zuerst, ohne die in der Frist schon geprüften (catalog_state
+    fs_checked). shows (0.6.271, gezielter Nachtrag): nur diese Reihen, ohne Frist. [{show_key,title,channels,years}]"""
+    import datetime
+    now=time.time() if now is None else now
+    checked={} if shows is not None else (get_state(c,'fs_checked',{}) or {})
+    only='';args=()
+    if shows is not None:
+        args=tuple(sorted({str(s) for s in shows if s}))[:200]
+        if not args:return []
+        only='AND w.show_key IN (%s)'%','.join('?'*len(args))
+    out=[]
+    # 0.6.269 (Mac-Befund F1: Celebrate Culture an Stelle 2.834 von 3.014, ~57 h): abwechselnd eine große Reihe (viele Werke
+    # auf einmal) und eine kleine Reihe ganz ohne Genre (kleinste zuerst) – kleine Reihen warten nicht mehr tagelang
+    # 0.6.273 (Mac-Befund 0.6.272 F1: Celebrate Culture an Stelle 3.007, weil eine Folge ein abgeleitetes „Kultur“ trug):
+    # „ganz ohne Genre“ heißt ohne Genre aus einer echten Quelle – abgeleitete und übertragene zählen nicht
+    weak=FS_REPLACEABLE+('Senderhinweis','')
+    real=("SELECT s.show_key FROM work_genres g JOIN works s ON s.id=g.work_id WHERE s.kind='series' AND COALESCE(s.show_key,'')!='' "
+          "AND COALESCE(json_extract(s.meta,'$.genre_source'),'') NOT IN (%s)"%','.join("'%s'"%x.replace("'","''") for x in weak))
+    rows=c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n,
+            w.show_key IN (%s) any_genre
+            FROM works w WHERE w.kind='series'
+            AND COALESCE(w.show_key,'')!='' AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s GROUP BY w.show_key ORDER BY n DESC,w.show_key LIMIT 5000"""%(real,only),args).fetchall()
+    big=[r for r in rows];small=sorted((r for r in rows if not r[3]),key=lambda r:(r[2],r[0]))
+    order=[];seen_keys=set()
+    for i in range(max(len(big),len(small))):
+        for r in ((big[i] if i<len(big) else None),(small[i] if i<len(small) else None)):
+            if r and r[0] not in seen_keys:seen_keys.add(r[0]);order.append(r)
+    wanted=genre_interest(c,now) if shows is None else {}
+    if wanted:order.sort(key=lambda r:0 if r[0] in wanted else 1)   # zuletzt geöffnete zuerst, sonst Reihenfolge wie oben
+    for show,title,n,_any in order:
+        seen=checked.get(show)
+        if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
+        out.append(fs_show_facts(c,show,title))
+        if len(out)>=limit:break
+    return out
+
+def fs_show_facts(c,show,title):
+    """{show_key,title,channels,years} einer Reihe für fernsehserien.judge (aus bis zu 200 aktiven Angeboten)."""
+    import datetime
+    channels=set();years=set()
+    for payload, in c.execute("""SELECT o.payload FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=?
+            AND w.kind='series' AND o.active=1 LIMIT 200""",(show,)):
+        try:p=json.loads(payload or '{}')
+        except ValueError:continue
+        if p.get('channel'):channels.add(str(p['channel']))
+        try:years.add(datetime.datetime.fromtimestamp(int(p.get('timestamp') or 0)).year if int(p.get('timestamp') or 0)>0 else None)
+        except (TypeError,ValueError,OverflowError,OSError):pass
+    return {'show_key':show,'title':title,'channels':sorted(channels),'years':sorted(y for y in years if y)}
+
+# 0.6.279 (Koordinator 2.12. nach Probe fs_folgen: Testlauf nur für echte episodische Serien, mit Tagesobergrenze, erst nach
+# Björns Ja – Einstellung „fs_episodes“ ist bis dahin aus): Auswahl und Übernahme der Folgen über fernsehserien.de
+FS_EPISODE_MIN=5                 # ruhende Folgen je Sendung, darunter lohnt der Abruf nicht
+FS_EPISODE_SHOWS_PER_DAY=40      # Sendungen je Tag (je 1–3 Seiten → höchstens ~120 Seiten, unter dem Stundenlimit des Moduls)
+FS_EPISODE_INFO_GENRES=frozenset({'Nachrichten','Magazin','Talk','Politik'})
+FS_EPISODE_SOURCE='fernsehserien.de: Folgentitel und Erstausstrahlung eindeutig'
+FS_EPISODE_REPEAT_SOURCE='fernsehserien.de: Wiederholung, Folgentitel eindeutig, Staffelzählung durch bestätigte Folgen belegt'
+
+def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
+    """Sendungen mit ≥ FS_EPISODE_MIN Folgen im Zustand „Folgen passen nicht“ (die Datenbank führt Folgen, die Zuordnung
+    scheitert), Datenbankkennung, kein Sammelthema, nicht nur auf Informationssendern, kein reines Info-Format (Genres nur
+    Nachrichten/Magazin/Talk/Politik); größte zuerst, ohne die in der Frist geprüften (catalog_state fs_episode_checked).
+    [{show_key,title,channels,years}]. Nur lesen."""
+    import broadcaster
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_episode_checked',{}) or {}
+    marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
+    rows=c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n,MAX(w.topic) FROM episode_queue q JOIN works w ON w.id=q.work_id
+        WHERE q.last_outcome='episodes_mismatch' AND w.kind='series' AND w.state='identified' AND COALESCE(w.show_key,'')!=''
+          AND json_valid(w.meta) AND json_extract(w.meta,'$.provider') IN (%s)
+        GROUP BY w.show_key HAVING COUNT(*)>=? ORDER BY n DESC,w.show_key LIMIT 2000"""%marks,
+        (*DATABASE_SERIES_PROVIDERS,FS_EPISODE_MIN)).fetchall()
+    out=[]
+    for show,title,n,topic in rows:
+        seen=checked.get(show)
+        if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
+        if topic and (broadcaster.CONTAINER.search(str(topic)) or FEW_CONTAINER.search(str(topic))):continue
+        if few_info_only(c,show):continue
+        genres={g for (g,) in c.execute("""SELECT DISTINCT g.genre FROM works w JOIN work_genres g ON g.work_id=w.id
+                WHERE w.show_key=? AND w.kind='series'""",(show,))}
+        if genres and genres<=FS_EPISODE_INFO_GENRES:continue
+        out.append(fs_show_facts(c,show,title))
+        if len(out)>=limit:break
+    return out
+
+def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
+    """Folgen einer Sendung über den Episodenführer bestätigen. Nur Werke dieser Sendung im Zustand „Folgen passen nicht“
+    oder „ohne Treffer“; eigene und schon bestätigte bleiben. Keine Bestätigung, wenn unter derselben Kennung schon ein anderes
+    Werk mit dieser Staffel/Folge und anderem Titel steht oder das IMDb-Archiv dort einen anderen Folgentitel führt.
+    Returns {'confirmed','checked',Grund: Zahl}."""
+    import datetime
+    import fernsehserien as fs
+    import metadata
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_episode_checked',{}) or {}
+    checked[cand['show_key']]=[now,'ok' if episodes else str(why or 'keine Folgen')[:60]]
+    if len(checked)>20000:checked=dict(sorted(checked.items(),key=lambda kv:-float(kv[1][0]))[:20000])
+    set_state(c,'fs_episode_checked',checked)
+    counts={'confirmed':0,'checked':0}
+    if not episodes:return counts
+    rows=c.execute("""SELECT w.id,w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=w.id AND o.active=1 ORDER BY o.rank DESC LIMIT 1)
+        FROM episode_queue q JOIN works w ON w.id=q.work_id WHERE w.show_key=? AND w.kind='series' AND w.state='identified'
+          AND q.last_outcome IN ('episodes_mismatch','unresolved')""",(cand['show_key'],)).fetchall()
+    aligned=fs_episode_aligned(c,cand,episodes)
+    for wid,meta,payload in rows:
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        if m.get('episode_verified') or m.get('provider') not in DATABASE_SERIES_PROVIDERS or not m.get('reference_id'):continue
+        counts['checked']+=1
+        try:day=datetime.date.fromtimestamp(int(p.get('timestamp') or 0)) if int(p.get('timestamp') or 0)>0 else None
+        except (TypeError,ValueError,OverflowError,OSError):day=None
+        e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day,
+                                    aligned=aligned.get((m.get('provider'),str(m.get('reference_id'))),()))
+        if e is not None:
+            reason=_fs_episode_conflict(c,wid,m,e,archive) or reason
+            if reason not in fs.CONFIRM_REASONS:e=None
+        counts[reason]=counts.get(reason,0)+1
+        if e is None:continue
+        verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',
+                      episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
+                      episode_match='fernsehserien',fs_path=path,fs_episode={k:e.get(k) for k in ('season','episode','title','date')},
+                      reason=FS_EPISODE_SOURCE if reason==fs.FIRST_REASON else FS_EPISODE_REPEAT_SOURCE)
+        save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+    return counts
+
+def fs_episode_aligned(c,cand,episodes):
+    """{(Anbieter, Kennung): Staffeln}, deren Zählung im Episodenführer mit mindestens fs.ALIGN_MIN schon auf ANDEREM Weg
+    bestätigten Folgen derselben Sendung und Kennung übereinstimmt, ohne Widerspruch. Folgen, die nur über fernsehserien.de
+    bestätigt wurden, zählen nicht mit (kein Selbstbeleg)."""
+    import fernsehserien as fs
+    confirmed={}
+    for meta,title in c.execute("""SELECT w.meta,(SELECT json_extract(o.payload,'$.title') FROM offers o WHERE o.work_id=w.id
+            ORDER BY o.active DESC,o.rank DESC LIMIT 1) FROM works w WHERE w.show_key=? AND w.kind='series'""",(cand['show_key'],)):
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if not m.get('episode_verified') or m.get('episode_match')=='fernsehserien' or not m.get('reference_id'):continue
+        if m.get('provider') not in DATABASE_SERIES_PROVIDERS or m.get('season') is None or not m.get('episode'):continue
+        try:item=(title,int(m['season']),int(m['episode']))
+        except (TypeError,ValueError):continue
+        confirmed.setdefault((m.get('provider'),str(m.get('reference_id'))),[]).append(item)
+    return {k:fs.aligned_seasons(fs.season_alignment(episodes,v,cand['title'])) for k,v in confirmed.items()}
+
+def _fs_episode_conflict(c,wid,m,e,archive=None):
+    """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
+    import fernsehserien as fs
+    key=fs.episode_key(e.get('title'))
+    other=canonical(dict(m,kind='series',season=int(e['season']),episode=int(e['episode']),episode_verified=True))
+    if other and other!=wid:
+        row=c.execute('SELECT meta FROM works WHERE id=?',(other,)).fetchone()
+        if row:
+            try:om=json.loads(row[0] or '{}')
+            except ValueError:om={}
+            if fs.episode_key(om.get('episode_title'))!=key:return 'andere Folge unter dieser Nummer'
+    if archive is not None and m.get('provider')=='IMDb Offline' and str(m.get('reference_id') or '').startswith('tt'):
+        try:listing=archive._episode_list(str(m['reference_id']))
+        except Exception:listing=[]
+        for r in listing or []:
+            try:same=int(r['seasonNumber'] or -1)==int(e['season']) and int(r['episodeNumber'] or -1)==int(e['episode'])
+            except (TypeError,ValueError,KeyError,IndexError):same=False
+            if same and fs.episode_key(r['primaryTitle'])!=key:return 'IMDb führt unter dieser Nummer eine andere Folge'
+    return None
+
+def fs_apply(c,results,source,now=None):
+    """results: [(Kandidat, Pfad, Angaben oder None, Grund, Folgen)]. Returns (Werke mit Genre, Folgen zugeordnet, Beispiele)."""
+    import metadata
+    import fernsehserien as fs
+    now=time.time() if now is None else now
+    checked=get_state(c,'fs_checked',{}) or {}
+    changed=matched=replaced=0;samples=[]
+    for cand,path,info,why,episodes in results:
+        show=cand['show_key']
+        checked[show]=[now,'ok' if info else why[:60]]
+        if len(samples)<15:samples.append({'reihe':str(cand['title'])[:80],'genres':(info or {}).get('genres') or [],
+                                           'grund':why[:100],'folgen':len(episodes)})
+        if not info:continue
+        by_title={}
+        for e in episodes:by_title.setdefault(fs.episode_key(e['title']),[]).append(e)
+        for wid,meta,title in c.execute("""SELECT w.id,w.meta,(SELECT json_extract(o.payload,'$.title') FROM offers o
+                WHERE o.work_id=w.id ORDER BY o.active DESC LIMIT 1) FROM works w WHERE w.show_key=? AND w.kind='series'
+                AND w.state!='manual'""",(show,)).fetchall():
+            m=json.loads(meta or '{}');dirty=False
+            m['fs_path']=path;dirty=True
+            has=c.execute('SELECT 1 FROM work_genres WHERE work_id=? LIMIT 1',(wid,)).fetchone()
+            # Björns Regel: das Genre der eindeutig erkannten Reihe gilt für alle Folgen – es ersetzt auch aus Namen
+            # abgeleitete oder von Geschwistern übertragene Genres, nie Kennungs-Genres oder eigene Zuordnungen
+            weak=has and m.get('genre_source') in FS_REPLACEABLE
+            if not has or weak:
+                if weak:c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,));replaced+=1
+                m['genres']=info['genres'];m['genre_source']=source
+                for g in info['genres']:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+                changed+=1
+            hits=by_title.get(fs.episode_key(metadata.episode_title(str(title or ''),str(cand['title'] or ''))) or '\0') or []
+            if len(hits)==1 and not m.get('fs_episode'):
+                e=hits[0];m['fs_episode']={k:e.get(k) for k in ('season','episode','title','date')};matched+=1
+            if dirty:c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+    if len(checked)>20000:checked=dict(sorted(checked.items(),key=lambda kv:-float(kv[1][0]))[:20000])
+    set_state(c,'fs_checked',checked)
+    if samples:samples[0]['ersetzt_gesamt']=replaced
+    return changed,matched,samples
 
 
 def heal_header_canon(c):
@@ -6311,6 +6693,47 @@ def heal_derived_kids_v06106(c,event=None):
 ARCHIVE_RECHECK_SPREAD=3*86400
 ARCHIVE_RECHECK_OUTCOMES=('unresolved','unresolved_remote')
 
+# 0.6.279 (Probe Folgen-Warteschlange 2.12.: 122.407 Einträge, 78.372 kreisen ab 3 Versuchen in 2.733 Sendungen, weil „ohne
+# Treffer“ nur neu eingeplant wird und jede Woche mit dem neuen IMDb-Archiv wiederkommt). Zwei Ruhezustände der Warteschlange –
+# das Werk selbst bleibt unverändert erkannt (Sendung erkannt, Folge NICHT bestätigt, episode_verified bleibt 0):
+#  'sendung_only'       Sendung erkannt, keine Datenbank-Folge: nach EPISODE_REST_ATTEMPTS Versuchen, wenn die Reihe nur eine
+#                       Senderkennung (ARD/ZDF Mediathek) hat oder das IMDb-Archiv für sie keine Folgen führt (Nachrichten,
+#                       Magazine, Talk, Parlament). Ruht EPISODE_FINAL_REST; kommt zurück, sobald das Archiv Folgen der Reihe
+#                       kennt (release_no_episode_siblings) – je Sendung prüft ein Vertreter das bei jedem neuen Archiv.
+#                       Neue Folgen einer Sendung mit ≥ EPISODE_REST_ATTEMPTS ruhenden Geschwistern erben den Zustand nach ihrer
+#                       ersten Suche.
+#  'episodes_mismatch'  Folgen passen nicht: die Datenbank führt Folgen, die Zuordnung scheitert (In aller Freundschaft, Terra X).
+#                       Ruht EPISODE_MISMATCH_REST statt jede Woche wiederzukommen; wird gezählt, damit die Lücke sichtbar bleibt.
+EPISODE_REST_ATTEMPTS=3
+EPISODE_FINAL_REST=365*86400
+EPISODE_MISMATCH_REST=90*86400
+EPISODE_REST_OUTCOMES=('sendung_only','episodes_mismatch')
+
+def episode_rest(c,work_id,show_key,meta,imdb_without_episodes):
+    """Ruhezustand für eine Folgensuche ohne Treffer: ('sendung_only'|'episodes_mismatch', Sekunden) oder None (wie bisher
+    'unresolved'). Nur lesen."""
+    row=c.execute('SELECT attempts FROM episode_queue WHERE work_id=?',(work_id,)).fetchone()
+    attempts=(int(row[0]) if row else 0)+1
+    sendung=bool(imdb_without_episodes) or meta.get('provider') in SENDER_PROVIDER_FAMILIES
+    if sendung:
+        if attempts>=EPISODE_REST_ATTEMPTS:return 'sendung_only',EPISODE_FINAL_REST
+        if show_key and meta.get('provider') and meta.get('reference_id'):
+            resting=c.execute("""SELECT COUNT(*) FROM (SELECT 1 FROM episode_queue q JOIN works w ON w.id=q.work_id
+                WHERE q.last_outcome='sendung_only' AND w.show_key=? AND w.id!=? AND json_extract(w.meta,'$.provider')=?
+                AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=? LIMIT ?)""",
+                (show_key,work_id,meta['provider'],str(meta['reference_id']),EPISODE_REST_ATTEMPTS)).fetchone()[0]
+            if resting>=EPISODE_REST_ATTEMPTS:return 'sendung_only',EPISODE_FINAL_REST
+        return None
+    if attempts>=EPISODE_REST_ATTEMPTS:return 'episodes_mismatch',EPISODE_MISMATCH_REST
+    return None
+
+def episode_rest_counts(c):
+    """{'sendung_only': n, 'episodes_mismatch': n} – für Verwaltung und Diagnose."""
+    out={k:0 for k in EPISODE_REST_OUTCOMES}
+    for o,n in c.execute("SELECT last_outcome,COUNT(*) FROM episode_queue WHERE last_outcome IN (?,?) GROUP BY 1",EPISODE_REST_OUTCOMES):
+        out[o]=n
+    return out
+
 def archive_recheck_ids(c,archive_updated,now=None):
     """Queue entries checked against an IMDb archive older than ``archive_updated`` that rest beyond now.
 
@@ -6319,10 +6742,14 @@ def archive_recheck_ids(c,archive_updated,now=None):
     (CatalogService.release_siblings / defer_series_without_episodes). Ordered oldest check first."""
     now=time.time() if now is None else now
     if not archive_updated:return []
+    # 0.6.279: 'sendung_only' wie 'no_imdb_episodes' mit einem Vertreter je Sendung – außer bei Senderkennungen (ARD/ZDF
+    # Mediathek), deren Ruhe hängt nicht am IMDb-Archiv
     rows=c.execute("""SELECT q.work_id,q.last_outcome,w.show_key FROM episode_queue q JOIN works w ON w.id=q.work_id
         WHERE q.updated>0 AND q.updated<? AND q.next_try>?
-          AND q.last_outcome IN ('unresolved','unresolved_remote','no_imdb_episodes')
-        ORDER BY q.updated,q.work_id""",(float(archive_updated),now)).fetchall()
+          AND (q.last_outcome IN ('unresolved','unresolved_remote','no_imdb_episodes') OR q.last_outcome='sendung_only'
+               AND COALESCE(json_extract(w.meta,'$.provider'),'') NOT IN (%s))
+        ORDER BY q.updated,q.work_id"""%','.join('?'*len(SENDER_PROVIDER_FAMILIES)),
+        (float(archive_updated),now,*SENDER_PROVIDER_FAMILIES)).fetchall()
     shows={r['show_key'] for r in rows if r['last_outcome'] in ARCHIVE_RECHECK_OUTCOMES and r['show_key']}
     out=[]
     for r in rows:
@@ -6336,10 +6763,12 @@ def release_no_episode_siblings(c,show_key,provider,reference,now=None,spread=6*
     (spread over ``spread`` seconds). Returns the number released."""
     if not show_key or not provider or not reference:return 0
     now=time.time() if now is None else now
+    # 0.6.279: ruhende 'sendung_only' kommen mit zurück, außer bei Senderkennungen (ihre Ruhe hängt nicht an IMDb-Folgen)
+    outcomes=('no_imdb_episodes',) if provider in SENDER_PROVIDER_FAMILIES else ('no_imdb_episodes','sendung_only')
     ids=[r[0] for r in c.execute("""SELECT q.work_id FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.last_outcome='no_imdb_episodes' AND q.next_try>? AND w.show_key=?
-          AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?""",
-        (now,show_key,provider,str(reference)))]
+        WHERE q.last_outcome IN (%s) AND q.next_try>? AND w.show_key=?
+          AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?"""%','.join('?'*len(outcomes)),
+        (*outcomes,now,show_key,provider,str(reference)))]
     c.executemany('UPDATE episode_queue SET next_try=? WHERE work_id=?',
                   [(now+(i*spread/max(1,len(ids)) if len(ids)>1 else 0),w) for i,w in enumerate(ids)])
     return len(ids)

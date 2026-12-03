@@ -109,20 +109,29 @@ def genres(labels):
 
 # ------------------------------------------------------------------ Wikidata über Kennung
 
-def candidates(c, limit=600, now=None):
+def candidates(c, limit=600, now=None, work_ids=None):
     """Werke ohne Genre mit aktivem Angebot und einer Kennung, die Wikidata führt; je Kennung höchstens alle 30 Tage.
+    work_ids (0.6.271, gezielter Nachtrag „Genre jetzt nachschlagen“): nur diese Werke, ohne die 30-Tage-Sperre.
     Returns {(prop, kennung): kind}."""
     import catalog
     now = time.time() if now is None else now
-    tried = catalog.get_state(c, 'wikidata_genre_tried', {}) or {}
+    tried = {} if work_ids is not None else (catalog.get_state(c, 'wikidata_genre_tried', {}) or {})
+    only, ids = '', []
+    if work_ids is not None:
+        ids = [str(x) for x in work_ids][:900]
+        if not ids:
+            return {}
+        only = 'AND w.id IN (%s)' % ','.join('?' * len(ids))
+    wanted = list(catalog.genre_interest(c, now)) if work_ids is None else []   # 0.6.271: zuletzt geöffnete zuerst
+    marks = ','.join('?' * len(wanted)) or "''"
     out = {}
     for kind, provider, ref in c.execute(
             """SELECT w.kind,json_extract(w.meta,'$.provider'),json_extract(w.meta,'$.reference_id') FROM works w
             WHERE json_valid(w.meta) AND w.kind IN ('movie','series') AND w.state!='manual'
             AND json_extract(w.meta,'$.provider') IN ('TMDB','IMDb','IMDb Offline','Wikidata')
             AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
-            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)
-            GROUP BY 1,2,3"""):
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) %s
+            GROUP BY 1,2,3 ORDER BY MAX(w.show_key IN (%s) OR ('#'||w.id) IN (%s)) DESC""" % (only, marks, marks), ids + wanted + wanted):
         ref = str(ref or '').strip()
         if provider == 'Wikidata':
             prop = 'item' if QID.fullmatch(ref) else None

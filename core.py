@@ -3,9 +3,9 @@ import sys, json, re, hashlib, time, unicodedata, urllib.request, urllib.parse, 
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent/'vendor'/'archivemedia'))
 from catalog_identity import clean, normalize_title, EPISODE
-from external_metadata import title_similarity, omdb_lookup, wikidata_lookup
-from package_media import canonical_target, render_nfo, write_atomic, save_poster
-from media_probe import parse_streams, resolve_ffprobe
+from external_metadata import title_similarity, wikidata_lookup
+from package_media import canonical_target, render_nfo
+from media_probe import parse_streams
 
 from version import VERSION
 UA='MediathekAtlas/'+VERSION

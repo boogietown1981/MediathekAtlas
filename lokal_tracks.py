@@ -26,7 +26,9 @@ import nfo_streams
 PAUSE = 0.5                 # Sekunden zwischen zwei Dateien (schont Freigaben und ältere Geräte)
 EVERY = 6 * 3600            # danach alle 6 h (neue Dateien), oder direkt nach einem Einlesen
 FIRST_WAIT = 600            # erst 10 min nach dem Start
-STATE = {'running': False, 'total': 0, 'read': 0, 'nfo_added': 0, 'nfo_skipped': 0, 'errors': 0, 'last_file': '',
+# 0.6.279 (Diagnose 0.6.266 M4, N1): Zustand und Protokoll ohne Datei- oder NFO-Namen – der Zustand landet in status.json und
+# im Diagnose-Export, Namen privater Dateien dürfen dort nicht stehen. Nur Zähler und allgemeine Hinweise.
+STATE = {'running': False, 'total': 0, 'read': 0, 'nfo_added': 0, 'nfo_skipped': 0, 'errors': 0,
          'last_error': '', 'started': 0.0, 'finished': 0.0}
 _LOCK = threading.Lock()
 _WAKE = threading.Event()
@@ -69,14 +71,7 @@ def add_tracks(nfo_path, media):
 
 
 def _write(nfo, data):
-    backup = nfo.with_name(nfo.name + '.bak')
-    if not backup.exists():
-        tmp = backup.with_name(backup.name + '.partial')
-        tmp.write_bytes(nfo.read_bytes())
-        os.replace(tmp, backup)
-    tmp = nfo.with_name(nfo.name + '.partial')
-    tmp.write_bytes(data)
-    os.replace(tmp, nfo)
+    nfo_streams.write(nfo, data, backup=True)      # 0.6.267: ein Schreibweg mit den Downloads
 
 
 def _items(root):
@@ -108,7 +103,7 @@ def run_once(root, stop=None, pause=PAUSE, probe=None, event=None):
         rows = _items(root)
         cached = _cached_ids(root)
         STATE.update(running=True, total=len(rows), read=sum(1 for r in rows if _fresh(r, cached.get(r['id']))), nfo_added=0,
-                     nfo_skipped=0, errors=0, last_file='', last_error='', started=time.time(), finished=0.0)
+                     nfo_skipped=0, errors=0, last_error='', started=time.time(), finished=0.0)
         if probe is None and not lokal_details._ffprobe():
             STATE['last_error'] = 'ffprobe fehlt – Tonspuren lassen sich nicht lesen (Einstellungen → Werkzeuge)'
             return dict(STATE)
@@ -140,11 +135,10 @@ def run_once(root, stop=None, pause=PAUSE, probe=None, event=None):
                 media = probe(root, row['id']) if probe else lokal_details.media(root, row['id'])
             except ValueError as exc:
                 STATE['errors'] += 1
-                STATE['last_error'] = '%s: %s' % (os.path.basename(path), str(exc)[:120])
+                STATE['last_error'] = _hint(exc)
                 continue
             if not fresh and media.get('source') != 'nfo':
                 STATE['read'] += 1
-                STATE['last_file'] = os.path.basename(path)
             if media.get('source') != 'nfo':
                 _complete_nfo(root, row, media)
             if not fresh and stop is not None and stop.wait(pause):
@@ -155,6 +149,17 @@ def run_once(root, stop=None, pause=PAUSE, probe=None, event=None):
         if event and (STATE['nfo_added'] or STATE['errors'] or STATE['nfo_skipped']):
             event('lokal_tracks_checked', **{k: STATE[k] for k in ('total', 'read', 'nfo_added', 'nfo_skipped', 'errors', 'last_error')})
         _LOCK.release()
+
+
+def _hint(exc):
+    """Fehlertext ohne Pfad: bei OSError nur die Systemmeldung, sonst die (allgemeine) Meldung ohne Pfadteile."""
+    if isinstance(exc, OSError):
+        return (exc.strerror or type(exc).__name__)[:120]
+    text = str(exc)
+    if os.sep in text or '/' in text or '\\' in text:
+        head = text.split(':', 1)[0]
+        return head[:120] if head != text and not any(ch in head for ch in '/\\') else type(exc).__name__
+    return text[:120]
 
 
 def _complete_nfo(root, row, media):
@@ -172,7 +177,7 @@ def _complete_nfo(root, row, media):
         _write(nfo, data)
     except OSError as exc:
         STATE['nfo_skipped'] += 1
-        STATE['last_error'] = '%s: %s' % (nfo.name, str(exc)[:120])
+        STATE['last_error'] = 'NFO nicht beschreibbar: ' + _hint(exc)
         return False
     STATE['nfo_added'] += 1
     # Merker der NFO nachziehen, damit das nächste Einlesen sie nicht als „geändert“ neu bearbeitet

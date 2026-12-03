@@ -534,7 +534,7 @@
     if (hrefOkay(poster)||/^\/api\/kids-image\?lokal=/.test(poster||'')) {
       const img=el('img');img.src=(window.atlasArtUrl||(u=>u))(poster);img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
       art.append(img);
-    } else art.append(el('span','Kein Cover','atlas-uc-empty-art'));
+    } else {art.classList.add('atlas-uc-art-empty');art.append(el('span','Kein Cover','atlas-uc-empty-art'));}   // 0.6.276 K2: hell im hellen Design
     // 0.6.150: Mehrteiler öffnet seine Teile (Suche nach dem Grundtitel), Filmreihe ihre Filme (wie eine Serie)
     const parts=item.mehrteiler&&item.mehrteiler.query?item.mehrteiler:null;
     // 0.6.154: auch die Filmreihe öffnet die Suche nach ihrem Namen (alle Filme einzeln, neueste zuerst, mit allen Anbietern)
@@ -556,8 +556,10 @@
       chip.setAttribute('aria-label',lparts.length+' Teile dieses Titels');
       art.append(chip);
     } else if (files.length>1) {
-      const chip=el('span','⧉ '+files.length+' Dateien','atlas-uc-files');
-      chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')).join('\n')+'\nFassung auf der Titelseite wählen.';
+      // 0.6.274: eine Fassung mit deutlich anderer Laufzeit – vielleicht falsche NFO-Kennung (nur Hinweis, nichts geändert)
+      const hint=(offers.find(o=>o.source==='lokal')?.raw?.runtime_hint)||'';
+      const chip=el('span','⧉ '+files.length+' Dateien'+(hint?' ⚠':''),'atlas-uc-files'+(hint?' atlas-uc-files-check':''));
+      chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')+(v.runtime_off?' ⚠':'')).join('\n')+(hint?'\n⚠ '+hint:'')+'\nFassung auf der Titelseite wählen.';
       chip.setAttribute('aria-label',files.length+' Dateien dieses Films');
       art.append(chip);
     }
@@ -613,6 +615,51 @@
     text.append(actions);
     card.append(art,text);
     return card;
+  }
+  // 0.6.275 (Code-Review 0.6.252 U1: zwölf Kartenbauarten): dieselbe Karte Variante A für Ansichten ohne Katalogzeile –
+  // Weiterschauen/Merkliste (watchlist.js), YouTube-Abos (abo_shelf.js), Internet Archive und Werke (app.js).
+  // s: {poster, wide, empty, onOpen, corner:[Knoten], source, title, meta, badges:[Knoten], description, status:{text,tone,title,fill},
+  //     extra:Knoten, main:{label,onClick,title,href}, icons:[Knoten], cls}
+  function shellCard(s) {
+    const card=el('article',undefined,'atlas-uc-card atlas-uc-card-a atlas-uc-shell'+(s.cls?' '+s.cls:''));
+    const art=el('div',undefined,'atlas-uc-poster'+(s.wide?' atlas-uc-wide':''));
+    const empty=()=>{art.classList.add('atlas-uc-art-empty');return el('span',s.empty||'Kein Cover','atlas-uc-empty-art');};
+    const src=hrefOkay(s.poster)?(window.atlasArtUrl||(u=>u))(s.poster):/^\/api\/kids-image\?/.test(s.poster||'')?s.poster:'';
+    if (src) {const img=el('img');img.src=src;img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';img.onerror=()=>img.replaceWith(empty());art.append(img);}
+    else art.append(empty());
+    if (s.onOpen) {art.classList.add('clickable');art.onclick=s.onOpen;}
+    for (const n of s.corner||[]) if (n) art.append(n);
+    const text=el('div',undefined,'atlas-uc-body');
+    const row=el('div',undefined,'atlas-uc-source');row.append(el('span',s.source||'','atlas-uc-src-name'));text.append(row);
+    const title=el('h3',s.title||'Ohne Titel');title.title=title.textContent;
+    if (s.onOpen) {title.classList.add('clickable');title.onclick=s.onOpen;}
+    text.append(title);
+    const meta=el('small',s.meta||'','atlas-uc-meta');meta.title=s.meta||'';text.append(meta);
+    if (s.badges&&s.badges.length) {const badges=el('div',undefined,'atlas-uc-badges');for(const n of s.badges)if(n)badges.append(n);text.append(badges);}
+    if (s.description!==undefined) {const d=String(s.description||'');const p=el('p',d.slice(0,260),'atlas-uc-desc');if(d)p.title=d.slice(0,600);text.append(p);}
+    if (s.status) {
+      const st=el('div',s.status.text,'atlas-uc-state'+(s.status.tone?' atlas-uc-state-'+s.status.tone:''));st.title=s.status.title||s.status.text;
+      if (s.status.fill!==undefined) st.style.setProperty('--fill',Math.max(0,Math.min(100,s.status.fill))+'%');
+      text.append(st);
+    }
+    if (s.extra) text.append(s.extra);
+    const actions=el('div',undefined,'atlas-uc-actions atlas-uc-actions-a');
+    if (s.main) {
+      let b;
+      if (s.main.href) {b=el('a',s.main.label,'atlas-uc-main atlas-uc-external');b.href=s.main.href;b.target='_blank';b.rel='noopener noreferrer';}
+      else {b=el('button',s.main.label,'atlas-uc-main'+(s.main.play?' atlas-uc-play':''));b.type='button';b.onclick=s.main.onClick;}
+      if (s.main.title) b.title=s.main.title;
+      actions.append(b);
+    }
+    if (s.icons&&s.icons.length) {const icons=el('div',undefined,'atlas-uc-icons');for(const n of s.icons)if(n){n.classList.add('atlas-uc-ico');icons.append(n);}actions.append(icons);}
+    text.append(actions);
+    card.append(art,text);
+    return card;
+  }
+  // Symbolknopf der Karte (ⓘ, ✕, …) mit Text für Bildschirmleser
+  function shellIcon(sign,label,onClick) {
+    const b=el('button',undefined,'atlas-uc-ico');b.type='button';b.append(el('span',sign,'atlas-uc-ico-sign'),el('span',label,'atlas-uc-sr'));
+    b.title=label;b.setAttribute('aria-label',label);b.onclick=ev=>{ev.stopPropagation();onClick(ev,b);};return b;
   }
   function showParts(query,order='title') {
     // 0.6.150: Teile eines Mehrteilers – die Suche zeigt jeden Teil einzeln, nach Titel (Teil 1, 2, …);
@@ -924,7 +971,7 @@
   // 0.6.250: Filmreihe → fehlenden Teil im Gesamtkatalog suchen
   window.AtlasUnifiedCatalog={activate,refresh,source:()=>source,kind:()=>kind,search:q=>{window.atlasShowView?.('discover');showParts(String(q||''),'title');$('atlas-cross-query')?.scrollIntoView({block:'center'});}};
   // Shared tile for the platform tabs (web/portal_panel.js, web/netzkino.js) and the preview.
-  window.AtlasCards={card:makeCard,portalRow:plRow,netzkinoRow:nkRow,mediathekRow:medRow,rowOf,open:openItem};   // 0.6.8: open/rowOf for web/watch_mode.js
+  window.AtlasCards={card:makeCard,shell:shellCard,icon:shellIcon,portalRow:plRow,netzkinoRow:nkRow,mediathekRow:medRow,rowOf,open:openItem};   // 0.6.8: open/rowOf for web/watch_mode.js
   // Start view from Verwaltung → Darstellung (default: all platforms, films).
   const start=prefs=>{
     if (TYPES.includes(prefs?.start_kind)) kind=prefs.start_kind;

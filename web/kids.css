@@ -148,3 +148,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kids-pin-key{height:72px;border:0;border-radius:18px;background:var(--card);font-size:28px;font-weight:800;box-shadow:0 6px 14px rgba(0,0,0,.35)}
 .kids-pin-key.ok{background:var(--ok);color:#1b1446}
 .kids-pin-msg{min-height:1.4em;margin:0;color:var(--new);font-weight:700}
+
+/* 0.6.267: Übersichtsreihen als Raster mit zwei Zeilen statt Querleiste; „Alle anzeigen“ rechts in der Überschrift */
+.kids-row-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 12px}
+.kids-row-head h2{margin:0}
+.kids-row-head .kids-all{margin-left:auto;font-size:17px;padding:8px 18px}
+.kids-preview>[hidden]{display:none!important}

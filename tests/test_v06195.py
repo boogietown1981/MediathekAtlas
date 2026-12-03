@@ -66,7 +66,7 @@ class KidsRows(unittest.TestCase):
     def test_twenty_per_row_and_back(self):
         js = (ROOT / 'web/kids.js').read_text(encoding='utf-8')
         self.assertIn('const STRIP = 20;', js)
-        self.assertIn("state.back = state.filter; state.filter = filter;", js)
+        self.assertIn("state.back = state.filter; state.filter = more.filter;", js)      # 0.6.267: Knopf „Alle anzeigen“ statt Kachel
         self.assertIn("filter: 'new', name: 'Videos'", js)
 
 

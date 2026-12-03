@@ -236,9 +236,7 @@
 ./mediathekatlas/vendor/archive_portals/catalog_taxonomy.py
 ./mediathekatlas/vendor/archive_portals/anime_match.py
 ./mediathekatlas/vendor/archive_portals/reference_pipeline.py
-./mediathekatlas/vendor/archive_portals/media_probe.py
 ./mediathekatlas/vendor/archive_portals/fanart_client.py
-./mediathekatlas/vendor/archive_portals/catalog_identity.py
 ./mediathekatlas/vendor/archive_portals/catalog_enrichment.py
 ./mediathekatlas/vendor/archive_portals/catalog_repair.py
 ./mediathekatlas/vendor/archive_portals/container_tracks.py

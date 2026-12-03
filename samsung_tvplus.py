@@ -62,27 +62,13 @@ _ACTIVE = False
 _SOURCES = {}                      # channel id -> (valid until, resolved HLS address)
 
 
-def _notify(event, **details):
-    """Technical counters only; never URLs or titles."""
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        pass
+_notify = provider_base.notify
 
 
-def _text(value, limit):
-    return ' '.join(str(value or '').split())[:limit]
+_text = provider_base.text
 
 
-def _int(value, low=None, high=None):
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return None
-    if (low is not None and number < low) or (high is not None and number > high):
-        return None
-    return number
+_int = provider_base.int_range
 
 
 def _https(value):

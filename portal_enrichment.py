@@ -10,6 +10,7 @@ portal's own SQLite file and feed categories, ratings, details and download meta
 from __future__ import annotations
 
 import json
+import sys
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -241,3 +242,35 @@ def loop(spec, root, settings, slots, stop, *, gap=6.0, idle=1800.0):
     return shared.loop(root, settings, slots, stop, gap=gap, idle=idle,
                        enrich_one=lambda r, i, s, **kw: enrich(spec, r, i, s, **kw),
                        pending_fn=lambda r, *a, **kw: pending(spec, r, *a, **kw), name=spec.key)
+
+
+def bind(spec, namespace):
+    """0.6.279 (Code-Review 0.6.252 D2): die Weiterleitungen eines Anbietermoduls (``<anbieter>_enrichment``) einmal hier statt
+    14 wortgleicher Kopien. Legt UNCHECKED, cached, all_cached, enrich, pending, metrics und loop im Modul an; jede ruft die
+    gleichnamige Funktion dieses Moduls mit ``spec`` (zur Laufzeit nachgeschlagen, Patches an portal_enrichment wirken)."""
+    engine = sys.modules[__name__]
+
+    def cached(root, item_id):
+        return engine.cached(spec, root, item_id)
+
+    def all_cached(root):
+        return engine.all_cached(spec, root)
+
+    def enrich(root, item_id, settings, *, lookup=None, now=None, force=False):
+        return engine.enrich(spec, root, item_id, settings, lookup=lookup, now=now, force=force)
+
+    def pending(root, limit=10, now=None):
+        return engine.pending(spec, root, limit, now)
+
+    def metrics(root):
+        return engine.metrics(spec, root)
+
+    def loop(root, settings, slots, stop, *, gap=6.0, idle=1800.0):
+        return engine.loop(spec, root, settings, slots, stop, gap=gap, idle=idle)
+
+    module = namespace.get('__name__', '')
+    for fn in (cached, all_cached, enrich, pending, metrics, loop):
+        fn.__module__ = module
+        fn.__qualname__ = fn.__name__
+        namespace[fn.__name__] = fn
+    namespace['UNCHECKED'] = UNCHECKED

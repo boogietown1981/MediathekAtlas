@@ -19,11 +19,10 @@ PICTURE = 'https://api.ardmediathek.de/image-service/images/urn:ard:image:checke
 
 class MoreTileShape(unittest.TestCase):
     def test_more_tile_follows_the_row(self):
+        # 0.6.267: die „Alle …“-Kachel am Reihenende entfällt (Raster ohne Querscrollen, Knopf „Alle anzeigen“ im Kopf)
         js = (ROOT / 'web' / 'kids.js').read_text(encoding='utf-8')
-        self.assertIn("function moreTile(n, filter, name, tall)", js)
-        self.assertIn("'kids-tile kids-more' + (tall ? ' is-poster' : '')", js)
-        self.assertIn("moreTile(more.n, more.filter, more.name, box.classList.contains('is-posters'))", js)
-        self.assertNotIn("'kids-tile kids-more is-poster'", js)
+        self.assertNotIn("kids-more", js)
+        self.assertIn("'kids-round kids-all', 'Alle anzeigen (' + total + ')'", js)
 
 
 class SenderPictures(Mixed):

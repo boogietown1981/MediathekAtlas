@@ -350,7 +350,10 @@ $('lookup').onclick=e=>busy(e.target,async()=>{$('lookup-status').textContent='A
 $('save-metadata').onclick=e=>busy(e.target,async()=>{await api('save-metadata',{id:active.id,metadata:readMeta()});$('lookup-status').textContent='Metadaten dauerhaft im Katalog gespeichert.';await loadCatalog();await loadTree();if(!$('review').hidden)await loadReview();});
 $('preview-button').onclick=e=>busy(e.target,async()=>{$('preview').textContent=(await api('preview',{id:active.id,metadata:readMeta()})).path.replace(/\.mkv$/,' - <Auflösung> - <Codecs>.mkv')+' · Auflösung und Codecs werden nach dem Download gemessen und ergänzt; Cover als „-poster“, Hintergrund als „-backdrop“.';});
 $('metadata').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('download',{id:active.id,metadata:readMeta(),quality:$('quality').value,confirmed:$('confirmed').checked});$('editor').close();notice('Download hinzugefügt. Fortschritt unter Downloads.');await refresh();});};
-$('config').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('settings',{tmdb:$('tmdb').value,omdb:$('omdb').value,tvdb:$('tvdb').value,tvdb_pin:$('tvdb_pin').value,fanart:$('fanart').value,fanart_personal:$('fanart_personal').value,auto_catalog:$('auto_catalog').checked,auto_metadata:$('auto_metadata').checked,scan_priority:$('scan_priority').value,complete_series:$('complete_series').checked,metadata_workers:Number($('metadata_workers').value),episode_workers:Number($('episode_workers').value),sender_direct_lookup:$('sender_direct_lookup').checked,library_dirs:$('library_dirs').value});$('tmdb').value=$('omdb').value=$('tvdb').value=$('tvdb_pin').value=$('fanart').value=$('fanart_personal').value='';notice('Einstellungen gespeichert.');await refresh();});};
+// 0.6.271: Genre gezielt nachschlagen (Titel) – Ergebnis ehrlich, auch „keine Quelle nennt ein Genre“
+if($('genre-now-run'))$('genre-now-run').onclick=e=>busy(e.currentTarget,async()=>{const q=$('genre-now-query').value.trim();if(q.length<3){$('genre-now-result').textContent='Bitte mindestens 3 Zeichen eingeben.';return;}$('genre-now-result').textContent='Wird nachgeschlagen …';const r=await api('genre-now',{query:q});$('genre-now-result').textContent=(r.works?r.works+(r.works===1?' Werk':' Werke')+' ohne Genre geprüft · ':'')+(r.text||'');});
+if($('genre-now-query'))$('genre-now-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('genre-now-run').click();}};
+$('config').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('settings',{tmdb:$('tmdb').value,omdb:$('omdb').value,tvdb:$('tvdb').value,tvdb_pin:$('tvdb_pin').value,fanart:$('fanart').value,fanart_personal:$('fanart_personal').value,auto_catalog:$('auto_catalog').checked,auto_metadata:$('auto_metadata').checked,scan_priority:$('scan_priority').value,complete_series:$('complete_series').checked,metadata_workers:Number($('metadata_workers').value),episode_workers:Number($('episode_workers').value),sender_direct_lookup:$('sender_direct_lookup').checked,fernsehserien:$('fernsehserien').checked,library_dirs:$('library_dirs').value});$('tmdb').value=$('omdb').value=$('tvdb').value=$('tvdb_pin').value=$('fanart').value=$('fanart_personal').value='';notice('Einstellungen gespeichert.');await refresh();});};
 $('clear-keys').onclick=e=>busy(e.target,async()=>{await api('settings',{clear_tmdb:true,clear_omdb:true,clear_tvdb:true,clear_tvdb_pin:true,clear_youtube:true,clear_fanart:true,clear_fanart_personal:true});await refresh();});
 const labels={queued:'Wartet',downloading:'Wird heruntergeladen',tagging:'Spuren prüfen & Metadaten einbetten',done:'Fertig',error:'Fehler',cancelled:'Abgebrochen',interrupted:'Durch Neustart unterbrochen',remote:'Auf anderem System',expired:'Offline-Zeitraum abgelaufen · Datei entfernt',removed:'Offline-Kopie gelöscht'};
 function renderRuntime(r){const host=$('runtime-details');host.replaceChildren();for(const k of ['python','ffmpeg','ffprobe']){const t=r[k],box=el('div',undefined,'runtime-item');box.append(el('strong',k+' · '+(t.ok?'Bereit':t.error)),el('p',t.path||'Kein verwendbarer Pfad'),el('small',t.version||''));if(t.failed_candidates?.length)box.append(el('p','Nicht startbar: '+t.failed_candidates.map(x=>x.path).join(', ')));host.append(box);}}
@@ -359,7 +362,7 @@ let refreshing=false,appStopped=false;
 // 0.5.86: while a video plays in the player, the page behind it does not reload its state every 2.5 s
 // (rebuilding lists and tables costs the browser and the local service time the video needs).
 const playerOpen=()=>!!document.getElementById('player')?.open;
-async function refresh(){if(refreshing||appStopped||playerOpen())return;refreshing=true;try{const d=await api('state');const finished=d.jobs.filter(j=>j.state==='done').map(j=>j.id).join(':');if(finished!==completedRevision){completedRevision=finished;catalogRevision='';}latestSettings=d.settings;{const sp=(d.settings.storage_problems||[]).map(x=>x.text).join(' ');if(sp&&sp!==window.atlasStorageProblem)notice(sp,'error');window.atlasStorageProblem=sp;}{const m=d.maintenance||{},text=m.phase==='running'||m.phase==='failed'?m.text||'':'',key=m.phase+':'+(m.started||'');if(text&&key!==window.atlasMaintenanceShown&&!window.atlasStorageProblem){window.atlasMaintenanceShown=key;notice(text,m.phase==='failed'?'error':'info','maintenance');}else if(!text&&noticeSource==='maintenance')notice('');}renderServer(d.server||{});if(lastArtwork!==(d.artwork_checked||0)){lastArtwork=d.artwork_checked||0;catalogRevision='';}renderImdb(d.imdb);providerPauses=d.provider_pauses||{};renderMetadata(d.metadata,d.settings,providerPauses);if((d.metadata?.checked_session||0)!==lastMetadataChecks){lastMetadataChecks=d.metadata?.checked_session||0;catalogRevision='';}if(d.maintenance?.phase==='running')$('metadata-status').append(el('small','Datenbank wird einmalig vorbereitet (seit '+Math.max(1,Math.round((Date.now()/1000-(d.maintenance.started||Date.now()/1000))/60))+' min) · Erkennung startet danach.','atlas-current-warning'));if(d.reclassification?.phase==='running')$('metadata-status').append(el('small','Neuklassifizierung läuft · '+countLabel(d.reclassification.processed)+' Werke verarbeitet. Die Restlaufzeit kann vorübergehend schwanken.','atlas-current-warning'));$('connection-status').hidden=true;catalogProgress(d.catalog);if(!$('config').contains(document.activeElement)){$('auto_catalog').checked=d.settings.auto_catalog;$('auto_metadata').checked=d.settings.auto_metadata;$('scan_priority').value=d.settings.scan_priority||'balanced';$('complete_series').checked=d.settings.complete_series!==false;$('metadata_workers').value=String(d.settings.metadata_workers||2);$('episode_workers').value=String(d.settings.episode_workers||2);$('sender_direct_lookup').checked=d.settings.sender_direct_lookup===true;}renderRuntime(d.runtime);renderMesh(d.mesh,d.settings);$('tools').textContent=d.tools.ffmpeg&&d.tools.ffprobe?'● FFmpeg & ffprobe bereit':'○ Werkzeugprüfung: Einstellungen öffnen';$('jobcount').textContent=d.jobs.filter(j=>['queued','downloading','tagging'].includes(j.state)).length;if(document.activeElement!==$('download_dir'))$('download_dir').value=d.settings.download_dir;if(document.activeElement!==$('library_dirs'))$('library_dirs').value=(d.settings.library_dirs||[]).join('\n');$('key-state').textContent='TMDB: '+(d.settings.tmdb_set?'hinterlegt':'nicht eingerichtet')+' · OMDb: '+(d.settings.omdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB: '+(d.settings.tvdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB-PIN: '+(d.settings.tvdb_pin_set?'hinterlegt':'nicht hinterlegt')+' · Fanart.tv: '+(d.settings.fanart_set?'hinterlegt':'nicht eingerichtet')+' · YouTube: '+(d.settings.youtube_set?'hinterlegt':'nicht eingerichtet');if(document.activeElement?.closest('.job-file-missing'))return;renderQueue(d.jobs,d.server||{});}finally{refreshing=false;}}
+async function refresh(){if(refreshing||appStopped||playerOpen())return;refreshing=true;try{const d=await api('state');const finished=d.jobs.filter(j=>j.state==='done').map(j=>j.id).join(':');if(finished!==completedRevision){completedRevision=finished;catalogRevision='';}latestSettings=d.settings;{const sp=(d.settings.storage_problems||[]).map(x=>x.text).join(' ');if(sp&&sp!==window.atlasStorageProblem)notice(sp,'error');window.atlasStorageProblem=sp;}{const m=d.maintenance||{},text=m.phase==='running'||m.phase==='failed'?m.text||'':'',key=m.phase+':'+(m.started||'');if(text&&key!==window.atlasMaintenanceShown&&!window.atlasStorageProblem){window.atlasMaintenanceShown=key;notice(text,m.phase==='failed'?'error':'info','maintenance');}else if(!text&&noticeSource==='maintenance')notice('');}renderServer(d.server||{});if(lastArtwork!==(d.artwork_checked||0)){lastArtwork=d.artwork_checked||0;catalogRevision='';}renderImdb(d.imdb);providerPauses=d.provider_pauses||{};renderMetadata(d.metadata,d.settings,providerPauses);if((d.metadata?.checked_session||0)!==lastMetadataChecks){lastMetadataChecks=d.metadata?.checked_session||0;catalogRevision='';}if(d.maintenance?.phase==='running')$('metadata-status').append(el('small','Datenbank wird einmalig vorbereitet (seit '+Math.max(1,Math.round((Date.now()/1000-(d.maintenance.started||Date.now()/1000))/60))+' min) · Erkennung startet danach.','atlas-current-warning'));if(d.reclassification?.phase==='running')$('metadata-status').append(el('small','Neuklassifizierung läuft · '+countLabel(d.reclassification.processed)+' Werke verarbeitet. Die Restlaufzeit kann vorübergehend schwanken.','atlas-current-warning'));$('connection-status').hidden=true;catalogProgress(d.catalog);if(!$('config').contains(document.activeElement)){$('auto_catalog').checked=d.settings.auto_catalog;$('auto_metadata').checked=d.settings.auto_metadata;$('scan_priority').value=d.settings.scan_priority||'balanced';$('complete_series').checked=d.settings.complete_series!==false;$('metadata_workers').value=String(d.settings.metadata_workers||2);$('episode_workers').value=String(d.settings.episode_workers||2);$('sender_direct_lookup').checked=d.settings.sender_direct_lookup===true;$('fernsehserien').checked=d.settings.fernsehserien!==false;}renderRuntime(d.runtime);renderMesh(d.mesh,d.settings);$('tools').textContent=d.tools.ffmpeg&&d.tools.ffprobe?'● FFmpeg & ffprobe bereit':'○ Werkzeugprüfung: Einstellungen öffnen';$('jobcount').textContent=d.jobs.filter(j=>['queued','downloading','tagging'].includes(j.state)).length;if(document.activeElement!==$('download_dir'))$('download_dir').value=d.settings.download_dir;if(document.activeElement!==$('library_dirs'))$('library_dirs').value=(d.settings.library_dirs||[]).join('\n');$('key-state').textContent='TMDB: '+(d.settings.tmdb_set?'hinterlegt':'nicht eingerichtet')+' · OMDb: '+(d.settings.omdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB: '+(d.settings.tvdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB-PIN: '+(d.settings.tvdb_pin_set?'hinterlegt':'nicht hinterlegt')+' · Fanart.tv: '+(d.settings.fanart_set?'hinterlegt':'nicht eingerichtet')+' · YouTube: '+(d.settings.youtube_set?'hinterlegt':'nicht eingerichtet');if(document.activeElement?.closest('.job-file-missing'))return;renderQueue(d.jobs,d.server||{});}finally{refreshing=false;}}
 function connectionError(e){$('connection-status').textContent=e.message+' Letzter Versuch: '+new Date().toLocaleTimeString('de-DE');$('connection-status').hidden=false;}
 let logPaused=false,logBusy=false;
 async function refreshLog(){if(appStopped||playerOpen()||logBusy||logPaused||$('logs').hidden)return;logBusy=true;try{const d=await api('logs');const box=$('live-log'),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-40;box.textContent=d.text?d.text.split('\n').map(line=>{try{const r=JSON.parse(line),{time,level,event,traceback,...details}=r;return time+'  '+level+'  '+event+'\n'+JSON.stringify(details,null,2)+(traceback?'\n'+traceback:'');}catch{return line;}}).join('\n\n'):'Noch keine Ereignisse.';if(atEnd)box.scrollTop=box.scrollHeight;$('log-status').textContent='Aktualisiert: '+new Date().toLocaleTimeString('de-DE')+' · letzte 400 Zeilen · Zeitstempel im Log: UTC';}catch(e){$('log-status').textContent=e.message;}finally{logBusy=false;}}
@@ -584,60 +587,6 @@ function renderImdb(s={}){
 $('imdb-update').onclick=e=>busy(e.target,async()=>{const d=await api('imdb-update',{});notice(d.queued?'IMDb-Aktualisierung angefordert.':'IMDb-Aktualisierung läuft bereits.');await refresh();});
 
 function safeArt(url){try{const u=new URL(url);return u.protocol==='https:'&&['assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'].includes(u.hostname);}catch{return false;}}
-function openDetail(item){const m=item.metadata;$('detail-title').textContent=m.title||item.source.title;$('detail-type').textContent=m.kind==='series'?'Serie':'Film';$('detail-facts').textContent=[m.year,(m.genres||[]).join(' · '),'',item.series_parent?item.episodes+' angebotene Folgen':''].filter(Boolean).join(' · ');$('detail-plot').textContent=m.description||item.source.description||'Noch keine Beschreibung vorhanden.';const credits=m.show_credits||m;$('detail-credits').textContent=[credits.directors?.length?'Regie: '+credits.directors.join(', '):'',credits.cast?.length?'Besetzung: '+credits.cast.slice(0,8).map(x=>x.name).join(', '):''].filter(Boolean).join(' · ');$('detail-art-status').textContent=(m.artwork_provider?'Bilder: '+m.artwork_provider:(!latestSettings.tmdb_set&&!latestSettings.tvdb_set?'Für zusätzliche Bilder einen TMDB- oder TVDB-Zugang in Einstellungen hinterlegen.':latestSettings.auto_metadata===false?'Automatische Bildergänzung ist mit dem Metadatenabgleich pausiert.':'Bilder werden bei eindeutiger Zuordnung ergänzt.'))+(!m.poster||!m.fanart?' · Noch nicht alle Bildtypen vorhanden.':'');for(const [id,url] of [['detail-cover',m.poster],['detail-backdrop',m.fanart]]){const box=$(id);box.replaceChildren();if(safeArt(url)){const img=el('img');img.src=window.atlasArtUrl(url);img.alt=id==='detail-cover'?'Cover: '+m.title:'';img.onerror=()=>{img.remove();$('detail-art-status').textContent='Bild derzeit nicht abrufbar. Metadaten bleiben verfügbar.';};box.append(img);}else if(id==='detail-cover')box.append(el('span','Cover folgt'));}const subscribe=$('detail-subscribe');
- subscribe.onclick=()=>{
-   $('media-detail').close();
-   $('subscription-title').value=m.title||item.source.title||'';
-   $('subscription-kind').value=m.kind==='movie'?'movie':'series';
-   $('subscription-year').value=m.kind==='movie'?(m.year||''):'';
-   $('subscription-show-key').value=m.kind==='series'?item.show_key||'':'';
-   $('subscription-existing').checked=m.kind==='movie';
-   $('subscription-consent').checked=false;
-   openSubscriptionView();
- };
- const action=$('detail-action');action.textContent=item.series_parent?'Folgen ansehen':'Metadaten prüfen & herunterladen';action.onclick=()=>{$('media-detail').close();if(item.series_parent)selectFilter({kind:'series',show:item.show_key});else edit(item);};renderDetailExtras(item);$('media-detail').showModal();}
-$('detail-close').onclick=()=>$('media-detail').close();
-
-// Sendetermine bei TV Wunschliste (imfernsehen GmbH): nur als Link, MediathekAtlas liest die Seite nicht aus
-// (Impressum: Inhalte nur zum privaten Gebrauch). Die Suche dort nimmt nur POST an, darum ein kleines Formular,
-// das erst auf Klick in einem neuen Tab abgeschickt wird.
-function wunschlisteLink(data,item){
- const m=item.metadata||{},r=item.source||{};
- const name=String(m.title||r.topic||'').trim().slice(0,120);
- if(!name)return;
- const form=document.createElement('form');form.method='post';form.action='https://www.wunschliste.de/suche';form.target='_blank';form.rel='noopener noreferrer';
- const q=document.createElement('input');q.type='hidden';q.name='query';q.value=name;form.append(q);
- const b=el('button','↗ Sendetermine bei Wunschliste','linklike');b.type='submit';b.title='Sucht „'+name+'“ bei TV Wunschliste (öffnet einen neuen Tab)';form.append(b);
- const dd=el('dd');dd.append(form);data.append(el('dt','Sendetermine'),dd);
-}
-function renderDetailExtras(item){
- const m=item.metadata,r=item.source,credits=item.series_parent?(m.show_credits||m):m;
- const rating=Number(m.rating);$('detail-rating').textContent=m.rating!=null&&m.rating!==''&&Number.isFinite(rating)?'★ '+rating.toLocaleString('de-DE')+' / 10 · '+(m.rating_source||(['OMDb','IMDb Offline'].includes(m.provider)?'IMDb':m.provider||'Quelle unbekannt'))+(m.votes!=null?' · '+countLabel(Number(m.votes))+' Stimmen':''):'Bewertung noch nicht vorhanden';
- renderRatings(m);
- const data=$('detail-data');data.replaceChildren();const add=(k,v)=>{if(v!==undefined&&v!==null&&v!==''){data.append(el('dt',k),el('dd',String(v)));}};
- add('Empfehlung',pickLabel(m,item.state)?pickReason(m):null);add('Originalsender / Netzwerk',(m.networks||[]).join(', '));add('Produktionsfirmen',(m.studios||[]).join(', '));add('Metadatenquelle',m.provider);add('Anbieter-ID',m.reference_id);add('Zuordnung',({manual:'Manuell bestätigt',matched:'Automatisch bestätigt',identified:'Werk erkannt · Folge noch prüfen',pending:'Noch offen',review:'Prüfung erforderlich',retry:'Abgleich vorgemerkt',format:formatLabel(m)+' · nicht mit Filmdatenbanken abgeglichen'})[item.state]||item.state);
- if(m.video_role){
-   add('Videotyp / Plausibilität',m.video_role_needs_review?'Vermutetes Kurzformat – keine bestätigte Episode':'Trailer, Ausschnitt oder Extra');
-   add('Grund',m.video_role_reason);
-   add('Videolaufzeit',readableMinutes(m.source_duration_seconds||r.duration));
-   add('Erwartete Episodenlaufzeit',readableMinutes(m.expected_runtime_seconds));
-   add('Referenz zur Laufzeit',m.expected_runtime_source);
-   add('Laufzeitangabe des Angebots',m.source_runtime_source||'Sender-Katalogimport');
- }
- if(!item.series_parent){add('Laufzeit des Angebots',r.duration?Math.round(r.duration/60)+' Minuten':null);add('Sender',r.channel);add('Fassung',item.special||'Regulär');add('Verfügbarkeit',item.available?'Aktuell gelistet':'Nicht mehr gelistet');add('Ablaufdatum',availabilityLabel(r));if(m.kind==='series'){add('Staffel / Folge',Number.isInteger(m.season)&&Number.isInteger(m.episode)?'S'+String(m.season).padStart(2,'0')+'E'+String(m.episode).padStart(2,'0'):'Noch nicht bestätigt');add('Episodentitel',m.episode_title);}}
- add('Drehbuch',(credits.writers||[]).join(', '));
- wunschlisteLink(data,item);
- $('detail-credits').textContent=[credits.directors?.length?'Regie: '+credits.directors.join(', '):'',credits.cast?.length?'Besetzung: '+credits.cast.map(x=>x.name+(x.role?' ('+x.role+')':'')).join(', '):''].filter(Boolean).join(' · ');
- renderPlaySlot(item);
- const host=$('detail-downloads');host.replaceChildren();
- if(item.series_parent){const b=el('button','Folgen auswählen & herunterladen');b.onclick=()=>{$('media-detail').close();openSeries(item.show_key);};host.append(b);return;}
- host.append(el('h3','Downloadlinks & Qualität'),sourceLinks(item.links),el('p','Quelllinks öffnen die Originaldatei. Für saubere Dateinamen, NFO und eingebettete Metadaten den Download über die App starten.','muted'));
- const alternatives=el('details',undefined,'alternatives');alternatives.append(el('summary','Weitere Angebote / Fassungen ('+(item.offer_count||1)+')'));host.append(alternatives);
- alternatives.ontoggle=async()=>{if(!alternatives.open||alternatives.dataset.loading||alternatives.dataset.loaded)return;alternatives.dataset.loading='1';try{const d=await api('alternatives?work_id='+encodeURIComponent(item.work_id));for(const a of d.items){const box=el('div',undefined,'alternative');box.append(el('strong',(a.source.channel||'Quelle')+' · '+(a.special||'Regulär')+(a.available?'':' · nicht mehr gelistet')),sourceLinks(a.links));const b=el('button','Diese Fassung prüfen & laden');b.onclick=()=>{$('media-detail').close();edit(a);};box.append(b);alternatives.append(box);}alternatives.dataset.loaded='1';}catch(e){alternatives.append(el('p',e.message,'muted'));}finally{delete alternatives.dataset.loading;}};
-}
-
-// Play button above the download actions of the detail view (film, episode or whole series).
-function renderPlaySlot(item){const slot=$('detail-play');slot.replaceChildren();if(!playable(item))return;const b=el('button',item.series_parent?'▶ Serie abspielen':'▶ Abspielen','play-button');b.onclick=()=>{$('media-detail').close();playMedia(item);};slot.append(b);}
 let completedRevision='';
 const openJobDetails=new Set();
 function fileUrl(j,inline){return '/api/download-file?'+new URLSearchParams({id:j.id,token,inline:inline?'1':'0'});}
@@ -782,7 +731,6 @@ function renderQueue(jobs,server){
 function ratingSource(m){return m.rating_source||(['OMDb','IMDb Offline'].includes(m.provider)?'IMDb':m.provider||'Quelle unbekannt');}
 function pickLabel(m,state){const source=ratingSource(m),threshold=source==='IMDb'?10000:source==='TMDB'?1000:Infinity;return ['matched','manual','identified'].includes(state)&&Number(m.rating)>=7.5&&Number(m.rating)<=10&&Number(m.votes)>=threshold?(m.kind==='movie'?'Großes Kino':m.kind==='series'?'Serienfavorit':''):'';}
 function pickReason(m){return 'Automatische Auswahl: mindestens 7,5 / 10 bei IMDb (10.000 Stimmen) oder TMDB (1.000 Stimmen). Hier: '+m.rating+' / 10 · '+ratingSource(m)+' · '+countLabel(Number(m.votes))+' Stimmen. Kein Nachweis für Kino-Umsatz oder Exklusivrechte.';}
-function renderRatings(m){const host=$('detail-rating'),chips=el('div',undefined,'rating-chips');for(const r of m.ratings||[]){if(!r.source||!r.value)continue;chips.append(window.AtlasRatingIcons?.badge({source:r.source,value:r.value},'via OMDb')||el('span',r.source+' · '+r.value+' (via OMDb)','rating-chip'));}if(chips.childElementCount)host.append(chips);else host.append(el('p','Weitere Kritikerwertungen sind noch nicht verfügbar. Rotten Tomatoes und Metacritic werden ergänzt, wenn OMDb sie liefert und das Kontingent verfügbar ist.','muted'));}
 function renderServer(server){meshServer=server||{};$('mesh-share').hidden=!meshServer.network;$('mesh-share-hint').hidden=!!meshServer.network;$('access-panel').hidden=$('logout').hidden=!server.network;$('quit-app').hidden=!!server.managed;if(server.network){$('edition').textContent='v'+server.version+' · NAS-Dienst';$('location-pill').textContent='● Auf dem NAS · Anmeldung aktiv';}}
 $('logout').onclick=e=>busy(e.target,async()=>{await api('logout',{});location.reload();});
 $('access-panel').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{try{await api('password',{current:$('access-current').value,new:$('access-new').value});$('access-result').textContent='Passwort geändert.';$('access-current').value=$('access-new').value='';}catch(err){$('access-result').textContent=err.message;}});};
@@ -799,7 +747,41 @@ function portalPageUrl(item){
   return '';
 }
 function portalLabel(source){return source==='internet_archive'?'Internet Archive':source==='netzkino'?'Netzkino':source;}
+// 0.6.275 (Code-Review 0.6.252 U1): Internet Archive und Werke als Katalogkarte Variante A (AtlasCards.shell); alle Angaben
+// (Erkennung, Lizenz, Rechte, Prüfung der Fassungen) stehen im Kartenkörper, die Detailprüfung öffnet die Karte über die ganze Zeile
+function portalShellItem(item){
+  const C=window.AtlasCards,work=item.work||null,target=portalPageUrl(item),archive=item.source==='internet_archive';
+  const extra=el('div',undefined,'atlas-uc-extra');
+  if(work)extra.append(portalWorkLine(work,!portalWork));
+  if(item.local_work_id)extra.append(el('small','Möglicher Eintrag im Hauptkatalog (gleicher Titel und Jahr). Keine automatische Zusammenführung.','portal-match'));
+  if(item.license_url)extra.append(el('small','Gemeldete Lizenz: '+item.license_url,'portal-licence'));
+  if(item.rights)extra.append(el('small','Rechtehinweis: '+item.rights.slice(0,240),'portal-licence'));
+  // 0.6.276 (Mac-Befund 0.6.275 K4): der Lizenzvorbehalt bleibt sichtbar, nicht nur als Tooltip
+  extra.append(el('small',archive?'Lizenzangabe des Uploaders, nicht geprüft · Download über „Fassungen prüfen“':'Rechte und Verfügbarkeit nicht geprüft','portal-rights'));
+  let card;
+  const holder=el('div',undefined,'portal-archive-detail');
+  const inspect=()=>busy(card.querySelector('.atlas-uc-main'),async()=>{
+    const state=await api('portal-archive-detail?'+new URLSearchParams({id:item.id}));
+    let detail=state.detail;
+    if(!detail)detail=(await api('portal-archive-inspect',{id:item.id})).detail;
+    card.classList.add('atlas-uc-expanded');
+    showArchiveManifest(holder,detail,state.probes||{},item.id);
+  }).then(()=>{if(card.classList.contains('atlas-uc-expanded'))card.querySelector('.atlas-uc-main').textContent='Details erneut öffnen';});   // busy() setzt den Text zurück
+  if(archive)extra.append(holder);
+  const kind=work?(work.kind==='series'?'Serie':'Film'):'';
+  card=C.shell({poster:work?.poster||'',source:portalLabel(item.source),title:item.title,
+    meta:[item.year,kind].filter(Boolean).join(' · '),
+    badges:typeof work?.rating==='number'?[el('span','★ '+work.rating.toLocaleString('de-DE'),'atlas-uc-lang')]:[],
+    description:item.description||'',
+    status:archive?{text:'⬇ Nach Prüfung ladbar',title:'Download über „Fassungen, Folgen und Sprachen prüfen“ · Lizenzangabe des Uploaders, nicht geprüft'}
+      :{text:'↗ Nur Originalseite · kein Download',title:'Nur Originalseite · Rechte und Verfügbarkeit nicht geprüft · kein Download'},
+    extra,
+    main:archive?{label:'Fassungen prüfen',title:'Fassungen, Folgen und Sprachen prüfen',onClick:inspect}:target?{label:'↗ Originalseite',href:target,title:'Originalseite beim Anbieter öffnen'}:null,
+    icons:archive&&target?[(()=>{const a=el('a',undefined,'atlas-uc-ico');a.href=target;a.target='_blank';a.rel='noopener noreferrer';a.title='Originalseite beim Anbieter öffnen';a.setAttribute('aria-label',a.title);const sign=el('span','↗','atlas-uc-ico-sign');sign.setAttribute('aria-hidden','true');a.append(sign,el('span',a.title,'atlas-uc-sr'));return a;})()]:[]});
+  return card;
+}
 function portalItemCard(item){
+  if(window.AtlasCards?.shell)return portalShellItem(item);
   const card=el('article',undefined,'portal-result'),h=el('h4',item.title);
   card.append(h);
   const detail=el('p',(item.year?item.year+' · ':'')+portalLabel(item.source),'muted');
@@ -1387,13 +1369,24 @@ function portalWorkLine(work,withUploads){
   return box;
 }
 function portalWorkCard(work){
+  const showUploads=()=>{portalWork={id:work.group,title:work.title};portalOffset=0;$('portal-view').value='uploads';$('portal-source').value='internet_archive';$('portal-language').value='all';$('portal-filter').value='';loadPortals();};
+  if(window.AtlasCards?.shell){   // 0.6.275: Katalogkarte Variante A
+    const extra=el('div',undefined,'atlas-uc-extra');
+    if((work.titles||[]).length>1)extra.append(el('small','Schreibweisen: '+work.titles.join(' · '),'muted'));
+    extra.append(portalWorkLine(work,false));
+    return window.AtlasCards.shell({poster:work.poster||'',source:'Internet Archive · Werk',title:work.title,onOpen:showUploads,
+      meta:[work.year,work.kind==='series'?'Serie':'Film',work.uploads+(work.uploads===1?' Upload':' Uploads')].filter(Boolean).join(' · '),
+      badges:typeof work.rating==='number'?[el('span','★ '+work.rating.toLocaleString('de-DE'),'atlas-uc-lang')]:[],
+      extra,   // 0.6.276 K7: Zustand steht in der Erkennungsbox, keine zweite Plakette
+      main:{label:work.uploads===1?'Upload zeigen':'Alle '+work.uploads+' Uploads zeigen',onClick:showUploads}});
+  }
   const card=el('article',undefined,'portal-result');
   card.append(el('h4',work.title+(work.year?' ('+work.year+')':'')));
   card.append(el('p',(work.kind==='series'?'Serie':'Film')+' · '+work.uploads+(work.uploads===1?' Upload':' Uploads')+' bei Archive.org','muted'));
   if((work.titles||[]).length>1)card.append(el('small','Schreibweisen: '+work.titles.join(' · '),'muted'));
   card.append(portalWorkLine(work,false));
   const open=el('button',work.uploads===1?'Upload zeigen':'Alle '+work.uploads+' Uploads zeigen','primary');open.type='button';
-  open.onclick=()=>{portalWork={id:work.group,title:work.title};portalOffset=0;$('portal-view').value='uploads';$('portal-source').value='internet_archive';$('portal-language').value='all';$('portal-filter').value='';loadPortals();};
+  open.onclick=showUploads;
   card.append(open);
   return card;
 }
@@ -1411,7 +1404,7 @@ async function loadPortalWorks(){
   $('portal-total').textContent='('+countLabel(result.total)+' Werke)';
   $('portal-status').textContent='Internet Archive · '+countLabel(sum.uploads)+' Uploads in '+countLabel(sum.works)+' Werken · '+countLabel(sum.recognised)+' erkannt'+
     (sum.year_repaired?' · '+countLabel(sum.year_repaired)+' mit berichtigtem Jahr':'')+(sum.works>sum.checked?' · '+countLabel(sum.works-sum.checked)+' noch zu prüfen'+(result.auto?' (läuft im Hintergrund)':' (automatischer Abgleich ist ausgeschaltet)'):'');
-  const host=$('portal-items');host.replaceChildren();
+  const host=$('portal-items');host.replaceChildren();host.classList.toggle('atlas-uc-grid',!!window.AtlasCards?.shell);
   if(!result.items.length)host.append(el('p','Noch keine Werke. Oben nach Archivfilmen suchen; gespeicherte Uploads werden hier zu Werken zusammengefasst.','muted'));
   else for(const work of result.items)host.append(portalWorkCard(work));
   $('portal-prev').disabled=portalOffset<=0;
@@ -1434,7 +1427,7 @@ async function loadPortals(){
     $('portal-total').textContent='('+countLabel(result.total)+')';
     const parts=state.sources.map(s=>s.name+': '+countLabel(s.items));
     $('portal-status').textContent='Gespeicherte Angebote · '+parts.join(' · ');
-    const host=$('portal-items');host.replaceChildren();
+    const host=$('portal-items');host.replaceChildren();host.classList.toggle('atlas-uc-grid',!!window.AtlasCards?.shell);
     if(!result.items.length){
       host.append(el('p','Noch keine gespeicherten Filmverweise. Oben nach Archivfilmen suchen oder einen Netzkino-Filmlink hinzufügen.','muted'));
     } else for(const item of result.items)host.append(portalItemCard(item));

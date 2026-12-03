@@ -209,8 +209,11 @@ function creditInfo(credits){return [['Regie',(credits.directors||[]).join(', ')
 // 0.6.262 (Björn 1.12.: „Rückfall auf Wiki … gibt es direkt bei ARD“): Filmreihe, Zielgruppe des Senders und der deutsche
 // Wikipedia-Artikel als Beleg (genre_sources.py); nur, was eine Quelle wirklich nennt
 function sourceInfo(m){const rows=[['Filmreihe',m.film_series||''],['Zielgruppe',m.sender_audience||'']];
+ // 0.6.265: Folgenangabe und Reihenseite von fernsehserien.de (Björn 1.12.: freigegeben, rein privat)
+ const fe=m.fs_episode;if(fe&&fe.title)rows.push(['Folge laut fernsehserien.de',[fe.season!=null?'Staffel '+fe.season:'',fe.episode!=null?'Folge '+fe.episode:'',fe.title,fe.date].filter(Boolean).join(' · ')]);
+ if(/^\/[a-z0-9-]+$/.test(m.fs_path||'')){const a=el('a','Reihe öffnen');a.href='https://www.fernsehserien.de'+m.fs_path;a.target='_blank';a.rel='noopener noreferrer';rows.push(['fernsehserien.de',a]);}
  if(/^https:\/\/de\.wikipedia\.org\//.test(m.wikipedia_de||'')){const a=el('a','Artikel öffnen');a.href=m.wikipedia_de;a.target='_blank';a.rel='noopener noreferrer';rows.push(['Wikipedia',a]);}
- if(m.genre_source==='Wikidata (nachgetragen)'||m.genre_source==='ARD (Kinderinhalt)')rows.push(['Genre-Quelle',m.genre_source.replace(' (nachgetragen)','')]);
+ if(['Wikidata (nachgetragen)','ARD (Kinderinhalt)','fernsehserien.de','IMDb Offline (Reihe)','Reihe (einhellig, nachgetragen)'].includes(m.genre_source))rows.push(['Genre-Quelle',m.genre_source.replace(' (nachgetragen)','')]);
  return rows;}
 
 async function openShow(show,focusWork){
@@ -218,11 +221,17 @@ async function openShow(show,focusWork){
  // Opening a series page never queues hundreds of automatic rechecks.
  let d;try{d=await api('show?'+new URLSearchParams({show,archive:filters.archive?'1':'0'}));}catch(e){if(seq===titleSequence){host.replaceChildren(el('p','Serie konnte nicht geladen werden: '+e.message,'empty'));const b=el('button','← Zurück zum Katalog');b.onclick=()=>closeTitleView();host.append(b);}return;}
  if(seq!==titleSequence)return;
- const s=d.show;if((!s.show_description||!s.fanart)&&d.work_ids.length)api('artwork-priority',{ids:d.work_ids.slice(0,3)}).catch(()=>{});
+ const s=d.show;if(noGenre(s)||d.episodes.some(e=>noGenre(e.metadata)))api('genre-interest',{show:s.show_key}).catch(()=>{});if((!s.show_description||!s.fanart)&&d.work_ids.length)api('artwork-priority',{ids:d.work_ids.slice(0,3)}).catch(()=>{});
  const focus=focusWork&&d.episodes.find(e=>e.work_id===focusWork);
  const seasons=s.seasons.map(x=>x.season);let current=focus?focus.metadata.season??null:seasons.find(x=>x!==0&&x!==null)??seasons[0];if(seasons.length>1&&d.episodes.length<=24&&!focus)current=SEASON_ALL;
  titleState={kind:'series',show,data:d,season:current,focus:focusWork};renderShow();
 }
+// 0.6.271 (Björn 2.12.: Billy Kuckuck ohne Genre): sofort nachschlagen statt tagelang auf die Warteschlange zu warten;
+// Ergebnis ehrlich anzeigen („keine Quelle nennt ein Genre“), gleiche Annahmeregeln wie die automatischen Läufe
+function noGenre(m){return !((m&&m.genres)||[]).length;}
+function genreNowButton(target,after){const b=el('button','🔎 Genre jetzt nachschlagen','genre-now');
+ b.title=target.show?'IMDb-Archiv, Wikidata und fernsehserien.de jetzt für alle Folgen dieser Reihe ohne Genre fragen':'IMDb-Archiv, Wikidata und fernsehserien.de jetzt für diesen Titel fragen';
+ b.onclick=e=>busy(e.currentTarget,async()=>{const r=await api('genre-now',target);notice(r.text||'Fertig.',r.outcome==='error'?'error':'info');if((r.outcome==='all'||r.outcome==='some')&&after)after(r);});return b;}
 function nextEpisode(eps){return eps.find(e=>e.available&&!e.downloaded)||eps.find(e=>e.available)||eps[0];}
 function renderShow(){
  const {data:d}=titleState,s=d.show,host=$('title-view'),credits=s.show_credits||{};
@@ -230,6 +239,7 @@ function renderShow(){
  if(next&&canPlay())actions.push(playButton(next,(epCode(next.metadata)?epCode(next.metadata)+' ':'')+'abspielen',true,eps.filter(e=>e.available)));
  const dl=el('button','↓ Folgen auswählen & herunterladen',canPlay()?'':'primary');dl.onclick=()=>openSeries(s.show_key);actions.push(dl);
  const sync=el('button','↻ Metadaten abgleichen');sync.title='Diese Serie bevorzugt mit TMDB, TVDB, IMDb und den Mediatheken abgleichen';sync.onclick=e=>busy(e.target,async()=>{await api('metadata-priority',{show:s.show_key});if(d.work_ids.length)await api('artwork-priority',{ids:d.work_ids.slice(0,3)});notice('Abgleich vorgemerkt. Die Seite zeigt neue Daten beim nächsten Öffnen.');});actions.push(sync);
+ if(noGenre(s)||eps.some(e=>noGenre(e.metadata)))actions.push(genreNowButton({show:s.show_key},()=>openShow(s.show_key,titleState&&titleState.focus)));
  const years=s.year?String(s.year):'';const nSeasons=s.seasons.filter(x=>x.season!==null).length;
  const facts=[years,ratingFact(s),...extraRatings(s),nSeasons?nSeasons+(nSeasons===1?' Staffel':' Staffeln'):'',s.episode_count+(s.episode_count===1?' Folge':' Folgen')+' verfügbar',s.downloaded?s.downloaded+' heruntergeladen (Dateipfade ggf. prüfen)':'',(s.genres||[]).slice(0,3).join(' · '),AtlasLanguages.chip(s.languages)];
  const hint=s.state==='format'?'Sendung mit einzelnen Beiträgen. Sendungsbeiträge werden nicht mit Filmdatenbanken abgeglichen.':!latestSettings.tmdb_set&&!latestSettings.tvdb_set?'Noch keine Serienbeschreibung. Mit einem TMDB- oder TVDB-Zugang in den Einstellungen werden Beschreibung und Hintergrundbild ergänzt.':'Serienbeschreibung wird beim nächsten Abgleich ergänzt.';
@@ -327,7 +337,7 @@ function versionRow(a,onPick){
 async function openMovie(item){
  const seq=++titleSequence;showTitleView();pushTitle();titleState={kind:'movie',item,selected:item,versions:null};renderMovie();
  if((item.offer_count||1)>1){try{const d=await api('alternatives?work_id='+encodeURIComponent(item.work_id));if(seq!==titleSequence||!titleState)return;titleState.versions=d.items;titleState.selected=d.items.find(a=>a.offer_ids?.includes(item.id))||d.items[0]||item;renderMovie();}catch(e){notice(e.message,'error');}}
- const m=item.metadata;if(!m.fanart||!m.poster)api('artwork-priority',{ids:[item.work_id]}).catch(()=>{});
+ const m=item.metadata;if(noGenre(m)&&item.work_id)api('genre-interest',{work_id:item.work_id}).catch(()=>{});if(!m.fanart||!m.poster)api('artwork-priority',{ids:[item.work_id]}).catch(()=>{});
 }
 // 0.6.5: audio/subtitle languages of a title (languages.py: rows with the evidence of each statement)
 window.AtlasLanguages={rows(model){return model&&Array.isArray(model.rows)?model.rows.filter(r=>Array.isArray(r)&&r.length===2):[['Tonspuren','unbekannt']];},
@@ -336,6 +346,7 @@ function renderMovie(){
  const {item,selected,versions}=titleState,m=item.metadata,r=selected.source||item.source,host=$('title-view');
  const actions=[];if(canPlay()&&selected.available!==false)actions.push(playButton({...item,...selected,metadata:m},'Abspielen',true));
  const load=el('button',selected.available===false?'Metadaten ansehen':'↓ Prüfen & herunterladen',canPlay()?'':'primary');load.onclick=()=>edit({...item,...selected,metadata:m});actions.push(load);
+ if(noGenre(m)&&item.work_id)actions.push(genreNowButton({work_id:item.work_id},async()=>{const wid=item.work_id;try{const d=await api('work-item?'+new URLSearchParams({id:wid}));if(titleState&&titleState.kind==='movie'&&titleState.item.work_id===wid){titleState.item={...titleState.item,metadata:d.item.metadata};renderMovie();}}catch(e){notice('Genre nachgetragen – es erscheint beim nächsten Öffnen der Seite.');}}));
  if(versions&&versions.length>1){const label=el('label',undefined,'tv-select');label.append('Fassung ');const sel=el('select');sel.setAttribute('aria-label','Fassung wählen');versions.forEach((a,i)=>{const o=el('option',versionLabel(a));o.value=String(i);if(a.id===selected.id)o.selected=true;sel.append(o);});sel.onchange=()=>{titleState.selected=versions[Number(sel.value)];renderMovie();};label.append(sel);actions.push(label);}
  const facts=[m.year?String(m.year):'',minutes(r.duration),ratingFact(m),...extraRatings(m),(m.genres||[]).slice(0,3).join(' · '),item.downloaded?(item.file_state==='missing'?'⚠ Lokale Datei verschoben':'✓ Heruntergeladen'):'',pickLabel(m,item.state)?pickLabel(m,item.state):'',AtlasLanguages.chip(item.languages)];
  const hint=item.state==='format'?'Beitrag einer Sendung.':(r.description?'':'Noch keine Beschreibung vorhanden.');

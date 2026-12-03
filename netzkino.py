@@ -96,14 +96,7 @@ _ACTIVE = False
 _LAST_THREAD = None
 
 
-def _notify(event, **details):
-    """Technical counters only; never log URLs, media titles, GraphQL bodies or secrets."""
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        # Telemetry may never block catalogue imports, even on a full disk.
-        pass
+_notify = provider_base.notify
 
 
 
@@ -309,6 +302,9 @@ def state(root):
             'catalog_scope':('Startseiten-Kategorien plus Netzkino-Sitemap' if int(_get(db,'sitemap_entries','0'))
                              else 'Kuratierte Startseiten-Kategorien, nicht der vollständige Netzkino-Katalog'),
             'coverage_status':'startpage_plus_sitemap' if int(_get(db,'sitemap_entries','0')) else 'startpage_only',
+            # 0.6.270 (externe Bewertung 2.12.): Netzkino nennt keine Gesamtzahl – die Abdeckung ist unbekannt, nicht „vollständig“
+            # und nicht „nur Startseite“; die Oberfläche zeigt das mit den gefundenen Zahlen
+            'coverage':'unknown',
             'sitemap_entries':int(_get(db,'sitemap_entries','0')),
             'sitemap_new':int(_get(db,'sitemap_new','0')),
             'sitemap_checked':float(_get(db,'sitemap_checked','0')),
@@ -966,13 +962,13 @@ def sync_graphql(root, fetch=None, now=None):
                     _set(db,key,value)
             _notify('netzkino_sync_completed',count=len(found),new=new,changed=changed,
                     unchanged=unchanged,categories=len(cats)-len(requeued),categories_checked=checked,
-                    categories_empty=empty,category_errors=failures,category_cap_hits=cap_hits,category_over_20=over_20,category_max_items=category_max,partial=partial,coverage_status='startpage_only')
+                    categories_empty=empty,category_errors=failures,category_cap_hits=cap_hits,category_over_20=over_20,category_max_items=category_max,partial=partial,coverage_status='startpage_only',coverage='unknown')
             return {'new':new,'changed':changed,'unchanged':unchanged,'count':len(found),
                     'categories':len(cats)-len(requeued),'categories_checked':checked,'categories_discovered':discovered,
                     'category_pagination':pagination,'category_total_max':total_max,
                     'category_errors':failures,'categories_empty':empty,'category_cap_hits':cap_hits,
                     'category_over_20':over_20,'category_max_items':category_max,
-                    'coverage_status':'startpage_only','error_types':error_types,'partial':partial,'ok':True}
+                    'coverage_status':'startpage_only','coverage':'unknown','error_types':error_types,'partial':partial,'ok':True}
         finally:db.close()
     except Exception as exc:
         if isinstance(exc,urllib.error.HTTPError):msg='Netzkino-Katalog HTTP '+str(exc.code)

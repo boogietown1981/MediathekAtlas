@@ -26,12 +26,12 @@ PROVIDERS. Live streams are never stored offline. Nothing here fetches from the 
 everything comes from catalogues that are already stored locally.
 """
 from __future__ import annotations
+import title_norm
 
 import json
 import re
 import threading
 import time
-import unicodedata
 
 from catalog import LIVE_TOPICS  # one definition: catalog.mark_live keeps them out of the work scan
 
@@ -86,8 +86,7 @@ PROVIDER_NAMES = dict(PROVIDERS)
 
 
 def _fold(value):
-    value = unicodedata.normalize('NFKD', str(value or '').casefold())
-    return ''.join(c for c in value if not unicodedata.combining(c))
+    return title_norm.folded(value or '')
 
 
 def station_name(title, channel=''):

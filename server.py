@@ -1,4 +1,4 @@
-import subprocess,sys,tempfile,types,platform
+import subprocess,sys,tempfile,types
 import json, os, secrets, signal, socketserver, sqlite3, threading, time, webbrowser, urllib.parse, hashlib, re
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
@@ -58,6 +58,9 @@ negative_cache.configure(ROOT/'provider-negative.sqlite')
 diagnostics.event('application_start',version=VERSION,network=NETWORK,managed=MANAGED or None)
 ACCESS=access.Access(ROOT,[DEFAULT_DOWNLOAD_DIR]) if NETWORK else None
 TOKEN=secrets.token_urlsafe(32);STOP=threading.Event();PLANNER=[None]   # 0.6.0: the running planner (planner.py)
+def token_ok(value):
+    """Seitenschlüssel zeitkonstant vergleichen (Code-Review 0.6.252 S3)."""
+    return isinstance(value,str) and secrets.compare_digest(value,TOKEN)
 ROUTES=routing.Table()   # 0.6.1: every address with a fixed path (see the route table below Handler)
 diagnostics.register_secrets(TOKEN)
 
@@ -133,7 +136,7 @@ def _settings_payload():
 def settings():
     stored=json.loads(_settings_payload())
     diagnostics.register_secrets(stored.get('tmdb'),stored.get('omdb'),stored.get('youtube'),stored.get('tvdb'),stored.get('tvdb_pin'),stored.get('fanart'),stored.get('fanart_personal'),stored.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(stored)])
-    return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':False,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
+    return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':False,'fernsehserien':True,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
 
 # 0.5.53: the YouTube catalogue reads the API key from the settings on each run (never cached on disk elsewhere).
 youtube.configure(lambda:settings().get('youtube',''))
@@ -737,6 +740,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Referrer-Policy','no-referrer')
         for header in cookies:self.send_header('Set-Cookie',header)
         self.end_headers();self.wfile.write(body)
+    def send_asset(self,data,ctype,store=False):
+        """0.6.266 (Code-Review L1): Seite und Dateien gzip-komprimiert; Dateien mit ETag (304 ohne Inhalt), die Seite selbst
+        bleibt no-store (sie trägt das Sitzungszeichen)."""
+        raw=data if isinstance(data,bytes) else data.encode('utf-8')
+        body,tag,coding=page_scripts.packed(raw,ctype,self.headers.get('Accept-Encoding'))
+        if not store and tag in [t.strip() for t in str(self.headers.get('If-None-Match') or '').split(',')]:
+            self.send_response(304);self.send_header('ETag',tag);self.send_header('Cache-Control','no-cache');self.send_header('Content-Length','0');self.end_headers();return
+        self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)))
+        if coding:self.send_header('Content-Encoding',coding)
+        self.send_header('Vary','Accept-Encoding')
+        if store:self.send_header('Cache-Control','no-store')
+        else:self.send_header('Cache-Control','no-cache');self.send_header('ETag',tag)
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Referrer-Policy','no-referrer')
+        self.end_headers();self.wfile.write(body)
+    def send_web(self,name,ctype):return self.send_asset((Path(__file__).parent/'web'/name).read_bytes(),ctype)
     # Desktop mode trusts only its loopback Host (DNS-rebinding guard). Network mode
     # accepts any NAS name or address but requires a session cookie instead.
     def valid_host(self):return NETWORK or self.headers.get('Host')==f'127.0.0.1:{self.server.server_port}'
@@ -784,13 +802,13 @@ class Handler(BaseHTTPRequestHandler):
         # 0.6.1: routes with a fixed address live in the route table below (routing.py); stage 'signed'
         handler=ROUTES.find('GET',path,'signed')
         if handler:return handler(self,path)
-        if path in SCRIPTS:return self.send((Path(__file__).parent/'web'/path[1:]).read_bytes(),ctype='text/javascript')
+        if path in SCRIPTS:return self.send_web(path[1:],'text/javascript')
         # 0.5.73: second address for the page's own scripts; app.js reloads a script here when its first request failed
         if path.startswith('/code/'):
             # '~' + the name backwards: an address without the file's name, for filters that block by name
             name=path[7:][::-1] if path[6:7]=='~' else path[6:]
-            if '/'+name+'.js' in SCRIPTS:return self.send((Path(__file__).parent/'web'/(name+'.js')).read_bytes(),ctype='text/javascript')
-        if self.headers.get('X-Atlas-Token')!=TOKEN:return self.send({'error':'Sitzung abgelaufen'},403)
+            if '/'+name+'.js' in SCRIPTS:return self.send_web(name+'.js','text/javascript')
+        if not token_ok(self.headers.get('X-Atlas-Token')):return self.send({'error':'Sitzung abgelaufen'},403)
         # 0.6.1: routes with a fixed address live in the route table below (routing.py); stage 'api'
         handler=ROUTES.find('GET',path,'api')
         if handler:return handler(self,path)
@@ -983,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
         if NETWORK and self.path=='/api/login':return self.login()
         if self.path.startswith('/api/v1/'):return self.v1('POST',urllib.parse.urlsplit(self.path).path)   # 0.6.2
         if not self.authorized():return self.send({'error':'Anmeldung erforderlich','login':True},401)
-        if self.headers.get('X-Atlas-Token')!=TOKEN:return self.send({'error':'Ungültige Sitzung'},403)
+        if not token_ok(self.headers.get('X-Atlas-Token')):return self.send({'error':'Ungültige Sitzung'},403)
         if self.kids_locked() and not kids_lock.allowed('POST',urllib.parse.urlsplit(self.path).path):   # 0.6.171
             return self.send({'error':'Die Kinderecke ist gesperrt – bitte über „Eltern“ mit der PIN entsperren','kids_locked':True},423)
         if self.path=='/api/archive-list-import':return self.archive_list_import()
@@ -1020,7 +1038,7 @@ class Handler(BaseHTTPRequestHandler):
     # video player calls itself) a ticket from /api/v1/play. A device key opens nothing but /api/v1.
     def v1_allowed(self,media=False):
         if media and api_keys.ticket_valid(TOKEN,urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('ticket',[''])[0]):return True
-        if self.authorized() and self.headers.get('X-Atlas-Token')==TOKEN:return True
+        if self.authorized() and token_ok(self.headers.get('X-Atlas-Token')):return True
         head=self.headers.get('Authorization') or '';client=self.client_address[0]
         if not head.startswith('Bearer '):return False
         if ACCESS and ACCESS.blocked(client):return False     # same limit as wrong passwords
@@ -1177,16 +1195,16 @@ def post_api_key_revoke(self,path,d):
 
 @ROUTES.get('/icon.svg',stage='open')
 def get_icon_svg(self,path):
-    return self.send((Path(__file__).parent/'assets'/'icon.svg').read_bytes(),ctype='image/svg+xml')
+    return self.send_asset((Path(__file__).parent/'assets'/'icon.svg').read_bytes(),'image/svg+xml')
 
 @ROUTES.get('/theme-light.css',stage='open')
 def get_theme_light_css(self,path):
     # 0.5.99: the light design, computed from style.css (light_theme.py); applies only with data-theme="light"
-    return self.send(light_theme.sheet(Path(__file__).parent/'web'/'style.css'),ctype='text/css')
+    return self.send_asset(light_theme.sheet(Path(__file__).parent/'web'/'style.css'),'text/css')
 
 @ROUTES.get('/style.css','/login.js',stage='open')
 def get_style_css(self,path):
-    return self.send((Path(__file__).parent/'web'/path[1:]).read_bytes(),ctype='text/javascript' if path.endswith('js') else 'text/css')
+    return self.send_web(path[1:],'text/javascript' if path.endswith('js') else 'text/css')
 
 @ROUTES.get('/api/login-state',stage='open')
 def get_login_state(self,path):
@@ -1195,17 +1213,18 @@ def get_login_state(self,path):
 
 @ROUTES.get('/',stage='signed')
 def get_index(self,path):
-    body=page_scripts.inline_scripts((Path(__file__).parent/'web'/'index.html').read_text(encoding='utf-8'),Path(__file__).parent/'web',SCRIPTS).replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION)
-    return self.send(body.encode(),ctype='text/html; charset=utf-8')
+    # 0.6.266: einmal je Dateistand zusammengesetzt, gzip; no-store wegen des Sitzungszeichens
+    body=page_scripts.page(Path(__file__).parent/'web'/'index.html',Path(__file__).parent/'web',SCRIPTS).replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION)
+    return self.send_asset(body,'text/html; charset=utf-8',store=True)
 
 # 0.5.68: hls.js (Apache-2.0, web/hls.LICENSE.txt) plays HLS in the browser the way the providers' own sites do
 @ROUTES.get('/hls.min.js',stage='signed')
 def get_hls_min_js(self,path):
-    return self.send((Path(__file__).parent/'web'/'hls.min.js').read_bytes(),ctype='text/javascript')
+    return self.send_web('hls.min.js','text/javascript')
 
 @ROUTES.get('/titleview.js',stage='signed')
 def get_titleview_js(self,path):
-    return self.send((Path(__file__).parent/'web'/'titleview.js').read_bytes(),ctype='text/javascript')
+    return self.send_web('titleview.js','text/javascript')
 
 @ROUTES.get('/api/download-file',stage='signed')
 def get_download_file(self,path):
@@ -1331,15 +1350,15 @@ def post_youtube_discover(self,path,d):
 @ROUTES.get('/kinder',stage='signed')
 def get_kinder(self,path):
     page=page_scripts.inline_scripts((Path(__file__).parent/'web'/'kids.html').read_text(encoding='utf-8'),Path(__file__).parent/'web',('/kids.js',))
-    return self.send(page.replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION).encode(),ctype='text/html; charset=utf-8')
+    return self.send_asset(page.replace('__TOKEN__',TOKEN).replace('__VERSION__',VERSION),'text/html; charset=utf-8',store=True)
 
 @ROUTES.get('/kids.css',stage='signed')
 def get_kids_css(self,path):
-    return self.send((Path(__file__).parent/'web'/'kids.css').read_bytes(),ctype='text/css')
+    return self.send_web('kids.css','text/css')
 
 @ROUTES.get('/kids.js',stage='signed')
 def get_kids_js(self,path):
-    return self.send((Path(__file__).parent/'web'/'kids.js').read_bytes(),ctype='text/javascript')
+    return self.send_web('kids.js','text/javascript')
 
 def _kids_profile(self):
     """0.6.170: gewähltes Kinderprofil aus ?profile= (bei genau einem Profil dieses); (Profil, alle Profile)."""
@@ -1650,6 +1669,21 @@ def post_lokal_online(self,path,d):
     diagnostics.event('lokal_online_allowed',items=len(allowed),folder=bool(folder))
     unified_index.invalidate(soft=True)
     return self.send({'allowed':len(allowed)})
+
+# 0.6.271 (Björn 2.12.2026 00:02, Billy Kuckuck ohne Genre): „Genre jetzt nachschlagen“ auf der Titelseite (Werk oder ganze
+# Reihe) und in den Einstellungen (Titel); Titelseiten ohne Genre merken die Reihe für die Warteschlange vor
+@ROUTES.post('/api/genre-now')
+def post_genre_now(self,path,d):
+    wid=d.get('work_id');show=str(d.get('show') or '')[:200];query=str(d.get('query') or '')[:120]
+    ids=[str(wid)[:64]] if isinstance(wid,(str,int)) and str(wid).strip() else []
+    result=SERVICE.genre_now(work_ids=ids,shows=[show] if show else [],query=query)
+    return self.send(result,(409 if 'läuft schon' in result['error'] else 400) if result.get('error') else 200)
+
+@ROUTES.post('/api/genre-interest')
+def post_genre_interest(self,path,d):
+    wid=d.get('work_id');show=str(d.get('show') or '')[:200]
+    with db() as c:n=catalog.genre_interest_add(c,show,str(wid)[:64] if isinstance(wid,(str,int)) and str(wid).strip() else None)
+    return self.send({'marked':n})
 
 # 0.6.250 (Björn 1.12.2026: „Bewertungen von Rotten Tomatoes etc.“): Rotten Tomatoes/Metacritic aus Wikidata (CC0), zwischengespeichert
 @ROUTES.get('/api/title-ratings')
@@ -2239,7 +2273,7 @@ def get_state(self,path):
     if total>=2:
         diagnostics.event('state_slow_parts',seconds=round(total,2),
                           parts=dict(sorted(parts.items(),key=lambda kv:-kv[1])[:4]))
-    return self.send({'maintenance':dict(catalog.MAINTENANCE),'artwork_checked':SERVICE.artwork_checked,'imdb':imdb,'jobs':job_list,'settings':{'download_dir':s['download_dir'],'cache_dir':s.get('cache_dir',''),'storage_problems':storage_locations.problems(s),'tmdb_set':bool(s.get('tmdb')),'omdb_set':bool(s.get('omdb')),'tvdb_set':bool(s.get('tvdb')),'tvdb_pin_set':bool(s.get('tvdb_pin')),'fanart_set':bool(s.get('fanart') or s.get('fanart_personal')),'youtube_set':bool(s.get('youtube')),'auto_catalog':s['auto_catalog'],'auto_metadata':s['auto_metadata'],'scan_priority':s.get('scan_priority','balanced'),'complete_series':s.get('complete_series',True),'metadata_workers':s.get('metadata_workers',2),'episode_workers':s.get('episode_workers',2),'sender_direct_lookup':s.get('sender_direct_lookup',False),'library_dirs':s.get('library_dirs',[]),'mesh_dir':s.get('mesh_dir',''),'mesh_name':s.get('mesh_name',''),'mesh_peers':[p['url'] for p in meshpeer.peer_list(s)],'mesh_shared':NETWORK and meshpeer.valid_key(s.get('mesh_key'))},'tools':{'ffmpeg':bool(tools['ffmpeg'].get('ok')),'ffprobe':bool(tools['ffprobe'].get('ok'))},'runtime':tools,'catalog':catalog_part,'metadata':SERVICE.metadata_status,'provider_pauses':pauses,'reclassification':SERVICE.reclassification,'server':{'network':NETWORK,'managed':MANAGED,'version':VERSION},'mesh':SERVICE.mesh_status})
+    return self.send({'maintenance':dict(catalog.MAINTENANCE),'artwork_checked':SERVICE.artwork_checked,'imdb':imdb,'jobs':job_list,'settings':{'download_dir':s['download_dir'],'cache_dir':s.get('cache_dir',''),'storage_problems':storage_locations.problems(s),'tmdb_set':bool(s.get('tmdb')),'omdb_set':bool(s.get('omdb')),'tvdb_set':bool(s.get('tvdb')),'tvdb_pin_set':bool(s.get('tvdb_pin')),'fanart_set':bool(s.get('fanart') or s.get('fanart_personal')),'youtube_set':bool(s.get('youtube')),'auto_catalog':s['auto_catalog'],'auto_metadata':s['auto_metadata'],'scan_priority':s.get('scan_priority','balanced'),'complete_series':s.get('complete_series',True),'metadata_workers':s.get('metadata_workers',2),'episode_workers':s.get('episode_workers',2),'sender_direct_lookup':s.get('sender_direct_lookup',False),'fernsehserien':s.get('fernsehserien',True),'library_dirs':s.get('library_dirs',[]),'mesh_dir':s.get('mesh_dir',''),'mesh_name':s.get('mesh_name',''),'mesh_peers':[p['url'] for p in meshpeer.peer_list(s)],'mesh_shared':NETWORK and meshpeer.valid_key(s.get('mesh_key'))},'tools':{'ffmpeg':bool(tools['ffmpeg'].get('ok')),'ffprobe':bool(tools['ffprobe'].get('ok'))},'runtime':tools,'catalog':catalog_part,'metadata':SERVICE.metadata_status,'provider_pauses':pauses,'reclassification':SERVICE.reclassification,'server':{'network':NETWORK,'managed':MANAGED,'version':VERSION},'mesh':SERVICE.mesh_status})
 
 # 0.5.97: Samsung TV Plus has live channels only (no catalogue page, see samsung_tvplus.py)
 # Programmführer (epg.py): programme of the public broadcasters for the Live-TV tab and as recognition evidence
@@ -2588,19 +2622,6 @@ def post_netzkino_metadata_probe(self,path,d):
                       conflicts=len(result.get('warnings',[])))
     return self.send(result)
 
-@ROUTES.post('/api/netzkino-watch')
-def post_netzkino_watch(self,path,d):
-    item_id=str(d.get('id',''))
-    page=netzkino_details.find_page(ROOT,item_id)
-    helper=Path(__file__).with_name('netzkino_webplayer')
-    if sys.platform=='darwin' and helper.is_file() and os.access(helper,os.X_OK) and not NETWORK:
-        subprocess.Popen([str(helper),page],stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
-        diagnostics.event('netzkino_official_player',mode='native_webkit')
-        return self.send({'mode':'native_webkit'})
-    diagnostics.event('netzkino_official_player',mode='native_unavailable')
-    return self.send({'mode':'native_unavailable'})
-
 @ROUTES.post('/api/portal-netzkino-add')
 def post_portal_netzkino_add(self,path,d):
     item=portal_sources.manual_netzkino(d.get('title',''),
@@ -2790,7 +2811,7 @@ def post_settings(self,path,d):
     for k in ('tmdb','omdb','tvdb','tvdb_pin','youtube','fanart','fanart_personal'):
         if k in d and str(d[k] or '').strip():s[k]=str(d[k]).strip()
         if d.get('clear_'+k):s[k]=''
-    for k in ('auto_catalog','auto_metadata','complete_series','sender_direct_lookup'):
+    for k in ('auto_catalog','auto_metadata','complete_series','sender_direct_lookup','fernsehserien'):
         if k in d:s[k]=bool(d[k])
     if 'background_profile' in d:
         # 0.6.0: planner profile (Verwaltung → System); auto = by cores and memory
@@ -3305,6 +3326,18 @@ if __name__=='__main__':
                 except Exception as e:diagnostics.error('netshare_keepalive_failed',e)
                 if STOP.wait(netshares.KEEPALIVE_SECONDS):return
         threading.Thread(target=netshares_keepalive,daemon=True,name='netshares_keepalive').start()
+        # 0.6.268: geteilte Anbieterantworten vor 0.6.268 (mit Laufzeitbewertung des ersten Angebots) einmal zählen und entfernen
+        def reference_share_heal():
+            if STOP.wait(20):return
+            marker=ROOT/'reference_share_v2.done'
+            if marker.exists():return
+            try:
+                import reference_share
+                counts=reference_share.audit(ROOT,drop=True)
+                diagnostics.event('reference_share_healed',**counts)
+                marker.write_text(json.dumps(counts),encoding='utf-8')
+            except Exception as e:diagnostics.error('reference_share_heal_failed',e)
+        threading.Thread(target=reference_share_heal,daemon=True,name='reference_share_heal').start()
         # 0.6.99: Altersfreigaben (FSK) erkannter Werke aus Wikidata für die Kinderecke
         # 0.6.184: auch die IMDb-Nummern lokaler Filme/Serien (Björn: „Die Unglaublichen … keine FSK“)
         def lokal_ages(ages):

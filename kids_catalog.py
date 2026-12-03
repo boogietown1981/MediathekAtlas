@@ -22,6 +22,7 @@ im Profil „Kinder“. Dieses Modul ergänzt Filme und Serien aus dem gemeinsam
   Kinderecke kann so keine beliebigen Katalogeinträge öffnen.
 """
 from __future__ import annotations
+import title_norm
 
 import json
 import os
@@ -443,7 +444,7 @@ def _entry_poster(entry):
 
 
 def _title_key(title):
-    return re.sub(r'[^0-9a-zäöüß]+', '', str(title or '').casefold())
+    return title_norm.compact_de(title or '')
 
 
 def _fill_pictures(db, out):

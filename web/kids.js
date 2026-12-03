@@ -139,24 +139,39 @@
     requestAnimationFrame(update); box.kidsUpdate = update;
     wrap.append(prev, box, next); return wrap;
   }
-  // 0.6.146 (Björn 26.11.2026, Bild „CHECKER WELT“/„Jordan Matter“: halbe Kachel leer): die „Alle …“-Kachel hat die Form
-  // ihrer Reihe; als Hochkant-Kachel in einer Videoreihe machte sie die ganze Reihe so hoch wie ein Filmplakat.
-  function moreTile(n, filter, name, tall) {
-    const b = make('button', 'kids-tile kids-more' + (tall ? ' is-poster' : '')); b.type = 'button';
-    b.setAttribute('aria-label', 'Alle ' + n + ' ' + name + ' anzeigen');
-    const th = make('span', 'kids-thumb no-picture'); th.append(make('span', 'kids-letter', '→'));
-    b.append(th, make('span', 'kids-title', 'Alle ' + n + ' ' + name));
-    b.onclick = () => { state.back = state.filter; state.filter = filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); };
-    return b;
+  // 0.6.267 (Björn 1.12.: Kinderecke ohne Querscrollen): Reihen der Übersicht sind ein Raster mit höchstens zwei Zeilen;
+  // „Alle anzeigen“ in der Überschrift öffnet die ganze Liste (gefilterte Ansicht bzw. hier aufgeklappt). Keine Pfeile,
+  // kein seitliches Wischen mehr. Die Zeilenzahl folgt der Fensterbreite (ResizeObserver).
+  const PREVIEW_LINES = 2;
+  function clamp(box, button, total) {
+    const update = () => {
+      if (box.classList.contains('is-open')) { for (const t of box.children) t.hidden = false; button.hidden = !button.dataset.filter; return; }
+      const cols = Math.max(1, getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length);
+      const show = cols * PREVIEW_LINES;
+      [...box.children].forEach((t, i) => { t.hidden = i >= show; });
+      button.hidden = total <= show;
+    };
+    if (window.ResizeObserver) new ResizeObserver(update).observe(box); else window.addEventListener('resize', update);
+    requestAnimationFrame(update); box.kidsUpdate = update; update();
   }
   function row(title, note, list, grid, all, more, wide) {
     const sec = make('section', 'kids-row'); const h = make('h2', '', title);
     if (note) h.append(make('small', '', note));
-    const box = make('div', grid ? 'kids-grid' : 'kids-strip');
+    const box = make('div', grid ? 'kids-grid' : 'kids-grid kids-preview');
     if (!wide && list.some(v => v.type === 'movie' || v.type === 'series')) box.classList.add('is-posters');
-    for (const v of list) box.append(tile(v, all || list, wide));
-    if (more) box.append(moreTile(more.n, more.filter, more.name, box.classList.contains('is-posters')));
-    sec.append(h, grid ? box : scroller(box)); return sec;
+    if (grid) { for (const v of list) box.append(tile(v, all || list, wide)); sec.append(h, box); return sec; }
+    const full = all || list;
+    for (const v of (more ? list : full)) box.append(tile(v, full, wide));
+    const total = more ? more.n : full.length;
+    const btn = make('button', 'kids-round kids-all', 'Alle anzeigen (' + total + ')'); btn.type = 'button';
+    if (more) btn.dataset.filter = more.filter;
+    btn.setAttribute('aria-label', 'Alle ' + total + ' ' + ((more && more.name) || 'Titel') + ' anzeigen');
+    btn.onclick = () => {
+      if (more) { state.back = state.filter; state.filter = more.filter; state.show = null; render(); window.scrollTo({top: 0, behavior: 'smooth'}); return; }
+      box.classList.add('is-open'); box.kidsUpdate(); btn.hidden = true;
+    };
+    const head = make('div', 'kids-row-head'); head.append(h, btn);
+    sec.append(head, box); clamp(box, btn, total); return sec;
   }
   // 0.6.195 (Björn 30.11.: „bei 100 Titeln je Kategorie nur noch am Scrollen“): 20 statt 40 Kacheln je Reihe, der Rest
   // über die Kachel „Alle …“ am Reihenende als Raster zum Herunterscrollen (mit „← Zurück“)

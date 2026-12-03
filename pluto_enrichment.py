@@ -16,7 +16,7 @@ SPEC = engine.Spec(name='Pluto TV', key='pluto', items='pluto_items', checks='pl
 SCHEMA = SPEC.schema()
 GOOD_TTL = engine.GOOD_TTL
 RETRY_TTL = engine.RETRY_TTL
-UNCHECKED = engine.UNCHECKED
+engine.bind(SPEC, globals())   # cached, all_cached, enrich, pending, metrics, loop, UNCHECKED (0.6.279, Code-Review D2)
 
 
 def _conn(root):
@@ -25,27 +25,3 @@ def _conn(root):
 
 def subject(db, item_id):
     return engine.subject(SPEC, db, item_id)
-
-
-def cached(root, item_id):
-    return engine.cached(SPEC, root, item_id)
-
-
-def all_cached(root):
-    return engine.all_cached(SPEC, root)
-
-
-def enrich(root, item_id, settings, *, lookup=None, now=None, force=False):
-    return engine.enrich(SPEC, root, item_id, settings, lookup=lookup, now=now, force=force)
-
-
-def pending(root, limit=10, now=None):
-    return engine.pending(SPEC, root, limit, now)
-
-
-def metrics(root):
-    return engine.metrics(SPEC, root)
-
-
-def loop(root, settings, slots, stop, *, gap=6.0, idle=1800.0):
-    return engine.loop(SPEC, root, settings, slots, stop, gap=gap, idle=idle)

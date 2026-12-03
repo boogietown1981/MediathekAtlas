@@ -18,7 +18,6 @@ Rules:
 """
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import sqlite3
@@ -154,14 +153,14 @@ def progress_of(line, duration):
 # ---- the queue ----------------------------------------------------------------------------
 
 def probe(ffprobe, path):
-    done = subprocess.run([str(ffprobe), '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', str(path)],
-                          capture_output=True, timeout=120)
-    if done.returncode:
-        raise ValueError('Die Datei ließ sich nicht lesen')
-    try:
-        return read_probe(json.loads(done.stdout))
-    except json.JSONDecodeError:
+    import runtime_tools
+    try:          # 0.6.270: ein ffprobe-Aufruf
+        document = runtime_tools.probe_json(path, ffprobe, timeout=120, runner=subprocess.run)
+    except runtime_tools.ProbeFailed as e:
+        if e.kind == 'timeout':
+            raise subprocess.TimeoutExpired(str(ffprobe), 120) from None
         raise ValueError('Die Datei ließ sich nicht lesen') from None
+    return read_probe(document)
 
 
 def add(root, job, profile, tools, speed='fast', replace=False, now=None):

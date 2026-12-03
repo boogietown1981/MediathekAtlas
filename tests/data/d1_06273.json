@@ -1,0 +1,2294 @@
+{
+"quelle": "Mac-Probe 0.6.273 an einer Sicherung von Björns lokal.sqlite3 (2.12.2026), nur Filmtitel-Wörter, Ordner als Nummern",
+"groups": [
+{
+"key": "imdb:tt0076759",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Krieg der Sterne",
+"ref_title": "Krieg der Sterne",
+"year": 1977,
+"ref_year": 1977,
+"nfo_imdb": "tt0076759",
+"keys": [
+"imdb:tt0076759",
+"tmdb:11"
+],
+"min": 125.0,
+"name_words": [
+"krieg",
+"der",
+"sterne"
+],
+"part": "",
+"tail": "",
+"name_year": 1977,
+"part_name": "360p"
+},
+{
+"n": 1,
+"dir": 2,
+"title": "Krieg der Sterne",
+"ref_title": "Krieg der Sterne",
+"year": 1977,
+"ref_year": 1977,
+"nfo_imdb": "tt0076759",
+"keys": [
+"imdb:tt0076759",
+"tmdb:11"
+],
+"min": 125.0,
+"name_words": [
+"star",
+"wars",
+"eine",
+"neue",
+"hoffnung",
+"episode",
+"iv"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Star Wars Eine Neue Hoffnung Episode IV"
+},
+{
+"n": 2,
+"dir": 3,
+"title": "Krieg der Sterne",
+"ref_title": "Krieg der Sterne",
+"year": 1977,
+"ref_year": 1977,
+"nfo_imdb": "tt0076759",
+"keys": [
+"imdb:tt0076759",
+"tmdb:11"
+],
+"min": 121.1,
+"name_words": [
+"krieg",
+"der",
+"sterne"
+],
+"part": "",
+"tail": "",
+"name_year": 1977,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0079501",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 4,
+"title": "Mad Max",
+"ref_title": "Mad Max",
+"year": 1979,
+"ref_year": 1979,
+"nfo_imdb": "tt0079501",
+"keys": [
+"imdb:tt0079501",
+"tmdb:9659"
+],
+"min": 93.2,
+"name_words": [
+"mad",
+"max",
+"1"
+],
+"part": "",
+"tail": "1",
+"name_year": 1979,
+"part_name": "1"
+},
+{
+"n": 1,
+"dir": 4,
+"title": "Mad Max",
+"ref_title": "Mad Max",
+"year": 1979,
+"ref_year": 1979,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0079501",
+"tmdb:9659"
+],
+"min": 93.0,
+"name_words": [
+"mad",
+"max"
+],
+"part": "",
+"tail": "",
+"name_year": 1979,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0080684",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 3,
+"title": "Das Imperium schlägt zurück",
+"ref_title": "Das Imperium schlägt zurück",
+"year": 1980,
+"ref_year": 1980,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0080684"
+],
+"min": 124.9,
+"name_words": [
+"das",
+"imperium",
+"schlaegt",
+"zurueck"
+],
+"part": "",
+"tail": "",
+"name_year": 1980,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Das Imperium schlägt zurück",
+"ref_title": "Das Imperium schlägt zurück",
+"year": 1980,
+"ref_year": 1980,
+"nfo_imdb": "tt0080684",
+"keys": [
+"imdb:tt0080684",
+"tmdb:1891"
+],
+"min": 127.6,
+"name_words": [
+"das",
+"imperium",
+"schlaegt",
+"zurueck"
+],
+"part": "",
+"tail": "",
+"name_year": 1980,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 2,
+"title": "Das Imperium schlägt zurück",
+"ref_title": "Das Imperium schlägt zurück",
+"year": 1980,
+"ref_year": 1980,
+"nfo_imdb": "tt0080684",
+"keys": [
+"imdb:tt0080684",
+"tmdb:1891"
+],
+"min": 127.6,
+"name_words": [
+"star",
+"wars",
+"das",
+"imperium",
+"schlaegt",
+"zurueck",
+"episode",
+"v"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Star Wars Episode V"
+}
+]
+},
+{
+"key": "imdb:tt0082340",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 5,
+"title": "Die Klapperschlange",
+"ref_title": "Die Klapperschlange",
+"year": 1981,
+"ref_year": 1981,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0082340"
+],
+"min": 0.0,
+"name_words": [
+"die",
+"klapperschlange"
+],
+"part": "",
+"tail": "",
+"name_year": 1981,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 5,
+"title": "Escape from New York",
+"ref_title": "Escape from New York",
+"year": 1981,
+"ref_year": 1981,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0082340"
+],
+"min": 0.0,
+"name_words": [
+"escape",
+"from",
+"new",
+"york"
+],
+"part": "",
+"tail": "",
+"name_year": 1981,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0082694",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 4,
+"title": "Mad Max II - Der Vollstrecker",
+"ref_title": "Mad Max II - Der Vollstrecker",
+"year": 1981,
+"ref_year": 1981,
+"nfo_imdb": "tt0082694",
+"keys": [
+"imdb:tt0082694",
+"tmdb:8810"
+],
+"min": 95.5,
+"name_words": [
+"mad",
+"max",
+"2"
+],
+"part": "",
+"tail": "2",
+"name_year": 1981,
+"part_name": "2"
+},
+{
+"n": 1,
+"dir": 4,
+"title": "Mad Max II - Der Vollstrecker",
+"ref_title": "Mad Max II - Der Vollstrecker",
+"year": 1981,
+"ref_year": 1981,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0082694",
+"tmdb:8810"
+],
+"min": 96.0,
+"name_words": [
+"mad",
+"max",
+"ii",
+"der",
+"vollstrecker"
+],
+"part": "",
+"tail": "",
+"name_year": 1981,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0083658",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 6,
+"title": "Der Blade Runner",
+"ref_title": "Der Blade Runner",
+"year": 1982,
+"ref_year": 1982,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0083658",
+"tmdb:78"
+],
+"min": 118.0,
+"name_words": [
+"blade",
+"runner"
+],
+"part": "",
+"tail": "",
+"name_year": 1982,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 7,
+"title": "Der Blade Runner",
+"ref_title": "Der Blade Runner",
+"year": 1982,
+"ref_year": 1982,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0083658",
+"tmdb:78"
+],
+"min": 163.0,
+"name_words": [
+"der",
+"blade",
+"runner"
+],
+"part": "",
+"tail": "",
+"name_year": 1982,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0086190",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Die Rückkehr der Jedi-Ritter",
+"ref_title": "Die Rückkehr der Jedi-Ritter",
+"year": 1983,
+"ref_year": 1983,
+"nfo_imdb": "tt0086190",
+"keys": [
+"imdb:tt0086190",
+"tmdb:1892"
+],
+"min": 135.2,
+"name_words": [
+"die",
+"rueckkehr",
+"der",
+"jedi",
+"ritter"
+],
+"part": "",
+"tail": "",
+"name_year": 1983,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 2,
+"title": "Die Rückkehr der Jedi-Ritter",
+"ref_title": "Die Rückkehr der Jedi-Ritter",
+"year": 1983,
+"ref_year": 1983,
+"nfo_imdb": "tt0086190",
+"keys": [
+"imdb:tt0086190",
+"tmdb:1892"
+],
+"min": 135.2,
+"name_words": [
+"star",
+"wars",
+"die",
+"rueckkehr",
+"der",
+"jedi",
+"ritter",
+"episode",
+"vi"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Star Wars Episode VI"
+},
+{
+"n": 2,
+"dir": 3,
+"title": "Die Rückkehr der Jedi-Ritter",
+"ref_title": "Die Rückkehr der Jedi-Ritter",
+"year": 1983,
+"ref_year": 1983,
+"nfo_imdb": "tt0086190",
+"keys": [
+"imdb:tt0086190",
+"tmdb:1892"
+],
+"min": 131.7,
+"name_words": [
+"die",
+"rueckkehr",
+"der",
+"jedi",
+"ritter"
+],
+"part": "",
+"tail": "",
+"name_year": 1983,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0089530",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 4,
+"title": "Mad Max - Jenseits der Donnerkuppel",
+"ref_title": "Mad Max - Jenseits der Donnerkuppel",
+"year": 1985,
+"ref_year": 1985,
+"nfo_imdb": "tt0089530",
+"keys": [
+"imdb:tt0089530",
+"tmdb:9355"
+],
+"min": 106.9,
+"name_words": [
+"mad",
+"max",
+"3"
+],
+"part": "",
+"tail": "3",
+"name_year": 1985,
+"part_name": "3 HDTVRip"
+},
+{
+"n": 1,
+"dir": 4,
+"title": "Mad Max - Jenseits der Donnerkuppel",
+"ref_title": "Mad Max - Jenseits der Donnerkuppel",
+"year": 1985,
+"ref_year": 1985,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0089530",
+"tmdb:9355"
+],
+"min": 107.0,
+"name_words": [
+"mad",
+"max",
+"jenseits",
+"der",
+"donnerkuppel"
+],
+"part": "",
+"tail": "",
+"name_year": 1985,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0092991",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 8,
+"title": "Evil Dead II",
+"ref_title": "Evil Dead II",
+"year": 1987,
+"ref_year": 1987,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0092991"
+],
+"min": 0.0,
+"name_words": [
+"evil",
+"dead",
+"ii"
+],
+"part": "",
+"tail": "",
+"name_year": 1987,
+"part_name": "GAZ"
+},
+{
+"n": 1,
+"dir": 9,
+"title": "Tanz der Teufel 2 - Jetzt wird noch mehr getanzt",
+"ref_title": "Tanz der Teufel 2 - Jetzt wird noch mehr getanzt",
+"year": 1987,
+"ref_year": 1987,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0092991",
+"tmdb:765"
+],
+"min": 84.0,
+"name_words": [
+"tanz",
+"der",
+"teufel",
+"2",
+"jetzt",
+"wird",
+"noch",
+"mehr",
+"getanzt"
+],
+"part": "",
+"tail": "",
+"name_year": 1987,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 8,
+"title": "Tanz der Teufel 2 - Jetzt wird noch mehr getanzt",
+"ref_title": "Tanz der Teufel 2 - Jetzt wird noch mehr getanzt",
+"year": 1987,
+"ref_year": 1987,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0092991",
+"tmdb:765"
+],
+"min": 84.0,
+"name_words": [
+"tanz",
+"der",
+"teufel",
+"2",
+"jetzt",
+"wird",
+"noch",
+"mehr",
+"getanzt"
+],
+"part": "",
+"tail": "",
+"name_year": 1987,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0099044",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 10,
+"title": "Another 48 Hrs",
+"ref_title": "Another 48 Hrs",
+"year": 1990,
+"ref_year": 1990,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0099044"
+],
+"min": 0.0,
+"name_words": [
+"another",
+"48",
+"hrs"
+],
+"part": "",
+"tail": "",
+"name_year": 1990,
+"part_name": "Und wieder Stunden"
+},
+{
+"n": 1,
+"dir": 10,
+"title": "Und wieder 48 Stunden",
+"ref_title": "Und wieder 48 Stunden",
+"year": 1990,
+"ref_year": 1990,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0099044",
+"tmdb:11595"
+],
+"min": 95.0,
+"name_words": [
+"und",
+"wieder",
+"48",
+"stunden"
+],
+"part": "",
+"tail": "",
+"name_year": 1990,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0099423",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 11,
+"title": "Die Hard 2",
+"ref_title": "Die Hard 2",
+"year": 1990,
+"ref_year": 1990,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0099423"
+],
+"min": 0.0,
+"name_words": [
+"die",
+"hard",
+"2"
+],
+"part": "",
+"tail": "2",
+"name_year": 1990,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 11,
+"title": "Stirb langsam 2",
+"ref_title": "Stirb langsam 2",
+"year": 1990,
+"ref_year": 1990,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0099423",
+"tmdb:1573"
+],
+"min": 123.0,
+"name_words": [
+"stirb",
+"langsam",
+"2"
+],
+"part": "",
+"tail": "2",
+"name_year": 1990,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0103064",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 12,
+"title": "Terminator 2 - Tag der Abrechnung",
+"ref_title": "Terminator 2 - Tag der Abrechnung",
+"year": 1991,
+"ref_year": 1991,
+"nfo_imdb": "tt0103064",
+"keys": [
+"imdb:tt0103064",
+"tmdb:280"
+],
+"min": 156.1,
+"name_words": [
+"terminator",
+"2",
+"judgement",
+"day"
+],
+"part": "",
+"tail": "",
+"name_year": 1991,
+"part_name": "Judgement Day"
+},
+{
+"n": 1,
+"dir": 12,
+"title": "Terminator 2 - Tag der Abrechnung",
+"ref_title": "Terminator 2 - Tag der Abrechnung",
+"year": 1991,
+"ref_year": 1991,
+"nfo_imdb": "tt0103064",
+"keys": [
+"imdb:tt0103064",
+"tmdb:280"
+],
+"min": 156.1,
+"name_words": [
+"terminator",
+"2",
+"tag",
+"der",
+"abrechnung"
+],
+"part": "",
+"tail": "",
+"name_year": 1991,
+"part_name": "240p"
+}
+]
+},
+{
+"key": "imdb:tt0112864",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 13,
+"title": "Die Hard - With A Vengeance",
+"ref_title": "Die Hard - With A Vengeance",
+"year": 1995,
+"ref_year": 1995,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0112864"
+],
+"min": 0.0,
+"name_words": [
+"die",
+"hard",
+"with",
+"a",
+"vengeance"
+],
+"part": "",
+"tail": "",
+"name_year": 1995,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 13,
+"title": "Stirb langsam - Jetzt erst recht",
+"ref_title": "Stirb langsam - Jetzt erst recht",
+"year": 1995,
+"ref_year": 1995,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0112864",
+"tmdb:1572"
+],
+"min": 129.0,
+"name_words": [
+"stirb",
+"langsam",
+"jetzt",
+"erst",
+"recht"
+],
+"part": "",
+"tail": "",
+"name_year": 1995,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0115433",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "101 Dalmatiner",
+"ref_title": "101 Dalmatiner",
+"year": 1996,
+"ref_year": 1996,
+"nfo_imdb": "tt0115433",
+"keys": [
+"imdb:tt0115433",
+"tmdb:11674"
+],
+"min": 102.8,
+"name_words": [
+"101",
+"dalmatiner"
+],
+"part": "",
+"tail": "",
+"name_year": 1996,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 14,
+"title": "101 Dalmatiner",
+"ref_title": "101 Dalmatiner",
+"year": 1996,
+"ref_year": 1996,
+"nfo_imdb": "tt0115433",
+"keys": [
+"imdb:tt0115433",
+"tmdb:11674"
+],
+"min": 102.8,
+"name_words": [
+"101",
+"dalmatiner",
+"diesmal",
+"sind",
+"die",
+"hunde",
+"echt"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Diesmal sind die Hunde echt"
+},
+{
+"n": 2,
+"dir": 14,
+"title": "101 Dalmatiner",
+"ref_title": "101 Dalmatiner",
+"year": 1996,
+"ref_year": 1996,
+"nfo_imdb": "tt0115433",
+"keys": [
+"imdb:tt0115433",
+"tmdb:11674"
+],
+"min": 79.2,
+"name_words": [
+"101",
+"dalmatiner"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0181852",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 12,
+"title": "Terminator 3 - Rebellion der Maschinen",
+"ref_title": "Terminator 3 - Rebellion der Maschinen",
+"year": 2003,
+"ref_year": 2003,
+"nfo_imdb": "tt0181852",
+"keys": [
+"imdb:tt0181852",
+"tmdb:296"
+],
+"min": 109.0,
+"name_words": [
+"terminator",
+"3",
+"rise",
+"of",
+"the",
+"machines"
+],
+"part": "",
+"tail": "",
+"name_year": 2003,
+"part_name": "Rise Of The Machines"
+},
+{
+"n": 1,
+"dir": 12,
+"title": "Terminator 3 - Rebellion der Maschinen",
+"ref_title": "Terminator 3 - Rebellion der Maschinen",
+"year": 2003,
+"ref_year": 2003,
+"nfo_imdb": "tt0181852",
+"keys": [
+"imdb:tt0181852",
+"tmdb:296"
+],
+"min": 109.0,
+"name_words": [
+"terminator",
+"3",
+"rebellion",
+"der",
+"maschinen"
+],
+"part": "",
+"tail": "",
+"name_year": 2003,
+"part_name": "240p"
+}
+]
+},
+{
+"key": "imdb:tt0277434",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 15,
+"title": "We Were Soldiers",
+"ref_title": "We Were Soldiers",
+"year": 2002,
+"ref_year": 2002,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0277434"
+],
+"min": 0.0,
+"name_words": [
+"we",
+"were",
+"soldiers"
+],
+"part": "",
+"tail": "",
+"name_year": 2002,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 15,
+"title": "Wir waren Helden",
+"ref_title": "Wir waren Helden",
+"year": 2002,
+"ref_year": 2002,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0277434"
+],
+"min": 0.0,
+"name_words": [
+"wir",
+"waren",
+"helden"
+],
+"part": "",
+"tail": "",
+"name_year": 2002,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0327084",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 16,
+"title": "Ab durch die Hecke",
+"ref_title": "Ab durch die Hecke",
+"year": 2006,
+"ref_year": 2006,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0327084",
+"tmdb:7518"
+],
+"min": 80.0,
+"name_words": [
+"ab",
+"durch",
+"die",
+"hecke"
+],
+"part": "",
+"tail": "",
+"name_year": 2006,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 16,
+"title": "Over the Hedge",
+"ref_title": "Over the Hedge",
+"year": 2006,
+"ref_year": 2006,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0327084"
+],
+"min": 0.0,
+"name_words": [
+"over",
+"the",
+"hedge"
+],
+"part": "",
+"tail": "",
+"name_year": 2006,
+"part_name": "HDTVRip anoXmous"
+}
+]
+},
+{
+"key": "imdb:tt0382625",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "The Da Vinci Code - Sakrileg",
+"ref_title": null,
+"year": 2006,
+"ref_year": null,
+"nfo_imdb": "tt0382625",
+"keys": [
+"imdb:tt0382625",
+"tmdb:591"
+],
+"min": 99.2,
+"name_words": [
+"the",
+"da",
+"vinci",
+"code",
+"sakrileg"
+],
+"part": "",
+"tail": "",
+"name_year": 2006,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 17,
+"title": "The Da Vinci Code - Sakrileg",
+"ref_title": null,
+"year": 2006,
+"ref_year": null,
+"nfo_imdb": "",
+"keys": [
+"tmdb:591"
+],
+"min": 149.0,
+"name_words": [
+"the",
+"da",
+"vinci",
+"code",
+"sakrileg"
+],
+"part": "",
+"tail": "",
+"name_year": 2006,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt0454987",
+"tiles_06272": 3,
+"files": [
+{
+"n": 0,
+"dir": 18,
+"title": "Ab in den Knast",
+"ref_title": "Ab in den Knast",
+"year": 2006,
+"ref_year": 2006,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0454987",
+"tmdb:9809"
+],
+"min": 84.0,
+"name_words": [
+"ab",
+"in",
+"den",
+"knast"
+],
+"part": "",
+"tail": "",
+"name_year": 2006,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 19,
+"title": "Ab in den Knast",
+"ref_title": "Ab in den Knast",
+"year": 2006,
+"ref_year": 2006,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0454987",
+"tmdb:9809"
+],
+"min": 84.0,
+"name_words": [
+"ab",
+"in",
+"den",
+"knast"
+],
+"part": "1",
+"tail": "",
+"name_year": 2006,
+"part_name": "CD1"
+},
+{
+"n": 2,
+"dir": 20,
+"title": "Ab in den Knast",
+"ref_title": "Ab in den Knast",
+"year": 2006,
+"ref_year": 2006,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt0454987",
+"tmdb:9809"
+],
+"min": 84.0,
+"name_words": [
+"ab",
+"in",
+"den",
+"knast"
+],
+"part": "2",
+"tail": "",
+"name_year": 2006,
+"part_name": "CD2"
+}
+]
+},
+{
+"key": "imdb:tt1137470",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 21,
+"title": "Accidental Love",
+"ref_title": "Accidental Love",
+"year": 2015,
+"ref_year": 2015,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt1137470"
+],
+"min": 0.0,
+"name_words": [
+"accidental",
+"love"
+],
+"part": "",
+"tail": "",
+"name_year": 2015,
+"part_name": "Liebe ohne Krankenschein"
+},
+{
+"n": 1,
+"dir": 21,
+"title": "Liebe ohne Krankenschein",
+"ref_title": "Liebe ohne Krankenschein",
+"year": 2015,
+"ref_year": 2015,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt1137470",
+"tmdb:316002"
+],
+"min": 101.0,
+"name_words": [
+"liebe",
+"ohne",
+"krankenschein"
+],
+"part": "",
+"tail": "",
+"name_year": 2015,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt1170358",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Der Hobbit - Smaugs Einöde",
+"ref_title": "Der Hobbit - Smaugs Einöde",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt1170358",
+"keys": [
+"imdb:tt1170358",
+"tmdb:57158"
+],
+"min": 161.3,
+"name_words": [
+"der",
+"hobbit",
+"smaugs",
+"einoede"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Der Hobbit - Smaugs Einöde",
+"ref_title": "Der Hobbit - Smaugs Einöde",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt1170358",
+"keys": [
+"imdb:tt1170358",
+"tmdb:57158"
+],
+"min": 80.8,
+"name_words": [
+"der",
+"hobbit",
+"smaugs",
+"einoede"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 22,
+"title": "Der Hobbit - Smaugs Einöde",
+"ref_title": "Der Hobbit - Smaugs Einöde",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt1170358",
+"tmdb:57158"
+],
+"min": 81.0,
+"name_words": [
+"der",
+"hobbit",
+"smaugs",
+"einoede"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 3,
+"dir": 23,
+"title": "Der Hobbit - Smaugs Einöde",
+"ref_title": "Der Hobbit - Smaugs Einöde",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt1170358",
+"keys": [
+"imdb:tt1170358",
+"tmdb:57158"
+],
+"min": 161.3,
+"name_words": [
+"der",
+"hobbit",
+"smaugs",
+"einoede"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt1323594",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 24,
+"title": "Despicable Me",
+"ref_title": "Despicable Me",
+"year": null,
+"ref_year": 2010,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt1323594"
+],
+"min": 0.0,
+"name_words": [
+"despicable",
+"me"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Ich - Einfach unverbesserlich",
+"ref_title": "Ich - Einfach unverbesserlich",
+"year": 2010,
+"ref_year": 2010,
+"nfo_imdb": "tt1323594",
+"keys": [
+"imdb:tt1323594",
+"tmdb:20352"
+],
+"min": 94.7,
+"name_words": [
+"ich",
+"einfach",
+"unverbesserlich"
+],
+"part": "",
+"tail": "",
+"name_year": 2010,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 1,
+"title": "Ich - Einfach unverbesserlich",
+"ref_title": "Ich - Einfach unverbesserlich",
+"year": 2010,
+"ref_year": 2010,
+"nfo_imdb": "tt1323594",
+"keys": [
+"imdb:tt1323594",
+"tmdb:20352"
+],
+"min": 94.7,
+"name_words": [
+"ich",
+"einfach",
+"unverbesserlich"
+],
+"part": "",
+"tail": "",
+"name_year": 2010,
+"part_name": ""
+},
+{
+"n": 3,
+"dir": 2,
+"title": "Ich - Einfach unverbesserlich",
+"ref_title": "Ich - Einfach unverbesserlich",
+"year": 2010,
+"ref_year": 2010,
+"nfo_imdb": "tt1323594",
+"keys": [
+"imdb:tt1323594",
+"tmdb:20352"
+],
+"min": 94.7,
+"name_words": [
+"ich",
+"einfach",
+"unverbesserlich"
+],
+"part": "",
+"tail": "",
+"name_year": 2010,
+"part_name": ""
+},
+{
+"n": 4,
+"dir": 24,
+"title": "Ich - Einfach unverbesserlich",
+"ref_title": "Ich - Einfach unverbesserlich",
+"year": 2010,
+"ref_year": 2010,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt1323594",
+"tmdb:20352"
+],
+"min": 95.0,
+"name_words": [
+"ich",
+"einfach",
+"unverbesserlich"
+],
+"part": "",
+"tail": "",
+"name_year": 2010,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt2109248",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Transformers: Ära des Untergangs",
+"ref_title": "Transformers: Ära des Untergangs",
+"year": 2014,
+"ref_year": 2014,
+"nfo_imdb": "tt2109248",
+"keys": [
+"imdb:tt2109248",
+"tmdb:91314"
+],
+"min": 165.1,
+"name_words": [
+"transformers",
+"aera",
+"des",
+"untergangs"
+],
+"part": "",
+"tail": "",
+"name_year": 2014,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 25,
+"title": "Transformers: Ära des Untergangs",
+"ref_title": "Transformers: Ära des Untergangs",
+"year": 2014,
+"ref_year": 2014,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt2109248",
+"tmdb:91314"
+],
+"min": 120.0,
+"name_words": [
+"transformers",
+"aera",
+"des",
+"untergangs"
+],
+"part": "",
+"tail": "",
+"name_year": 2014,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt2294629",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Die Eiskönigin - Völlig unverfroren",
+"ref_title": "Die Eiskönigin - Völlig unverfroren",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt2294629",
+"keys": [
+"imdb:tt2294629",
+"tmdb:109445"
+],
+"min": 102.2,
+"name_words": [
+"die",
+"eiskoenigin",
+"voellig",
+"unverfroren"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Die Eiskönigin - Völlig unverfroren",
+"ref_title": "Die Eiskönigin - Völlig unverfroren",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt2294629",
+"keys": [
+"imdb:tt2294629",
+"tmdb:109445"
+],
+"min": 102.2,
+"name_words": [
+"die",
+"eiskoenigin",
+"voellig",
+"unverfroren"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 26,
+"title": "Die Eiskönigin - Völlig unverfroren",
+"ref_title": "Die Eiskönigin - Völlig unverfroren",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt2294629",
+"tmdb:109445"
+],
+"min": 102.0,
+"name_words": [
+"die",
+"eiskoenigin",
+"voellig",
+"unverfroren"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 3,
+"dir": 2,
+"title": "Die Eiskönigin - Völlig unverfroren",
+"ref_title": "Die Eiskönigin - Völlig unverfroren",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt2294629",
+"keys": [
+"imdb:tt2294629",
+"tmdb:109445"
+],
+"min": 102.2,
+"name_words": [
+"die",
+"eiskoenigin",
+"voellig",
+"unverfroren"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": ""
+},
+{
+"n": 4,
+"dir": 2,
+"title": "Die Eiskönigin - Völlig unverfroren",
+"ref_title": "Die Eiskönigin - Völlig unverfroren",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt2294629",
+"keys": [
+"imdb:tt2294629",
+"tmdb:109445"
+],
+"min": 102.2,
+"name_words": [
+"frozen"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": "Frozen"
+},
+{
+"n": 5,
+"dir": 2,
+"title": "Die Eiskönigin - Völlig unverfroren",
+"ref_title": "Die Eiskönigin - Völlig unverfroren",
+"year": 2013,
+"ref_year": 2013,
+"nfo_imdb": "tt2294629",
+"keys": [
+"imdb:tt2294629",
+"tmdb:109445"
+],
+"min": 102.2,
+"name_words": [
+"die",
+"eiskoenigin",
+"voellig",
+"unverfroren"
+],
+"part": "",
+"tail": "",
+"name_year": 2013,
+"part_name": "Kopieren 1"
+}
+]
+},
+{
+"key": "imdb:tt2357291",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Rio 2 - Dschungelfieber",
+"ref_title": "Rio 2 - Dschungelfieber",
+"year": 2014,
+"ref_year": 2014,
+"nfo_imdb": "tt2357291",
+"keys": [
+"imdb:tt2357291",
+"tmdb:172385"
+],
+"min": 102.0,
+"name_words": [
+"rio",
+"2",
+"dschungelfieber"
+],
+"part": "",
+"tail": "",
+"name_year": 2014,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Rio 2 - Dschungelfieber",
+"ref_title": "Rio 2 - Dschungelfieber",
+"year": 2014,
+"ref_year": 2014,
+"nfo_imdb": "tt2357291",
+"keys": [
+"imdb:tt2357291",
+"tmdb:172385"
+],
+"min": 31.8,
+"name_words": [
+"rio",
+"2",
+"dschungelfieber"
+],
+"part": "",
+"tail": "",
+"name_year": 2014,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 2,
+"title": "Rio 2 - Dschungelfieber",
+"ref_title": "Rio 2 - Dschungelfieber",
+"year": 2014,
+"ref_year": 2014,
+"nfo_imdb": "tt2357291",
+"keys": [
+"imdb:tt2357291",
+"tmdb:172385"
+],
+"min": 102.0,
+"name_words": [
+"rio",
+"2",
+"dschungelfieber"
+],
+"part": "",
+"tail": "",
+"name_year": 2014,
+"part_name": ""
+},
+{
+"n": 3,
+"dir": 27,
+"title": "Rio 2 - Dschungelfieber",
+"ref_title": "Rio 2 - Dschungelfieber",
+"year": 2014,
+"ref_year": 2014,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt2357291",
+"tmdb:172385"
+],
+"min": 101.0,
+"name_words": [
+"rio",
+"2",
+"dschungelfieber"
+],
+"part": "",
+"tail": "",
+"name_year": 2014,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt2488496",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Star Wars: Das Erwachen der Macht",
+"ref_title": "Star Wars: Das Erwachen der Macht",
+"year": 2015,
+"ref_year": 2015,
+"nfo_imdb": "tt2488496",
+"keys": [
+"imdb:tt2488496",
+"tmdb:140607"
+],
+"min": 138.1,
+"name_words": [
+"star",
+"wars",
+"das",
+"erwachen",
+"der",
+"macht"
+],
+"part": "",
+"tail": "",
+"name_year": 2015,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Star Wars: Das Erwachen der Macht",
+"ref_title": "Star Wars: Das Erwachen der Macht",
+"year": 2015,
+"ref_year": 2015,
+"nfo_imdb": "tt2488496",
+"keys": [
+"imdb:tt2488496",
+"tmdb:140607"
+],
+"min": 138.0,
+"name_words": [
+"star",
+"wars",
+"das",
+"erwachen",
+"der",
+"macht"
+],
+"part": "",
+"tail": "",
+"name_year": 2015,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 2,
+"title": "Star Wars: Das Erwachen der Macht",
+"ref_title": "Star Wars: Das Erwachen der Macht",
+"year": 2015,
+"ref_year": 2015,
+"nfo_imdb": "tt2488496",
+"keys": [
+"imdb:tt2488496",
+"tmdb:140607"
+],
+"min": 138.0,
+"name_words": [
+"star",
+"wars",
+"das",
+"erwachen",
+"der",
+"macht",
+"episode",
+"vii"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Episode VII"
+},
+{
+"n": 3,
+"dir": 28,
+"title": "Star Wars: Das Erwachen der Macht",
+"ref_title": "Star Wars: Das Erwachen der Macht",
+"year": 2015,
+"ref_year": 2015,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt2488496",
+"tmdb:140607"
+],
+"min": 138.0,
+"name_words": [
+"star",
+"wars",
+"das",
+"erwachen",
+"der",
+"macht"
+],
+"part": "",
+"tail": "",
+"name_year": 2015,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt2527336",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Star Wars: Die letzten Jedi",
+"ref_title": "Star Wars: Die letzten Jedi",
+"year": 2017,
+"ref_year": 2017,
+"nfo_imdb": "tt2527336",
+"keys": [
+"imdb:tt2527336",
+"tmdb:181808"
+],
+"min": 151.8,
+"name_words": [
+"star",
+"wars",
+"die",
+"letzten",
+"jedi"
+],
+"part": "",
+"tail": "",
+"name_year": 2017,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 2,
+"title": "Star Wars: Die letzten Jedi",
+"ref_title": "Star Wars: Die letzten Jedi",
+"year": 2017,
+"ref_year": 2017,
+"nfo_imdb": "tt2527336",
+"keys": [
+"imdb:tt2527336",
+"tmdb:181808"
+],
+"min": 151.8,
+"name_words": [
+"star",
+"wars",
+"die",
+"letzten",
+"jedi",
+"episode",
+"viii"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Episode VIII"
+},
+{
+"n": 2,
+"dir": 29,
+"title": "Star Wars: Die letzten Jedi",
+"ref_title": "Star Wars: Die letzten Jedi",
+"year": 2017,
+"ref_year": 2017,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt2527336",
+"tmdb:181808"
+],
+"min": 152.0,
+"name_words": [
+"star",
+"wars",
+"die",
+"letzten",
+"jedi"
+],
+"part": "",
+"tail": "",
+"name_year": 2017,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt5788866",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Barbie: Dreamtopia",
+"ref_title": "Barbie: Dreamtopia",
+"year": 2016,
+"ref_year": 2016,
+"nfo_imdb": "tt5788866",
+"keys": [
+"imdb:tt5788866",
+"tmdb:415838"
+],
+"min": 44.6,
+"name_words": [
+"barbie",
+"dreamtopia",
+"chelsea",
+"im",
+"traumland"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Chelsea im Traumland"
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Barbie: Dreamtopia",
+"ref_title": "Barbie: Dreamtopia",
+"year": 2016,
+"ref_year": 2016,
+"nfo_imdb": "tt5788866",
+"keys": [
+"imdb:tt5788866",
+"tmdb:415838"
+],
+"min": 41.1,
+"name_words": [
+"barbie",
+"dreamtopia"
+],
+"part": "",
+"tail": "",
+"name_year": 2016,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 2,
+"title": "Barbie: Dreamtopia",
+"ref_title": "Barbie: Dreamtopia",
+"year": 2016,
+"ref_year": 2016,
+"nfo_imdb": "tt5788866",
+"keys": [
+"imdb:tt5788866",
+"tmdb:415838"
+],
+"min": 41.1,
+"name_words": [
+"barbie",
+"dreamtopia"
+],
+"part": "",
+"tail": "",
+"name_year": 2016,
+"part_name": ""
+},
+{
+"n": 3,
+"dir": 2,
+"title": "Barbie: Dreamtopia",
+"ref_title": "Barbie: Dreamtopia",
+"year": 2016,
+"ref_year": 2016,
+"nfo_imdb": "tt5788866",
+"keys": [
+"imdb:tt5788866",
+"tmdb:415838"
+],
+"min": 44.6,
+"name_words": [
+"barbie",
+"dreamtopia",
+"chelsea",
+"im",
+"traumland"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": "Chelsea im Traumland"
+}
+]
+},
+{
+"key": "imdb:tt7025388",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 30,
+"title": "Abigail",
+"ref_title": "Abigail",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt7025388"
+],
+"min": 0.0,
+"name_words": [
+"abigail"
+],
+"part": "",
+"tail": "",
+"name_year": 2019,
+"part_name": "Rebellion der Magier"
+},
+{
+"n": 1,
+"dir": 30,
+"title": "Rebellion der Magier",
+"ref_title": "Rebellion der Magier",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "",
+"keys": [
+"imdb:tt7025388",
+"tmdb:575094"
+],
+"min": 106.0,
+"name_words": [
+"rebellion",
+"der",
+"magier"
+],
+"part": "",
+"tail": "",
+"name_year": 2019,
+"part_name": ""
+}
+]
+},
+{
+"key": "imdb:tt8096832",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 1,
+"title": "Susi und Strolch",
+"ref_title": "Susi und Strolch",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "tt8096832",
+"keys": [
+"imdb:tt8096832",
+"tmdb:512895"
+],
+"min": 102.8,
+"name_words": [
+"susi",
+"und",
+"strolch"
+],
+"part": "",
+"tail": "",
+"name_year": 2019,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 1,
+"title": "Susi und Strolch",
+"ref_title": "Susi und Strolch",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "tt8096832",
+"keys": [
+"imdb:tt8096832",
+"tmdb:512895"
+],
+"min": 102.8,
+"name_words": [
+"susi",
+"und",
+"strolch"
+],
+"part": "",
+"tail": "",
+"name_year": 2019,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 2,
+"title": "Susi und Strolch",
+"ref_title": "Susi und Strolch",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "tt8096832",
+"keys": [
+"imdb:tt8096832",
+"tmdb:512895"
+],
+"min": 102.8,
+"name_words": [
+"susi",
+"und",
+"strolch"
+],
+"part": "",
+"tail": "",
+"name_year": 2019,
+"part_name": ""
+},
+{
+"n": 3,
+"dir": 14,
+"title": "Susi und Strolch",
+"ref_title": "Susi und Strolch",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "tt8096832",
+"keys": [
+"imdb:tt8096832",
+"tmdb:512895"
+],
+"min": 102.8,
+"name_words": [
+"susi",
+"und",
+"strolch"
+],
+"part": "",
+"tail": "",
+"name_year": 2019,
+"part_name": ""
+},
+{
+"n": 4,
+"dir": 14,
+"title": "Susi und Strolch",
+"ref_title": "Susi und Strolch",
+"year": 2019,
+"ref_year": 2019,
+"nfo_imdb": "tt8096832",
+"keys": [
+"imdb:tt8096832",
+"tmdb:512895"
+],
+"min": 75.8,
+"name_words": [
+"susi",
+"und",
+"strolch"
+],
+"part": "",
+"tail": "",
+"name_year": null,
+"part_name": ""
+}
+]
+},
+{
+"key": "tmdb:209112",
+"tiles_06272": 2,
+"files": [
+{
+"n": 0,
+"dir": 31,
+"title": "Batman v Superman: Dawn of Justice",
+"ref_title": null,
+"year": 2016,
+"ref_year": null,
+"nfo_imdb": "",
+"keys": [
+"tmdb:209112"
+],
+"min": 77.0,
+"name_words": [
+"batman",
+"v",
+"superman",
+"dawn",
+"of",
+"justice"
+],
+"part": "",
+"tail": "",
+"name_year": 2016,
+"part_name": ""
+},
+{
+"n": 1,
+"dir": 32,
+"title": "Batman v Superman: Dawn of Justice",
+"ref_title": null,
+"year": 2016,
+"ref_year": null,
+"nfo_imdb": "",
+"keys": [
+"tmdb:209112"
+],
+"min": 183.0,
+"name_words": [
+"batman",
+"v",
+"superman",
+"dawn",
+"of",
+"justice"
+],
+"part": "",
+"tail": "",
+"name_year": 2016,
+"part_name": ""
+},
+{
+"n": 2,
+"dir": 32,
+"title": "Batman v Superman: Dawn of Justice",
+"ref_title": null,
+"year": 2016,
+"ref_year": null,
+"nfo_imdb": "",
+"keys": [
+"tmdb:209112"
+],
+"min": 183.0,
+"name_words": [
+"batman",
+"v",
+"superman",
+"dawn",
+"of",
+"justice"
+],
+"part": "",
+"tail": "",
+"name_year": 2016,
+"part_name": ""
+}
+]
+}
+]
+}

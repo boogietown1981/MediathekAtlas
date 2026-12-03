@@ -24,7 +24,6 @@ Nothing is decoded or circumvented: these are the provider's own text files. Sta
 from __future__ import annotations
 
 import html
-import json
 import re
 import subprocess
 import threading
@@ -112,10 +111,19 @@ def _local(tag):
     return tag.rsplit('}', 1)[-1]
 
 
+def _xml(raw):
+    """Fremdes XML (MPD, TTML aus dem Netz) wie NFO lesen: DOCTYPE/ENTITY abgewiesen (Code-Review 0.6.252 S4), sonst
+    ET.ParseError."""
+    data = raw if isinstance(raw, bytes) else str(raw or '').encode('utf-8')
+    if b'<!DOCTYPE' in data[:4096].upper() or b'<!ENTITY' in data.upper():
+        raise ET.ParseError('DOCTYPE/ENTITY nicht erlaubt')
+    return ET.fromstring(data)
+
+
 def dash_tracks(text, base):
     """Audio adaptation sets and text adaptation sets with one file (BaseURL) of an MPD."""
     try:
-        root = ET.fromstring(str(text or '').encode('utf-8'))
+        root = _xml(str(text or ''))
     except ET.ParseError:
         return [], []
     audio, subs = [], []
@@ -159,13 +167,11 @@ def _probe(target, headers=None):
     binary = streaming.tool('ffprobe')
     if not binary:
         return []
-    args = [binary, '-v', 'error', '-show_streams', '-of', 'json']
-    if headers and str(target).startswith('http'):
-        args += ['-headers', ''.join('%s: %s\r\n' % kv for kv in headers.items())]
-    try:
-        r = subprocess.run(args + [str(target)], capture_output=True, timeout=25)
-        return json.loads(r.stdout).get('streams', []) if not r.returncode else []
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    import runtime_tools
+    try:          # 0.6.270: ein ffprobe-Aufruf
+        return runtime_tools.probe_json(target, binary, timeout=25, streams_only=True, headers=headers,
+                                        runner=subprocess.run).get('streams', []) or []
+    except runtime_tools.ProbeFailed:
         return []
 
 
@@ -332,7 +338,7 @@ def _ttml_time(value, rate=25.0, tick=None):
 def cues_from_ttml(raw):
     """[(start, end, text)] of a TTML/EBU-TT-D/DFXP file (ARD, ZDF, arte, Plex)."""
     try:
-        root = ET.fromstring(raw if isinstance(raw, bytes) else str(raw).encode('utf-8'))
+        root = _xml(raw)
     except ET.ParseError:
         return []
     rate = 25.0

@@ -733,7 +733,7 @@ def _failure(text, js_runtime=None, js_used=None):
 TEMPORARY = ('timed out', 'timeout', 'connection reset', 'connection aborted', 'connection refused',
              'temporary failure in name resolution', 'name or service not known', 'network is unreachable',
              'remote end closed', 'incompleteread', 'http error 500', 'http error 502', 'http error 503',
-             'http error 504', 'unable to download video data', 'giving up after', 'read operation timed out')
+             'http error 504', 'unable to download video data', 'giving up after', 'read operation timed out', 'http error 403')
 
 
 def _reason(text):
@@ -745,6 +745,10 @@ def _reason(text):
         return 'YouTube verlangt eine Anmeldung („kein Bot“); MediathekAtlas meldet sich nicht an'
     if 'http error 429' in low or 'too many requests' in low:
         return 'YouTube bremst gerade (zu viele Anfragen)'
+    if 'http error 403' in low or '403: forbidden' in low:
+        # 0.6.279 (Air-Diagnose 0.6.278, Y1: „HTTP Error 403: Forbidden“ beim Laden der Videodaten, roh englisch angezeigt)
+        return ('YouTube verweigert gerade die Videodaten (HTTP 403); meist hilft die nächste yt-dlp-Version '
+                '(„yt-dlp einrichten“), neuer Versuch später')
     if 'timed out' in low or 'timeout' in low:
         return 'YouTube antwortet nicht rechtzeitig (Netz oder YouTube langsam)'
     if 'not available in your country' in low or 'geo' in low and 'restrict' in low:

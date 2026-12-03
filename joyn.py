@@ -110,13 +110,7 @@ CREATE TABLE IF NOT EXISTS joyn_state(name TEXT PRIMARY KEY, value TEXT NOT NULL
 '''
 
 
-def _notify(event, **details):
-    """Technical counters only; never URLs, tokens or titles."""
-    try:
-        import diagnostics
-        diagnostics.event(event, **details)
-    except (ImportError, OSError, RuntimeError):
-        pass
+_notify = provider_base.notify
 
 
 def _connect(root):
@@ -200,8 +194,7 @@ def _error(exc):
 
 # ---------------------------------------------------------------- parsing
 
-def _text(value, limit):
-    return ' '.join(str(value or '').split())[:limit]
+_text = provider_base.text
 
 
 def _plain(value, limit):
@@ -215,14 +208,7 @@ def _plain(value, limit):
     return _text(text, limit)
 
 
-def _int(value, low=None, high=None):
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return None
-    if (low is not None and number < low) or (high is not None and number > high):
-        return None
-    return number
+_int = provider_base.int_range
 
 
 def image(value):
@@ -846,24 +832,11 @@ def state(root):
 
 
 def set_auto(root, enabled):
-    if type(enabled) is not bool:
-        raise ValueError('Automatik muss ausdrücklich ein- oder ausgeschaltet werden')
-    db = _connect(root)
-    try:
-        with db:
-            _set(db, 'auto', int(enabled))
-    finally:
-        db.close()
-    return state(root)
+    return provider_base.set_auto(sys.modules[__name__], root, enabled)
 
 
 def _run(root):
-    global _ACTIVE
-    try:
-        sync(root)
-    finally:
-        with _SYNC_LOCK:
-            _ACTIVE = False
+    provider_base.run_sync(sys.modules[__name__], root)
 
 
 def live_links_outdated(root):

@@ -29,7 +29,6 @@ import sys
 import threading
 import time
 import unicodedata
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import portal_reference
@@ -475,19 +474,12 @@ def read_nfo(path):
     genres = [(g.text or '').strip() for g in node.findall('genre') if g.text and g.text.strip()]
     if genres:
         out['genres'] = genres[:10]
-    for uid in node.findall('uniqueid'):
-        kind = (uid.get('type') or '').lower()
-        value = (uid.text or '').strip()
-        if kind == 'imdb' and IMDB.fullmatch(value):
-            out['imdb_id'] = value
-        elif kind in ('tmdb', 'themoviedb') and value.isdigit():
-            out['tmdb_id'] = value
-    for key in ('imdbid', 'imdb_id', 'id'):
-        value = _text(node, key)
-        if 'imdb_id' not in out and IMDB.fullmatch(value):
-            out['imdb_id'] = value
-    if 'tmdb_id' not in out and _text(node, 'tmdbid').isdigit():
-        out['tmdb_id'] = _text(node, 'tmdbid')
+    found = nfo_streams.ids(node)       # 0.6.267: ein Kennungsleser mit den Downloads (Code-Review D4)
+    if IMDB.fullmatch(found.get('imdb', '')):
+        out['imdb_id'] = found['imdb']
+    tmdb = nfo_streams.tmdb(node)         # 0.6.273: Reihenfolge tmdb/themoviedb wie bis 0.6.266
+    if tmdb.isdigit():
+        out['tmdb_id'] = tmdb
     for thumb in list(node.findall('thumb')) + list(node.findall('art/poster')):
         if thumb.tag == 'thumb' and thumb.get('aspect') not in (None, '', 'poster'):
             continue
@@ -547,12 +539,16 @@ def read_nfo(path):
     return out
 
 
-def _nfo_stamp(path, single_in_folder):
+def _nfo_stamp(path, single_in_folder, nfo_names=None):
     """0.6.196 (Mac-Prüfung 0.6.195: geänderte NFO ohne geänderte Videodatei wurde nicht neu gelesen): Änderungszeit der
-    NFO-Datei des Videos (0 ohne NFO); weicht sie vom gespeicherten Stand ab, wird die Datei neu gelesen."""
+    NFO-Datei des Videos (0 ohne NFO); weicht sie vom gespeicherten Stand ab, wird die Datei neu gelesen.
+    0.6.276: ``nfo_names`` – NFO-Dateinamen des Ordners aus dem Auflisten (walk); dann wird nur gefragt, was es gibt
+    (keine vergebliche Rückfrage nach movie.nfo bzw. fehlender NFO – auf Freigaben/Dropbox je ein Netzweg)."""
     p = Path(path)
     stamp = 0.0
     for candidate in [p.with_suffix('.nfo')] + ([p.parent / 'movie.nfo'] if single_in_folder else []):
+        if nfo_names is not None and candidate.name not in nfo_names:
+            continue
         try:
             stamp = max(stamp, float(int(candidate.stat().st_mtime)))
         except OSError:
@@ -689,6 +685,7 @@ def walk(folder, deadline=None, stats=None, skip=()):
     ``skip``: ausgeschlossene Unterordner (0.6.256) – dort wird nicht hineingeschaut."""
     skip = {str(x).rstrip('/\\') for x in skip or ()}
     out, stack = [], [folder]
+    nfos = stats.setdefault('nfo_names', {}) if stats is not None else {}     # 0.6.276: {Ordner: {NFO-Namen}}
     while stack:
         if deadline and time.monotonic() > deadline:
             raise TimeoutError('Zeitbudget')
@@ -698,6 +695,7 @@ def walk(folder, deadline=None, stats=None, skip=()):
         except OSError:
             continue
         videos = []
+        nfos[current] = {e.name for e in entries if e.name[-4:].lower() == '.nfo'}
         for entry in entries:
             try:
                 if entry.is_dir(follow_symlinks=False):
@@ -713,6 +711,8 @@ def walk(folder, deadline=None, stats=None, skip=()):
             except OSError:
                 continue
         out += [(p, s, m, len(videos)) for p, s, m in videos]
+        if not videos:
+            nfos.pop(current, None)
     return out
 
 
@@ -761,8 +761,13 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 continue
             try:
                 small = {}
+                walk_started = time.monotonic()
                 files = walk(folder, deadline, small, [e for e in skip if _inside(e, folder)])
                 entry['small'] = small.get('small', 0)
+                # 0.6.276 (Koordinator 2.12.: Einlesen ohne neue Dateien 8–14 min): Zeit je Abschnitt, um zu sehen, ob das
+                # Auflisten oder das Prüfen je Datei dauert
+                entry['walk_seconds'] = round(time.monotonic() - walk_started, 2)
+                nfo_names = small.get('nfo_names', {})
             except TimeoutError:
                 entry['incomplete'] = True
                 summary.append(entry)
@@ -784,6 +789,8 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
         # 0.6.187 (Mac-Prüfung 0.6.184: mit einer nicht eingehängten Freigabe las jeder Lauf alle NFO neu): Stand je Ordner
         fresh_describe = described != DESCRIBE_VERSION and per_folder.get(folder) != DESCRIBE_VERSION
         _PROGRESS.update(files=len(files), done=0, phase='Dateien lesen')
+        read_started = time.monotonic()
+        stamp = lambda p, single: _nfo_stamp(p, single, nfo_names.get(os.path.dirname(p)))
         for path, size, mtime, siblings in files:
             # 0.6.193 (L6): die Zeitgrenze gilt auch beim Lesen der NFO-Dateien (große Serienordner auf Freigaben);
             # Gelesenes wird gespeichert, der Rest folgt im nächsten Lauf (nach 10 min)
@@ -794,7 +801,7 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
             _PROGRESS['done'] = entry['files']
             old = known.pop(path, None)
             if old and not fresh_describe and old['size'] == size and abs((old['mtime'] or 0) - mtime) < 1 and not (
-                    old['kind'] == 'movie' and _episode_name(path)) and _nfo_stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0) and not (
+                    old['kind'] == 'movie' and _episode_name(path)) and stamp(path, siblings == 1) == (old.get('nfo_mtime') or 0) and not (
                     old['kind'] == 'episode' and re.fullmatch(r'\(?(?:19|20)\d\d\)?', old.get('title') or '')) and not (
                     # 0.6.261 (H1): Filme mit Datumsanhang im Namen, deren Jahr vorher aus dem Datum kam, einmal neu lesen
                     old['kind'] == 'movie' and not old.get('nfo') and DATE_STAMP.search(os.path.basename(path)) and
@@ -804,13 +811,14 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                 continue
             try:
                 info = describe_fn(path, siblings == 1)
-                info['nfo_mtime'] = _nfo_stamp(path, siblings == 1)
+                info['nfo_mtime'] = stamp(path, siblings == 1)
             except Exception:
                 continue
             if old and old['id'] != _hash('e' if info['kind'] == 'episode' else 'f', path):
                 retired.append(old['id'])          # 0.6.182: Datei wechselt von Film zu Folge (neue Kennung)
             rows.append((path, size, mtime, info))
             entry['changed' if old else 'new'] += 1
+        entry['read_seconds'] = round(time.monotonic() - read_started, 2)
         db = _connect(root)
         try:
             with db:
@@ -857,7 +865,9 @@ def scan(root, now=None, seconds=1800.0, describe_fn=None):
                           new=sum(e['new'] for e in summary), changed=sum(e['changed'] for e in summary),
                           gone=sum(e['gone'] for e in summary), offline=sum(1 for e in summary if not e['reachable']),
                           incomplete=sum(1 for e in summary if e.get('incomplete')),
-                          small=sum(e.get('small', 0) for e in summary), seconds=round(time.monotonic() - started, 2))
+                          small=sum(e.get('small', 0) for e in summary),
+                          walk_seconds=round(sum(e.get('walk_seconds', 0) for e in summary), 2),
+                          read_seconds=round(sum(e.get('read_seconds', 0) for e in summary), 2), seconds=round(time.monotonic() - started, 2))
     except Exception:
         pass
     return summary
@@ -1118,7 +1128,14 @@ def _fits_reference(row):
         return False
     words = {w for w in f.get('name_words') or () if len(w) > 2 and w not in _STOP}
     known = _title_words((row.get('reference') or {}).get('title')) | _title_words(row.get('title'))
-    return not words or not known or bool(words & known)
+    if not words or not known or bool(words & known):
+        return True
+    # 0.6.269 (Mac-Befund D1: „Star Wars_ Eine Neue Hoffnung (Episode IV)“, „Frozen“ unter „Die Eiskönigin“): mit eigener
+    # NFO-Kennung darf die Datei mit anderen gehen – aber nur bei gleicher Kennung und gleicher Laufzeit (_strong_pair)
+    if row.get('imdb_id'):
+        f['loose_words'] = True
+        return True
+    return False
 
 
 def _title_words(text):
@@ -1126,29 +1143,116 @@ def _title_words(text):
 
 
 def _same_version_group(a, b):
+    return not _version_conflict(a, b)
+
+
+def _ordered_title_words(text):
+    return [w for w in _norm_words(text) if len(w) > 2 and w not in _STOP]
+
+
+def _franchise_prefix(longer, shorter, known):
+    """0.6.265 (Björn 1.12.: „Das Imperium schlägt zurück“ ×3, zwei Kacheln): „Star Wars Episode V - Das Imperium schlägt zurück“
+    ist derselbe Film wie „Das Imperium schlägt zurück“ – der Zusatz steht als Reihenname VOR dem vollständigen Titel der
+    Kennung. Ein Zusatz HINTER dem Titel („Barbie Dreamtopia - Chelsea im Traumland“) bleibt ein anderer Film."""
+    if not shorter or len(longer) <= len(shorter) or longer[-1] != shorter[-1] or not set(shorter) <= known:
+        return False
+    # Diagnose 0.6.259: „Star Wars Episode VII - Das Erwachen der Macht“ neben „Star Wars - Das Erwachen der Macht“ – der Zusatz
+    # darf auch zwischen den Titelwörtern stehen, solange der Titel in Reihenfolge enthalten ist und mit demselben Wort endet
+    rest = iter(longer)
+    return all(word in rest for word in shorter)
+
+
+STRONG_SPREAD = 0.02
+
+
+def _strong_pair(a, b):
+    """0.6.269 (Mac-Befund D1, Vorschlag Mac): dieselbe IMDb-Nummer aus der eigenen NFO beider Dateien und dieselbe Laufzeit
+    (±2 %) ist derselbe Film – unabhängig von den Wörtern im Dateinamen („Star Wars_ … (Episode V)“, englischer Dateiname,
+    „Mad Max 2“/„Mad Max II“). Teile (CD1/CD2, „Spring 1“/„Spring 3“) und Jahr im Dateinamen trennen weiter."""
+    ia, ib = str(a.get('imdb_id') or ''), str(b.get('imdb_id') or '')
+    da, db_ = a.get('duration') or 0, b.get('duration') or 0
+    return bool(ia and ia == ib and da and db_ and max(da, db_) / min(da, db_) - 1 <= STRONG_SPREAD)
+
+
+def _version_conflict(a, b):
+    """Grund, warum zwei Dateien derselben Kennung KEINE Fassungen voneinander sind ('' = Fassungen)."""
     fa, fb = a['_facts'], b['_facts']
+    strong = _strong_pair(a, b)
     ta, tb = _title_words(a.get('title')), _title_words(b.get('title'))
-    if ta and tb and not ta & tb:            # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
-        return False
+    if ta and tb and not ta & tb and not strong:   # eigene Titel ohne gemeinsames Wort (Folgen einer Serie mit Serien-Kennung)
+        return 'Titel ohne gemeinsames Wort'
+    if (fa.get('loose_words') or fb.get('loose_words')) and not strong:
+        return 'Dateiname ohne gemeinsames Wort mit dem Titel der Kennung'
     # 0.6.195: eine andere Schnittfassung (Director's Cut, Kinofassung …) ist eine Fassung desselben Films (Björn 30.11.)
-    if fa['part'] != fb['part'] or fa['tail'] != fb['tail'] and (fa['tail'] or fb['tail']):
-        return False
+    if fa['part'] != fb['part']:
+        return 'Teilnummer verschieden'
+    if fa['tail'] != fb['tail'] and (fa['tail'] and fb['tail'] or not strong):
+        return 'Endnummer verschieden'
     if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
-        return False
+        return 'Jahr im Dateinamen verschieden'
     # 0.6.183 (Mac-Prüfung 0.6.182: „Barbie Dreamtopia - Chelsea im Traumland“ unter „Barbie: Dreamtopia“): trägt nur eine
     # Datei einen Zusatz von mindestens zwei Wörtern, der im Titel der Kennung nicht vorkommt, ist es ein anderer Film
     na, nb = _title_words(' '.join(fa.get('name_words') or ())), _title_words(' '.join(fb.get('name_words') or ()))
     known = _title_words((a.get('reference') or {}).get('title')) | _title_words(a.get('title')) | _title_words(b.get('title'))
-    if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2:
-        return False
+    prefixed = False
+    if na and nb and (na < nb or nb < na) and len((na ^ nb) - known) >= 2 and not strong:
+        oa, ob = _ordered_title_words(' '.join(fa.get('name_words') or ())), _ordered_title_words(' '.join(fb.get('name_words') or ()))
+        longer, shorter = (oa, ob) if len(oa) > len(ob) else (ob, oa)
+        if not _franchise_prefix(longer, shorter, known):
+            return 'Zusatztitel in einer Datei'
+        prefixed = True
     # 0.6.261: verschiedene Teilnamen bzw. -nummern im Dateinamen selbst („Splendid Spring 1“/„… 2“ unter einem Ordnertitel)
     pa, pb = ' '.join(_norm_words(_part_name(a))), ' '.join(_norm_words(_part_name(b)))
-    if pa and pb and pa != pb:
-        return False
+    # mit _strong_pair nur über Ordner hinweg: Teile einer Disc liegen im selben Ordner (Four Seasons)
+    if pa and pb and pa != pb and not prefixed and not (strong and fa.get('dir') != fb.get('dir')):
+        return 'Teilname verschieden'
     da, db_ = a.get('duration') or 0, b.get('duration') or 0
     if da and db_ and max(da, db_) / min(da, db_) - 1 > VERSION_SPREAD:
-        return False
-    return True
+        return 'Laufzeit mehr als 35 %% verschieden (%d/%d min)' % (round(da / 60), round(db_ / 60))
+    return ''
+
+
+# 0.6.273 (Mac-Befund 0.6.272 D1: Star Wars ×5, Eiskönigin, 101 Dalmatiner blieben trotz gleicher NFO-Kennung und Laufzeit zwei
+# Kacheln; why verglich nur die führende Datei): Trenngründe, die auch gleiche NFO-Kennung + Laufzeit nicht aufheben
+HARD_CONFLICTS = ('Teilnummer verschieden', 'Endnummer verschieden', 'Jahr im Dateinamen verschieden', 'Laufzeit mehr als 35')
+
+
+def _hard_conflict(a, b):
+    why = _version_conflict(a, b)
+    if why.startswith(HARD_CONFLICTS):
+        return why
+    # Teilname im selben Ordner: Teile einer Disc (Four Seasons) – bleibt hart
+    if why == 'Teilname verschieden' and a['_facts'].get('dir') == b['_facts'].get('dir'):
+        return why
+    return ''
+
+
+def _soft_ok(p, q, members):
+    """Ein weicher Trenngrund zwischen p und q zählt nicht, wenn eine dritte Datei r der Kachel mit p dieselbe NFO-Kennung und
+    Laufzeit hat und q nach den normalen Regeln zu r passt (oder umgekehrt) – p und q sind dann über r derselbe Film."""
+    return any((_strong_pair(p, r) and _same_version_group(q, r)) or (_strong_pair(q, r) and _same_version_group(p, r))
+               for r in members if r is not p and r is not q)
+
+
+def _pair_ok(p, q, members):
+    if _same_version_group(p, q) or _strong_pair(p, q) and not _hard_conflict(p, q):
+        return True
+    return not _hard_conflict(p, q) and _soft_ok(p, q, members)
+
+
+def _joins(row, cluster):
+    """Passt die Datei in die Kachel? Zu jeder Datei ohne Trenngrund, als eindeutig gleiche Datei (gleiche NFO-Kennung und
+    Laufzeit) ohne harten Grund – oder (0.6.273) über eine dritte Datei, die mit einer der beiden eindeutig gleich ist und zur
+    anderen passt. Weiche Gründe (Titelwörter, Zusatztitel, Teilname über Ordner) heben sich nur so auf; harte nie.
+    Barbie Dreamtopia/„… – Chelsea“ bleibt getrennt: die Chelsea-Datei passt zu keiner Dreamtopia-Datei."""
+    members = cluster + [row]
+    return all(_pair_ok(row, m, members) for m in cluster)
+
+
+def _clusters_merge(a, b):
+    members = a + b
+    linked = any(_same_version_group(x, y) or _strong_pair(x, y) for x in a for y in b)
+    return linked and all(_pair_ok(x, y, members) for x in a for y in b)
 
 
 def _name_key(row):
@@ -1160,6 +1264,102 @@ def _name_key(row):
 
 def _quality(row):
     return (row.get('state') == 'ok', _res_rank(row['_facts'].get('res')), row.get('size') or 0, row['id'])
+
+
+# 0.6.274 (Mac-Befund 0.6.273: „101 Dalmatiner“ – eine Fassung 79 min = Zeichentrickfilm 1961, ihre NFO trägt die Kennung des
+# Realfilms 1996): weicht eine Fassung (beide ohne Schnittfassungs-Namen) um mehr als RUNTIME_HINT_SPREAD von der führenden ab, zeigt die
+# Kachel einen Hinweis „NFO-Kennung prüfen“. Nur Anzeige – Kachel, Kennung und NFO bleiben unverändert.
+RUNTIME_HINT_SPREAD = 0.15
+
+
+def runtime_hint(cluster):
+    """{'text', 'ids'} für Fassungen mit deutlich anderer Laufzeit als die führende (cluster[0]), sonst None."""
+    lead = cluster[0].get('duration') or 0
+    if not lead or (cluster[0].get('_facts') or {}).get('edition'):
+        return None
+    off = [r for r in cluster[1:] if r.get('duration') and not (r.get('_facts') or {}).get('edition')
+           and max(r['duration'], lead) / min(r['duration'], lead) - 1 > RUNTIME_HINT_SPREAD]
+    if not off:
+        return None
+    mins = sorted({round(r['duration'] / 60) for r in off})
+    # 0.6.275 (Mac-Befund 0.6.274, Shining 120/144 ohne NFO-Kennung): ohne eigene NFO-Kennung neutral (andere Schnittfassung)
+    nfo = {r['id'] for r in off if r.get('imdb_id') or r.get('tmdb_id')}
+    # 0.6.276 (Mac-Befund 0.6.275 B1: Shining/Diktator/Kingsman tragen dieselbe Kennung wie die führende Fassung – das tut die
+    # falsche Dalmatiner-NFO aber auch; aus der Kennung allein ist Schnittfassung und falsche NFO nicht zu unterscheiden):
+    # mit Kennung beide Möglichkeiten nennen, ohne Kennung nur die Schnittfassung
+    reason = ('andere Schnittfassung oder falsche NFO-Kennung? Bitte prüfen' if nfo
+              else 'möglicherweise eine andere Schnittfassung')
+    return {'ids': {r['id'] for r in off}, 'nfo': nfo,
+            'text': 'Laufzeit %s statt %d min – %s; MediathekAtlas ändert nichts.' % (
+                '/'.join('%d' % m for m in mins) + ' min' if len(mins) > 1 else '%d min' % mins[0], round(lead / 60), reason)}
+
+
+# 0.6.279 (Air-Diagnose 0.6.278, LD2: Susi und Strolch 76 min unter der Kennung von 2019, 101 Dalmatiner 79 min unter der von
+# 1996, Dumbo 112 min unter der von 1941 – als eigene Kacheln ohne jeden Hinweis): Laufzeit der Datei gegen die Laufzeit, die
+# das IMDb-Archiv zur Kennung nennt. Nur Anzeige „NFO-Kennung prüfen“; Kachel, Kennung und NFO bleiben unverändert.
+REFERENCE_RUNTIME_SPREAD = 0.25
+_REF_MINUTES = {}
+
+
+def _reference_minutes(tconsts):
+    """{tt: Minuten} aus dem lokalen IMDb-Archiv (ohne Netz); fehlt das Archiv, leer."""
+    want = [t for t in tconsts if t not in _REF_MINUTES]
+    if want:
+        try:
+            import imdb_archive
+            archive = imdb_archive.ACTIVE
+            reader = archive._reader() if archive and getattr(archive, 'updated', 0) else None
+        except Exception:
+            reader = None
+        if reader is None:
+            return {t: _REF_MINUTES[t] for t in tconsts if t in _REF_MINUTES}
+        if len(_REF_MINUTES) > 50000:
+            _REF_MINUTES.clear()
+        for i in range(0, len(want), 500):
+            chunk = want[i:i + 500]
+            try:
+                found = dict(reader.execute('SELECT tconst, runtimeMinutes FROM title_basics WHERE tconst IN (%s)'
+                                            % ','.join('?' * len(chunk)), chunk).fetchall())
+            except Exception:
+                return {t: _REF_MINUTES[t] for t in tconsts if t in _REF_MINUTES}
+            for t in chunk:
+                try:
+                    _REF_MINUTES[t] = int(found.get(t) or 0)
+                except (TypeError, ValueError):
+                    _REF_MINUTES[t] = 0
+    return {t: _REF_MINUTES.get(t, 0) for t in tconsts}
+
+
+def _row_tconst(row):
+    if str(row.get('imdb_id') or '').startswith('tt'):
+        return str(row['imdb_id'])
+    return next((k[5:] for k in _ref_keys(row) if k.startswith('imdb:tt')), '')
+
+
+def reference_runtime_hints(rows, minutes=None):
+    """Hinweis an Kacheln, deren Datei deutlich anders lang ist als der Film der Kennung. Nicht bei Teilen, Schnittfassungen
+    mit Namen, Kacheln mit eigenem Fassungs-Hinweis und Dateien unter 20 min."""
+    todo = []
+    for r in rows:
+        f = r.get('_facts') or {}
+        if r.get('runtime_hint') or r.get('parts') or f.get('part') or f.get('edition') or f.get('episode'):
+            continue
+        if (r.get('duration') or 0) < 1200:
+            continue
+        t = _row_tconst(r)
+        if t:
+            todo.append((r, t))
+    if not todo:
+        return rows
+    ref = minutes if minutes is not None else _reference_minutes(sorted({t for _, t in todo}))
+    for r, t in todo:
+        want = (ref.get(t) or 0) * 60
+        have = r['duration']
+        if want and max(want, have) / min(want, have) - 1 > REFERENCE_RUNTIME_SPREAD:
+            r['runtime_hint'] = ('Datei %d min, der Film der Kennung %d min – falsche NFO-Kennung? Bitte prüfen; '
+                                 'MediathekAtlas ändert nichts.' % (round(have / 60), round(want / 60)))
+            r['runtime_reference_off'] = True
+    return rows
 
 
 def group_versions(rows):
@@ -1229,11 +1429,25 @@ def group_versions(rows):
         # 0.6.196 (Mac-Prüfung 0.6.195: 160 / 178 Extended / 240 min → „240+178“ und „160“ allein, weil die größte Datei
         # zuerst kam): nach Laufzeit gruppieren (kürzeste zuerst, ohne Laufzeit zuletzt), die beste Fassung führt die Kachel
         for row in sorted(members, key=lambda r: (not r.get('duration'), r.get('duration') or 0)):
-            home = next((c for c in clusters if all(_same_version_group(row, m) for m in c)), None)
+            home = next((c for c in clusters if _joins(row, c)), None)
             if home is None:
                 clusters.append([row])
             else:
                 home.append(row)
+        # 0.6.273: Reihenfolge darf nicht entscheiden – Kacheln nachträglich zusammenlegen, wenn jedes Paar nach _joins passt
+        merged = True
+        while merged and len(clusters) > 1:
+            merged = False
+            for i in range(len(clusters)):
+                for j in range(i + 1, len(clusters)):
+                    a_, b_ = clusters[i], clusters[j]
+                    if _clusters_merge(a_, b_):
+                        a_.extend(b_)
+                        del clusters[j]
+                        merged = True
+                        break
+                if merged:
+                    break
         for cluster in clusters:
             if len(cluster) < 2:
                 continue
@@ -1252,6 +1466,12 @@ def group_versions(rows):
             main['versions'] = [{'id': r['id'], 'label': label(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
                                  'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
                                  'resolution': r['_facts'].get('res') or ''} for r in cluster]
+            hint = runtime_hint(cluster)
+            if hint:
+                main['runtime_hint'] = hint['text']
+                for v in main['versions']:
+                    if v['id'] in hint['ids']:
+                        v['runtime_off'] = 'nfo' if v['id'] in hint['nfo'] else 'cut'
             # 0.6.188 (Mac-Prüfung 0.6.187: Narnia ohne FSK, weil nur eine Nebenfassung eine NFO-Freigabe hatte): dieselbe
             # Kachel übernimmt Freigabe (die strengste deutsche) und Cover aus den anderen Fassungen
             if main.get('fsk') is None:
@@ -1299,8 +1519,25 @@ def _part_name(row):
     for rx in (_RES, _CODEC, _AUDIO):
         stem = rx.sub(' ', stem)
     words = [w for w in re.split(r'[\s._\-–—:()\[\],]+', stem) if w]
-    rest = [w for w in words if not (_norm_words(w) and set(_norm_words(w)) <= known | _RELEASE_WORDS)]
+    # 0.6.273 (Probe D1 am Mac: „Terminator 2 … 240p“, „Die Eiskönigin … Kopieren 1“): jede Auflösung (auch 240p/360p) und
+    # Kopie-Vermerke („Kopie 2“, „Kopieren 1“, „copy“) samt ihrer Nummer sind kein Teilname
+    kept, skip_number = [], False
+    for w in words:
+        low = w.casefold()
+        if _ANY_RES.fullmatch(low) or low in _COPY_WORDS:
+            skip_number = low in _COPY_WORDS
+            continue
+        if skip_number and w.isdigit():
+            skip_number = False
+            continue
+        skip_number = False
+        kept.append(w)
+    rest = [w for w in kept if not (_norm_words(w) and set(_norm_words(w)) <= known | _RELEASE_WORDS)]
     return ' '.join(rest).strip()[:80]
+
+
+_ANY_RES = re.compile(r'\d{3,4}[pi]|[248]k|uhd|hd|sd|fullhd')
+_COPY_WORDS = frozenset(('kopie', 'kopieren', 'copy', 'kopia', 'copie'))
 
 
 # Wörter, die eine Fassung beschreiben, keinen Teil (Sprache, Schnitt, Bearbeitung)
@@ -1352,7 +1589,15 @@ def group_parts(rows, all_rows=None):
     groups = {}
     for r in rows:
         f = r.get('_facts')
-        if not f or f.get('episode') or not f.get('dir') or not rk(r):
+        if not f or f.get('episode') or not f.get('dir'):
+            continue
+        if not rk(r):
+            # 0.6.279 (Air-Diagnose 0.6.278, LD1: neun Filme in zwei Teilen ohne Kennung – Firefox, Heartbreak Ridge … – blieben
+            # zwei Kacheln): ohne Kennung nur mit ausdrücklicher Teilnummer (CD1/CD2, part1/part2) bei gleichem Titel und
+            # gleichem Jahr im selben Ordner; Teilnamen aus Wörtern brauchen weiter eine Kennung
+            nk = _name_key(r)
+            if nk and str(f.get('part') or '').isdigit():
+                groups.setdefault(('name:%s|%d' % nk, f['dir']), []).append(r)
             continue
         year = _ref_year(r)
         if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
@@ -1364,7 +1609,7 @@ def group_parts(rows, all_rows=None):
             continue
         markers = [_part_marker(r) for r in members]
         numbered = None not in markers and len(set(markers)) == len(markers)
-        named = _named_parts(members, in_dir, key)
+        named = not key.startswith('name:') and _named_parts(members, in_dir, key)
         if not numbered and not named:
             continue
         # zwei Dateien gleicher Laufzeit und gleichen Teilnamens wären Fassungen – das hat group_versions schon entschieden
@@ -1374,7 +1619,9 @@ def group_parts(rows, all_rows=None):
         main['parts'] = [{'id': r['id'], 'number': i, 'name': _part_name(r), 'file': r['_facts']['file'],
                           'duration': r.get('duration'), 'playable': r.get('playable', 0),
                           'offline_share': r.get('offline_share', False),
-                          'versions': r.get('versions') or []} for i, r in enumerate(members, 1)]
+                          'versions': r.get('versions') or [], 'runtime_hint': r.get('runtime_hint') or ''}
+                         for i, r in enumerate(members, 1)]
+        main.pop('runtime_hint', None)        # 0.6.274: Hinweis gehört zum Teil, nicht zum ganzen Titel
         main['parts_duration'] = total or None
         if not main.get('poster') and not main.get('local_poster'):
             donor = next((r for r in members[1:] if r.get('poster') or r.get('local_poster')), None)
@@ -1397,7 +1644,7 @@ def _merge_versions(root):
         return True
 
 
-def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='title', collection='', versions=None):
+def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='title', collection='', versions=None, keep_facts=False):
     kind = 'series' if view == 'series' else 'movie'
     offset = max(0, min(_int(offset, 0) or 0, 1000000))
     limit = 1000000 if limit == 'all' else max(1, min(_int(limit, 60) or 60, 200))
@@ -1432,13 +1679,16 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
             versions = _merge_versions(root)
         if versions:
             rows = group_versions(rows)
+        rows = reference_runtime_hints(rows)
         for r in rows:
             r.setdefault('version_label', version_label(r))
-            r.pop('_facts', None)
+            if not keep_facts:
+                r.pop('_facts', None)
     counts = portal_reference.facets(rows)
     if collection == NFO_COLLECTION:
         # 0.6.212 (Björn 1.12.: falsche NFO erkennen und korrigieren): NFO eines anderen Films oder gar keine NFO
-        rows = [r for r in rows if (r.get('nfo_note') or not r.get('nfo')) and portal_reference.matches(r, genre)]
+        rows = [r for r in rows if (r.get('nfo_note') or not r.get('nfo') or r.get('runtime_reference_off'))
+                and portal_reference.matches(r, genre)]
     elif collection == MULTI_FILE_COLLECTION:
         # 0.6.199 (Björn 30.11.: „Filme mit mehr als einer Datei kennzeichnen“): nur Kacheln mit mehreren Dateien – zum Aufräumen
         rows = [r for r in rows if len(r.get('versions') or []) > 1 and portal_reference.matches(r, genre)]
@@ -1476,7 +1726,14 @@ def duplicate_candidates(root, limit=80):
     Fassungs-Gruppierung denselben Titel tragen – je Kachel Titel, Jahr, Kennungen, Laufzeit, Ordnernummer, Abgleich, Fassungen.
     Ohne Dateipfade; für den Diagnose-Abschnitt „lokal“."""
     folders = dirs(root)
-    items = listing(root, 'movies', limit='all')['items']
+    items = listing(root, 'movies', limit='all', keep_facts=True)['items']
+    canon = _canonical_keys(items)
+    # 0.6.273 (Mac-Befund D1): Grund gegen JEDE Datei der anderen Kachel, nicht nur gegen die führende
+    raw = {r['id']: r for r in listing(root, 'movies', limit='all', versions=False, keep_facts=True)['items']}
+    for r in raw.values():
+        _fits_reference(r)
+    files = lambda t: [raw[v['id']] for v in (t.get('versions') or [{'id': t['id']}]) if v.get('id') in raw] or [t]
+    canon = _canonical_keys(list(raw.values())) or canon
     groups = {}
     for r in items:
         words = ' '.join(_norm_words(r.get('title')))
@@ -1489,10 +1746,51 @@ def duplicate_candidates(root, limit=80):
         out.append([{'title': str(r.get('title') or '')[:90], 'year': r.get('year'), 'keys': _ref_keys(r),
                      'reference_year': (r.get('reference') or {}).get('year'), 'min': round((r.get('duration') or 0) / 60),
                      'folder': (folders.index(r.get('folder')) + 1) if r.get('folder') in folders else None,
-                     'status': r.get('reference_status'), 'versions': len(r.get('versions') or []) or 1} for r in members])
+                     'status': r.get('reference_status'), 'versions': len(r.get('versions') or []) or 1,
+                     # 0.6.265: warum diese Kachel nicht mit der ersten der Gruppe zusammengelegt ist (Regelname, ohne Dateinamen)
+                     'why': tile_split_reason(files(members[0]), files(r), canon) if i else ''} for i, r in enumerate(members)])
+        for r in members:
+            r.pop('_facts', None)
         if len(out) >= limit:
             break
     return {'tiles': len(items), 'same_title_groups': sum(1 for m in groups.values() if len(m) > 1), 'examples': out}
+
+
+def tile_split_reason(left, right, canon=None):
+    """0.6.273: Trenngründe zwischen allen Dateien zweier Kacheln (verschiedene Gründe mit „ · “; der Grund der führenden
+    Dateien zuerst). Hält keine Regel ein Paar auseinander, steht „keine Regel trennt“."""
+    reasons = []
+    for a in left:
+        for b in right:
+            why = split_reason(a, b, canon)
+            if why and not why.startswith('keine Regel') and why not in reasons:
+                reasons.append(why)
+    return ' · '.join(reasons[:4]) or split_reason(left[0], right[0], canon)
+
+
+def split_reason(a, b, canon=None):
+    """0.6.265: Regel, die zwei Kacheln gleichen Titels getrennt hält – für die Diagnose („Das Imperium schlägt zurück“ ×2)."""
+    fa, fb = a.get('_facts'), b.get('_facts')
+    if not fa or not fb:
+        return 'ohne Dateimerkmale'
+    if fa.get('episode') or fb.get('episode'):
+        return 'als Folge erkannt'
+    canon = canon if canon is not None else _canonical_keys([a, b])
+    ka, kb = canon.get(a['id'], ''), canon.get(b['id'], '')
+    if ka != kb:
+        if ka and kb:
+            same_db = ka.split(':', 1)[0] == kb.split(':', 1)[0]
+            return 'verschiedene Kennungen derselben Datenbank' if same_db else 'verschiedene Kennungen (%s/%s)' % (
+                ka.split(':', 1)[0], kb.split(':', 1)[0])
+        return 'eine Datei ohne Kennung, Titel oder Jahr weichen ab'
+    for row in (a, b):
+        if not _fits_reference(row):
+            f = row['_facts']
+            year = _ref_year(row)
+            if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
+                return 'Jahr im Dateinamen passt nicht zur Kennung (%s/%s)' % (f['name_year'], year)
+            return 'Dateiname ohne gemeinsames Wort mit dem Titel der Kennung'
+    return _version_conflict(a, b) or ('eigene Teile' if a.get('parts') or b.get('parts') else 'keine Regel trennt (Gruppierung aus oder über dritte Datei)')
 
 
 def _row(db, item_id):
@@ -1513,18 +1811,19 @@ def item(root, item_id):
     finally:
         db.close()
     report = lokal_enrichment.cached(root, item_id)
-    versions, parts = [], []
+    versions, parts, hint = [], [], ''
     if row['kind'] == 'movie':
         try:     # 0.6.182: Fassungen derselben Kachel (gleiche Regeln wie die Liste); 0.6.261: Teile eines Titels
             for other in listing(root, 'movies', limit='all')['items']:
                 for part in other.get('parts') or [{'id': other['id'], 'versions': other.get('versions') or []}]:
                     if part['id'] == item_id or any(v['id'] == item_id for v in part.get('versions') or ()):
                         versions, parts = part.get('versions') or [], other.get('parts') or []
+                        hint = part.get('runtime_hint') or ('' if other.get('parts') else other.get('runtime_hint') or '')
                         break
                 if versions or parts:
                     break
         except Exception:
-            versions, parts = [], []
+            versions, parts, hint = [], [], ''
     base = parent if row['kind'] == 'episode' and parent else row
     base_public = _public(base)
     summary = _summary(root, base_public, {base['id']: report})
@@ -1549,7 +1848,7 @@ def item(root, item_id):
     except ValueError:
         public['people'] = {}
     return {'item': {**public, **summary, 'poster': public['poster'] or base_public['poster'] or summary.get('poster') or '', 'versions': versions, 'parts': parts,
-                     'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
+                     'runtime_hint': hint, 'version_label': version_label({**row, '_facts': _file_facts(row.get('path'))})},
             'series': _public(parent) if parent else None, 'reference': report}
 
 

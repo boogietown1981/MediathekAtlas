@@ -18,6 +18,7 @@ Merging never changes stored data and never asserts an identity: it is a present
 "same title, compatible year" and can be switched off (Verwaltung → Darstellung).
 """
 from __future__ import annotations
+import title_norm
 
 import json
 import re
@@ -55,10 +56,7 @@ def title_key(title, loose=False):
         text = _BRACKETS.sub('', text)
         text = _TAIL.sub('', text)
         text = _NOISE.sub('', text)
-    text = unicodedata.normalize('NFKD', text.replace('ß', 'ss'))
-    text = ''.join(ch for ch in text if not unicodedata.combining(ch)).casefold()
-    text = re.sub(r'&', ' und ', text)
-    return re.sub(r'[^a-z0-9]+', '', text)
+    return title_norm.compact(text)
 
 
 def _year(value):
@@ -70,8 +68,7 @@ def _year(value):
 
 
 def _sort_title(title):
-    text = unicodedata.normalize('NFKD', str(title or '').replace('ß', 'ss'))
-    text = ''.join(ch for ch in text if not unicodedata.combining(ch)).casefold()
+    text = title_norm.folded(title or '', ss=True)
     return re.sub(r'^[^a-z0-9]+', '', text) or text
 
 

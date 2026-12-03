@@ -1,5 +1,5 @@
 """Artwork enrichment independent of identity matching; never changes title IDs."""
-import json,re,time,urllib.parse,os
+import json,re,time,urllib.parse
 from pathlib import Path
 import core,diagnostics,metadata
 import broadcaster

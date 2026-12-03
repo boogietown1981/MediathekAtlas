@@ -116,3 +116,43 @@ def refreshed_report():
     with _REPORT_LOCK:
         _REPORT.update(at=time.monotonic(), value=value)
     return value
+
+
+# ------------------------------------------------------------------ 0.6.270: ein ffprobe-Aufruf (Code-Review 0.6.252 D3)
+# Vorher bauten downloads, streaming, tracks, lokal_details und encoder je eigene Befehlszeilen (Zeitgrenzen 25–120 s).
+# Jetzt ein Aufruf; jede Stelle behält ihre Zeitgrenze und ihre eigene Fehlermeldung.
+import json as _json
+
+
+class ProbeFailed(ValueError):
+    """kind: 'missing' (kein ffprobe), 'start', 'timeout', 'exit' (Rückgabewert), 'json'."""
+    def __init__(self, kind, message=''):
+        super().__init__(message or kind)
+        self.kind = kind
+
+
+def probe_json(target, binary=None, timeout=60, streams_only=False, headers=None, runner=None):
+    """ffprobe-Antwort (dict) einer Datei oder Adresse. ``binary`` None → runtime_tools.resolve('ffprobe')."""
+    binary = binary or resolve('ffprobe')
+    if not binary:
+        raise ProbeFailed('missing')
+    args = [str(binary), '-v', 'error', '-print_format', 'json', '-show_streams']
+    if not streams_only:
+        args.append('-show_format')
+    if headers and str(target).startswith('http'):
+        args += ['-headers', ''.join('%s: %s\r\n' % kv for kv in headers.items())]
+    try:
+        done = (runner or subprocess.run)(args + [str(target)], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ProbeFailed('timeout') from None
+    except OSError:
+        raise ProbeFailed('start') from None
+    if done.returncode:
+        raise ProbeFailed('exit')
+    try:
+        data = _json.loads(done.stdout)
+    except ValueError:
+        raise ProbeFailed('json') from None
+    if not isinstance(data, dict):
+        raise ProbeFailed('json')
+    return data

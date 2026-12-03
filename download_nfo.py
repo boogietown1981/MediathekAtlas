@@ -20,7 +20,6 @@ wird gelöscht.
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 from pathlib import Path
@@ -51,18 +50,8 @@ def _identity(meta):
 
 def nfo_ids(path):
     """{typ: kennung} der vorhandenen NFO; None, wenn sie nicht lesbar ist (dann nie überschreiben)."""
-    root = nfo_streams.read_root(path)       # 0.6.254: ein sicherer Leser (Code-Review S4)
-    if root is None:
-        return None
-    out = {}
-    for u in root.iter('uniqueid'):
-        if (u.text or '').strip():
-            out[(u.get('type') or '').strip().lower() or 'unknown'] = u.text.strip()
-    for tag in ('imdbid', 'imdb_id', 'id'):
-        n = root.find(tag)
-        if n is not None and TT.match((n.text or '').strip()):
-            out.setdefault('imdb', n.text.strip())
-    return out
+    root = nfo_streams.read_root(path)       # 0.6.254: ein sicherer Leser (Code-Review S4); 0.6.267: ein Kennungsleser
+    return None if root is None else nfo_streams.ids(root)
 
 
 def _streams_from(path):
@@ -187,9 +176,7 @@ def merged(job_meta, cat):
 
 
 def _write(path, data):
-    tmp = path.with_name(path.name + '.partial')
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    nfo_streams.write(path, data)       # 0.6.267: ein Schreibweg mit dem Archiv
 
 
 def check(c, roots, *, exclude=(), apply=True, now=None, probe=None, probe_limit=PROBE_LIMIT):
@@ -227,10 +214,7 @@ def check(c, roots, *, exclude=(), apply=True, now=None, probe=None, probe_limit
         if data is None:
             return False
         if apply:
-            backup = nfo.with_name(nfo.name + '.bak')
-            if not backup.exists():
-                _write(backup, nfo.read_bytes())
-            _write(nfo, data)
+            nfo_streams.write(nfo, data, backup=True)
         out['tracks_added'] += 1
         sample('Spuren ergänzt', video)
         return True

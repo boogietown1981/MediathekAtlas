@@ -11,11 +11,13 @@ def nfo_allowed(meta,video_id=''):
     return bool(video_id) or bool(download_nfo._identity(meta or {}))
 
 def probe(path):
+    import runtime_tools
     binary=tool('ffprobe')
     if not binary:raise ValueError('ffprobe konnte nicht gestartet werden. Unter Einstellungen die Werkzeugprüfung öffnen.')
-    r=subprocess.run([binary,'-v','error','-show_streams','-show_format','-of','json',str(path)],capture_output=True,timeout=120)
-    if r.returncode:raise ValueError('Mediendatei kann nicht vollständig gelesen werden')
-    d=json.loads(r.stdout)
+    try:d=runtime_tools.probe_json(path,binary,timeout=120,runner=subprocess.run)   # 0.6.270: ein ffprobe-Aufruf
+    except runtime_tools.ProbeFailed as e:
+        if e.kind=='timeout':raise subprocess.TimeoutExpired('ffprobe',120) from None
+        raise ValueError('Mediendatei kann nicht vollständig gelesen werden') from None
     if not any(s.get('codec_type')=='video' for s in d.get('streams',[])):raise ValueError('Datei enthält keine Videospur')
     return d
 

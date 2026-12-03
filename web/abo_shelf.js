@@ -30,6 +30,21 @@
     if (typeof window.playRef !== 'function') { window.notice?.(window.atlasPlayerMissing?.('abo_shelf') || 'Der Player ist nicht geladen; Seite neu laden.', 'error'); return; }
     window.playRef({job: v.job}, v.title || 'Video', 'job:' + v.job);
   }
+  // 0.6.275 (Code-Review 0.6.252 U1): Videos als Katalogkarte Variante A (AtlasCards.shell); tile() bleibt Rückfall
+  function card(v, ch) {
+    const C = window.AtlasCards;
+    if (!C?.shell) return tile(v);
+    let bar = null;
+    if (v.progress > 0 && !v.done) { bar = make('span', undefined, 'atlas-uc-bar'); const f = make('i'); f.style.width = Math.round(Math.min(1, v.progress) * 100) + '%'; bar.append(f); }
+    return C.shell({
+      poster: v.poster ? image(v.job) : '', wide: true, empty: 'Kein Vorschaubild', onOpen: () => play(v), cls: v.done ? 'is-done' : '',
+      corner: [v.new ? make('span', 'NEU', 'atlas-uc-new') : null, v.duration ? make('span', clock(v.duration), 'atlas-uc-time') : null, bar],
+      source: 'YouTube · ' + (ch?.name || 'Abo'), title: v.title,
+      meta: [day(v.published), v.duration ? clock(v.duration) : ''].filter(Boolean).join(' · '),
+      status: v.done ? {text: '✓ Gesehen', tone: 'ok'} : v.progress > 0 ? {text: '▶ ' + Math.round(Math.min(1, v.progress) * 100) + ' % gesehen', tone: 'busy', fill: Math.round(Math.min(1, v.progress) * 100)}
+        : {text: v.new ? '✦ Neu · offline gespeichert' : '✓ Offline gespeichert', tone: v.new ? 'busy' : ''},
+      main: {label: v.done ? '▶ Nochmal ansehen' : v.progress > 0 ? '▶ Fortsetzen' : '▶ Abspielen', play: true, onClick: () => play(v)}});
+  }
   function tile(v) {
     const b = make('button', undefined, 'abs-tile' + (v.done ? ' is-done' : ''));
     b.type = 'button';
@@ -110,7 +125,7 @@
       if ((onlyNew || needle) && !own.length) continue;
       const sec = make('section', undefined, 'abs-channel');
       sec.append(channelHead(ch, true));
-      if (own.length) { const grid = make('div', undefined, 'abs-grid'); for (const v of own) grid.append(tile(v)); sec.append(grid); }
+      if (own.length) { const grid = make('div', undefined, window.AtlasCards?.shell ? 'abs-grid atlas-uc-grid' : 'abs-grid'); for (const v of own) grid.append(card(v, ch)); sec.append(grid); }
       else sec.append(make('p', ch.queued ? 'Noch nichts offline; die Videos stehen in der Downloadwarteschlange.' : 'Noch keine Videos offline.', 'muted'));
       wrap.append(sec); shown++;
     }

@@ -1,6 +1,48 @@
-# MediathekAtlas · 0.6.264
+# MediathekAtlas · 0.6.278
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.278: Aufgeräumt unter der Haube
+Keine sichtbaren Änderungen. Doppelter Fremdcode ist entfernt, die gemeinsamen Teile der Anbieter liegen an einer Stelle, und Untertitel- und Spurlisten aus dem Netz werden so vorsichtig gelesen wie NFO-Dateien.
+
+## Neu in 0.6.277: Schutz für Informationssender greift
+Ein einzelner kurzer Fremdbeitrag (z. B. ein 1-Minuten-Spot eines anderen Senders) hebt den Schutz für Reihen auf PHOENIX, ZDFinfo und tagesschau24 nicht mehr auf. In der kompakten Kartengröße steht die Fortschrittszeile „… von … gesehen“ wieder vollständig.
+
+## Neu in 0.6.276: Karten nachgeschärft, schnelleres Einlesen
+„Kompakt“ zeigt bei Weiterschauen eine volle Zeile, leere Bildflächen sind im hellen Design hell, der Lizenzvorbehalt beim Internet Archive steht wieder sichtbar auf der Karte. Das Einlesen lokaler Ordner fragt nicht mehr nach NFO-Dateien, die es nicht gibt. Reihen, die nur bei PHOENIX, ZDFinfo oder tagesschau24 laufen, bekommen keine Fiktionsgenres mehr aus einer einzelnen Zuordnung.
+
+## Neu in 0.6.275: Eine Kartenform überall
+Weiterschauen, Merkliste, YouTube-Abos, Internet Archive und die Werke bei Archive.org zeigen dieselbe Karte wie der Katalog: Bild, Anbieter, Titel, Angaben, eine Zustandszeile und Knöpfe an derselben Stelle. Weiterschauen und Merkliste zeigen eine Zeile und „Alle n anzeigen“ statt Querscrollen. Der Laufzeit-Hinweis bei Dateien ohne eigene NFO-Kennung sagt jetzt „möglicherweise andere Schnittfassung“.
+
+## Neu in 0.6.274: Pausen merken, ehrliche Hinweise
+Drosselt Wikidata, merkt sich MediathekAtlas die Pause auch über einen Neustart. „Miniserie“ und „Seifenoper“ sind Sendeformen und werden nicht mehr als Genre eines Films übernommen. Hat eine Fassung derselben NFO-Kennung eine deutlich andere Laufzeit (z. B. 79 statt 103 min), zeigt die Kachel „⚠“ und die Titelseite einen Hinweis „NFO-Kennung prüfen“ – geändert wird nichts.
+
+## Neu in 0.6.273: Star Wars, Eiskönigin & Co. in einer Kachel
+Lokale Filme mit derselben IMDb-Nummer in der eigenen NFO und gleicher Laufzeit landen jetzt wirklich in einer Kachel – auch wenn eine dritte Datei ohne NFO danebenliegt oder der Dateiname „240p“ bzw. „Kopie 1“ trägt. Teile (CD1/CD2), andere Jahre und deutlich andere Laufzeiten bleiben getrennt. Filme wie „Billy Kuckuck - Aber bitte mit Sahne“, die eigentlich eine erkannte Folge einer Reihe sind, übernehmen deren Genre. Nach „Genre jetzt nachschlagen“ zeigt die Seite das Genre sofort.
+
+## Neu in 0.6.272: Rücksicht auf gedrosselte Quellen
+Drosselt Wikidata gerade, fragt auch der Knopf „Genre jetzt nachschlagen“ nicht nach – auch nicht bei mehrfachem Klicken. Die Seite sagt dann, ab wann es weitergeht; die Reihe wird automatisch nachgeholt und steht in der Warteschlange vorn. Die Wartezeit, die der Dienst nennt, wird eingehalten.
+
+## Neu in 0.6.271: „Genre jetzt nachschlagen“
+Steht ein Film oder eine Reihe ohne Genre da, fragt der Knopf auf der Titelseite sofort das IMDb-Archiv, Wikidata und fernsehserien.de – für die ganze Reihe, ohne tagelang auf die Warteschlange zu warten. Übernommen wird nur, was eindeutig passt; findet keine Quelle ein Genre, steht das ehrlich da. Titelseiten ohne Genre, die du öffnest, kommen außerdem in der Warteschlange nach vorn. Unter Einstellungen → Erkennung geht dasselbe über den Titel.
+
+## Neu in 0.6.270: Aufgeräumt – ein Weg zum Lesen von Mediendateien
+Downloads, Wiedergabe, Tonspuren, lokales Archiv und Umwandlung lesen Mediendateien jetzt über denselben ffprobe-Aufruf. Für Nutzer ändert sich nichts; Fehler beim Lesen werden überall gleich erkannt.
+
+## Neu in 0.6.269: Ein Film, eine Kachel – auch bei „Star Wars_ … (Episode V)“
+Lokale Dateien mit derselben IMDb-Nummer in der eigenen NFO und gleicher Laufzeit liegen jetzt in einer Kachel, egal wie der Dateiname lautet (Reihenname davor, englischer Titel, „Mad Max 2“/„Mad Max II“). Teile einer Disc (CD1/CD2, Four Seasons) bleiben Teile, verschieden lange Fassungen und falsche NFOs bleiben getrennt. fernsehserien.de fragt abwechselnd große und kleine Reihen, damit kleine nicht tagelang warten. Netzkino zeigt „Abdeckung unbekannt“ mit den gefundenen Zahlen. Das alte Netzkino-Fenster für macOS ist entfernt (Netzkino spielt im eingebauten Player).
+
+## Neu in 0.6.268: Geteilte Abgleich-Antworten ohne fremde Laufzeit
+Wenn mehrere Plattformen denselben Film führen, fragt MediathekAtlas die Filmdatenbanken nur einmal. Bisher reiste dabei die Laufzeitbewertung des ersten Angebots mit; eine Kurzfassung oder ein Trailer konnte so das Urteil für den ganzen Film prägen. Jetzt prüft jedes Angebot seine Laufzeit selbst, Antworten mit Anbieterfehler werden nicht mehr geteilt, und ein neu eingetragener TMDB-/TVDB-/OMDb-Schlüssel wirkt sofort. Alte geteilte Antworten werden beim ersten Start einmal gezählt und verworfen.
+
+## Neu in 0.6.267: Kinderecke ohne Seitwärtsscrollen
+Die Reihen der Kinderecke zeigen ihre Kacheln jetzt als Raster mit zwei Zeilen statt als seitlich wischbare Leiste. „Alle anzeigen“ rechts neben der Überschrift öffnet die ganze Reihe zum Herunterscrollen. Die Auswahl oben (Alle, Filme, Serien, Kanäle) bleibt wie gewohnt.
+
+## Neu in 0.6.266: Startseite lädt schneller
+Die Oberfläche wird komprimiert übertragen (rund 240 statt 810 KB) und nur noch neu zusammengesetzt, wenn sich eine Datei geändert hat. Stil und Skripte, die der Browser schon kennt, werden nicht erneut geschickt. Spürbar vor allem auf dem MacBook Air mit 8 GB, iPad und NAS.
+
+## Neu in 0.6.265: Reihen-Genre von fernsehserien.de, „Episode V“ in einer Kachel
+Reihen, deren Folgen kein Genre haben, werden schonend auf fernsehserien.de nachgeschlagen (höchstens ein Abruf alle 3 Sekunden, Stundenlimit, eigener Zwischenspeicher, Pause bei Fehlern). Nur wenn Name, Sender und Jahre passen, gilt das Genre der Reihe für alle Folgen; Folgen mit eindeutig gleichem Titel bekommen Staffel, Folge und Erstausstrahlung. Übernommen werden nur Fakten, keine Texte oder Bilder; abschaltbar unter „Erkennung & Worker“, nur für den privaten Gebrauch. Lokale Filme mit Reihennamen vor dem Titel („Star Wars Episode V - Das Imperium schlägt zurück“) liegen jetzt in derselben Kachel wie „Das Imperium schlägt zurück“.
 
 ## Neu in 0.6.264: Genauere Genres statt mehr Genres
 Reihen mit nur ein oder zwei Folgen mit Genre übertragen es nur noch, wenn es aus einer Datenbank-Kennung stammt; Sammelthemen wie „Trailer“ bleiben außen vor. Das ARD-Kinderkennzeichen einer einzelnen Folge gilt nur für diese Folge, für die ganze Reihe zählt nur das Kennzeichen der Sendung. Der Filter „Ohne Genre“ zeigt nach einem Nachtrag sofort die neue Zahl.

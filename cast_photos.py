@@ -18,6 +18,7 @@ title page asks TMDB at most once per person and period. Nothing here runs witho
 from a title page.
 """
 from __future__ import annotations
+import title_norm
 
 import json
 import os
@@ -25,7 +26,6 @@ import re
 import sqlite3
 import threading
 import time
-import unicodedata
 
 IMAGE = 'https://image.tmdb.org/t/p/w185'
 HIT_TTL = 90 * 86400
@@ -38,8 +38,8 @@ _LOCK = threading.Lock()
 
 
 def fold(value):
-    value = unicodedata.normalize('NFKD', str(value or '').casefold())
-    return re.sub(r'[^a-z0-9]+', '', ''.join(c for c in value if not unicodedata.combining(c)))
+    # Reihenfolge fold → plain → alnum beibehalten: Schlüssel in people.sqlite (siehe title_norm)
+    return title_norm.alnum(title_norm.plain(str(value or '').casefold()))
 
 
 def _db(root):
