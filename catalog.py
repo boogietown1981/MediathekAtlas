@@ -6709,12 +6709,31 @@ EPISODE_FINAL_REST=365*86400
 EPISODE_MISMATCH_REST=90*86400
 EPISODE_REST_OUTCOMES=('sendung_only','episodes_mismatch')
 
+IMDB_EPISODE_PROVIDERS=('IMDb Offline','OMDb')
+
+def heal_sendung_only_v06280(c,event=None,now=None):
+    """Einmal: 'sendung_only' bei TVDB-/TMDB-Kennungen (H2) wieder fällig machen – über 6 h verteilt."""
+    if get_state(c,'heal_sendung_only_v06280',False):return 0
+    now=time.time() if now is None else now
+    ids=[r[0] for r in c.execute("""SELECT q.work_id FROM episode_queue q JOIN works w ON w.id=q.work_id
+        WHERE q.last_outcome='sendung_only' AND COALESCE(json_extract(w.meta,'$.provider'),'') NOT IN (%s)"""
+        %','.join('?'*(len(IMDB_EPISODE_PROVIDERS)+len(SENDER_PROVIDER_FAMILIES))),(*IMDB_EPISODE_PROVIDERS,*SENDER_PROVIDER_FAMILIES))]
+    for i,wid in enumerate(ids):
+        c.execute("UPDATE episode_queue SET last_outcome='unresolved',attempts=0,next_try=? WHERE work_id=?",
+                  (now+(i*6*3600.0/max(1,len(ids)) if len(ids)>1 else 0),wid))
+    set_state(c,'heal_sendung_only_v06280',True)
+    if event and ids:event('episode_queue_heal',version='0.6.280',works=len(ids))
+    return len(ids)
+
 def episode_rest(c,work_id,show_key,meta,imdb_without_episodes):
     """Ruhezustand für eine Folgensuche ohne Treffer: ('sendung_only'|'episodes_mismatch', Sekunden) oder None (wie bisher
     'unresolved'). Nur lesen."""
     row=c.execute('SELECT attempts FROM episode_queue WHERE work_id=?',(work_id,)).fetchone()
     attempts=(int(row[0]) if row else 0)+1
-    sendung=bool(imdb_without_episodes) or meta.get('provider') in SENDER_PROVIDER_FAMILIES
+    # 0.6.280 (Mac-Befund 0.6.279 H2: Die WG, TVDB 382574, ruhte 365 Tage, weil das IMDb-Archiv keine Folgen kennt – TVDB führt
+    # sie): „IMDb ohne Folgen“ belegt nur bei einer IMDb-Kennung, dass es keine Datenbankfolgen gibt
+    imdb_ref=meta.get('provider') in IMDB_EPISODE_PROVIDERS
+    sendung=bool(imdb_without_episodes) and imdb_ref or meta.get('provider') in SENDER_PROVIDER_FAMILIES
     if sendung:
         if attempts>=EPISODE_REST_ATTEMPTS:return 'sendung_only',EPISODE_FINAL_REST
         if show_key and meta.get('provider') and meta.get('reference_id'):
@@ -6785,6 +6804,7 @@ def build_deferred_indexes(connect,event=None,error=None):
     connect() returns a context-managed connection. Readers keep working (WAL); writers wait."""
     with connect() as c:
         recheck_episode_queue_v0641(c,event)
+        heal_sendung_only_v06280(c,event)
     try:
         with connect() as c:
             if heal_derived_kids_v0696(c,event) | heal_derived_kids_v06106(c,event):

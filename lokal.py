@@ -1356,8 +1356,11 @@ def reference_runtime_hints(rows, minutes=None):
         want = (ref.get(t) or 0) * 60
         have = r['duration']
         if want and max(want, have) / min(want, have) - 1 > REFERENCE_RUNTIME_SPREAD:
-            r['runtime_hint'] = ('Datei %d min, der Film der Kennung %d min – falsche NFO-Kennung? Bitte prüfen; '
-                                 'MediathekAtlas ändert nichts.' % (round(have / 60), round(want / 60)))
+            # 0.6.280 (Mac-Befund 0.6.279 H1: Die zwei Türme 235/179, Der mit dem Wolf tanzt 237/181 = Langfassungen)
+            why = ('andere Fassung (z. B. Extended) oder falsche NFO-Kennung?' if have > want
+                   else 'falsche NFO-Kennung oder gekürzte Fassung?')
+            r['runtime_hint'] = ('Datei %d min, der Film der Kennung %d min – %s Bitte prüfen; MediathekAtlas ändert nichts.'
+                                 % (round(have / 60), round(want / 60), why))
             r['runtime_reference_off'] = True
     return rows
 

@@ -151,10 +151,18 @@ def run_once(root, stop=None, pause=PAUSE, probe=None, event=None):
         _LOCK.release()
 
 
+import errno as _errno
+_OS_TEXT = {_errno.ENOENT: 'Datei nicht gefunden', _errno.EACCES: 'keine Berechtigung', _errno.EPERM: 'keine Berechtigung',
+            _errno.EROFS: 'Freigabe nur lesbar', _errno.ENOSPC: 'kein Speicherplatz frei', _errno.EIO: 'Lesefehler auf dem Datenträger',
+            _errno.ETIMEDOUT: 'Zeitüberschreitung (Freigabe langsam?)', _errno.EBUSY: 'Datei gerade belegt',
+            _errno.ENOTDIR: 'Ordner nicht gefunden', _errno.EISDIR: 'Ordner statt Datei'}
+
+
 def _hint(exc):
     """Fehlertext ohne Pfad: bei OSError nur die Systemmeldung, sonst die (allgemeine) Meldung ohne Pfadteile."""
     if isinstance(exc, OSError):
-        return (exc.strerror or type(exc).__name__)[:120]
+        # 0.6.280 (Mac-Befund 0.6.279 H3): Systemmeldung deutsch statt „No such file or directory“
+        return _OS_TEXT.get(exc.errno, 'Systemfehler %s' % (exc.errno if exc.errno is not None else type(exc).__name__))
     text = str(exc)
     if os.sep in text or '/' in text or '\\' in text:
         head = text.split(':', 1)[0]
