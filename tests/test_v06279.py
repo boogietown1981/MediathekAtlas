@@ -99,11 +99,17 @@ class EpisodeRest(test_v0530.EpisodeWorkerTests):
         self.assertEqual(self.svc.episode_unresolved, 1)
 
     def test_db_without_episodes_is_sendung_only(self):
-        self.prepare(2)
+        self.prepare(2, provider='IMDb Offline')
         state, meta, q = self.run_once(0)
         self.assertEqual(q['last_outcome'], 'sendung_only')
         self.assertGreater(q['next_try'], time.time() + 300 * 86400)
         self.assertEqual(state, 'identified');self.assertFalse(meta.get('episode_verified'))
+
+    def test_tmdb_identity_without_imdb_episodes_is_mismatch(self):
+        # 0.6.280 (Mac-Befund 0.6.279 H2): fehlende IMDb-Folgen belegen bei einer TMDB-/TVDB-Kennung nichts
+        self.prepare(2)
+        state, meta, q = self.run_once(0)
+        self.assertEqual(q['last_outcome'], 'episodes_mismatch')
 
     def test_sender_identity_is_sendung_only_even_if_imdb_has_episodes(self):
         self.prepare(2, provider='ARD Mediathek')

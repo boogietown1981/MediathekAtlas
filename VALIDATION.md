@@ -1,5 +1,29 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.284 – BEFUND-06283 H1/H2 (7. Dezember 2026)
+- Cloud: test_v06284 (Vorpremiere nur mit bestätigter Staffel und ≤ 60 Tage, Grenze, versetzte Staffel bleibt offen; Testlauf zählt Vorpremieren; works_now = zurückzunehmende Werke, auch nach Mehrfachzählung; scan_progress), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac: Kopie mit fs-Lauf – neue Vorpremieren-Bestätigungen (Grund „Vorpremiere …“) einzeln gegenlesen, „Angebot vor der Erstausstrahlung“ gegen 95 (0.6.283); Rückfrage db-Rücknahme nennt dieselbe Zahl wie „undone“.
+
+## 0.6.283 – N1/N2, Rücknahme db_episodes (7. Dezember 2026)
+- Cloud: test_v06283 (fortlaufende Nummer, Sonderfolgen ohne Zählung, mehrfach vergebene Nummer, Rücknahme mit Frist, Erkennungs-Bestätigungen bleiben), test_v06282, test_v06281_fs_trial, test_v06279_fs, volle Suite, Node-Tests, Klicktests.
+- Mac: Kopie mit fs- und db-Lauf – Zahl „Nummer im Titel weicht ab“ (vorher 700) und neue Bestätigungen gegenlesen (Tiere bis unters Dach, Pfefferkörner; Dschungelbuch bleibt abgelehnt); PUR+ S9E35 nicht bestätigt; Rücknahme-Knopf db_episodes an Kopie.
+
+## 0.6.282 – H1–H4, TVDB/TMDB-Folgenlisten (7. Dezember 2026)
+- Cloud: test_v06282 (Schreibweisen, Nummer-Abweichung, mehrdeutig; db_episodes: eindeutig/Laufzeit/kein eigener Titel/Konflikt/unvollständige Liste/Anbieterfehler/Schalter/Schlüssel/Tagesgrenze/Frist; Oberfläche; H4), volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06282_db_folgen.py an Kopie mit --imdb-Klon (Beispiele gegenlesen: Fehlzuordnungen?); Update beide Wege, Ereignis db_episodes je Stunde, Anzeige unter Einstellungen; fs-Testlauf mit H1 (Die Wilden Kerle), Rückfrage beim Beenden.
+
+## 0.6.281 – fernsehserien.de-Folgen als Testlauf (7. Dezember 2026)
+- Cloud: test_v06281_fs_trial (Standard an, Hauptschalter, Messung ohne Titel, Sendung ohne Führer, fs_before + Rücknahme ohne erneuten Abruf), test_v06279_fs, volle Suite, Node-Tests, Klicktests.
+- Mac: nach Update an Kopie mit Netz – Ereignis fs_episodes je Stunde, Einstellungen zeigen Testlauf-Zeile, Stichprobe bestätigter Folgen gegen fernsehserien.de/Mediathek (Fehlzuordnungen?); Rücknahme-Knopf an Kopie (Zahl zurück = works_now); probe_06281_folgenquellen.py --netz an Kopie (TVDB/TMDB- und ARD/ZDF-Zugewinn).
+
+## 0.6.280 – H1–H3, Y2, P1 (7. Dezember 2026)
+- Cloud: test_v06280 (Langfassung/Kürzung im Text, ⚠ am Cover, TVDB nicht sendung_only, einmalige Rückholung, deutsche Systemmeldungen), test_v06280_y2 (Schwelle, Stufen 6/12 h, Ablauf 24 h, Neustart, Zurücksetzen, Protokoll-Verdichtung), volle Suite, Node-Tests, Klicktests.
+- Mac: Kachel/Titelseite „Die zwei Türme“ (Text „andere Fassung“, ⚠ am Cover); Folgen-Warteschlange: „Die WG“ nach Update nicht mehr sendung_only (episode_queue_heal-Ereignis); Abo-Bereich bei YouTube-Sperre (seit/bis, tools/youtube-bot.json); Zahl der catalog_topic_majority_kept-Zeilen; Rückfall Kacheln/Doppel wie 0.6.279.
+
+## 0.6.279 – Folgen-Warteschlange, Diagnose-Befunde, Teile ohne Kennung (3. Dezember 2026)
+- Cloud: test_v06279 (Ruhezustände, no_offer: Parken/Rückkehr/Import/ingest, bind, token_ok), test_v06279_fs (Regel, Wiederholung mit Staffelbeleg, Versatz Bergdoktor, Ablauf, Tagesgrenze), test_v06279_privacy (keine Dateinamen in Zustand/Ereignis), test_v06279_lokal (CD1/CD2 ohne Kennung, Laufzeit gegen Kennung, YouTube 403), volle Suite, Node-Tests, Klicktests.
+- Mac: Diagnose nach dem Update – Folgen-Warteschlange total − waiting ≈ 0 nach dem Import, status.json ohne Dateinamen; probe_06279_lokal_doppel.py an Kopie (LD1 Firefox & Co. eine Kachel, LD3 Star Wars Ursache); Titelseite eines Films mit LD2-Hinweis (Susi und Strolch/101 Dalmatiner) ansehen, „NFO prüfen“; fs_episodes bleibt aus.
+
 ## 0.6.278 – Aufräumen D9/D1/S4 (2. Dezember 2026)
 - Cloud: test_v06278 (kein doppelter Fremdcode, Anbieter-Gerüst je Anbieter: set_auto/_run/_notify, Zahlenhelfer, DOCTYPE in TTML/MPD abgewiesen), volle Suite, Node-Tests, Klicktests.
 - Mac: Suite; Anbieterseite einmal öffnen (Automatik an/aus bei 2 Anbietern an Kopie); Internet Archive „Fassungen prüfen“ (media_probe aus vendor/archivemedia).

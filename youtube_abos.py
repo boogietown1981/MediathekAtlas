@@ -1620,7 +1620,7 @@ def overview(root, c=None):
                  'done': sum((a['counts'].get('done') or 0) for a in abos if a['profile'] == k)} for k, v in PROFILES.items()]
     return {'abos': abos, 'profiles': profiles, 'offline': {'enabled': offline.get('enabled'), 'tool': bool(offline.get('tool'))},
             'key_set': bool(str((_SETTINGS() or {}).get('youtube') or '').strip()), 'running': _ACTIVE,
-            'progress': _PROGRESS, 'days': youtube_downloads.OFFLINE_DAYS, 'pause': _pause(),
+            'progress': _PROGRESS, 'days': youtube_downloads.OFFLINE_DAYS, 'pause': _pause(root=root),
             'per_hour': per_hour(root), 'per_hour_choices': list(PER_HOUR_CHOICES), 'next_slot': next_slot(root),
             'storage': _storage(root, c), 'waiting_for_budget': sum(a['waiting_for_budget'] for a in abos)}
 
@@ -1648,8 +1648,11 @@ def _storage(root, c=None):
             'archive': archive_summary(root, c)}
 
 
-def _pause(now=None):
+def _pause(now=None, root=None):
     import download_retry
+    if root is not None:
+        import youtube_downloads
+        youtube_downloads.bot_restore(root, now)
     until, reason = download_retry.blocked_until('youtube', now)
     return {'until': until, 'reason': reason} if until else {}
 
@@ -1725,7 +1728,7 @@ def library(root, c, watch=None):
                    'failed': n.get('failed') or 0, 'url': _channel_url(m.get('ref') or '').replace('/videos', '') if m.get('ref') else ''})
     # Kanäle mit neuen Videos zuerst, dann mit Videos, dann der Rest (z. B. noch nichts geladen)
     data['channels'].sort(key=lambda ch: (-ch['new'], -ch['videos'], ch['name'].lower()))
-    data['pause'] = _pause()
+    data['pause'] = _pause(root=root)
     data['next_slot'] = next_slot(root)
     return data
 

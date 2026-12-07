@@ -1,3 +1,47 @@
+## 0.6.284 – BEFUND-06283 H1/H2; auf 0.6.283
+- H1: catalog.db_episode_overview – Zähler plus works_now (Werke mit db_before, genau die, die db_episode_undo zurücksetzt); scan_progress db_episode_stats.works_now; Rückfrage und Einstellungszeile nennen Werke statt Bestätigungen (Mac 0.6.283: 2.436 Bestätigungen, 2.046 Werke).
+- H2: fernsehserien.confirm_episode – Angebot vor der Erstausstrahlung gilt als Vorpremiere (PREVIEW_REASON), wenn die Staffelzählung bestätigt ist (aligned, wie bei Wiederholungen) und es höchstens PREVIEW_DAYS = 60 Tage vorher liegt; sonst weiter „Angebot vor der Erstausstrahlung“. Quelle am Werk FS_EPISODE_PREVIEW_SOURCE, Testlauf zählt „preview“, Anzeige „davon … Vorpremieren“. TVDB/TMDB-Lauf unverändert (prüft kein Datum).
+- Tests: tests/test_v06284.py.
+
+## 0.6.283 – BEFUND-06282 N1/N2, Rücknahme db_episodes; auf 0.6.282
+- N1: fernsehserien.title_hit nimmt einen „N. “-Vorsatz auch an, wenn N die fortlaufende Nummer der Folge im Führer/in der Liste ist (fs.running_number: Staffeln ≥ 1 nach Staffel und Folge, jede Nummer einmal); sonst weiter „Nummer im Titel weicht ab“.
+- N2: fs._unique_number – eine in der Liste mehrfach vergebene Staffel/Nummer belegt nichts („Nummer mehrfach vergeben“), für fernsehserien.de und TVDB/TMDB.
+- Rücknahme: catalog.episode_source_undo (gemeinsam für fs_before/db_before), catalog.db_episode_undo, CatalogService.db_episodes_undo, POST /api/db-episodes-undo, Knopf mit Rückfrage unter Erkennung; nur Werke mit db_before (Bestätigungen der Erkennung bleiben). fs-Rücknahme nimmt jetzt ebenfalls nur Werke mit fs_before.
+- Tests: tests/test_v06283.py.
+
+## 0.6.282 – BEFUND-06281 H1–H4, Folgensuche über TVDB/TMDB-Folgenlisten (Björn 7.12., Probe 06281); auf 0.6.281
+- H1: fernsehserien.title_hit prüft, wenn der genaue Titel fehlt, Schreibweisen ohne „N. “-Vorsatz (Nummer muss zur Folgennummer passen), ohne „ · Reihe“ und ohne Fassungszusatz (Hörfassung, Audiodeskription, Gebärdensprache …); weiter nur eindeutig.
+- H2: Testlauf-Zeile zeigt Sendungen, verglichene/bestätigte Folgen und Werke mit fernsehserien.de-Folge statt „Folgen passen nicht vorher → jetzt“.
+- H3: „Testlauf beenden …“ fragt mit Zahl nach. H4: Gründe ohne Sendungsnamen/Sender/Jahr.
+- db_episodes (Standard an, Schalter unter Erkennung): catalog.db_episode_candidates/db_episode_apply, CatalogService.db_episodes_hourly – ruhende Folgen (TVDB/TMDB: unresolved, episodes_mismatch, no_imdb_episodes; IMDb: sendung_only, no_imdb_episodes) einer Sendung mit ≥3 Folgen; Folgenliste über die Kennung (metadata.series_episode_list; IMDb → TMDB find, metadata.tmdb_tv_for_imdb); Bestätigung nur bei eindeutigem eigenem Folgentitel (title_hit), Staffel/Nummer, Laufzeit ±max(5 min, 10 %), ohne andere Folge unter der Nummer bzw. andere IMDb-Folge; vollständige Liste Pflicht; 12 Sendungen/h, 200/Tag, Frist 30 Tage je Kennung; db_before bleibt am Werk; Stand db_episode_stats.
+- ARD/ZDF-Seiten in der Folgensuche unverändert (nur mit „Direkte Sendermetadaten“, Standard aus – Entscheidung bei Björn). Eine ARD-Sperre ohne Nummer im Titel wurde verworfen: ARD-Seiten nennen Nummern auch, wenn der Angebotstitel keine hat (test_v0530).
+- Vorschau werkzeuge/probe_06282_db_folgen.py (Kopie, Beispiele zum Gegenlesen). Tests: tests/test_v06282.py.
+
+## 0.6.281 – fernsehserien.de-Folgen als Testlauf (Björn 7.12. „ja ich stimme zu“); auf 0.6.280
+- fs_episodes standardmäßig AN (server.settings, Schalter unter Einstellungen → Erkennung; „fernsehserien“ aus schaltet weiterhin alles ab). Regeln unverändert (0.6.279): Titel eindeutig + Erstausstrahlung ±1 Tag + Staffel/Nummer, Wiederholung nur mit Staffelbeleg, 40 Sendungen/Tag.
+- Messung: catalog.fs_episode_trial_add/fs_episode_trial – catalog_state „fs_episode_trial“ (seit, Sendungen, geprüft, bestätigt, Erst-/Wiederholungsregel, Gründe, „Folgen passen nicht“ vorher/jetzt, je Tag 30 Tage); nur Zahlen, keine Titel. Anzeige im Erkennungsstand (scan_progress fs_episode_trial) und unter Einstellungen.
+- Rücknahme: jede Bestätigung trägt fs_before; catalog.fs_episode_undo + POST /api/fs-episodes-undo (Knopf „Testlauf beenden …“) schaltet aus, stellt den vorherigen Stand her und lässt die Folgen wieder als „Folgen passen nicht“ ruhen; Prüfstand je Sendung bleibt (kein erneuter Abruf).
+- Probe werkzeuge/probe_06281_folgenquellen.py (Punkte 2/3): ruhende Folgen nach Zustand/Anbieter; Stichprobe TVDB/TMDB-Folgenlisten über die Kennung, IMDb-Reihen ohne Folgen über TMDB find, ARD/ZDF-Seiten (Staffel/Folge).
+- Tests: tests/test_v06281_fs_trial.py; test_v06279_fs (aus nur noch, wenn ausdrücklich abgeschaltet).
+
+## 0.6.280 – Mac-Hinweise 0.6.279 (H1–H3), Air-Langzeitdiagnose 0.6.278 (Y2, P1); auf 0.6.279
+- H1: lokal.reference_runtime_hints – längere Datei „andere Fassung (z. B. Extended) oder falsche NFO-Kennung?“, kürzere „falsche NFO-Kennung oder gekürzte Fassung?“; Einzeldatei mit Hinweis zeigt ⚠ am Cover (unified_catalog.js).
+- H2: catalog.episode_rest – „IMDb ohne Folgen“ nur bei IMDb-Kennung Ruhegrund 'sendung_only'; TVDB/TMDB nach 3 Versuchen 'episodes_mismatch'. Einmalig heal_sendung_only_v06280 holt ruhende TVDB/TMDB-Einträge zurück (über 6 h verteilt).
+- H3: lokal_tracks._hint – Systemmeldungen deutsch („Datei nicht gefunden“, „keine Berechtigung“ …).
+- Y2: youtube_downloads.bot_failure/bot_restore/bot_ok – ab 3 Bot-Prüfungen in 24 h Pause für alle YouTube-Downloads 6/12/24 h, gespeichert in tools/youtube-bot.json (übersteht Neustart), je Stufe einmal yt-dlp erneuern, Abo-Hinweis mit seit/bis; Ereignis youtube_bot_pause. Keine Anmeldung, keine Cookies.
+- P1: catalog_service.quiet_event – catalog_topic_majority_kept höchstens alle 6 h je Sendung, mit repeats.
+- Tests: tests/test_v06280.py, test_v06280_y2.py; test_v06279 (TMDB-Fall), test_v06279_privacy (deutscher Text).
+
+## 0.6.279 – Folgen-Warteschlange, Diagnose-Befunde Pro 0.6.266 und Air 0.6.278, Code-Review D2/S3/F8; auf 0.6.278
+- Folgen-Warteschlange: Ruhezustände catalog.episode_rest – 'sendung_only' (365 Tage; Senderkennung oder IMDb ohne Folgen nach 3 Versuchen, neue Folgen erben bei ≥3 ruhenden Geschwistern) und 'episodes_mismatch' (90 Tage); nicht mehr in der wöchentlichen Archiv-Neuprüfung. N2 (Pro 0.6.266): fällige Einträge ohne aktives Angebot ruhen als 'no_offer' und werden mit dem Angebot wieder fällig (Import, ingest).
+- fernsehserien.de-Folgen (fs_episodes, standardmäßig AUS bis Björns Ja): Folgentitel eindeutig + Erstausstrahlung ±1 Tag + Staffel/Nummer; Wiederholungen nur, wenn ≥3 anderweitig bestätigte Folgen der Staffel mit dem Führer übereinstimmen; 40 Sendungen/Tag.
+- N1 (Pro 0.6.266): lokal_tracks schreibt keine Datei-/NFO-Namen mehr in Zustand, status.json und Protokoll; Hinweise ohne Pfad.
+- LD1 (Air 0.6.278): Teile ohne Kennung (ausdrückliche Teilnummer, gleicher Titel, Jahr, Ordner) = eine Kachel mit Teilen.
+- LD2 (Air 0.6.278): Dateilaufzeit gegen IMDb-Laufzeit der Kennung (lokales Archiv), > 25 % → Hinweis „falsche NFO-Kennung? Bitte prüfen“, auch in „NFO prüfen“; nichts wird geändert.
+- Y1 (Air 0.6.278): YouTube „HTTP Error 403“ deutsch, vorübergehend, ohne Pause für ganz YouTube.
+- Code-Review: D2 portal_enrichment.bind statt 14 Weiterleitungskopien, S3 Seitenschlüssel zeitkonstant (server.token_ok), F8 ungenutzte Importe entfernt.
+- Tests: tests/test_v06279.py, test_v06279_fs.py, test_v06279_privacy.py, test_v06279_lokal.py. Proben: werkzeuge/probe_06279_folgenwarteschlange.py, probe_06279_fs_folgen.py, probe_06279_fs_regel.py, probe_06279_lokal_doppel.py.
+
 ## 0.6.278 – Code-Review 0.6.252 D9/D1/S4 (ohne sichtbare Änderung); auf 0.6.277
 - D9: vendor/archive_portals/catalog_identity.py und media_probe.py waren inhaltsgleich mit vendor/archivemedia und wurden unter zwei Modulnamen geladen – entfernt, portal_sources/archive_recognition laden vendor.archivemedia. Test: kein inhaltsgleicher Fremdcode.
 - D1: provider_base.notify/text/int_range/number_range/float_range/set_auto(mod,…)/run_sync(mod,…); 14 Anbietermodule nutzen sie statt eigener wortgleicher Kopien (−328 Zeilen). Namen (_notify, set_auto, _run, _int …) bleiben für Aufrufer und Tests.

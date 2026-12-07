@@ -287,6 +287,48 @@ def tmdb_candidates(row,meta,key,kind,title):
         out.append(c)
     return out
 
+# 0.6.282 (Björn 7.12., Probe 06281: TVDB/TMDB-Folgenliste über die Kennung trifft 16 % ruhender Folgen): Folgenliste einer schon
+# erkannten Serie über ihre Kennung, für die Folgensuche. [{season, episode, title, runtime, date}], vollständig?
+EPISODE_LIST_SEASONS=24
+EPISODE_LIST_PAGES=20
+
+def series_episode_list(provider,ref,settings):
+    ref=str(ref or '')
+    if provider=='TMDB':
+        if not ref.isdigit() or not settings.get('tmdb'):return [],False
+        d=core.tmdb('tv/'+ref,settings['tmdb'])
+        seasons=[x for x in d.get('seasons') or [] if isinstance(x,dict) and x.get('season_number') is not None]
+        complete=len(seasons)<=EPISODE_LIST_SEASONS;out=[]
+        for season in seasons[:EPISODE_LIST_SEASONS]:
+            try:data=core.tmdb('tv/%s/season/%s'%(ref,season['season_number']),settings['tmdb'])
+            except ValueError as exc:
+                if 'HTTP 404' not in str(exc):raise
+                complete=False;continue
+            for ep in data.get('episodes') or []:
+                if isinstance(ep.get('season_number'),int) and isinstance(ep.get('episode_number'),int) and ep['episode_number']>0:
+                    out.append({'season':ep['season_number'],'episode':ep['episode_number'],'title':ep.get('name') or '',
+                                'runtime':ep.get('runtime'),'date':ep.get('air_date') or ''})
+        return out,complete
+    if provider=='TVDB':
+        if not ref.isdigit() or not settings.get('tvdb'):return [],False
+        import tvdb
+        out=[]
+        for page in range(EPISODE_LIST_PAGES):
+            result=tvdb.request('series/'+ref+'/episodes/official/deu',settings['tvdb'],settings.get('tvdb_pin',''),{'page':page})
+            for ep in (result.get('data') or {}).get('episodes') or []:
+                if isinstance(ep.get('seasonNumber'),int) and isinstance(ep.get('number'),int) and ep['seasonNumber']>=0 and ep['number']>0:
+                    out.append({'season':ep['seasonNumber'],'episode':ep['number'],'title':ep.get('name') or '',
+                                'runtime':ep.get('runtime'),'date':ep.get('aired') or ''})
+            if not (result.get('links') or {}).get('next'):return out,True
+        return out,False
+    return [],False
+
+def tmdb_tv_for_imdb(imdb_id,settings):
+    """TMDB-Serie zu einer IMDb-Kennung (genau ein Treffer), sonst ''."""
+    if not settings.get('tmdb') or not str(imdb_id or '').startswith('tt'):return ''
+    found=core.tmdb('find/'+str(imdb_id),settings['tmdb'],{'external_source':'imdb_id'}).get('tv_results') or []
+    return str(found[0]['id']) if len(found)==1 and str(found[0].get('id','')).isdigit() else ''
+
 def parse_ratings(data):
     """Preserve source scales; RT percentage is not a star rating."""
     out=[]

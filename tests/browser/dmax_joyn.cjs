@@ -49,7 +49,11 @@ async function waitFor(url, seconds) {
     page.on('pageerror', e => problems.push('Skriptfehler: ' + String(e)));
     page.on('response', r => {
       const u = new URL(r.url());
-      if (u.hostname === '127.0.0.1' && u.pathname.startsWith('/api/') && r.status() >= 400) problems.push(r.status() + ' ' + u.pathname);
+      // 0.6.283: Fehlertext mitschreiben (CI: seltenes 500 /api/portals beim Start, lokal nicht nachstellbar)
+      if (u.hostname === '127.0.0.1' && u.pathname.startsWith('/api/') && r.status() >= 400) {
+        const i = problems.push(r.status() + ' ' + u.pathname) - 1;
+        r.text().then(t => { problems[i] += ' – ' + String(t).slice(0, 300); }).catch(() => {});
+      }
     });
     page.on('dialog', d => d.dismiss());
     await page.goto(url);

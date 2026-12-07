@@ -562,6 +562,12 @@
       chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')+(v.runtime_off?' ⚠':'')).join('\n')+(hint?'\n⚠ '+hint:'')+'\nFassung auf der Titelseite wählen.';
       chip.setAttribute('aria-label',files.length+' Dateien dieses Films');
       art.append(chip);
+    } else if (offers.find(o=>o.source==='lokal')?.raw?.runtime_hint) {
+      // 0.6.280 (Mac-Befund 0.6.279 H1): auch eine einzelne Datei, deren Laufzeit nicht zur Kennung passt, zeigt ⚠ am Cover
+      const hint=offers.find(o=>o.source==='lokal').raw.runtime_hint;
+      const chip=el('span','⚠','atlas-uc-files atlas-uc-files-check');
+      chip.title='⚠ '+hint;chip.setAttribute('aria-label','Hinweis: '+hint);
+      art.append(chip);
     }
     const text=el('div',undefined,'atlas-uc-body');
     text.append(providerRow(offers));

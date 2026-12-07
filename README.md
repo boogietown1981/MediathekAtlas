@@ -1,6 +1,24 @@
-# MediathekAtlas · 0.6.278
+# MediathekAtlas · 0.6.284
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.284: Vorpremieren und genaue Zahl beim Zurücknehmen
+Folgen, die die Mediathek vor der Fernsehausstrahlung zeigt, bestätigt der fernsehserien.de-Testlauf jetzt auch – aber nur, wenn die Staffelzählung schon durch andere Folgen belegt ist und die Vorpremiere höchstens 60 Tage vor der Erstausstrahlung liegt. Die Rückfrage beim Zurücknehmen der TVDB/TMDB-Nachprüfung nennt jetzt die Zahl der Werke, die tatsächlich zurückgesetzt werden.
+
+## Neu in 0.6.283: Fortlaufende Folgennummern, Rücknahme
+Folgentitel mit fortlaufender Nummer wie „65. Lawinenhunde“ (= Staffel 5, Folge 13) werden jetzt erkannt. Steht eine Staffel/Folge in einer Liste mehrfach, gilt sie nicht als Beleg. Die Nachprüfung über TVDB/TMDB lässt sich wie der fernsehserien.de-Testlauf ausschalten und vollständig zurücknehmen.
+
+## Neu in 0.6.282: Mehr Folgen über TVDB und TMDB
+Serien, deren Folge bisher offen blieb, prüft MediathekAtlas jetzt auch gegen die Folgenliste von TVDB bzw. TMDB (mit hinterlegtem Schlüssel, einmal je Sendung und Monat, gedrosselt). Bestätigt wird nur bei eindeutigem Folgentitel und passender Laufzeit. Der Testlauf mit fernsehserien.de erkennt Titel wie „4. Die Kriegerin“ oder „Überleben · Krieg der Träume“, zeigt nur noch, was er selbst bestätigt hat, und fragt vor dem Zurücknehmen nach.
+
+## Neu in 0.6.281: Testlauf Folgen über fernsehserien.de
+Für Serien, deren Folgen die Datenbanken nicht zuordnen können, bestätigt MediathekAtlas Folgen jetzt testweise über den Episodenführer von fernsehserien.de: nur bei eindeutigem Folgentitel und passender Erstausstrahlung, höchstens 40 Sendungen am Tag, nur für die private Nutzung. Die Einstellungen zeigen, wie viele Folgen der Testlauf bestätigt hat. Ein Knopf beendet ihn und nimmt alle so bestätigten Folgen zurück.
+
+## Neu in 0.6.280: YouTube-Sperre sichtbar, ehrlichere Hinweise
+Verlangt YouTube wiederholt eine Anmeldung („kein Bot“), pausieren die YouTube-Downloads 6, 12, dann 24 Stunden, auch über einen Neustart hinweg. MediathekAtlas holt einmal eine neuere yt-dlp-Version, und der Abo-Bereich zeigt, seit wann und bis wann pausiert wird. MediathekAtlas meldet sich weiterhin nicht bei YouTube an. Bei Filmen, die länger sind als der Film ihrer Kennung, nennt der Hinweis jetzt „andere Fassung (z. B. Extended)“, und eine einzelne Datei mit Hinweis trägt ⚠ am Cover. Serien mit TVDB- oder TMDB-Kennung ruhen nicht mehr ein Jahr, nur weil IMDb keine Folgen kennt. Meldungen des Spurenlaufs stehen auf Deutsch.
+
+## Neu in 0.6.279: Zweiteilige Filme, Laufzeit-Hinweis, ruhigere Folgensuche
+Lokale Filme in zwei Teilen (CD1/CD2, „Teil 1/2“) ohne Kennung stehen als eine Kachel mit Teilen, wenn Titel, Jahr und Ordner übereinstimmen. Passt die Laufzeit einer Datei deutlich nicht zum Film ihrer Kennung (z. B. 76 statt 103 min), zeigt die Titelseite den Hinweis „falsche NFO-Kennung? Bitte prüfen“ und der Film erscheint unter „NFO prüfen“ – geändert wird nichts. Die Folgensuche lässt Einträge ruhen, die sie nicht weiterbringen (Sendung erkannt, aber keine Folge in der Datenbank; Folgen passen nicht; Werk ohne Angebot). Die Diagnose enthält keine Dateinamen aus dem Spurenlauf mehr. YouTube-Fehler „HTTP 403“ erscheint auf Deutsch.
 
 ## Neu in 0.6.278: Aufgeräumt unter der Haube
 Keine sichtbaren Änderungen. Doppelter Fremdcode ist entfernt, die gemeinsamen Teile der Anbieter liegen an einer Stelle, und Untertitel- und Spurlisten aus dem Netz werden so vorsichtig gelesen wie NFO-Dateien.

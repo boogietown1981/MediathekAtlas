@@ -69,7 +69,7 @@ class TracksWithoutNames(unittest.TestCase):
         err = PermissionError(13, 'Permission denied', str(path.with_suffix('.nfo')))
         with mock.patch.object(lokal_tracks, '_write', side_effect=err):
             out, events = self.run_tracks(self.probe)
-        self.assertEqual((out['nfo_skipped'], out['last_error']), (1, 'NFO nicht beschreibbar: Permission denied'))
+        self.assertEqual((out['nfo_skipped'], out['last_error']), (1, 'NFO nicht beschreibbar: keine Berechtigung'))
         self.assertNoName(out, events)
 
     def test_ui_shows_no_file(self):

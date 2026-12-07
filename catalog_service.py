@@ -1,5 +1,5 @@
 """Interruptible catalogue refresh and rate-limited metadata queue."""
-import hashlib,json,random,time,threading,secrets,sqlite3
+import hashlib,json,random,re,time,threading,secrets,sqlite3
 from collections import deque
 from pathlib import Path
 import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts,version
@@ -1306,6 +1306,21 @@ class Service:
             else:self.repeat_checks+=1
             if from_template:self.template_hits+=1
             if outcome in self.quality_counts:self.quality_counts[outcome]+=1
+    QUIET_WINDOW=6*3600
+    def quiet_event(self,name,key,**fields):
+        """0.6.280 (Air-Langzeitdiagnose 0.6.278, P1: catalog_topic_majority_kept 7.733 gleiche Zeilen in 4,8 Tagen – DAS! Rote
+        Sofa, Terra X, Rockpalast): dasselbe Ereignis zum selben Schlüssel höchstens alle QUIET_WINDOW Sekunden, mit der Zahl
+        der dazwischen unterdrückten Wiederholungen (repeats)."""
+        seen=self.__dict__.setdefault('_quiet_seen',{})
+        now=time.monotonic();k=(name,)+tuple(str(x) for x in key)
+        last,repeats=seen.get(k,(None,0))
+        if last is not None and now-last<self.QUIET_WINDOW:
+            seen[k]=(last,repeats+1);return False
+        if len(seen)>5000:seen.clear()
+        seen[k]=(now,0)
+        diagnostics.event(name,**fields,**({'repeats':repeats} if repeats else {}))
+        return True
+
     def _count_episode_queue(self):
         try:
             with self.db() as c:
@@ -1317,6 +1332,8 @@ class Service:
                 # 0.6.88: why nothing is due (outcome of the resting entries, next due time, last archive recheck)
                 overview=catalog.episode_queue_overview(c) if total_ep and not due_ep else {'waiting':{},'next_due':None}
                 overview['archive_recheck']=catalog.get_state(c,'episode_archive_recheck',None)
+                overview['fs_trial']=catalog.fs_episode_trial(c)
+                overview['db_episodes']=catalog.db_episode_overview(c)
                 self.episode_queue_info=overview
             self.episode_last_count=(time.monotonic(),total_ep,due_ep)
         except sqlite3.OperationalError as e:
@@ -1347,6 +1364,8 @@ class Service:
         return {'episode_queue_total':ep_total,'episode_queue_due':ep_due,
                 'episode_queue_waiting':info.get('waiting') or {},'episode_queue_next_due':info.get('next_due'),
                 'episode_archive_recheck':info.get('archive_recheck'),
+                'fs_episode_trial':info.get('fs_trial'),
+                'db_episode_stats':{k:v for k,v in (info.get('db_episodes') or {}).items() if k in ('since','shows','checked','confirmed','by_provider','undone','works_now')} or None,
                 # 0.6.65: without the IMDb offline archive every episode claim can only be postponed (1 h)
                 'episode_imdb_ready':bool(archive and getattr(archive,'updated',None)),
                 'episode_workers_active':self.episode_active,
@@ -2051,8 +2070,8 @@ class Service:
                                 led=catalog.prefer_topic_majority(c,recognized,entry['source'])
                                 if led:
                                     recognized=led
-                                    diagnostics.event('catalog_topic_majority_kept',title=str(led.get('title') or '')[:90],
-                                                      reference_id=led.get('reference_id'))
+                                    self.quiet_event('catalog_topic_majority_kept',(led.get('title'),led.get('reference_id')),
+                                                     title=str(led.get('title') or '')[:90],reference_id=led.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)
@@ -2149,6 +2168,7 @@ class Service:
             self.ard_kids_hourly()
             self.fernsehserien_hourly()
             self.fs_episodes_hourly()
+            self.db_episodes_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2354,10 +2374,77 @@ class Service:
         if not force and time.monotonic()-getattr(self,'fs_ep_at',-1e9)<self.FS_EVERY:return None
         self.fs_ep_at=time.monotonic()
         config=self.settings() or {}
-        if config.get('fs_episodes',False) is not True or config.get('fernsehserien',True) is False:return None
+        # 0.6.281 (Björn 7.12. „ja ich stimme zu“): Testlauf an, solange „fs_episodes“ nicht ausdrücklich aus ist
+        if config.get('fs_episodes',True) is False or config.get('fernsehserien',True) is False:return None
         try:return self.backfill_fs_episodes(opener=opener,archive=archive)
         except Exception as e:
             diagnostics.error('fs_episodes_failed',e);return None
+
+    # 0.6.282: Folgenlisten von TVDB/TMDB über die Kennung für ruhende Folgen (catalog.db_episode_*). Einstellung „db_episodes“
+    # (Standard an), nur mit hinterlegtem Schlüssel und automatischem Abgleich; höchstens DB_SHOWS Sendungen je Stunde.
+    DB_SHOWS=12
+    def db_episodes_hourly(self,force=False,fetch=None,find=None,archive=None,now=None):
+        if not force and time.monotonic()-getattr(self,'db_ep_at',-1e9)<self.FS_EVERY:return None
+        self.db_ep_at=time.monotonic()
+        config=self.settings() or {}
+        if config.get('db_episodes',True) is False or config.get('auto_metadata',True) is False:return None
+        providers={p for p,k in (('TVDB','tvdb'),('TMDB','tmdb'),('IMDb Offline','tmdb')) if config.get(k)}
+        if not providers:return None
+        try:return self.backfill_db_episodes(config,providers,fetch,find,archive,now)
+        except Exception as e:
+            diagnostics.error('db_episodes_failed',e);return None
+
+    def backfill_db_episodes(self,config,providers,fetch=None,find=None,archive=None,now=None):
+        import imdb_archive
+        now=time.time() if now is None else now
+        today=time.strftime('%Y-%m-%d',time.localtime(now))
+        fetch=fetch or (lambda provider,ref:metadata.series_episode_list(provider,ref,config))
+        find=find or (lambda imdb:metadata.tmdb_tv_for_imdb(imdb,config))
+        with self.db() as c:
+            used=(catalog.get_state(c,'db_episode_day',{}) or {}).get(today,0)
+            left=catalog.DB_EPISODE_SHOWS_PER_DAY-int(used)
+            todo=catalog.db_episode_candidates(c,min(left,self.DB_SHOWS),providers,now) if left>0 else []
+        if not todo:return None
+        archive=archive if archive is not None else imdb_archive.ACTIVE
+        out={'shows':0,'confirmed':0,'checked':0};stopped='';started=time.monotonic()
+        for cand in todo:
+            if self.stop.is_set():break
+            provider=cand['provider']
+            try:
+                if provider=='IMDb Offline':
+                    list_ref=find(cand['ref'])
+                    episodes,complete=fetch('TMDB',list_ref) if list_ref else ([],False)
+                else:
+                    list_ref=cand['ref'];episodes,complete=fetch(provider,list_ref)
+            except Exception as e:
+                # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
+                stopped=core.safe_error(e)[:120];break
+            with self.db() as c:
+                counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive)
+                day=catalog.get_state(c,'db_episode_day',{}) or {}
+                catalog.set_state(c,'db_episode_day',{today:int(day.get(today,0))+1})
+            out['shows']+=1
+            for k,v in counts.items():out[k]=out.get(k,0)+v
+        diagnostics.event('db_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],stopped=stopped,
+                          reasons={k:v for k,v in out.items() if k not in ('shows','confirmed','checked')},
+                          seconds=round(time.monotonic()-started,1))
+        if out['confirmed']:self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        if stopped:out['stopped']=stopped
+        return out
+
+    def db_episodes_undo(self):
+        """0.6.283: über TVDB/TMDB-Folgenlisten bestätigte Folgen zurücknehmen (Einstellung schaltet der Aufrufer aus)."""
+        with self.db() as c:n=catalog.db_episode_undo(c)
+        diagnostics.event('db_episodes_undone',works=n)
+        self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        return n
+
+    def fs_episodes_undo(self):
+        """0.6.281: Testlauf zurücknehmen (Einstellung schaltet der Aufrufer aus). Returns Anzahl zurückgenommener Folgen."""
+        with self.db() as c:n=catalog.fs_episode_undo(c)
+        diagnostics.event('fs_episodes_undone',works=n)
+        self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        return n
 
     def backfill_fs_episodes(self,opener=None,archive=None,now=None):
         """Returns {'shows','confirmed',…} oder None (Tagesgrenze erreicht/nichts zu tun). Keine Datenbankverbindung während der Abrufe."""
@@ -2384,6 +2471,10 @@ class Service:
                 counts=catalog.fs_episode_apply(c,cand,path,episodes,why if not ok else ('' if episodes else 'kein Episodenführer'),now,archive)
                 day=catalog.get_state(c,'fs_episode_day',{}) or {}
                 catalog.set_state(c,'fs_episode_day',{today:int(day.get(today,0))+1})
+                # Sendungen ohne verwertbaren Episodenführer zählen mit Grund (Messung des Testlaufs)
+                # 0.6.282 (BEFUND-06281 H4): nur die Art des Grundes, ohne den Sendungsnamen dahinter („anderer Name: …“)
+                missing={} if episodes else {('Sendung: '+(re.split(r'[:(]|\d',str(why),maxsplit=1)[0].strip() if not ok else 'kein Episodenführer'))[:60]:1}
+                catalog.fs_episode_trial_add(c,dict(counts,shows=1,**missing),now)
             out['shows']+=1
             for k,v in counts.items():out[k]=out.get(k,0)+v
         diagnostics.event('fs_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],paused=paused[:120],

@@ -342,21 +342,96 @@ def _day(text):
 ALIGN_MIN = 3
 REPEAT_REASON = 'Wiederholung, Folgentitel eindeutig, Staffelzählung bestätigt'
 FIRST_REASON = 'Folgentitel und Erstausstrahlung eindeutig'
-CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON)
+# 0.6.284 (BEFUND-06283 H2: „Angebot vor der Erstausstrahlung“ 5 → 95 – Mediatheken stellen Folgen oft vor der Fernsehausstrahlung
+# ein): eine Vorpremiere gilt nur mit demselben zweiten Beleg wie eine Wiederholung (Staffelzählung bestätigt) und höchstens
+# PREVIEW_DAYS Tage vor der Erstausstrahlung laut Führer; sonst bleibt sie offen.
+PREVIEW_DAYS = 60
+PREVIEW_REASON = 'Vorpremiere, Folgentitel eindeutig, Staffelzählung bestätigt'
+CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON, PREVIEW_REASON)
+
+
+# 0.6.282 (BEFUND-06281 H1: „4. Die Kriegerin“ gegen „Die Kriegerin“ S1E4, „Überleben · Krieg der Träume“ gegen „Überleben“,
+# „(Hörfassung)“): Schreibweisen des Angebots, die der Führer nicht kennt. Nur wenn der genaue Titel fehlt, und eine vorangestellte
+# Nummer muss dann zur Folgennummer passen.
+LEAD_NUMBER = re.compile(r'^\s*(\d{1,3})\.\s+(?=\S)')
+DOT_SUFFIX = re.compile(r'\s+·\s+[^·]+$')
+VERSION_SUFFIX = re.compile(r'(?i)\s*[\(\[](?:hörfassung|audiodeskription|mit audiodeskription|gebärdensprache|mit gebärdensprache|'
+                            r'in gebärdensprache|originalfassung|original mit untertiteln|omu|ov|untertitel\w*|mit untertiteln|'
+                            r'klare sprache|einfache sprache)[\)\]]?\s*$')   # metadata.episode_title kürzt die schließende Klammer
+
+
+def title_variants(text):
+    """[(Titel, Nummer oder None)] – Schreibweisen ohne Nummer-Vorsatz, „ · Reihe“ und Fassungszusatz, ohne den Titel selbst."""
+    text = str(text or '').strip()
+    out = []
+    number = None
+    m = LEAD_NUMBER.match(text)
+    if m:
+        number = int(m.group(1))
+    for t in (text, VERSION_SUFFIX.sub('', text)):
+        for u in (t, DOT_SUFFIX.sub('', t)):
+            v = LEAD_NUMBER.sub('', u) if number is not None else u
+            for w in (u, v):
+                w = w.strip()
+                if w and w != text and w not in [x for x, _ in out]:
+                    out.append((w, number if w is v.strip() and number is not None else None))
+    return out
 
 
 def title_hit(episodes, offer_title, show_title):
     """(Folge, Grund) nur über den Folgentitel (eindeutig im Führer), ohne Datum."""
     import metadata
-    key = episode_key(metadata.episode_title(str(offer_title or ''), str(show_title or '')))
+    own = metadata.episode_title(str(offer_title or ''), str(show_title or ''))
+    key = episode_key(own)
     if len(key) < MIN_KEY or key.replace(' ', '').isdigit() or key == episode_key(show_title):
         return None, 'kein eigener Folgentitel'
     hits = [e for e in episodes or [] if episode_key(e.get('title')) == key]
     if not hits:
+        for variant, number in title_variants(own):
+            vkey = episode_key(variant)
+            if len(vkey) < MIN_KEY or vkey.replace(' ', '').isdigit() or vkey == episode_key(show_title):
+                continue
+            found = [e for e in episodes or [] if episode_key(e.get('title')) == vkey]
+            if not found:
+                continue
+            if len(found) > 1:
+                return None, 'Titel mehrdeutig'
+            # 0.6.283 (BEFUND-06282 N1: „65. Lawinenhunde“ = S5E13 – der Vorsatz ist oft die fortlaufende Folgennummer; 598 von
+            # 700 Ablehnungen passten genau zur Position im Führer, Das Dschungelbuch 0/101 zu Recht abgelehnt)
+            if number is not None and found[0].get('episode') is not None and int(found[0]['episode']) != number \
+               and running_number(episodes, found[0]) != number:
+                return None, 'Nummer im Titel weicht ab'
+            return _unique_number(episodes, found[0])
         return None, 'Titel nicht im Episodenführer'
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
-    return hits[0], ''
+    return _unique_number(episodes, hits[0])
+
+
+def running_number(episodes, e):
+    """Fortlaufende Nummer der Folge im Führer (Staffel ≥ 1, nach Staffel und Folge, jede Nummer einmal), sonst None."""
+    try:
+        key = (int(e['season']), int(e['episode']))
+    except (TypeError, ValueError, KeyError):
+        return None
+    numbers = set()
+    for x in episodes or []:
+        try:
+            s, n = int(x.get('season')), int(x.get('episode'))
+        except (TypeError, ValueError):
+            continue
+        if s >= 1 and n >= 1:
+            numbers.add((s, n))
+    ordered = sorted(numbers)
+    return ordered.index(key) + 1 if key in numbers and key[0] >= 1 else None
+
+
+def _unique_number(episodes, e):
+    """0.6.283 (BEFUND-06282 N2: PUR+ S9E35 dreimal in der TVDB-Liste): eine mehrfach vergebene Staffel/Nummer belegt nichts."""
+    if e.get('season') is None or not e.get('episode'):
+        return e, ''
+    same = sum(1 for x in episodes or [] if x.get('season') == e['season'] and x.get('episode') == e['episode'])
+    return (None, 'Nummer mehrfach vergeben') if same > 1 else (e, '')
 
 
 def season_alignment(episodes, confirmed, show_title):
@@ -389,6 +464,8 @@ def confirm_episode(episodes, offer_title, show_title, offer_day, tolerance=DATE
     if e.get('season') is None or not e.get('episode'):
         return None, 'ohne Staffel/Folgennummer'
     if (first - offer_day).days > tolerance:
+        if (first - offer_day).days <= PREVIEW_DAYS and int(e['season']) in set(aligned or ()):
+            return e, PREVIEW_REASON
         return None, 'Angebot vor der Erstausstrahlung'
     if abs((offer_day - first).days) > tolerance:
         if int(e['season']) in set(aligned or ()):
