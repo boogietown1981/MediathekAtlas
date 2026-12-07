@@ -1,3 +1,11 @@
+## 0.6.280 – Mac-Hinweise 0.6.279 (H1–H3), Air-Langzeitdiagnose 0.6.278 (Y2, P1); auf 0.6.279
+- H1: lokal.reference_runtime_hints – längere Datei „andere Fassung (z. B. Extended) oder falsche NFO-Kennung?“, kürzere „falsche NFO-Kennung oder gekürzte Fassung?“; Einzeldatei mit Hinweis zeigt ⚠ am Cover (unified_catalog.js).
+- H2: catalog.episode_rest – „IMDb ohne Folgen“ nur bei IMDb-Kennung Ruhegrund 'sendung_only'; TVDB/TMDB nach 3 Versuchen 'episodes_mismatch'. Einmalig heal_sendung_only_v06280 holt ruhende TVDB/TMDB-Einträge zurück (über 6 h verteilt).
+- H3: lokal_tracks._hint – Systemmeldungen deutsch („Datei nicht gefunden“, „keine Berechtigung“ …).
+- Y2: youtube_downloads.bot_failure/bot_restore/bot_ok – ab 3 Bot-Prüfungen in 24 h Pause für alle YouTube-Downloads 6/12/24 h, gespeichert in tools/youtube-bot.json (übersteht Neustart), je Stufe einmal yt-dlp erneuern, Abo-Hinweis mit seit/bis; Ereignis youtube_bot_pause. Keine Anmeldung, keine Cookies.
+- P1: catalog_service.quiet_event – catalog_topic_majority_kept höchstens alle 6 h je Sendung, mit repeats.
+- Tests: tests/test_v06280.py, test_v06280_y2.py; test_v06279 (TMDB-Fall), test_v06279_privacy (deutscher Text).
+
 ## 0.6.279 – Folgen-Warteschlange, Diagnose-Befunde Pro 0.6.266 und Air 0.6.278, Code-Review D2/S3/F8; auf 0.6.278
 - Folgen-Warteschlange: Ruhezustände catalog.episode_rest – 'sendung_only' (365 Tage; Senderkennung oder IMDb ohne Folgen nach 3 Versuchen, neue Folgen erben bei ≥3 ruhenden Geschwistern) und 'episodes_mismatch' (90 Tage); nicht mehr in der wöchentlichen Archiv-Neuprüfung. N2 (Pro 0.6.266): fällige Einträge ohne aktives Angebot ruhen als 'no_offer' und werden mit dem Angebot wieder fällig (Import, ingest).
 - fernsehserien.de-Folgen (fs_episodes, standardmäßig AUS bis Björns Ja): Folgentitel eindeutig + Erstausstrahlung ±1 Tag + Staffel/Nummer; Wiederholungen nur, wenn ≥3 anderweitig bestätigte Folgen der Staffel mit dem Führer übereinstimmen; 40 Sendungen/Tag.

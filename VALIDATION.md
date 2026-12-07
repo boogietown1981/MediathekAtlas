@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.280 – H1–H3, Y2, P1 (7. Dezember 2026)
+- Cloud: test_v06280 (Langfassung/Kürzung im Text, ⚠ am Cover, TVDB nicht sendung_only, einmalige Rückholung, deutsche Systemmeldungen), test_v06280_y2 (Schwelle, Stufen 6/12 h, Ablauf 24 h, Neustart, Zurücksetzen, Protokoll-Verdichtung), volle Suite, Node-Tests, Klicktests.
+- Mac: Kachel/Titelseite „Die zwei Türme“ (Text „andere Fassung“, ⚠ am Cover); Folgen-Warteschlange: „Die WG“ nach Update nicht mehr sendung_only (episode_queue_heal-Ereignis); Abo-Bereich bei YouTube-Sperre (seit/bis, tools/youtube-bot.json); Zahl der catalog_topic_majority_kept-Zeilen; Rückfall Kacheln/Doppel wie 0.6.279.
+
 ## 0.6.279 – Folgen-Warteschlange, Diagnose-Befunde, Teile ohne Kennung (3. Dezember 2026)
 - Cloud: test_v06279 (Ruhezustände, no_offer: Parken/Rückkehr/Import/ingest, bind, token_ok), test_v06279_fs (Regel, Wiederholung mit Staffelbeleg, Versatz Bergdoktor, Ablauf, Tagesgrenze), test_v06279_privacy (keine Dateinamen in Zustand/Ereignis), test_v06279_lokal (CD1/CD2 ohne Kennung, Laufzeit gegen Kennung, YouTube 403), volle Suite, Node-Tests, Klicktests.
 - Mac: Diagnose nach dem Update – Folgen-Warteschlange total − waiting ≈ 0 nach dem Import, status.json ohne Dateinamen; probe_06279_lokal_doppel.py an Kopie (LD1 Firefox & Co. eine Kachel, LD3 Star Wars Ursache); Titelseite eines Films mit LD2-Hinweis (Susi und Strolch/101 Dalmatiner) ansehen, „NFO prüfen“; fs_episodes bleibt aus.

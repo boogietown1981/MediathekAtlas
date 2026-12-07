@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.279
+# MediathekAtlas · 0.6.280
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.280: YouTube-Sperre sichtbar, ehrlichere Hinweise
+Verlangt YouTube wiederholt eine Anmeldung („kein Bot“), pausieren die YouTube-Downloads 6, 12, dann 24 Stunden, auch über einen Neustart hinweg. MediathekAtlas holt einmal eine neuere yt-dlp-Version, und der Abo-Bereich zeigt, seit wann und bis wann pausiert wird. MediathekAtlas meldet sich weiterhin nicht bei YouTube an. Bei Filmen, die länger sind als der Film ihrer Kennung, nennt der Hinweis jetzt „andere Fassung (z. B. Extended)“, und eine einzelne Datei mit Hinweis trägt ⚠ am Cover. Serien mit TVDB- oder TMDB-Kennung ruhen nicht mehr ein Jahr, nur weil IMDb keine Folgen kennt. Meldungen des Spurenlaufs stehen auf Deutsch.
 
 ## Neu in 0.6.279: Zweiteilige Filme, Laufzeit-Hinweis, ruhigere Folgensuche
 Lokale Filme in zwei Teilen (CD1/CD2, „Teil 1/2“) ohne Kennung stehen als eine Kachel mit Teilen, wenn Titel, Jahr und Ordner übereinstimmen. Passt die Laufzeit einer Datei deutlich nicht zum Film ihrer Kennung (z. B. 76 statt 103 min), zeigt die Titelseite den Hinweis „falsche NFO-Kennung? Bitte prüfen“ und der Film erscheint unter „NFO prüfen“ – geändert wird nichts. Die Folgensuche lässt Einträge ruhen, die sie nicht weiterbringen (Sendung erkannt, aber keine Folge in der Datenbank; Folgen passen nicht; Werk ohne Angebot). Die Diagnose enthält keine Dateinamen aus dem Spurenlauf mehr. YouTube-Fehler „HTTP 403“ erscheint auf Deutsch.
