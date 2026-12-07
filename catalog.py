@@ -6458,6 +6458,8 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
         if e is not None:
             reason=_fs_episode_conflict(c,wid,m,e,archive) or reason
             if reason not in fs.CONFIRM_REASONS:e=None
+        if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
+            e,reason=None,MIXED_OFFERS_REASON
         counts[reason]=counts.get(reason,0)+1
         if e is None:continue
         # 0.6.281 (Testlauf, Björn 7.12.): vorheriger Stand bleibt am Werk, damit der Testlauf zurückgenommen werden kann
@@ -6637,6 +6639,8 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
         if e is not None:
             why=_fs_episode_conflict(c,wid,m,e,archive) or ''
             if why:e=None
+        if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
+            e,why=None,MIXED_OFFERS_REASON
         if e is None:
             counts[why or 'ohne Treffer']=counts.get(why or 'ohne Treffer',0)+1;continue
         before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
@@ -6667,6 +6671,23 @@ def fs_episode_aligned(c,cand,episodes):
         except (TypeError,ValueError):continue
         confirmed.setdefault((m.get('provider'),str(m.get('reference_id'))),[]).append(item)
     return {k:fs.aligned_seasons(fs.season_alignment(episodes,v,cand['title'])) for k,v in confirmed.items()}
+
+MIXED_OFFERS_REASON='Angebote im Werk mit verschiedenen Folgentiteln'
+
+def _offers_disagree(c,wid,episodes,show_title,e):
+    """0.6.289 (BEFUND-06288 H1: ZDF.reportage – ein Werk mit vier Reportagen wurde über das beste Angebot als S17E12 bestätigt und
+    nahm die drei anderen mit): bestätigt wird nur, wenn kein weiteres aktives Angebot des Werks einen anderen Folgentitel trägt.
+    Ein Angebot ohne eigenen Folgentitel zählt nicht dagegen. Nichts wird abgetrennt; das Werk bleibt offen."""
+    import fernsehserien as fs
+    want=(int(e['season']),int(e['episode']))
+    for (payload,) in c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1',(wid,)):
+        try:title=json.loads(payload or '{}').get('title')
+        except ValueError:continue
+        hit,why=fs.title_hit(episodes,title,show_title)
+        if hit is None and why=='kein eigener Folgentitel':continue
+        if hit is None or hit.get('season') is None or not hit.get('episode') or (int(hit['season']),int(hit['episode']))!=want:
+            return True
+    return False
 
 def _same_episode_title(held,key,e):
     """0.6.288 (Probe 06288: 168 von 179 „andere Folge unter dieser Nummer“ waren dieselbe Folge – PUR+/SingAlarm/Y-Kollektiv als

@@ -1,3 +1,7 @@
+## 0.6.289 – BEFUND-06288 H1; auf 0.6.288
+- catalog._offers_disagree (db_episode_apply und fs_episode_apply): bestätigt wird nur, wenn kein weiteres aktives Angebot des Werks einen anderen Folgentitel trägt (fs.title_hit auf jedes Angebot: gleiche Staffel/Folge oder „kein eigener Folgentitel“); sonst Grund MIXED_OFFERS_REASON „Angebote im Werk mit verschiedenen Folgentiteln“, Werk bleibt offen. Mac 0.6.288: ZDF.reportage (vier Reportagen in einem Werk als S17E12), Terra X Lesch & Co 2021/30 und 2021/24. Kein Abtrennen, kein Reparaturlauf; schon bestätigte Werke bleiben unverändert.
+- Tests: tests/test_v06289.py.
+
 ## 0.6.288 – Probe 06288 (Konflikte); auf 0.6.287
 - catalog._same_episode_title (in _fs_episode_conflict): das Werk, das Staffel/Folge schon hält, gilt als dieselbe Folge, wenn sein Folgentitel oder eine Schreibweise ohne Fassungszusatz/„N. “-Vorsatz (Nummer = Folgennummer)/„ · Reihe“ (fs.title_variants) den Listentitel ergibt. Mac-Probe: 168 von 179 Konflikten (PUR+ 84, Arthur 76, SingAlarm 5, Y-Kollektiv 3); bleiben Konflikt: andere Sprache (Simon 1), andere Titel (Terra X Lesch & Co 6, In aller Freundschaft 4). Gilt für TVDB/TMDB und fernsehserien.de.
 - Tests: tests/test_v06288.py.

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.288
+# MediathekAtlas · 0.6.289
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.289: Keine Bestätigung bei gemischten Angeboten
+Steckt in einem Eintrag mehr als eine Folge (verschiedene Folgentitel in den Angeboten), bestätigt die Nachprüfung über TVDB/TMDB oder fernsehserien.de keine Folgennummer mehr, sondern lässt den Eintrag offen.
 
 ## Neu in 0.6.288: Fassungen derselben Folge
 Hat eine Folge schon eine Fassung mit Gebärdensprache oder Audiodeskription oder eine Schreibweise mit vorangestellter Folgennummer, gilt die normale Fassung nicht mehr als „andere Folge unter dieser Nummer“, sondern kommt als weitere Fassung dazu.

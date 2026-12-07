@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.289 – gemischte Angebote (8. Dezember 2026)
+- Cloud: test_v06289 (fremder Titel/andere Folge blockt, Fassung und Angebot ohne Folgentitel nicht), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06288_konflikte.py mit Checkout 0.6.289 an Kopie (--imdb) – bestätigt gegen 5.772 (0.6.288), Zahl „Angebote im Werk mit verschiedenen Folgentiteln“ und Beispiele (ZDF.reportage, Terra X Lesch & Co sollen dazugehören, keine echten Fassungen).
+
 ## 0.6.288 – Fassungen derselben Folge (7. Dezember 2026)
 - Cloud: test_v06288 (Fassung, Vorsatz, andere Sprache/Titel/Nummer bleiben Konflikt; DB-Lauf), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06288_konflikte.py mit Checkout 0.6.288 an Kopie (--imdb, --beispiele 200) – „andere Folge unter dieser Nummer“ 179 → ~11 (Simon, Terra X Lesch & Co, In aller Freundschaft), neue Bestätigungen zusammengeführt mit dem Halter (eine Kachel/Folge, Fassungen als Angebote).
