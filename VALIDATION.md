@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.285 – LD1b, N2b (7. Dezember 2026)
+- Cloud: test_v06285 (ein Teil mit Kennung: CD1/CD2 eine Kachel in beiden Richtungen; anderes Jahr/Titel/Ordner, zweite Kennung im Ordner, Datei ohne Teilnummer bleiben getrennt; Übersicht bei 1 fälligen Eintrag), test_v06279_lokal, test_v06261, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): werkzeuge/probe_06279_lokal_doppel.py mit Checkout 0.6.285 an Kopie (Air-Stand, Wörter „firefox rookie“, dann ohne Wörter) – Kachelzahl gegen 0.6.284, keine neue Zusammenlegung verschiedener Filme; Diagnose-Export zeigt episode_queue_waiting.
+
 ## 0.6.284 – BEFUND-06283 H1/H2 (7. Dezember 2026)
 - Cloud: test_v06284 (Vorpremiere nur mit bestätigter Staffel und ≤ 60 Tage, Grenze, versetzte Staffel bleibt offen; Testlauf zählt Vorpremieren; works_now = zurückzunehmende Werke, auch nach Mehrfachzählung; scan_progress), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac: Kopie mit fs-Lauf – neue Vorpremieren-Bestätigungen (Grund „Vorpremiere …“) einzeln gegenlesen, „Angebot vor der Erstausstrahlung“ gegen 95 (0.6.283); Rückfrage db-Rücknahme nennt dieselbe Zahl wie „undone“.

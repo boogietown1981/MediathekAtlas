@@ -1,3 +1,8 @@
+## 0.6.285 – Air-Diagnose 0.6.279 abends (LD1b, N2b); auf 0.6.284
+- LD1b: lokal._join_unkeyed_parts (in group_parts) – Teile ohne Kennung mit ausdrücklicher Teilnummer schließen sich der einzigen Kennung im Ordner an, wenn alle Teile (auch die mit Kennung) eine Teilnummer tragen und Titel + Jahr (±1) gleich sind (Firefox, Rookie: ein Teil bekam nachträglich eine Kennung). Nur Anzeige, keine Kennung/NFO geändert.
+- N2b: CatalogService._count_episode_queue – Ruhegrund-Übersicht (episode_queue_waiting/next_due) auch bei bis zu EPISODE_OVERVIEW_DUE_MAX = 20 fälligen Einträgen (Archiv-Nachprüfung macht laufend einzelne fällig; Air: dauerhaft 1). Hinweis-Chip „Folgensuche ruht“ unverändert nur bei 0 fälligen.
+- Tests: tests/test_v06285.py.
+
 ## 0.6.284 – BEFUND-06283 H1/H2; auf 0.6.283
 - H1: catalog.db_episode_overview – Zähler plus works_now (Werke mit db_before, genau die, die db_episode_undo zurücksetzt); scan_progress db_episode_stats.works_now; Rückfrage und Einstellungszeile nennen Werke statt Bestätigungen (Mac 0.6.283: 2.436 Bestätigungen, 2.046 Werke).
 - H2: fernsehserien.confirm_episode – Angebot vor der Erstausstrahlung gilt als Vorpremiere (PREVIEW_REASON), wenn die Staffelzählung bestätigt ist (aligned, wie bei Wiederholungen) und es höchstens PREVIEW_DAYS = 60 Tage vorher liegt; sonst weiter „Angebot vor der Erstausstrahlung“. Quelle am Werk FS_EPISODE_PREVIEW_SOURCE, Testlauf zählt „preview“, Anzeige „davon … Vorpremieren“. TVDB/TMDB-Lauf unverändert (prüft kein Datum).

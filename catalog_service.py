@@ -1321,6 +1321,8 @@ class Service:
         diagnostics.event(name,**fields,**({'repeats':repeats} if repeats else {}))
         return True
 
+    EPISODE_OVERVIEW_DUE_MAX=20
+
     def _count_episode_queue(self):
         try:
             with self.db() as c:
@@ -1330,7 +1332,9 @@ class Service:
                 due_ep=c.execute('''SELECT COUNT(*) FROM episode_queue q WHERE q.next_try<=?
                     AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=q.work_id AND o.active=1)''',(time.time(),)).fetchone()[0]
                 # 0.6.88: why nothing is due (outcome of the resting entries, next due time, last archive recheck)
-                overview=catalog.episode_queue_overview(c) if total_ep and not due_ep else {'waiting':{},'next_due':None}
+                # 0.6.285 (Air-Diagnose 7.12. abends, N2b: die Archiv-Nachprüfung macht laufend einzelne Einträge fällig, „fällig“ stand
+                # dauernd auf 1 und die Ruhegründe fehlten in der Diagnose): Übersicht auch bei wenigen fälligen Einträgen
+                overview=catalog.episode_queue_overview(c) if total_ep and due_ep<=self.EPISODE_OVERVIEW_DUE_MAX else {'waiting':{},'next_due':None}
                 overview['archive_recheck']=catalog.get_state(c,'episode_archive_recheck',None)
                 overview['fs_trial']=catalog.fs_episode_trial(c)
                 overview['db_episodes']=catalog.db_episode_overview(c)
