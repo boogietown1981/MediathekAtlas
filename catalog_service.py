@@ -1,5 +1,5 @@
 """Interruptible catalogue refresh and rate-limited metadata queue."""
-import hashlib,json,random,time,threading,secrets,sqlite3
+import hashlib,json,random,re,time,threading,secrets,sqlite3
 from collections import deque
 from pathlib import Path
 import core,catalog,filmlist,diagnostics,metadata,broadcaster,meshjournal,meshpeer,task_control,archive_receipts,version
@@ -1333,6 +1333,7 @@ class Service:
                 overview=catalog.episode_queue_overview(c) if total_ep and not due_ep else {'waiting':{},'next_due':None}
                 overview['archive_recheck']=catalog.get_state(c,'episode_archive_recheck',None)
                 overview['fs_trial']=catalog.fs_episode_trial(c)
+                overview['db_episodes']=catalog.get_state(c,'db_episode_stats',None)
                 self.episode_queue_info=overview
             self.episode_last_count=(time.monotonic(),total_ep,due_ep)
         except sqlite3.OperationalError as e:
@@ -1364,6 +1365,7 @@ class Service:
                 'episode_queue_waiting':info.get('waiting') or {},'episode_queue_next_due':info.get('next_due'),
                 'episode_archive_recheck':info.get('archive_recheck'),
                 'fs_episode_trial':info.get('fs_trial'),
+                'db_episode_stats':{k:v for k,v in (info.get('db_episodes') or {}).items() if k in ('since','shows','checked','confirmed','by_provider')} or None,
                 # 0.6.65: without the IMDb offline archive every episode claim can only be postponed (1 h)
                 'episode_imdb_ready':bool(archive and getattr(archive,'updated',None)),
                 'episode_workers_active':self.episode_active,
@@ -2166,6 +2168,7 @@ class Service:
             self.ard_kids_hourly()
             self.fernsehserien_hourly()
             self.fs_episodes_hourly()
+            self.db_episodes_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2377,6 +2380,58 @@ class Service:
         except Exception as e:
             diagnostics.error('fs_episodes_failed',e);return None
 
+    # 0.6.282: Folgenlisten von TVDB/TMDB über die Kennung für ruhende Folgen (catalog.db_episode_*). Einstellung „db_episodes“
+    # (Standard an), nur mit hinterlegtem Schlüssel und automatischem Abgleich; höchstens DB_SHOWS Sendungen je Stunde.
+    DB_SHOWS=12
+    def db_episodes_hourly(self,force=False,fetch=None,find=None,archive=None,now=None):
+        if not force and time.monotonic()-getattr(self,'db_ep_at',-1e9)<self.FS_EVERY:return None
+        self.db_ep_at=time.monotonic()
+        config=self.settings() or {}
+        if config.get('db_episodes',True) is False or config.get('auto_metadata',True) is False:return None
+        providers={p for p,k in (('TVDB','tvdb'),('TMDB','tmdb'),('IMDb Offline','tmdb')) if config.get(k)}
+        if not providers:return None
+        try:return self.backfill_db_episodes(config,providers,fetch,find,archive,now)
+        except Exception as e:
+            diagnostics.error('db_episodes_failed',e);return None
+
+    def backfill_db_episodes(self,config,providers,fetch=None,find=None,archive=None,now=None):
+        import imdb_archive
+        now=time.time() if now is None else now
+        today=time.strftime('%Y-%m-%d',time.localtime(now))
+        fetch=fetch or (lambda provider,ref:metadata.series_episode_list(provider,ref,config))
+        find=find or (lambda imdb:metadata.tmdb_tv_for_imdb(imdb,config))
+        with self.db() as c:
+            used=(catalog.get_state(c,'db_episode_day',{}) or {}).get(today,0)
+            left=catalog.DB_EPISODE_SHOWS_PER_DAY-int(used)
+            todo=catalog.db_episode_candidates(c,min(left,self.DB_SHOWS),providers,now) if left>0 else []
+        if not todo:return None
+        archive=archive if archive is not None else imdb_archive.ACTIVE
+        out={'shows':0,'confirmed':0,'checked':0};stopped='';started=time.monotonic()
+        for cand in todo:
+            if self.stop.is_set():break
+            provider=cand['provider']
+            try:
+                if provider=='IMDb Offline':
+                    list_ref=find(cand['ref'])
+                    episodes,complete=fetch('TMDB',list_ref) if list_ref else ([],False)
+                else:
+                    list_ref=cand['ref'];episodes,complete=fetch(provider,list_ref)
+            except Exception as e:
+                # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
+                stopped=core.safe_error(e)[:120];break
+            with self.db() as c:
+                counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive)
+                day=catalog.get_state(c,'db_episode_day',{}) or {}
+                catalog.set_state(c,'db_episode_day',{today:int(day.get(today,0))+1})
+            out['shows']+=1
+            for k,v in counts.items():out[k]=out.get(k,0)+v
+        diagnostics.event('db_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],stopped=stopped,
+                          reasons={k:v for k,v in out.items() if k not in ('shows','confirmed','checked')},
+                          seconds=round(time.monotonic()-started,1))
+        if out['confirmed']:self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        if stopped:out['stopped']=stopped
+        return out
+
     def fs_episodes_undo(self):
         """0.6.281: Testlauf zurücknehmen (Einstellung schaltet der Aufrufer aus). Returns Anzahl zurückgenommener Folgen."""
         with self.db() as c:n=catalog.fs_episode_undo(c)
@@ -2410,7 +2465,8 @@ class Service:
                 day=catalog.get_state(c,'fs_episode_day',{}) or {}
                 catalog.set_state(c,'fs_episode_day',{today:int(day.get(today,0))+1})
                 # Sendungen ohne verwertbaren Episodenführer zählen mit Grund (Messung des Testlaufs)
-                missing={} if episodes else {('Sendung: '+(why if not ok else 'kein Episodenführer'))[:60]:1}
+                # 0.6.282 (BEFUND-06281 H4): nur die Art des Grundes, ohne den Sendungsnamen dahinter („anderer Name: …“)
+                missing={} if episodes else {('Sendung: '+(re.split(r'[:(]|\d',str(why),maxsplit=1)[0].strip() if not ok else 'kein Episodenführer'))[:60]:1}
                 catalog.fs_episode_trial_add(c,dict(counts,shows=1,**missing),now)
             out['shows']+=1
             for k,v in counts.items():out[k]=out.get(k,0)+v

@@ -1,3 +1,11 @@
+## 0.6.282 – BEFUND-06281 H1–H4, Folgensuche über TVDB/TMDB-Folgenlisten (Björn 7.12., Probe 06281); auf 0.6.281
+- H1: fernsehserien.title_hit prüft, wenn der genaue Titel fehlt, Schreibweisen ohne „N. “-Vorsatz (Nummer muss zur Folgennummer passen), ohne „ · Reihe“ und ohne Fassungszusatz (Hörfassung, Audiodeskription, Gebärdensprache …); weiter nur eindeutig.
+- H2: Testlauf-Zeile zeigt Sendungen, verglichene/bestätigte Folgen und Werke mit fernsehserien.de-Folge statt „Folgen passen nicht vorher → jetzt“.
+- H3: „Testlauf beenden …“ fragt mit Zahl nach. H4: Gründe ohne Sendungsnamen/Sender/Jahr.
+- db_episodes (Standard an, Schalter unter Erkennung): catalog.db_episode_candidates/db_episode_apply, CatalogService.db_episodes_hourly – ruhende Folgen (TVDB/TMDB: unresolved, episodes_mismatch, no_imdb_episodes; IMDb: sendung_only, no_imdb_episodes) einer Sendung mit ≥3 Folgen; Folgenliste über die Kennung (metadata.series_episode_list; IMDb → TMDB find, metadata.tmdb_tv_for_imdb); Bestätigung nur bei eindeutigem eigenem Folgentitel (title_hit), Staffel/Nummer, Laufzeit ±max(5 min, 10 %), ohne andere Folge unter der Nummer bzw. andere IMDb-Folge; vollständige Liste Pflicht; 12 Sendungen/h, 200/Tag, Frist 30 Tage je Kennung; db_before bleibt am Werk; Stand db_episode_stats.
+- ARD/ZDF-Seiten in der Folgensuche unverändert (nur mit „Direkte Sendermetadaten“, Standard aus – Entscheidung bei Björn). Eine ARD-Sperre ohne Nummer im Titel wurde verworfen: ARD-Seiten nennen Nummern auch, wenn der Angebotstitel keine hat (test_v0530).
+- Vorschau werkzeuge/probe_06282_db_folgen.py (Kopie, Beispiele zum Gegenlesen). Tests: tests/test_v06282.py.
+
 ## 0.6.281 – fernsehserien.de-Folgen als Testlauf (Björn 7.12. „ja ich stimme zu“); auf 0.6.280
 - fs_episodes standardmäßig AN (server.settings, Schalter unter Einstellungen → Erkennung; „fernsehserien“ aus schaltet weiterhin alles ab). Regeln unverändert (0.6.279): Titel eindeutig + Erstausstrahlung ±1 Tag + Staffel/Nummer, Wiederholung nur mit Staffelbeleg, 40 Sendungen/Tag.
 - Messung: catalog.fs_episode_trial_add/fs_episode_trial – catalog_state „fs_episode_trial“ (seit, Sendungen, geprüft, bestätigt, Erst-/Wiederholungsregel, Gründe, „Folgen passen nicht“ vorher/jetzt, je Tag 30 Tage); nur Zahlen, keine Titel. Anzeige im Erkennungsstand (scan_progress fs_episode_trial) und unter Einstellungen.

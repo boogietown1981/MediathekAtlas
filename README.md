@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.281
+# MediathekAtlas · 0.6.282
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.282: Mehr Folgen über TVDB und TMDB
+Serien, deren Folge bisher offen blieb, prüft MediathekAtlas jetzt auch gegen die Folgenliste von TVDB bzw. TMDB (mit hinterlegtem Schlüssel, einmal je Sendung und Monat, gedrosselt). Bestätigt wird nur bei eindeutigem Folgentitel und passender Laufzeit. Der Testlauf mit fernsehserien.de erkennt Titel wie „4. Die Kriegerin“ oder „Überleben · Krieg der Träume“, zeigt nur noch, was er selbst bestätigt hat, und fragt vor dem Zurücknehmen nach.
 
 ## Neu in 0.6.281: Testlauf Folgen über fernsehserien.de
 Für Serien, deren Folgen die Datenbanken nicht zuordnen können, bestätigt MediathekAtlas Folgen jetzt testweise über den Episodenführer von fernsehserien.de: nur bei eindeutigem Folgentitel und passender Erstausstrahlung, höchstens 40 Sendungen am Tag, nur für die private Nutzung. Die Einstellungen zeigen, wie viele Folgen der Testlauf bestätigt hat. Ein Knopf beendet ihn und nimmt alle so bestätigten Folgen zurück.

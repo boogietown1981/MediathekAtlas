@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.282 – H1–H4, TVDB/TMDB-Folgenlisten (7. Dezember 2026)
+- Cloud: test_v06282 (Schreibweisen, Nummer-Abweichung, mehrdeutig; db_episodes: eindeutig/Laufzeit/kein eigener Titel/Konflikt/unvollständige Liste/Anbieterfehler/Schalter/Schlüssel/Tagesgrenze/Frist; Oberfläche; H4), volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06282_db_folgen.py an Kopie mit --imdb-Klon (Beispiele gegenlesen: Fehlzuordnungen?); Update beide Wege, Ereignis db_episodes je Stunde, Anzeige unter Einstellungen; fs-Testlauf mit H1 (Die Wilden Kerle), Rückfrage beim Beenden.
+
 ## 0.6.281 – fernsehserien.de-Folgen als Testlauf (7. Dezember 2026)
 - Cloud: test_v06281_fs_trial (Standard an, Hauptschalter, Messung ohne Titel, Sendung ohne Führer, fs_before + Rücknahme ohne erneuten Abruf), test_v06279_fs, volle Suite, Node-Tests, Klicktests.
 - Mac: nach Update an Kopie mit Netz – Ereignis fs_episodes je Stunde, Einstellungen zeigen Testlauf-Zeile, Stichprobe bestätigter Folgen gegen fernsehserien.de/Mediathek (Fehlzuordnungen?); Rücknahme-Knopf an Kopie (Zahl zurück = works_now); probe_06281_folgenquellen.py --netz an Kopie (TVDB/TMDB- und ARD/ZDF-Zugewinn).

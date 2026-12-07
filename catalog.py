@@ -6536,6 +6536,92 @@ def fs_episode_undo(c,now=None):
         set_state(c,'fs_episode_trial',trial)
     return undone
 
+# 0.6.282 (Björn 7.12. „ja ich stimme zu“ zu den Folgenquellen; Probe 06281: TVDB/TMDB über die Kennung 98/597, IMDb→TMDB find
+# 20/199, Laufzeit-Widerspruch 0): Die Folgensuche fragte TVDB/TMDB nur bei der ersten Erkennung. Jetzt holt ein gedrosselter
+# Lauf je Sendung einmal die Folgenliste über die Kennung und bestätigt ruhende Folgen nur bei eindeutigem eigenem Folgentitel
+# (fs.title_hit), bekannter Staffel/Nummer, passender Laufzeit und ohne andere Folge unter derselben Nummer.
+DB_EPISODE_OUTCOMES={'TVDB':('unresolved','episodes_mismatch','no_imdb_episodes'),
+                     'TMDB':('unresolved','episodes_mismatch','no_imdb_episodes'),
+                     'IMDb Offline':('sendung_only','no_imdb_episodes')}
+DB_EPISODE_MIN=3            # ruhende Folgen je Sendung
+DB_EPISODE_SHOWS_PER_DAY=200
+DB_EPISODE_RECHECK_DAYS=30
+DB_EPISODE_MATCH={'TVDB':'tvdb','TMDB':'tmdb','IMDb Offline':'tmdb_find'}
+DB_EPISODE_SOURCE={'tvdb':'TVDB-Folgenliste der Kennung: Folgentitel eindeutig, Laufzeit passt',
+                   'tmdb':'TMDB-Folgenliste der Kennung: Folgentitel eindeutig, Laufzeit passt',
+                   'tmdb_find':'TMDB-Folgenliste (über die IMDb-Kennung gefunden): Folgentitel eindeutig, Laufzeit passt'}
+
+def db_episode_candidates(c,limit,providers,now=None):
+    """Sendungen (Kennung) mit ≥ DB_EPISODE_MIN ruhenden Folgen, deren Anbieter einen Schlüssel hat; größte zuerst, ohne die in
+    DB_EPISODE_RECHECK_DAYS geprüften (catalog_state db_episode_checked). [{show_key,title,provider,ref,n}]. Nur lesen."""
+    now=time.time() if now is None else now
+    checked=get_state(c,'db_episode_checked',{}) or {}
+    out=[]
+    for provider in [p for p in DB_EPISODE_OUTCOMES if p in providers]:
+        outcomes=DB_EPISODE_OUTCOMES[provider]
+        rows=c.execute("""SELECT w.show_key,MAX(w.title),CAST(json_extract(w.meta,'$.reference_id') AS TEXT) r,COUNT(*) n
+            FROM episode_queue q JOIN works w ON w.id=q.work_id
+            WHERE q.last_outcome IN (%s) AND w.kind='series' AND w.state='identified' AND COALESCE(w.show_key,'')!=''
+              AND json_valid(w.meta) AND json_extract(w.meta,'$.provider')=?
+            GROUP BY w.show_key,r HAVING COUNT(*)>=? AND COALESCE(r,'')!='' ORDER BY n DESC LIMIT 2000"""%','.join('?'*len(outcomes)),
+            (*outcomes,provider,DB_EPISODE_MIN)).fetchall()
+        for show,title,ref,n in rows:
+            seen=checked.get(provider+':'+ref)
+            if seen and now-float(seen[0])<DB_EPISODE_RECHECK_DAYS*86400:continue
+            out.append({'show_key':show,'title':title,'provider':provider,'ref':ref,'n':n})
+    out.sort(key=lambda x:-x['n'])
+    return out[:limit]
+
+def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None):
+    """Ruhende Folgen einer Sendung über die Folgenliste ihrer Kennung bestätigen. Returns {'confirmed','checked',Grund: Zahl}."""
+    import metadata
+    import fernsehserien as fs
+    now=time.time() if now is None else now
+    key=cand['provider']+':'+cand['ref']
+    checked=get_state(c,'db_episode_checked',{}) or {}
+    checked[key]=[now,'ok' if episodes and complete else ('unvollständig' if episodes else 'keine Folgenliste'),str(list_ref)[:16]]
+    if len(checked)>20000:checked=dict(sorted(checked.items(),key=lambda kv:-float(kv[1][0]))[:20000])
+    set_state(c,'db_episode_checked',checked)
+    counts={'confirmed':0,'checked':0}
+    if not episodes or not complete:
+        counts['Folgenliste fehlt oder unvollständig']=1
+        return counts
+    outcomes=DB_EPISODE_OUTCOMES[cand['provider']]
+    rows=c.execute("""SELECT w.id,w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=w.id AND o.active=1 ORDER BY o.rank DESC LIMIT 1)
+        FROM episode_queue q JOIN works w ON w.id=q.work_id WHERE w.show_key=? AND w.kind='series' AND w.state='identified'
+          AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
+          AND q.last_outcome IN (%s)"""%','.join('?'*len(outcomes)),(cand['show_key'],cand['provider'],cand['ref'],*outcomes)).fetchall()
+    match=DB_EPISODE_MATCH[cand['provider']]
+    for wid,meta,payload in rows:
+        if not payload:continue
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        if m.get('episode_verified'):continue
+        counts['checked']+=1
+        e,why=fs.title_hit(episodes,p.get('title'),cand['title'])
+        if e is not None and (e.get('season') is None or not e.get('episode')):e,why=None,'ohne Staffel/Folgennummer'
+        if e is not None:
+            runtime,duration=e.get('runtime'),p.get('duration')
+            if isinstance(runtime,(int,float)) and runtime>0 and isinstance(duration,(int,float)) and duration>0 \
+               and abs(runtime*60-duration)>max(300,runtime*6):
+                e,why=None,'Laufzeit passt nicht'
+        if e is not None:
+            why=_fs_episode_conflict(c,wid,m,e,archive) or ''
+            if why:e=None
+        if e is None:
+            counts[why or 'ohne Treffer']=counts.get(why or 'ohne Treffer',0)+1;continue
+        before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
+        verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',db_before=before,
+                      episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
+                      episode_match=match,episode_list_ref=str(list_ref or cand['ref']),reason=DB_EPISODE_SOURCE[match])
+        save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+    stats=get_state(c,'db_episode_stats',None) or {'since':now,'shows':0,'checked':0,'confirmed':0,'by_provider':{}}
+    stats['shows']+=1;stats['checked']+=counts['checked'];stats['confirmed']+=counts['confirmed']
+    bp=stats['by_provider'].setdefault(match,[0,0]);bp[0]+=counts['checked'];bp[1]+=counts['confirmed']
+    stats['updated']=now
+    set_state(c,'db_episode_stats',stats)
+    return counts
+
 def fs_episode_aligned(c,cand,episodes):
     """{(Anbieter, Kennung): Staffeln}, deren Zählung im Episodenführer mit mindestens fs.ALIGN_MIN schon auf ANDEREM Weg
     bestätigten Folgen derselben Sendung und Kennung übereinstimmt, ohne Widerspruch. Folgen, die nur über fernsehserien.de

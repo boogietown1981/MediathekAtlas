@@ -345,14 +345,55 @@ FIRST_REASON = 'Folgentitel und Erstausstrahlung eindeutig'
 CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON)
 
 
+# 0.6.282 (BEFUND-06281 H1: „4. Die Kriegerin“ gegen „Die Kriegerin“ S1E4, „Überleben · Krieg der Träume“ gegen „Überleben“,
+# „(Hörfassung)“): Schreibweisen des Angebots, die der Führer nicht kennt. Nur wenn der genaue Titel fehlt, und eine vorangestellte
+# Nummer muss dann zur Folgennummer passen.
+LEAD_NUMBER = re.compile(r'^\s*(\d{1,3})\.\s+(?=\S)')
+DOT_SUFFIX = re.compile(r'\s+·\s+[^·]+$')
+VERSION_SUFFIX = re.compile(r'(?i)\s*[\(\[](?:hörfassung|audiodeskription|mit audiodeskription|gebärdensprache|mit gebärdensprache|'
+                            r'in gebärdensprache|originalfassung|original mit untertiteln|omu|ov|untertitel\w*|mit untertiteln|'
+                            r'klare sprache|einfache sprache)[\)\]]?\s*$')   # metadata.episode_title kürzt die schließende Klammer
+
+
+def title_variants(text):
+    """[(Titel, Nummer oder None)] – Schreibweisen ohne Nummer-Vorsatz, „ · Reihe“ und Fassungszusatz, ohne den Titel selbst."""
+    text = str(text or '').strip()
+    out = []
+    number = None
+    m = LEAD_NUMBER.match(text)
+    if m:
+        number = int(m.group(1))
+    for t in (text, VERSION_SUFFIX.sub('', text)):
+        for u in (t, DOT_SUFFIX.sub('', t)):
+            v = LEAD_NUMBER.sub('', u) if number is not None else u
+            for w in (u, v):
+                w = w.strip()
+                if w and w != text and w not in [x for x, _ in out]:
+                    out.append((w, number if w is v.strip() and number is not None else None))
+    return out
+
+
 def title_hit(episodes, offer_title, show_title):
     """(Folge, Grund) nur über den Folgentitel (eindeutig im Führer), ohne Datum."""
     import metadata
-    key = episode_key(metadata.episode_title(str(offer_title or ''), str(show_title or '')))
+    own = metadata.episode_title(str(offer_title or ''), str(show_title or ''))
+    key = episode_key(own)
     if len(key) < MIN_KEY or key.replace(' ', '').isdigit() or key == episode_key(show_title):
         return None, 'kein eigener Folgentitel'
     hits = [e for e in episodes or [] if episode_key(e.get('title')) == key]
     if not hits:
+        for variant, number in title_variants(own):
+            vkey = episode_key(variant)
+            if len(vkey) < MIN_KEY or vkey.replace(' ', '').isdigit() or vkey == episode_key(show_title):
+                continue
+            found = [e for e in episodes or [] if episode_key(e.get('title')) == vkey]
+            if not found:
+                continue
+            if len(found) > 1:
+                return None, 'Titel mehrdeutig'
+            if number is not None and found[0].get('episode') is not None and int(found[0]['episode']) != number:
+                return None, 'Nummer im Titel weicht ab'
+            return found[0], ''
         return None, 'Titel nicht im Episodenführer'
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
