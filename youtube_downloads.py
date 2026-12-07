@@ -354,6 +354,90 @@ def _not_available_streak(video, now=None):
         return len(_STREAK['videos']) >= STREAK_VIDEOS
 
 
+# 0.6.280 (Air-Langzeitdiagnose 0.6.278, Y2: ab 3.12. jeder Abo-Download „Sign in to confirm you're not a bot“, 4,8 Tage
+# ohne einen Download; jeder neue Auftrag begann wieder mit 1 h Sperre, die Sperre lebte nur im Speicher): Bot-Prüfungen
+# werden in tools/youtube-bot.json gezählt. Ab BOT_HITS verschiedenen Fehlschlägen in BOT_WINDOW pausieren alle
+# YouTube-Downloads stufenweise länger (BOT_PAUSES), die Pause übersteht einen Neustart, yt-dlp wird einmal erneuert
+# (REFRESH_GAP), und der Abo-Bereich zeigt seit wann. Anmelden/Cookies gibt es nicht (MediathekAtlas meldet sich nicht an).
+BOT_HITS = 3
+BOT_WINDOW = 24 * 3600
+BOT_PAUSES = (6 * 3600, 12 * 3600, 24 * 3600)
+BOT_REASON = 'YouTube verlangt eine Anmeldung („kein Bot“); MediathekAtlas meldet sich nicht an'
+
+
+def _bot_path(root):
+    return Path(root) / 'tools' / 'youtube-bot.json'
+
+
+def bot_state(root):
+    try:
+        return json.loads(_bot_path(root).read_text(encoding='utf-8')) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_bot(root, state):
+    path = _bot_path(root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix('.tmp');tmp.write_text(json.dumps(state), encoding='utf-8');os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def bot_failure(root, tool=None, now=None, refresh=None):
+    """Eine Bot-Prüfung zählen; ab BOT_HITS in BOT_WINDOW Pause für alle YouTube-Downloads. Returns (bis, Text) oder (0, '')."""
+    import download_retry
+    now = time.time() if now is None else float(now)
+    with _LOCK:
+        state = bot_state(root)
+        hits = [float(t) for t in state.get('hits') or () if now - float(t) < BOT_WINDOW] + [now]
+        state['hits'] = hits[-20:]
+        state.setdefault('since', now)
+        if len(hits) < BOT_HITS:
+            _save_bot(root, state)
+            return 0.0, ''
+        level = min(int(state.get('level') or 0), len(BOT_PAUSES) - 1)
+        until = max(float(state.get('until') or 0), now + BOT_PAUSES[level])
+        state.update(level=level + 1, until=until, hits=[])
+        _save_bot(root, state)
+    text = ('YouTube verlangt seit %s Uhr eine Anmeldung („kein Bot“); alle YouTube-Downloads pausieren bis %s Uhr '
+            '(MediathekAtlas meldet sich nicht an)' % (time.strftime('%d.%m. %H:%M', time.localtime(state['since'])),
+                                                       time.strftime('%d.%m. %H:%M', time.localtime(until))))
+    download_retry.block('youtube', until, text)
+    try:
+        newer = (refresh or refresh_for_challenge)(root, tool)
+    except Exception:
+        newer = ''
+    try:
+        import diagnostics
+        diagnostics.event('youtube_bot_pause', 'WARNING', level=state['level'], until=round(until), ytdlp_refreshed=newer or '')
+    except Exception:
+        pass
+    return until, text
+
+
+def bot_restore(root, now=None):
+    """Nach einem Neustart: eine noch laufende Bot-Pause wieder setzen."""
+    import download_retry
+    now = time.time() if now is None else float(now)
+    state = bot_state(root)
+    until = float(state.get('until') or 0)
+    if until > now and download_retry.blocked_until('youtube', now)[0] < until:
+        download_retry.block('youtube', until, 'YouTube verlangt eine Anmeldung („kein Bot“) seit %s Uhr' %
+                             time.strftime('%d.%m. %H:%M', time.localtime(float(state.get('since') or now))))
+    return until if until > now else 0.0
+
+
+def bot_ok(root):
+    """Ein Download ging durch: Zählung und Stufe zurücksetzen."""
+    if _bot_path(root).exists():
+        try:
+            _bot_path(root).unlink()
+        except OSError:
+            pass
+
+
 def _streak_reset():
     with _LOCK:
         _STREAK['videos'], _STREAK['at'] = set(), 0.0
@@ -500,6 +584,7 @@ def fetch(row, src, directory, update, cancelled, runner=None):
         raise ValueError('Ungültiges YouTube-Video')
     downloads.require_space(directory, 2 * 1024 ** 3)
     import download_retry
+    bot_restore(root)
     work = Path(tempfile.mkdtemp(prefix='.yt-', suffix='.partial', dir=str(Path(src).parent)))
     ffmpeg = downloads.tool('ffmpeg')
     # 0.6.159 (Air-Diagnose 27.11., B1): yt-dlp's warnings are kept (they go to the error log, never to the
@@ -619,6 +704,10 @@ def fetch(row, src, directory, update, cancelled, runner=None):
                            'YouTube-Downloads pausieren, statt jedes Video einzeln zu versuchen – im YouTube-Bereich '
                            'lässt sich mit „YouTube-Zugang prüfen“ sofort nachsehen')
             _report_failure(row, video, tool, js, jsargs, state['clients'], text, retry, challenge)
+            if 'not a bot' in errors.lower():
+                until, pause_text = bot_failure(root, tool)
+                if until:
+                    message = pause_text
             if retry:
                 raise download_retry.RetryLater(message, block=block)
             raise ValueError(message)
@@ -634,6 +723,7 @@ def fetch(row, src, directory, update, cancelled, runner=None):
             raise ValueError('yt-dlp lieferte keine Videodatei')
         os.replace(max(files, key=lambda p: p.stat().st_size), src)
         _streak_reset()
+        bot_ok(root)
         return Path(src).stat().st_size
     finally:
         stop.set()

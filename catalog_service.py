@@ -1306,6 +1306,21 @@ class Service:
             else:self.repeat_checks+=1
             if from_template:self.template_hits+=1
             if outcome in self.quality_counts:self.quality_counts[outcome]+=1
+    QUIET_WINDOW=6*3600
+    def quiet_event(self,name,key,**fields):
+        """0.6.280 (Air-Langzeitdiagnose 0.6.278, P1: catalog_topic_majority_kept 7.733 gleiche Zeilen in 4,8 Tagen – DAS! Rote
+        Sofa, Terra X, Rockpalast): dasselbe Ereignis zum selben Schlüssel höchstens alle QUIET_WINDOW Sekunden, mit der Zahl
+        der dazwischen unterdrückten Wiederholungen (repeats)."""
+        seen=self.__dict__.setdefault('_quiet_seen',{})
+        now=time.monotonic();k=(name,)+tuple(str(x) for x in key)
+        last,repeats=seen.get(k,(None,0))
+        if last is not None and now-last<self.QUIET_WINDOW:
+            seen[k]=(last,repeats+1);return False
+        if len(seen)>5000:seen.clear()
+        seen[k]=(now,0)
+        diagnostics.event(name,**fields,**({'repeats':repeats} if repeats else {}))
+        return True
+
     def _count_episode_queue(self):
         try:
             with self.db() as c:
@@ -2051,8 +2066,8 @@ class Service:
                                 led=catalog.prefer_topic_majority(c,recognized,entry['source'])
                                 if led:
                                     recognized=led
-                                    diagnostics.event('catalog_topic_majority_kept',title=str(led.get('title') or '')[:90],
-                                                      reference_id=led.get('reference_id'))
+                                    self.quiet_event('catalog_topic_majority_kept',(led.get('title'),led.get('reference_id')),
+                                                     title=str(led.get('title') or '')[:90],reference_id=led.get('reference_id'))
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)
