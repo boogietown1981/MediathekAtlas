@@ -1,3 +1,9 @@
+## 0.6.287 – Probe 06286 (b); auf 0.6.286
+- fernsehserien.title_hit: Folgentitel nur Nummer (BARE_NUMBER, z. B. „Schloss Einstein (1067)“) → genau ein Listeneintrag „Folge N“/„Episode N“ (NUMBER_TITLE, _numbered_entry); mehrere → „Titel mehrdeutig“, keiner → weiter „kein eigener Folgentitel“; Nummer mehrfach vergeben, Laufzeit und Konflikte wie bisher. Gilt für TVDB/TMDB und fernsehserien.de (dort zusätzlich Datum).
+- Unverändert bewusst offen (Probe 06286): ZDFinfo-Doku-Sammelsendung gegen fremde Liste (a), PUR+ Jahresnummern (c), mehrdeutige Titel (d), Rundschau/PUR+ Doppelnummern (e).
+- Probe werkzeuge/probe_06287_folgen_gruende.py: zusätzlich je Grund die Sendungen mit Anzahl und der genaue spätere Ablehnungsgrund (Laufzeit/andere Folge/IMDb).
+- Tests: tests/test_v06287.py.
+
 ## 0.6.286 – BEFUND-06284 Hinweis; auf 0.6.285
 - CatalogService.db_episodes_undo/fs_episodes_undo zählen die Folgen-Schlange sofort neu (_count_episode_queue), statt nur den Zwischenstand zu verwerfen – works_now im Status stimmt direkt nach der Rücknahme.
 - Probe werkzeuge/probe_06286_folgen_gruende.py: offene Gründe der TVDB/TMDB-Nachprüfung mit Beispielen (ähnlichster Listentitel) für die nächste Regel.

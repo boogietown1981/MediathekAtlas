@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.286
+# MediathekAtlas · 0.6.287
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.287: Folgen mit reiner Nummer
+Angebote wie „Schloss Einstein (1067)“, deren Titel nur aus einer Folgennummer besteht, ordnet die Nachprüfung jetzt der Folge „Folge 1067“ der TVDB/TMDB-Liste zu – nur wenn genau ein solcher Eintrag existiert und die Laufzeit passt.
 
 ## Neu in 0.6.286: Stand sofort nach dem Zurücknehmen
 Nach dem Zurücknehmen der fernsehserien.de- oder TVDB/TMDB-Bestätigungen zeigt der Erkennungsstand sofort die neuen Zahlen.

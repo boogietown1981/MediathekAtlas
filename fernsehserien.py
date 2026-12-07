@@ -383,6 +383,9 @@ def title_hit(episodes, offer_title, show_title):
     import metadata
     own = metadata.episode_title(str(offer_title or ''), str(show_title or ''))
     key = episode_key(own)
+    bare = BARE_NUMBER.match(str(own or ''))
+    if bare:
+        return _numbered_entry(episodes, int(bare.group(1)))
     if len(key) < MIN_KEY or key.replace(' ', '').isdigit() or key == episode_key(show_title):
         return None, 'kein eigener Folgentitel'
     hits = [e for e in episodes or [] if episode_key(e.get('title')) == key]
@@ -406,6 +409,21 @@ def title_hit(episodes, offer_title, show_title):
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
     return _unique_number(episodes, hits[0])
+
+
+# 0.6.287 (Probe 06286 b: „Schloss Einstein (1067)“ – die Liste führt die Folge als „Folge 1067“ [S27E15]): ein Angebot, dessen
+# Folgentitel nur eine Nummer ist, passt zu genau einem Listeneintrag „Folge N“/„Episode N“ mit derselben Nummer – sonst offen.
+BARE_NUMBER = re.compile(r'^\s*\(?\s*(\d{1,5})\s*\)?\s*$')
+NUMBER_TITLE = re.compile(r'(?i)^\s*(?:folge|episode|ep\.?)\s*(\d{1,5})\s*$')
+
+
+def _numbered_entry(episodes, number):
+    found = [e for e in episodes or [] if (lambda m: m and int(m.group(1)) == number)(NUMBER_TITLE.match(str(e.get('title') or '')))]
+    if not found:
+        return None, 'kein eigener Folgentitel'
+    if len(found) > 1:
+        return None, 'Titel mehrdeutig'
+    return _unique_number(episodes, found[0])
 
 
 def running_number(episodes, e):
