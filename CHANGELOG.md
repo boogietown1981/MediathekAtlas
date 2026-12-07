@@ -1,3 +1,7 @@
+## 0.6.288 – Probe 06288 (Konflikte); auf 0.6.287
+- catalog._same_episode_title (in _fs_episode_conflict): das Werk, das Staffel/Folge schon hält, gilt als dieselbe Folge, wenn sein Folgentitel oder eine Schreibweise ohne Fassungszusatz/„N. “-Vorsatz (Nummer = Folgennummer)/„ · Reihe“ (fs.title_variants) den Listentitel ergibt. Mac-Probe: 168 von 179 Konflikten (PUR+ 84, Arthur 76, SingAlarm 5, Y-Kollektiv 3); bleiben Konflikt: andere Sprache (Simon 1), andere Titel (Terra X Lesch & Co 6, In aller Freundschaft 4). Gilt für TVDB/TMDB und fernsehserien.de.
+- Tests: tests/test_v06288.py.
+
 ## 0.6.287 – Probe 06286 (b); auf 0.6.286
 - fernsehserien.title_hit: Folgentitel nur Nummer (BARE_NUMBER, z. B. „Schloss Einstein (1067)“) → genau ein Listeneintrag „Folge N“/„Episode N“ (NUMBER_TITLE, _numbered_entry); mehrere → „Titel mehrdeutig“, keiner → weiter „kein eigener Folgentitel“; Nummer mehrfach vergeben, Laufzeit und Konflikte wie bisher. Gilt für TVDB/TMDB und fernsehserien.de (dort zusätzlich Datum).
 - Unverändert bewusst offen (Probe 06286): ZDFinfo-Doku-Sammelsendung gegen fremde Liste (a), PUR+ Jahresnummern (c), mehrdeutige Titel (d), Rundschau/PUR+ Doppelnummern (e).

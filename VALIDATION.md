@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.288 – Fassungen derselben Folge (7. Dezember 2026)
+- Cloud: test_v06288 (Fassung, Vorsatz, andere Sprache/Titel/Nummer bleiben Konflikt; DB-Lauf), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06288_konflikte.py mit Checkout 0.6.288 an Kopie (--imdb, --beispiele 200) – „andere Folge unter dieser Nummer“ 179 → ~11 (Simon, Terra X Lesch & Co, In aller Freundschaft), neue Bestätigungen zusammengeführt mit dem Halter (eine Kachel/Folge, Fassungen als Angebote).
+
 ## 0.6.287 – Folgentitel nur Nummer (7. Dezember 2026)
 - Cloud: test_v06287 (Treffer, Episode N, nicht in Liste, mehrdeutig, Nummer mehrfach, „Folge 12“ unverändert; DB-Lauf mit Laufzeitprüfung), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06282_db_folgen.py bzw. probe_06287_folgen_gruende.py mit Checkout 0.6.287 an Kopie (--imdb-Klon): neue Schloss-Einstein-Bestätigungen gegenlesen (Staffel/Folge laut Sender/fernsehserien.de), Zahl „kein eigener Folgentitel“ gegen 347, je-Sendung-Zählung für „Titel nicht im Episodenführer“.

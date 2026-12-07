@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.287
+# MediathekAtlas · 0.6.288
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.288: Fassungen derselben Folge
+Hat eine Folge schon eine Fassung mit Gebärdensprache oder Audiodeskription oder eine Schreibweise mit vorangestellter Folgennummer, gilt die normale Fassung nicht mehr als „andere Folge unter dieser Nummer“, sondern kommt als weitere Fassung dazu.
 
 ## Neu in 0.6.287: Folgen mit reiner Nummer
 Angebote wie „Schloss Einstein (1067)“, deren Titel nur aus einer Folgennummer besteht, ordnet die Nachprüfung jetzt der Folge „Folge 1067“ der TVDB/TMDB-Liste zu – nur wenn genau ein solcher Eintrag existiert und die Laufzeit passt.

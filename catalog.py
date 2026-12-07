@@ -6668,6 +6668,18 @@ def fs_episode_aligned(c,cand,episodes):
         confirmed.setdefault((m.get('provider'),str(m.get('reference_id'))),[]).append(item)
     return {k:fs.aligned_seasons(fs.season_alignment(episodes,v,cand['title'])) for k,v in confirmed.items()}
 
+def _same_episode_title(held,key,e):
+    """0.6.288 (Probe 06288: 168 von 179 „andere Folge unter dieser Nummer“ waren dieselbe Folge – PUR+/SingAlarm/Y-Kollektiv als
+    Fassung „(Gebärdensprache)“/„(Audiodeskription)“, Arthur „32. Das Feuer der Anderen Welt“): der Folgentitel des Werks, das die
+    Nummer schon hält, gilt als dieselbe Folge, wenn er oder eine seiner Schreibweisen ohne Fassungszusatz/„N. “-Vorsatz/„ · Reihe“
+    genau den Listentitel ergibt; ein Vorsatz muss die Folgennummer sein. Andere Sprache oder anderer Titel bleibt Konflikt."""
+    import fernsehserien as fs
+    if fs.episode_key(held)==key:return True
+    for variant,number in fs.title_variants(str(held or '')):
+        if fs.episode_key(variant)!=key:continue
+        if number is None or number==int(e.get('episode') or -1):return True
+    return False
+
 def _fs_episode_conflict(c,wid,m,e,archive=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
     import fernsehserien as fs
@@ -6678,7 +6690,7 @@ def _fs_episode_conflict(c,wid,m,e,archive=None):
         if row:
             try:om=json.loads(row[0] or '{}')
             except ValueError:om={}
-            if fs.episode_key(om.get('episode_title'))!=key:return 'andere Folge unter dieser Nummer'
+            if not _same_episode_title(om.get('episode_title'),key,e):return 'andere Folge unter dieser Nummer'
     if archive is not None and m.get('provider')=='IMDb Offline' and str(m.get('reference_id') or '').startswith('tt'):
         try:listing=archive._episode_list(str(m['reference_id']))
         except Exception:listing=[]
