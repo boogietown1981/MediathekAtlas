@@ -1687,6 +1687,14 @@ def post_fs_episodes_undo(self,path,d):
     n=SERVICE.fs_episodes_undo()
     return self.send({'undone':n,'text':'Testlauf beendet: %d über fernsehserien.de bestätigte Folgen zurückgenommen.'%n})
 
+# 0.6.283 (BEFUND-06282): Folgenbestätigung über TVDB/TMDB-Folgenlisten ausschalten und alle so bestätigten Folgen zurücknehmen
+@ROUTES.post('/api/db-episodes-undo')
+def post_db_episodes_undo(self,path,d):
+    s=settings();s['db_episodes']=False
+    _save_settings(s)
+    n=SERVICE.db_episodes_undo()
+    return self.send({'undone':n,'text':'Nachprüfung über TVDB/TMDB ausgeschaltet: %d so bestätigte Folgen zurückgenommen.'%n})
+
 @ROUTES.post('/api/genre-interest')
 def post_genre_interest(self,path,d):
     wid=d.get('work_id');show=str(d.get('show') or '')[:200]

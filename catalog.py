@@ -6513,15 +6513,35 @@ def fs_episode_trial(c):
 def fs_episode_undo(c,now=None):
     """Nimmt alle über fernsehserien.de bestätigten Folgen zurück: vorheriger Stand (fs_before), Folgensuche ruht wieder als
     „Folgen passen nicht“. Der Prüfstand je Sendung bleibt (kein erneuter Abruf). Returns Anzahl."""
+    undone=episode_source_undo(c,('fernsehserien',),'fs_before',('fs_path','fs_episode'),now)
+    now=time.time() if now is None else now
+    trial=get_state(c,'fs_episode_trial',None) or {}
+    if trial.get('since'):
+        trial['undone']=int(trial.get('undone') or 0)+undone;trial['undone_at']=now
+        set_state(c,'fs_episode_trial',trial)
+    return undone
+
+def db_episode_undo(c,now=None):
+    """0.6.283 (BEFUND-06282): alle über TVDB/TMDB-Folgenlisten (db_episodes) bestätigten Folgen zurücknehmen (db_before)."""
+    undone=episode_source_undo(c,tuple(DB_EPISODE_SOURCE),'db_before',('episode_list_ref',),now)
+    stats=get_state(c,'db_episode_stats',None)
+    if stats:
+        stats['undone']=int(stats.get('undone') or 0)+undone;set_state(c,'db_episode_stats',stats)
+    return undone
+
+def episode_source_undo(c,matches,before_key,extra=(),now=None):
+    """Folgen mit episode_match in ``matches`` auf den gespeicherten Stand ``before_key`` zurücksetzen; die Folgensuche ruht
+    danach als „Folgen passen nicht“. Returns Anzahl."""
     now=time.time() if now is None else now
     rows=c.execute("""SELECT id,meta FROM works WHERE kind='series' AND json_valid(meta)
-        AND json_extract(meta,'$.episode_match')='fernsehserien'""").fetchall()
+        AND json_extract(meta,'$.episode_match') IN (%s) AND json_type(meta,'$.%s') IS NOT NULL"""%(','.join('?'*len(matches)),before_key),
+        tuple(matches)).fetchall()
     undone=0
     for wid,meta in rows:
         try:m=json.loads(meta or '{}')
         except ValueError:continue
-        before=m.get('fs_before') if isinstance(m.get('fs_before'),dict) else {}
-        restored={k:v for k,v in m.items() if k not in ('fs_before','fs_path','fs_episode',*FS_EPISODE_BEFORE_FIELDS)}
+        before=m.get(before_key) if isinstance(m.get(before_key),dict) else {}
+        restored={k:v for k,v in m.items() if k not in (before_key,*extra,*FS_EPISODE_BEFORE_FIELDS)}
         restored.update({k:v for k,v in before.items() if k in FS_EPISODE_BEFORE_FIELDS})
         restored['episode_verified']=bool(before.get('episode_verified',False))
         # save_metadata stuft ein bestätigtes Werk nie herab – hier ist genau das gewollt (nur dieses Werk selbst)
@@ -6530,10 +6550,6 @@ def fs_episode_undo(c,now=None):
         c.execute("UPDATE episode_queue SET last_outcome='episodes_mismatch',attempts=MAX(attempts,?),next_try=?,updated=? WHERE work_id=?",
                   (EPISODE_REST_ATTEMPTS,now+EPISODE_MISMATCH_REST,now,dest))
         undone+=1
-    trial=get_state(c,'fs_episode_trial',None) or {}
-    if trial.get('since'):
-        trial['undone']=int(trial.get('undone') or 0)+undone;trial['undone_at']=now
-        set_state(c,'fs_episode_trial',trial)
     return undone
 
 # 0.6.282 (Björn 7.12. „ja ich stimme zu“ zu den Folgenquellen; Probe 06281: TVDB/TMDB über die Kennung 98/597, IMDb→TMDB find

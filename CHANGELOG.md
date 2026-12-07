@@ -1,3 +1,9 @@
+## 0.6.283 – BEFUND-06282 N1/N2, Rücknahme db_episodes; auf 0.6.282
+- N1: fernsehserien.title_hit nimmt einen „N. “-Vorsatz auch an, wenn N die fortlaufende Nummer der Folge im Führer/in der Liste ist (fs.running_number: Staffeln ≥ 1 nach Staffel und Folge, jede Nummer einmal); sonst weiter „Nummer im Titel weicht ab“.
+- N2: fs._unique_number – eine in der Liste mehrfach vergebene Staffel/Nummer belegt nichts („Nummer mehrfach vergeben“), für fernsehserien.de und TVDB/TMDB.
+- Rücknahme: catalog.episode_source_undo (gemeinsam für fs_before/db_before), catalog.db_episode_undo, CatalogService.db_episodes_undo, POST /api/db-episodes-undo, Knopf mit Rückfrage unter Erkennung; nur Werke mit db_before (Bestätigungen der Erkennung bleiben). fs-Rücknahme nimmt jetzt ebenfalls nur Werke mit fs_before.
+- Tests: tests/test_v06283.py.
+
 ## 0.6.282 – BEFUND-06281 H1–H4, Folgensuche über TVDB/TMDB-Folgenlisten (Björn 7.12., Probe 06281); auf 0.6.281
 - H1: fernsehserien.title_hit prüft, wenn der genaue Titel fehlt, Schreibweisen ohne „N. “-Vorsatz (Nummer muss zur Folgennummer passen), ohne „ · Reihe“ und ohne Fassungszusatz (Hörfassung, Audiodeskription, Gebärdensprache …); weiter nur eindeutig.
 - H2: Testlauf-Zeile zeigt Sendungen, verglichene/bestätigte Folgen und Werke mit fernsehserien.de-Folge statt „Folgen passen nicht vorher → jetzt“.

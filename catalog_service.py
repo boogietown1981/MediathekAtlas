@@ -1365,7 +1365,7 @@ class Service:
                 'episode_queue_waiting':info.get('waiting') or {},'episode_queue_next_due':info.get('next_due'),
                 'episode_archive_recheck':info.get('archive_recheck'),
                 'fs_episode_trial':info.get('fs_trial'),
-                'db_episode_stats':{k:v for k,v in (info.get('db_episodes') or {}).items() if k in ('since','shows','checked','confirmed','by_provider')} or None,
+                'db_episode_stats':{k:v for k,v in (info.get('db_episodes') or {}).items() if k in ('since','shows','checked','confirmed','by_provider','undone')} or None,
                 # 0.6.65: without the IMDb offline archive every episode claim can only be postponed (1 h)
                 'episode_imdb_ready':bool(archive and getattr(archive,'updated',None)),
                 'episode_workers_active':self.episode_active,
@@ -2431,6 +2431,13 @@ class Service:
         if out['confirmed']:self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
         if stopped:out['stopped']=stopped
         return out
+
+    def db_episodes_undo(self):
+        """0.6.283: über TVDB/TMDB-Folgenlisten bestätigte Folgen zurücknehmen (Einstellung schaltet der Aufrufer aus)."""
+        with self.db() as c:n=catalog.db_episode_undo(c)
+        diagnostics.event('db_episodes_undone',works=n)
+        self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        return n
 
     def fs_episodes_undo(self):
         """0.6.281: Testlauf zurücknehmen (Einstellung schaltet der Aufrufer aus). Returns Anzahl zurückgenommener Folgen."""

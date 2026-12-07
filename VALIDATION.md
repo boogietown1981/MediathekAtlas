@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.283 – N1/N2, Rücknahme db_episodes (7. Dezember 2026)
+- Cloud: test_v06283 (fortlaufende Nummer, Sonderfolgen ohne Zählung, mehrfach vergebene Nummer, Rücknahme mit Frist, Erkennungs-Bestätigungen bleiben), test_v06282, test_v06281_fs_trial, test_v06279_fs, volle Suite, Node-Tests, Klicktests.
+- Mac: Kopie mit fs- und db-Lauf – Zahl „Nummer im Titel weicht ab“ (vorher 700) und neue Bestätigungen gegenlesen (Tiere bis unters Dach, Pfefferkörner; Dschungelbuch bleibt abgelehnt); PUR+ S9E35 nicht bestätigt; Rücknahme-Knopf db_episodes an Kopie.
+
 ## 0.6.282 – H1–H4, TVDB/TMDB-Folgenlisten (7. Dezember 2026)
 - Cloud: test_v06282 (Schreibweisen, Nummer-Abweichung, mehrdeutig; db_episodes: eindeutig/Laufzeit/kein eigener Titel/Konflikt/unvollständige Liste/Anbieterfehler/Schalter/Schlüssel/Tagesgrenze/Frist; Oberfläche; H4), volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06282_db_folgen.py an Kopie mit --imdb-Klon (Beispiele gegenlesen: Fehlzuordnungen?); Update beide Wege, Ereignis db_episodes je Stunde, Anzeige unter Einstellungen; fs-Testlauf mit H1 (Die Wilden Kerle), Rückfrage beim Beenden.

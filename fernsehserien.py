@@ -391,13 +391,42 @@ def title_hit(episodes, offer_title, show_title):
                 continue
             if len(found) > 1:
                 return None, 'Titel mehrdeutig'
-            if number is not None and found[0].get('episode') is not None and int(found[0]['episode']) != number:
+            # 0.6.283 (BEFUND-06282 N1: „65. Lawinenhunde“ = S5E13 – der Vorsatz ist oft die fortlaufende Folgennummer; 598 von
+            # 700 Ablehnungen passten genau zur Position im Führer, Das Dschungelbuch 0/101 zu Recht abgelehnt)
+            if number is not None and found[0].get('episode') is not None and int(found[0]['episode']) != number \
+               and running_number(episodes, found[0]) != number:
                 return None, 'Nummer im Titel weicht ab'
-            return found[0], ''
+            return _unique_number(episodes, found[0])
         return None, 'Titel nicht im Episodenführer'
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
-    return hits[0], ''
+    return _unique_number(episodes, hits[0])
+
+
+def running_number(episodes, e):
+    """Fortlaufende Nummer der Folge im Führer (Staffel ≥ 1, nach Staffel und Folge, jede Nummer einmal), sonst None."""
+    try:
+        key = (int(e['season']), int(e['episode']))
+    except (TypeError, ValueError, KeyError):
+        return None
+    numbers = set()
+    for x in episodes or []:
+        try:
+            s, n = int(x.get('season')), int(x.get('episode'))
+        except (TypeError, ValueError):
+            continue
+        if s >= 1 and n >= 1:
+            numbers.add((s, n))
+    ordered = sorted(numbers)
+    return ordered.index(key) + 1 if key in numbers and key[0] >= 1 else None
+
+
+def _unique_number(episodes, e):
+    """0.6.283 (BEFUND-06282 N2: PUR+ S9E35 dreimal in der TVDB-Liste): eine mehrfach vergebene Staffel/Nummer belegt nichts."""
+    if e.get('season') is None or not e.get('episode'):
+        return e, ''
+    same = sum(1 for x in episodes or [] if x.get('season') == e['season'] and x.get('episode') == e['episode'])
+    return (None, 'Nummer mehrfach vergeben') if same > 1 else (e, '')
 
 
 def season_alignment(episodes, confirmed, show_title):

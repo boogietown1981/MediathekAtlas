@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.282
+# MediathekAtlas · 0.6.283
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.283: Fortlaufende Folgennummern, Rücknahme
+Folgentitel mit fortlaufender Nummer wie „65. Lawinenhunde“ (= Staffel 5, Folge 13) werden jetzt erkannt. Steht eine Staffel/Folge in einer Liste mehrfach, gilt sie nicht als Beleg. Die Nachprüfung über TVDB/TMDB lässt sich wie der fernsehserien.de-Testlauf ausschalten und vollständig zurücknehmen.
 
 ## Neu in 0.6.282: Mehr Folgen über TVDB und TMDB
 Serien, deren Folge bisher offen blieb, prüft MediathekAtlas jetzt auch gegen die Folgenliste von TVDB bzw. TMDB (mit hinterlegtem Schlüssel, einmal je Sendung und Monat, gedrosselt). Bestätigt wird nur bei eindeutigem Folgentitel und passender Laufzeit. Der Testlauf mit fernsehserien.de erkennt Titel wie „4. Die Kriegerin“ oder „Überleben · Krieg der Träume“, zeigt nur noch, was er selbst bestätigt hat, und fragt vor dem Zurücknehmen nach.
