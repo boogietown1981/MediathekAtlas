@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.283
+# MediathekAtlas · 0.6.284
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.284: Vorpremieren und genaue Zahl beim Zurücknehmen
+Folgen, die die Mediathek vor der Fernsehausstrahlung zeigt, bestätigt der fernsehserien.de-Testlauf jetzt auch – aber nur, wenn die Staffelzählung schon durch andere Folgen belegt ist und die Vorpremiere höchstens 60 Tage vor der Erstausstrahlung liegt. Die Rückfrage beim Zurücknehmen der TVDB/TMDB-Nachprüfung nennt jetzt die Zahl der Werke, die tatsächlich zurückgesetzt werden.
 
 ## Neu in 0.6.283: Fortlaufende Folgennummern, Rücknahme
 Folgentitel mit fortlaufender Nummer wie „65. Lawinenhunde“ (= Staffel 5, Folge 13) werden jetzt erkannt. Steht eine Staffel/Folge in einer Liste mehrfach, gilt sie nicht als Beleg. Die Nachprüfung über TVDB/TMDB lässt sich wie der fernsehserien.de-Testlauf ausschalten und vollständig zurücknehmen.

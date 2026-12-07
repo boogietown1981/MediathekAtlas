@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.284 – BEFUND-06283 H1/H2 (7. Dezember 2026)
+- Cloud: test_v06284 (Vorpremiere nur mit bestätigter Staffel und ≤ 60 Tage, Grenze, versetzte Staffel bleibt offen; Testlauf zählt Vorpremieren; works_now = zurückzunehmende Werke, auch nach Mehrfachzählung; scan_progress), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac: Kopie mit fs-Lauf – neue Vorpremieren-Bestätigungen (Grund „Vorpremiere …“) einzeln gegenlesen, „Angebot vor der Erstausstrahlung“ gegen 95 (0.6.283); Rückfrage db-Rücknahme nennt dieselbe Zahl wie „undone“.
+
 ## 0.6.283 – N1/N2, Rücknahme db_episodes (7. Dezember 2026)
 - Cloud: test_v06283 (fortlaufende Nummer, Sonderfolgen ohne Zählung, mehrfach vergebene Nummer, Rücknahme mit Frist, Erkennungs-Bestätigungen bleiben), test_v06282, test_v06281_fs_trial, test_v06279_fs, volle Suite, Node-Tests, Klicktests.
 - Mac: Kopie mit fs- und db-Lauf – Zahl „Nummer im Titel weicht ab“ (vorher 700) und neue Bestätigungen gegenlesen (Tiere bis unters Dach, Pfefferkörner; Dschungelbuch bleibt abgelehnt); PUR+ S9E35 nicht bestätigt; Rücknahme-Knopf db_episodes an Kopie.

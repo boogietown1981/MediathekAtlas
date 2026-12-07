@@ -342,7 +342,12 @@ def _day(text):
 ALIGN_MIN = 3
 REPEAT_REASON = 'Wiederholung, Folgentitel eindeutig, Staffelzählung bestätigt'
 FIRST_REASON = 'Folgentitel und Erstausstrahlung eindeutig'
-CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON)
+# 0.6.284 (BEFUND-06283 H2: „Angebot vor der Erstausstrahlung“ 5 → 95 – Mediatheken stellen Folgen oft vor der Fernsehausstrahlung
+# ein): eine Vorpremiere gilt nur mit demselben zweiten Beleg wie eine Wiederholung (Staffelzählung bestätigt) und höchstens
+# PREVIEW_DAYS Tage vor der Erstausstrahlung laut Führer; sonst bleibt sie offen.
+PREVIEW_DAYS = 60
+PREVIEW_REASON = 'Vorpremiere, Folgentitel eindeutig, Staffelzählung bestätigt'
+CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON, PREVIEW_REASON)
 
 
 # 0.6.282 (BEFUND-06281 H1: „4. Die Kriegerin“ gegen „Die Kriegerin“ S1E4, „Überleben · Krieg der Träume“ gegen „Überleben“,
@@ -459,6 +464,8 @@ def confirm_episode(episodes, offer_title, show_title, offer_day, tolerance=DATE
     if e.get('season') is None or not e.get('episode'):
         return None, 'ohne Staffel/Folgennummer'
     if (first - offer_day).days > tolerance:
+        if (first - offer_day).days <= PREVIEW_DAYS and int(e['season']) in set(aligned or ()):
+            return e, PREVIEW_REASON
         return None, 'Angebot vor der Erstausstrahlung'
     if abs((offer_day - first).days) > tolerance:
         if int(e['season']) in set(aligned or ()):

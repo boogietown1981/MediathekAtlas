@@ -1,3 +1,8 @@
+## 0.6.284 – BEFUND-06283 H1/H2; auf 0.6.283
+- H1: catalog.db_episode_overview – Zähler plus works_now (Werke mit db_before, genau die, die db_episode_undo zurücksetzt); scan_progress db_episode_stats.works_now; Rückfrage und Einstellungszeile nennen Werke statt Bestätigungen (Mac 0.6.283: 2.436 Bestätigungen, 2.046 Werke).
+- H2: fernsehserien.confirm_episode – Angebot vor der Erstausstrahlung gilt als Vorpremiere (PREVIEW_REASON), wenn die Staffelzählung bestätigt ist (aligned, wie bei Wiederholungen) und es höchstens PREVIEW_DAYS = 60 Tage vorher liegt; sonst weiter „Angebot vor der Erstausstrahlung“. Quelle am Werk FS_EPISODE_PREVIEW_SOURCE, Testlauf zählt „preview“, Anzeige „davon … Vorpremieren“. TVDB/TMDB-Lauf unverändert (prüft kein Datum).
+- Tests: tests/test_v06284.py.
+
 ## 0.6.283 – BEFUND-06282 N1/N2, Rücknahme db_episodes; auf 0.6.282
 - N1: fernsehserien.title_hit nimmt einen „N. “-Vorsatz auch an, wenn N die fortlaufende Nummer der Folge im Führer/in der Liste ist (fs.running_number: Staffeln ≥ 1 nach Staffel und Folge, jede Nummer einmal); sonst weiter „Nummer im Titel weicht ab“.
 - N2: fs._unique_number – eine in der Liste mehrfach vergebene Staffel/Nummer belegt nichts („Nummer mehrfach vergeben“), für fernsehserien.de und TVDB/TMDB.

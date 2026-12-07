@@ -6398,6 +6398,7 @@ FS_EPISODE_SHOWS_PER_DAY=40      # Sendungen je Tag (je 1–3 Seiten → höchst
 FS_EPISODE_INFO_GENRES=frozenset({'Nachrichten','Magazin','Talk','Politik'})
 FS_EPISODE_SOURCE='fernsehserien.de: Folgentitel und Erstausstrahlung eindeutig'
 FS_EPISODE_REPEAT_SOURCE='fernsehserien.de: Wiederholung, Folgentitel eindeutig, Staffelzählung durch bestätigte Folgen belegt'
+FS_EPISODE_PREVIEW_SOURCE='fernsehserien.de: Vorpremiere vor der Erstausstrahlung, Folgentitel eindeutig, Staffelzählung durch bestätigte Folgen belegt'
 
 def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
     """Sendungen mit ≥ FS_EPISODE_MIN Folgen im Zustand „Folgen passen nicht“ (die Datenbank führt Folgen, die Zuordnung
@@ -6464,7 +6465,7 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
         verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',fs_before=before,
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match='fernsehserien',fs_path=path,fs_episode={k:e.get(k) for k in ('season','episode','title','date')},
-                      reason=FS_EPISODE_SOURCE if reason==fs.FIRST_REASON else FS_EPISODE_REPEAT_SOURCE)
+                      reason={fs.FIRST_REASON:FS_EPISODE_SOURCE,fs.PREVIEW_REASON:FS_EPISODE_PREVIEW_SOURCE}.get(reason,FS_EPISODE_REPEAT_SOURCE))
         save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
     return counts
 
@@ -6486,6 +6487,7 @@ def fs_episode_trial_add(c,counts,now=None):
     for k in ('shows','checked','confirmed'):trial[k]=int(trial.get(k,0))+int(counts.get(k,0))
     trial['first']=int(trial.get('first',0))+int(counts.get(fs.FIRST_REASON,0))
     trial['repeat']=int(trial.get('repeat',0))+int(counts.get(fs.REPEAT_REASON,0))
+    trial['preview']=int(trial.get('preview',0))+int(counts.get(fs.PREVIEW_REASON,0))
     reasons=dict(trial.get('reasons') or {})
     for k,v in counts.items():
         if k in ('shows','checked','confirmed') or k in fs.CONFIRM_REASONS:continue
@@ -6504,7 +6506,7 @@ def fs_episode_trial(c):
     """Stand des Testlaufs für Anzeige und Diagnose (nur Zahlen, keine Titel) oder None."""
     trial=get_state(c,'fs_episode_trial',None)
     if not trial or not trial.get('since'):return None
-    out={k:trial.get(k) for k in ('since','updated','mismatch_start','shows','checked','confirmed','first','repeat','reasons','days','undone')}
+    out={k:trial.get(k) for k in ('since','updated','mismatch_start','shows','checked','confirmed','first','repeat','preview','reasons','days','undone')}
     out['works_now']=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND json_valid(meta)
         AND json_extract(meta,'$.episode_match')='fernsehserien'""").fetchone()[0]
     out['mismatch_now']=episode_rest_counts(c).get('episodes_mismatch',0)
@@ -6520,6 +6522,17 @@ def fs_episode_undo(c,now=None):
         trial['undone']=int(trial.get('undone') or 0)+undone;trial['undone_at']=now
         set_state(c,'fs_episode_trial',trial)
     return undone
+
+def db_episode_overview(c):
+    """0.6.284 (BEFUND-06283 H1): Zähler des Laufs plus works_now = Werke, die eine Rücknahme jetzt zurücksetzen würde (die Zähler
+    zählen Bestätigungen; zusammengeführte oder erneut bestätigte Werke zählen dort mehrfach). None ohne Lauf."""
+    stats=get_state(c,'db_episode_stats',None)
+    if not stats:return None
+    out=dict(stats)
+    out['works_now']=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND json_valid(meta)
+        AND json_extract(meta,'$.episode_match') IN (%s) AND json_type(meta,'$.db_before') IS NOT NULL"""%','.join('?'*len(DB_EPISODE_SOURCE)),
+        tuple(DB_EPISODE_SOURCE)).fetchone()[0]
+    return out
 
 def db_episode_undo(c,now=None):
     """0.6.283 (BEFUND-06282): alle über TVDB/TMDB-Folgenlisten (db_episodes) bestätigten Folgen zurücknehmen (db_before)."""
