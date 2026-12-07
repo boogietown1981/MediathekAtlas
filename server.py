@@ -136,7 +136,7 @@ def _settings_payload():
 def settings():
     stored=json.loads(_settings_payload())
     diagnostics.register_secrets(stored.get('tmdb'),stored.get('omdb'),stored.get('youtube'),stored.get('tvdb'),stored.get('tvdb_pin'),stored.get('fanart'),stored.get('fanart_personal'),stored.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(stored)])
-    return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':False,'fernsehserien':True,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
+    return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':False,'fernsehserien':True,'fs_episodes':True,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
 
 # 0.5.53: the YouTube catalogue reads the API key from the settings on each run (never cached on disk elsewhere).
 youtube.configure(lambda:settings().get('youtube',''))
@@ -1679,6 +1679,14 @@ def post_genre_now(self,path,d):
     result=SERVICE.genre_now(work_ids=ids,shows=[show] if show else [],query=query)
     return self.send(result,(409 if 'läuft schon' in result['error'] else 400) if result.get('error') else 200)
 
+# 0.6.281 (Björn 7.12.): Testlauf der Folgenbestätigung über fernsehserien.de beenden und alle so bestätigten Folgen zurücknehmen
+@ROUTES.post('/api/fs-episodes-undo')
+def post_fs_episodes_undo(self,path,d):
+    s=settings();s['fs_episodes']=False
+    _save_settings(s)
+    n=SERVICE.fs_episodes_undo()
+    return self.send({'undone':n,'text':'Testlauf beendet: %d über fernsehserien.de bestätigte Folgen zurückgenommen.'%n})
+
 @ROUTES.post('/api/genre-interest')
 def post_genre_interest(self,path,d):
     wid=d.get('work_id');show=str(d.get('show') or '')[:200]
@@ -2273,7 +2281,7 @@ def get_state(self,path):
     if total>=2:
         diagnostics.event('state_slow_parts',seconds=round(total,2),
                           parts=dict(sorted(parts.items(),key=lambda kv:-kv[1])[:4]))
-    return self.send({'maintenance':dict(catalog.MAINTENANCE),'artwork_checked':SERVICE.artwork_checked,'imdb':imdb,'jobs':job_list,'settings':{'download_dir':s['download_dir'],'cache_dir':s.get('cache_dir',''),'storage_problems':storage_locations.problems(s),'tmdb_set':bool(s.get('tmdb')),'omdb_set':bool(s.get('omdb')),'tvdb_set':bool(s.get('tvdb')),'tvdb_pin_set':bool(s.get('tvdb_pin')),'fanart_set':bool(s.get('fanart') or s.get('fanart_personal')),'youtube_set':bool(s.get('youtube')),'auto_catalog':s['auto_catalog'],'auto_metadata':s['auto_metadata'],'scan_priority':s.get('scan_priority','balanced'),'complete_series':s.get('complete_series',True),'metadata_workers':s.get('metadata_workers',2),'episode_workers':s.get('episode_workers',2),'sender_direct_lookup':s.get('sender_direct_lookup',False),'fernsehserien':s.get('fernsehserien',True),'library_dirs':s.get('library_dirs',[]),'mesh_dir':s.get('mesh_dir',''),'mesh_name':s.get('mesh_name',''),'mesh_peers':[p['url'] for p in meshpeer.peer_list(s)],'mesh_shared':NETWORK and meshpeer.valid_key(s.get('mesh_key'))},'tools':{'ffmpeg':bool(tools['ffmpeg'].get('ok')),'ffprobe':bool(tools['ffprobe'].get('ok'))},'runtime':tools,'catalog':catalog_part,'metadata':SERVICE.metadata_status,'provider_pauses':pauses,'reclassification':SERVICE.reclassification,'server':{'network':NETWORK,'managed':MANAGED,'version':VERSION},'mesh':SERVICE.mesh_status})
+    return self.send({'maintenance':dict(catalog.MAINTENANCE),'artwork_checked':SERVICE.artwork_checked,'imdb':imdb,'jobs':job_list,'settings':{'download_dir':s['download_dir'],'cache_dir':s.get('cache_dir',''),'storage_problems':storage_locations.problems(s),'tmdb_set':bool(s.get('tmdb')),'omdb_set':bool(s.get('omdb')),'tvdb_set':bool(s.get('tvdb')),'tvdb_pin_set':bool(s.get('tvdb_pin')),'fanart_set':bool(s.get('fanart') or s.get('fanart_personal')),'youtube_set':bool(s.get('youtube')),'auto_catalog':s['auto_catalog'],'auto_metadata':s['auto_metadata'],'scan_priority':s.get('scan_priority','balanced'),'complete_series':s.get('complete_series',True),'metadata_workers':s.get('metadata_workers',2),'episode_workers':s.get('episode_workers',2),'sender_direct_lookup':s.get('sender_direct_lookup',False),'fernsehserien':s.get('fernsehserien',True),'fs_episodes':s.get('fs_episodes',True),'library_dirs':s.get('library_dirs',[]),'mesh_dir':s.get('mesh_dir',''),'mesh_name':s.get('mesh_name',''),'mesh_peers':[p['url'] for p in meshpeer.peer_list(s)],'mesh_shared':NETWORK and meshpeer.valid_key(s.get('mesh_key'))},'tools':{'ffmpeg':bool(tools['ffmpeg'].get('ok')),'ffprobe':bool(tools['ffprobe'].get('ok'))},'runtime':tools,'catalog':catalog_part,'metadata':SERVICE.metadata_status,'provider_pauses':pauses,'reclassification':SERVICE.reclassification,'server':{'network':NETWORK,'managed':MANAGED,'version':VERSION},'mesh':SERVICE.mesh_status})
 
 # 0.5.97: Samsung TV Plus has live channels only (no catalogue page, see samsung_tvplus.py)
 # Programmführer (epg.py): programme of the public broadcasters for the Live-TV tab and as recognition evidence
@@ -2811,7 +2819,7 @@ def post_settings(self,path,d):
     for k in ('tmdb','omdb','tvdb','tvdb_pin','youtube','fanart','fanart_personal'):
         if k in d and str(d[k] or '').strip():s[k]=str(d[k]).strip()
         if d.get('clear_'+k):s[k]=''
-    for k in ('auto_catalog','auto_metadata','complete_series','sender_direct_lookup','fernsehserien'):
+    for k in ('auto_catalog','auto_metadata','complete_series','sender_direct_lookup','fernsehserien','fs_episodes'):
         if k in d:s[k]=bool(d[k])
     if 'background_profile' in d:
         # 0.6.0: planner profile (Verwaltung → System); auto = by cores and memory

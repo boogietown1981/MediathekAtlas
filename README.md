@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.280
+# MediathekAtlas · 0.6.281
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.281: Testlauf Folgen über fernsehserien.de
+Für Serien, deren Folgen die Datenbanken nicht zuordnen können, bestätigt MediathekAtlas Folgen jetzt testweise über den Episodenführer von fernsehserien.de: nur bei eindeutigem Folgentitel und passender Erstausstrahlung, höchstens 40 Sendungen am Tag, nur für die private Nutzung. Die Einstellungen zeigen, wie viele Folgen der Testlauf bestätigt hat. Ein Knopf beendet ihn und nimmt alle so bestätigten Folgen zurück.
 
 ## Neu in 0.6.280: YouTube-Sperre sichtbar, ehrlichere Hinweise
 Verlangt YouTube wiederholt eine Anmeldung („kein Bot“), pausieren die YouTube-Downloads 6, 12, dann 24 Stunden, auch über einen Neustart hinweg. MediathekAtlas holt einmal eine neuere yt-dlp-Version, und der Abo-Bereich zeigt, seit wann und bis wann pausiert wird. MediathekAtlas meldet sich weiterhin nicht bei YouTube an. Bei Filmen, die länger sind als der Film ihrer Kennung, nennt der Hinweis jetzt „andere Fassung (z. B. Extended)“, und eine einzelne Datei mit Hinweis trägt ⚠ am Cover. Serien mit TVDB- oder TMDB-Kennung ruhen nicht mehr ein Jahr, nur weil IMDb keine Folgen kennt. Meldungen des Spurenlaufs stehen auf Deutsch.

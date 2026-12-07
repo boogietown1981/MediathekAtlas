@@ -1332,6 +1332,7 @@ class Service:
                 # 0.6.88: why nothing is due (outcome of the resting entries, next due time, last archive recheck)
                 overview=catalog.episode_queue_overview(c) if total_ep and not due_ep else {'waiting':{},'next_due':None}
                 overview['archive_recheck']=catalog.get_state(c,'episode_archive_recheck',None)
+                overview['fs_trial']=catalog.fs_episode_trial(c)
                 self.episode_queue_info=overview
             self.episode_last_count=(time.monotonic(),total_ep,due_ep)
         except sqlite3.OperationalError as e:
@@ -1362,6 +1363,7 @@ class Service:
         return {'episode_queue_total':ep_total,'episode_queue_due':ep_due,
                 'episode_queue_waiting':info.get('waiting') or {},'episode_queue_next_due':info.get('next_due'),
                 'episode_archive_recheck':info.get('archive_recheck'),
+                'fs_episode_trial':info.get('fs_trial'),
                 # 0.6.65: without the IMDb offline archive every episode claim can only be postponed (1 h)
                 'episode_imdb_ready':bool(archive and getattr(archive,'updated',None)),
                 'episode_workers_active':self.episode_active,
@@ -2369,10 +2371,18 @@ class Service:
         if not force and time.monotonic()-getattr(self,'fs_ep_at',-1e9)<self.FS_EVERY:return None
         self.fs_ep_at=time.monotonic()
         config=self.settings() or {}
-        if config.get('fs_episodes',False) is not True or config.get('fernsehserien',True) is False:return None
+        # 0.6.281 (Björn 7.12. „ja ich stimme zu“): Testlauf an, solange „fs_episodes“ nicht ausdrücklich aus ist
+        if config.get('fs_episodes',True) is False or config.get('fernsehserien',True) is False:return None
         try:return self.backfill_fs_episodes(opener=opener,archive=archive)
         except Exception as e:
             diagnostics.error('fs_episodes_failed',e);return None
+
+    def fs_episodes_undo(self):
+        """0.6.281: Testlauf zurücknehmen (Einstellung schaltet der Aufrufer aus). Returns Anzahl zurückgenommener Folgen."""
+        with self.db() as c:n=catalog.fs_episode_undo(c)
+        diagnostics.event('fs_episodes_undone',works=n)
+        self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        return n
 
     def backfill_fs_episodes(self,opener=None,archive=None,now=None):
         """Returns {'shows','confirmed',…} oder None (Tagesgrenze erreicht/nichts zu tun). Keine Datenbankverbindung während der Abrufe."""
@@ -2399,6 +2409,9 @@ class Service:
                 counts=catalog.fs_episode_apply(c,cand,path,episodes,why if not ok else ('' if episodes else 'kein Episodenführer'),now,archive)
                 day=catalog.get_state(c,'fs_episode_day',{}) or {}
                 catalog.set_state(c,'fs_episode_day',{today:int(day.get(today,0))+1})
+                # Sendungen ohne verwertbaren Episodenführer zählen mit Grund (Messung des Testlaufs)
+                missing={} if episodes else {('Sendung: '+(why if not ok else 'kein Episodenführer'))[:60]:1}
+                catalog.fs_episode_trial_add(c,dict(counts,shows=1,**missing),now)
             out['shows']+=1
             for k,v in counts.items():out[k]=out.get(k,0)+v
         diagnostics.event('fs_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],paused=paused[:120],

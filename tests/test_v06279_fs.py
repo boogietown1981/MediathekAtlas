@@ -132,8 +132,9 @@ class Flow(unittest.TestCase):
             shows = [x['show_key'] for x in catalog.fs_episode_candidates(c, 10)]
         self.assertEqual(shows, ['in aller freundschaft'])
 
-    def test_off_until_bjoern_agrees(self):
-        self.settings = {}
+    def test_off_when_switched_off(self):
+        # 0.6.281: Björn hat am 7.12. zugestimmt – Testlauf ist an, bis „fs_episodes“ ausdrücklich aus ist
+        self.settings = {'fs_episodes': False}
         opener = self.opener()
         self.assertIsNone(self.svc.fs_episodes_hourly(force=True, opener=opener))
         self.assertEqual(opener.calls, [])

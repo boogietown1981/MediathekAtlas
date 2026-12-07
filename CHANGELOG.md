@@ -1,3 +1,10 @@
+## 0.6.281 – fernsehserien.de-Folgen als Testlauf (Björn 7.12. „ja ich stimme zu“); auf 0.6.280
+- fs_episodes standardmäßig AN (server.settings, Schalter unter Einstellungen → Erkennung; „fernsehserien“ aus schaltet weiterhin alles ab). Regeln unverändert (0.6.279): Titel eindeutig + Erstausstrahlung ±1 Tag + Staffel/Nummer, Wiederholung nur mit Staffelbeleg, 40 Sendungen/Tag.
+- Messung: catalog.fs_episode_trial_add/fs_episode_trial – catalog_state „fs_episode_trial“ (seit, Sendungen, geprüft, bestätigt, Erst-/Wiederholungsregel, Gründe, „Folgen passen nicht“ vorher/jetzt, je Tag 30 Tage); nur Zahlen, keine Titel. Anzeige im Erkennungsstand (scan_progress fs_episode_trial) und unter Einstellungen.
+- Rücknahme: jede Bestätigung trägt fs_before; catalog.fs_episode_undo + POST /api/fs-episodes-undo (Knopf „Testlauf beenden …“) schaltet aus, stellt den vorherigen Stand her und lässt die Folgen wieder als „Folgen passen nicht“ ruhen; Prüfstand je Sendung bleibt (kein erneuter Abruf).
+- Probe werkzeuge/probe_06281_folgenquellen.py (Punkte 2/3): ruhende Folgen nach Zustand/Anbieter; Stichprobe TVDB/TMDB-Folgenlisten über die Kennung, IMDb-Reihen ohne Folgen über TMDB find, ARD/ZDF-Seiten (Staffel/Folge).
+- Tests: tests/test_v06281_fs_trial.py; test_v06279_fs (aus nur noch, wenn ausdrücklich abgeschaltet).
+
 ## 0.6.280 – Mac-Hinweise 0.6.279 (H1–H3), Air-Langzeitdiagnose 0.6.278 (Y2, P1); auf 0.6.279
 - H1: lokal.reference_runtime_hints – längere Datei „andere Fassung (z. B. Extended) oder falsche NFO-Kennung?“, kürzere „falsche NFO-Kennung oder gekürzte Fassung?“; Einzeldatei mit Hinweis zeigt ⚠ am Cover (unified_catalog.js).
 - H2: catalog.episode_rest – „IMDb ohne Folgen“ nur bei IMDb-Kennung Ruhegrund 'sendung_only'; TVDB/TMDB nach 3 Versuchen 'episodes_mismatch'. Einmalig heal_sendung_only_v06280 holt ruhende TVDB/TMDB-Einträge zurück (über 6 h verteilt).

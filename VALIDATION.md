@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.281 – fernsehserien.de-Folgen als Testlauf (7. Dezember 2026)
+- Cloud: test_v06281_fs_trial (Standard an, Hauptschalter, Messung ohne Titel, Sendung ohne Führer, fs_before + Rücknahme ohne erneuten Abruf), test_v06279_fs, volle Suite, Node-Tests, Klicktests.
+- Mac: nach Update an Kopie mit Netz – Ereignis fs_episodes je Stunde, Einstellungen zeigen Testlauf-Zeile, Stichprobe bestätigter Folgen gegen fernsehserien.de/Mediathek (Fehlzuordnungen?); Rücknahme-Knopf an Kopie (Zahl zurück = works_now); probe_06281_folgenquellen.py --netz an Kopie (TVDB/TMDB- und ARD/ZDF-Zugewinn).
+
 ## 0.6.280 – H1–H3, Y2, P1 (7. Dezember 2026)
 - Cloud: test_v06280 (Langfassung/Kürzung im Text, ⚠ am Cover, TVDB nicht sendung_only, einmalige Rückholung, deutsche Systemmeldungen), test_v06280_y2 (Schwelle, Stufen 6/12 h, Ablauf 24 h, Neustart, Zurücksetzen, Protokoll-Verdichtung), volle Suite, Node-Tests, Klicktests.
 - Mac: Kachel/Titelseite „Die zwei Türme“ (Text „andere Fassung“, ⚠ am Cover); Folgen-Warteschlange: „Die WG“ nach Update nicht mehr sendung_only (episode_queue_heal-Ereignis); Abo-Bereich bei YouTube-Sperre (seit/bis, tools/youtube-bot.json); Zahl der catalog_topic_majority_kept-Zeilen; Rückfall Kacheln/Doppel wie 0.6.279.

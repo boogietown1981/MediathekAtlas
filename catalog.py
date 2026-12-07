@@ -6459,12 +6459,82 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
             if reason not in fs.CONFIRM_REASONS:e=None
         counts[reason]=counts.get(reason,0)+1
         if e is None:continue
-        verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',
+        # 0.6.281 (Testlauf, Björn 7.12.): vorheriger Stand bleibt am Werk, damit der Testlauf zurückgenommen werden kann
+        before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
+        verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',fs_before=before,
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match='fernsehserien',fs_path=path,fs_episode={k:e.get(k) for k in ('season','episode','title','date')},
                       reason=FS_EPISODE_SOURCE if reason==fs.FIRST_REASON else FS_EPISODE_REPEAT_SOURCE)
         save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
     return counts
+
+# 0.6.281 (Björn 7.12. „ja ich stimme zu“): Testlauf der Folgenbestätigung über fernsehserien.de ist an (Einstellung
+# „fs_episodes“, abschaltbar), mit Messung des Zugewinns und vollständiger Rücknahme.
+FS_EPISODE_BEFORE_FIELDS=('season','episode','episode_verified','episode_title','state','reason','episode_match')
+FS_EPISODE_TRIAL_DAYS=30
+
+def fs_episode_trial_add(c,counts,now=None):
+    """Zählt einen Lauf in den Testlauf-Stand (catalog_state „fs_episode_trial“). Returns den Stand."""
+    now=time.time() if now is None else now
+    import fernsehserien as fs
+    trial=get_state(c,'fs_episode_trial',None) or {}
+    if not trial.get('since'):
+        rest=episode_rest_counts(c)
+        # Stand vor dem ersten Lauf: die in diesem Lauf bestätigten Folgen ruhten vorher als „Folgen passen nicht“
+        trial={'since':now,'mismatch_start':rest.get('episodes_mismatch',0)+int(counts.get('confirmed',0)),'shows':0,'checked':0,'confirmed':0,
+               'first':0,'repeat':0,'reasons':{},'days':{}}
+    for k in ('shows','checked','confirmed'):trial[k]=int(trial.get(k,0))+int(counts.get(k,0))
+    trial['first']=int(trial.get('first',0))+int(counts.get(fs.FIRST_REASON,0))
+    trial['repeat']=int(trial.get('repeat',0))+int(counts.get(fs.REPEAT_REASON,0))
+    reasons=dict(trial.get('reasons') or {})
+    for k,v in counts.items():
+        if k in ('shows','checked','confirmed') or k in fs.CONFIRM_REASONS:continue
+        reasons[str(k)[:60]]=int(reasons.get(str(k)[:60],0))+int(v)
+    trial['reasons']=reasons
+    day=time.strftime('%Y-%m-%d',time.localtime(now))
+    days=dict(trial.get('days') or {})
+    d=days.get(day) or {'shows':0,'confirmed':0}
+    days[day]={'shows':int(d['shows'])+int(counts.get('shows',0)),'confirmed':int(d['confirmed'])+int(counts.get('confirmed',0))}
+    trial['days']=dict(sorted(days.items())[-FS_EPISODE_TRIAL_DAYS:])
+    trial['updated']=now
+    set_state(c,'fs_episode_trial',trial)
+    return trial
+
+def fs_episode_trial(c):
+    """Stand des Testlaufs für Anzeige und Diagnose (nur Zahlen, keine Titel) oder None."""
+    trial=get_state(c,'fs_episode_trial',None)
+    if not trial or not trial.get('since'):return None
+    out={k:trial.get(k) for k in ('since','updated','mismatch_start','shows','checked','confirmed','first','repeat','reasons','days','undone')}
+    out['works_now']=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND json_valid(meta)
+        AND json_extract(meta,'$.episode_match')='fernsehserien'""").fetchone()[0]
+    out['mismatch_now']=episode_rest_counts(c).get('episodes_mismatch',0)
+    return out
+
+def fs_episode_undo(c,now=None):
+    """Nimmt alle über fernsehserien.de bestätigten Folgen zurück: vorheriger Stand (fs_before), Folgensuche ruht wieder als
+    „Folgen passen nicht“. Der Prüfstand je Sendung bleibt (kein erneuter Abruf). Returns Anzahl."""
+    now=time.time() if now is None else now
+    rows=c.execute("""SELECT id,meta FROM works WHERE kind='series' AND json_valid(meta)
+        AND json_extract(meta,'$.episode_match')='fernsehserien'""").fetchall()
+    undone=0
+    for wid,meta in rows:
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        before=m.get('fs_before') if isinstance(m.get('fs_before'),dict) else {}
+        restored={k:v for k,v in m.items() if k not in ('fs_before','fs_path','fs_episode',*FS_EPISODE_BEFORE_FIELDS)}
+        restored.update({k:v for k,v in before.items() if k in FS_EPISODE_BEFORE_FIELDS})
+        restored['episode_verified']=bool(before.get('episode_verified',False))
+        # save_metadata stuft ein bestätigtes Werk nie herab – hier ist genau das gewollt (nur dieses Werk selbst)
+        c.execute("UPDATE works SET state='identified' WHERE id=?",(wid,))
+        dest=save_metadata(c,wid,restored,'identified') or wid
+        c.execute("UPDATE episode_queue SET last_outcome='episodes_mismatch',attempts=MAX(attempts,?),next_try=?,updated=? WHERE work_id=?",
+                  (EPISODE_REST_ATTEMPTS,now+EPISODE_MISMATCH_REST,now,dest))
+        undone+=1
+    trial=get_state(c,'fs_episode_trial',None) or {}
+    if trial.get('since'):
+        trial['undone']=int(trial.get('undone') or 0)+undone;trial['undone_at']=now
+        set_state(c,'fs_episode_trial',trial)
+    return undone
 
 def fs_episode_aligned(c,cand,episodes):
     """{(Anbieter, Kennung): Staffeln}, deren Zählung im Episodenführer mit mindestens fs.ALIGN_MIN schon auf ANDEREM Weg
