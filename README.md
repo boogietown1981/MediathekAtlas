@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.285
+# MediathekAtlas · 0.6.286
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.286: Stand sofort nach dem Zurücknehmen
+Nach dem Zurücknehmen der fernsehserien.de- oder TVDB/TMDB-Bestätigungen zeigt der Erkennungsstand sofort die neuen Zahlen.
 
 ## Neu in 0.6.285: Filmteile bleiben zusammen
 Ein Film aus mehreren Dateien (CD1/CD2) bleibt eine Kachel, auch wenn nur eine der Dateien schon eine Kennung hat – solange im Ordner keine andere Kennung vorkommt und Titel und Jahr übereinstimmen. Kennungen und NFO-Dateien bleiben dabei unverändert. Die Diagnose zeigt die Ruhegründe der Folgensuche jetzt auch dann, wenn gerade einzelne Folgen zur Prüfung anstehen.

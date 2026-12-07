@@ -1,3 +1,8 @@
+## 0.6.286 – BEFUND-06284 Hinweis; auf 0.6.285
+- CatalogService.db_episodes_undo/fs_episodes_undo zählen die Folgen-Schlange sofort neu (_count_episode_queue), statt nur den Zwischenstand zu verwerfen – works_now im Status stimmt direkt nach der Rücknahme.
+- Probe werkzeuge/probe_06286_folgen_gruende.py: offene Gründe der TVDB/TMDB-Nachprüfung mit Beispielen (ähnlichster Listentitel) für die nächste Regel.
+- Tests: tests/test_v06286.py.
+
 ## 0.6.285 – Air-Diagnose 0.6.279 abends (LD1b, N2b); auf 0.6.284
 - LD1b: lokal._join_unkeyed_parts (in group_parts) – Teile ohne Kennung mit ausdrücklicher Teilnummer schließen sich der einzigen Kennung im Ordner an, wenn alle Teile (auch die mit Kennung) eine Teilnummer tragen und Titel + Jahr (±1) gleich sind (Firefox, Rookie: ein Teil bekam nachträglich eine Kennung). Nur Anzeige, keine Kennung/NFO geändert.
 - N2b: CatalogService._count_episode_queue – Ruhegrund-Übersicht (episode_queue_waiting/next_due) auch bei bis zu EPISODE_OVERVIEW_DUE_MAX = 20 fälligen Einträgen (Archiv-Nachprüfung macht laufend einzelne fällig; Air: dauerhaft 1). Hinweis-Chip „Folgensuche ruht“ unverändert nur bei 0 fälligen.

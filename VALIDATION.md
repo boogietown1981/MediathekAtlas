@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.286 – Status nach Rücknahme (7. Dezember 2026)
+- Cloud: test_v06286, test_v0628x, volle Suite, Node-Tests, Klicktests.
+- Mac: Rücknahme an Kopie – Einstellungszeile zeigt direkt danach „jetzt 0 Werke“; probe_06286_folgen_gruende.py an Kopie (--imdb-Klon) für die nächste Runde.
+
 ## 0.6.285 – LD1b, N2b (7. Dezember 2026)
 - Cloud: test_v06285 (ein Teil mit Kennung: CD1/CD2 eine Kachel in beiden Richtungen; anderes Jahr/Titel/Ordner, zweite Kennung im Ordner, Datei ohne Teilnummer bleiben getrennt; Übersicht bei 1 fälligen Eintrag), test_v06279_lokal, test_v06261, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): werkzeuge/probe_06279_lokal_doppel.py mit Checkout 0.6.285 an Kopie (Air-Stand, Wörter „firefox rookie“, dann ohne Wörter) – Kachelzahl gegen 0.6.284, keine neue Zusammenlegung verschiedener Filme; Diagnose-Export zeigt episode_queue_waiting.

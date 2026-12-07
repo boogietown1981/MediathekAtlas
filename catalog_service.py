@@ -2440,14 +2440,18 @@ class Service:
         """0.6.283: über TVDB/TMDB-Folgenlisten bestätigte Folgen zurücknehmen (Einstellung schaltet der Aufrufer aus)."""
         with self.db() as c:n=catalog.db_episode_undo(c)
         diagnostics.event('db_episodes_undone',works=n)
+        # 0.6.286 (BEFUND-06284): Zählung sofort neu, sonst zeigt der Status bis zur nächsten Auffrischung den alten Stand
         self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        if self.db is not None:self._count_episode_queue()
         return n
 
     def fs_episodes_undo(self):
         """0.6.281: Testlauf zurücknehmen (Einstellung schaltet der Aufrufer aus). Returns Anzahl zurückgenommener Folgen."""
         with self.db() as c:n=catalog.fs_episode_undo(c)
         diagnostics.event('fs_episodes_undone',works=n)
+        # 0.6.286 (BEFUND-06284): Zählung sofort neu, sonst zeigt der Status bis zur nächsten Auffrischung den alten Stand
         self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        if self.db is not None:self._count_episode_queue()
         return n
 
     def backfill_fs_episodes(self,opener=None,archive=None,now=None):
