@@ -1381,6 +1381,47 @@ def reference_runtime_hints(rows, minutes=None):
     return rows
 
 
+# 0.6.310 (BEFUND-06299-lokal-doppel, M4: „2012“ – Kachel 1 mit NFO-Kennung tmdb:124082 und Jahr 2012, 158 min; Kachel 2 „2012“ (2009,
+# tt1190080), ebenfalls 158 min): gleicher Titel, gleiche Laufzeit (±TWIN_SPREAD), verschiedene Kennungen – wahrscheinlich derselbe Film
+# mit falscher NFO-Kennung an einer Kachel. Hinweis an der Kachel, deren Kennung nicht durch das IMDb-Archiv (Laufzeit) gestützt ist;
+# sind beide gestützt oder beide nicht, an keiner bzw. an beiden ohne IMDb-Kennung. Nur Anzeige; Kachel, Kennung und NFO bleiben.
+TWIN_SPREAD = 0.02
+
+
+def twin_tile_hints(rows, minutes=None):
+    groups = {}
+    for r in rows:
+        f = r.get('_facts') or {}
+        if r.get('parts') or f.get('part') or f.get('edition') or f.get('episode') or (r.get('duration') or 0) < 1200:
+            continue
+        words = ' '.join(_norm_words(r.get('title')))
+        if words and _ref_keys(r):
+            groups.setdefault(words, []).append(r)
+    pairs = [(a, b) for g in groups.values() if len(g) > 1 for i, a in enumerate(g) for b in g[i + 1:]
+             if not set(_ref_keys(a)) & set(_ref_keys(b))
+             and max(a['duration'], b['duration']) / min(a['duration'], b['duration']) - 1 <= TWIN_SPREAD]
+    if not pairs:
+        return rows
+    tconsts = sorted({t for a, b in pairs for t in (_row_tconst(a), _row_tconst(b)) if t})
+    ref = minutes if minutes is not None else _reference_minutes(tconsts)
+
+    def backed(r):
+        t = _row_tconst(r)
+        want = (ref.get(t) or 0) * 60 if t else 0
+        return bool(want) and max(want, r['duration']) / min(want, r['duration']) - 1 <= REFERENCE_RUNTIME_SPREAD
+    for a, b in pairs:
+        for weak, strong in ((a, b), (b, a)):
+            if backed(weak) or weak.get('runtime_hint'):
+                continue
+            if backed(strong) or not _row_tconst(weak):
+                weak['runtime_hint'] = ('Gleicher Titel und gleiche Laufzeit (%d min) wie eine andere Kachel mit anderer Kennung – '
+                                        'vielleicht derselbe Film mit falscher NFO-Kennung. Bitte prüfen; MediathekAtlas ändert nichts.'
+                                        % round(weak['duration'] / 60))
+                weak['runtime_reference_off'] = True
+                weak['twin_hint'] = True
+    return rows
+
+
 def group_versions(rows):
     """Filme gleicher Kennung als Fassungen einer Kachel: die beste (abspielbar, höchste Auflösung, größte Datei) bleibt
     mit ``versions`` (alle Fassungen, beste zuerst), die übrigen entfallen aus der Liste. Reihenfolge bleibt erhalten."""
@@ -1824,6 +1865,7 @@ def listing(root, view='movies', query='', offset=0, limit=60, genre='', sort='t
         if versions:
             rows = group_versions(rows)
         rows = reference_runtime_hints(rows)
+        rows = twin_tile_hints(rows)
         for r in rows:
             r.setdefault('version_label', version_label(r))
             if not keep_facts:

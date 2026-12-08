@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.309
+# MediathekAtlas · 0.6.310
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.310: Hinweis auf doppelte lokale Filme mit falscher NFO
+Stehen zwei lokale Filme mit gleichem Titel und gleicher Laufzeit, aber verschiedenen Kennungen als getrennte Kacheln da (z. B. „2012“), zeigt die verdächtige Kachel „vielleicht derselbe Film mit falscher NFO-Kennung“ und erscheint unter „NFO prüfen“. Die App ändert dabei nichts.
 
 ## Neu in 0.6.309: Getrennte Folgen bleiben bei ihrer Sendung
 Abgetrennte Folgen stehen unter derselben Sendung wie die übrigen Folgen (Meine Freundin Conni erschien sonst doppelt) und tragen einen lesbaren Folgentitel. Nach einer Netzunterbrechung versucht die App bei abgelehnter Anmeldung höchstens fünfmal in rund einer halben Stunde, bevor sie länger wartet.

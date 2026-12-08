@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.310 – Zwillingskacheln mit falscher NFO (8. Dezember 2026)
+- Cloud: test_v06310 (2012 markiert, Remakes mit anderer Laufzeit nicht, beide gestützt nicht, Teile/kurze nicht, vorhandener Hinweis bleibt), volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06310_zwillinge.py mit Checkout 0.6.310 an Kopie des Datenordners (M4 und, wenn möglich, Air): Zahl der Hinweise, „2012“ markiert, keine Fehlhinweise bei echten verschiedenen Filmen.
+
 ## 0.6.309 – Trennlauf Sendungskennung/Folgentitel, Anmeldeversuche begrenzt (8. Dezember 2026)
 - Cloud: test_v06309, test_v06308, test_v06306, test_v06298, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06306_trennlauf.py mit Checkout 0.6.309 an Kopie (8 Werke, show_key der neuen Werke = Ursprungswerk, Folgentitel lesbar).

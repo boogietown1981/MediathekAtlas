@@ -1,3 +1,10 @@
+## 0.6.310 – BEFUND-06299-lokal-doppel („2012“ am M4); auf 0.6.309
+- lokal.twin_tile_hints (nach reference_runtime_hints in listing): Kacheln gleichen Titels, gleicher Laufzeit (±2 %, TWIN_SPREAD) und ohne gemeinsame Kennung – Hinweis „vielleicht derselbe Film mit falscher NFO-Kennung“ an der Kachel, deren Kennung nicht durch die IMDb-Laufzeit gestützt ist (runtime_hint, runtime_reference_off → „NFO prüfen“, twin_hint). Nur Anzeige.
+- Ursache „2012“ (berichte/fall-2012-lokal-m4.md): tmdb-Kennungen lokaler Dateien kommen nur aus der NFO; der Dateiname-Leser liest eine Jahreszahl am Anfang nie als Jahr – die falsche Kennung stammt aus der NFO eines anderen Programms. Kennung nicht ungefragt berichtigt.
+- Rest aus 0.6.304 (Apostrophe Die Borger/SommerLacher) war schon in 0.6.305 behoben (BEFUND-06307: Sperren 0 statt 2).
+- werkzeuge/probe_06310_zwillinge.py (nur lesend, ohne Dateinamen).
+- Tests: tests/test_v06310.py.
+
 ## 0.6.309 – BEFUND-06307 H1/H2, BEFUND-06308 Hinweis; auf 0.6.308
 - split_mixed_works_v06306: neues Werk übernimmt show_key und Jahr aus der Zeile des Ursprungswerks (H1: Meine Freundin Conni ohne Jahr bekam eine eigene Sendungskennung); Folgentitel über catalog.episode_display_title (H2: „1x1“ blieb erhalten, kein „(Audiodeskription“-Rest, Sendungsname-Teile weg). _title_core gemeinsam für Titelschlüssel und Anzeige.
 - netshares.ensure: der sofortige zweite Versuch nur bei der ersten Ablehnung nach einem Ausfall, AUTH_OUTAGE_TRIES 6 → 3 – bei wirklich falschem Passwort höchstens 5 Fehlanmeldungen in ~30 min vor der 30-min-Pause (0.6.308: bis zu 12 in einer Stunde).
