@@ -161,6 +161,49 @@ class Manual(unittest.TestCase):
             ar.set_category(self.root, self.c, self.ids['notld'], 'spam')
 
 
+class Round2(unittest.TestCase):
+    """Nachtlauf Runde 2: Sendungen nach Sendedatum, Teile eines Werks – beides nur mit zweitem Beleg im Bestand."""
+
+    def rebuild(self, titles):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        ar.rebuild(root, [{'id': 'i%d' % n, 'title': t} for n, t in enumerate(titles)], 0)
+        db = sqlite3.connect(next(root.glob('archive_works*.sqlite3')))
+        self.addCleanup(db.close)
+        return sorted(db.execute('SELECT kind,title,year,uploads FROM archive_works').fetchall())
+
+    def test_air_date(self):
+        self.assertEqual(ar.air_date('You Asked For It - 26 July 1951'), ('You Asked For It', '1951-07-26'))
+        self.assertEqual(ar.air_date("1960's TV: ''Ozzie and Harriet'' (Sitcom, 4 November 1964, ''The Ballerina'')"),
+                         ('Ozzie and Harriet', '1964-11-04'))
+        self.assertEqual(ar.air_date("''Ozzie and Harriet'' - David's Almost In-Laws (Aired 23 November 1960)")[0], 'Ozzie and Harriet')
+        self.assertEqual(ar.air_date('Pearl Harbor - December 7, 1941'), ('Pearl Harbor', '1941-12-07'))
+        for title in ('BBC Television received in New York - November 1938', 'Wednesday, 24th March 1915: Judge Dies',
+                      '16 December 2002 Dv Drip X 264 AAC 3 Xenzks', 'Metropolis (1927)'):
+            self.assertIsNone(ar.air_date(title), title)
+
+    def test_dated_show_needs_two_dates(self):
+        works = self.rebuild(['You Asked For It - 26 July 1951', 'You Asked For It - 8 February 1951', 'Pearl Harbor - December 7, 1941'])
+        self.assertIn(('series', 'You Asked For It', None, 2), works)
+        # one date alone is no show: „Pearl Harbor“ must not be looked up as a series
+        self.assertFalse(any(w[0] == 'series' and w[1] == 'Pearl Harbor' for w in works))
+
+    def test_parts(self):
+        self.assertEqual(ar.parse('VICTORY AT SEA part 1 of 4')['title'], 'VICTORY AT SEA')
+        self.assertEqual(ar.parse('The Odyssey - 1997 - Part 1 of 2 - AVI')['title'], 'The Odyssey')
+        self.assertEqual(ar.parse('The Odyssey - 1997 - Part 1 of 2 - AVI')['year'], 1997)
+        self.assertEqual(ar.parse('Metropolis - 1927')['year'], 1927)
+        for title in ('Death Race 2000', 'Space: 1999', 'Blade Runner 2049'):
+            self.assertIsNone(ar.parse(title)['year'], title)
+        works = self.rebuild(['1979. Mathias Sandorf (Teil 1)', '1979. Mathias Sandorf (Teil 2)',
+                              'Gangs of Wasseypur - Part 1 (2012)', 'Gangs of Wasseypur - Part 2 (2012)', 'Harry Potter (Part 2)'])
+        self.assertIn(('movie', 'Mathias Sandorf', 1979, 2), works)
+        # two films with a part number in the title stay two films; a single „(Part 2)“ keeps its title
+        self.assertEqual(len([w for w in works if w[1].startswith('Gangs of Wasseypur')]), 2)
+        self.assertIn(('movie', 'Harry Potter (Part 2)', None, 1), works)
+
+
 class Wiring(unittest.TestCase):
     def test_routes_and_ui(self):
         s = (ROOT / 'server.py').read_text(encoding='utf-8')

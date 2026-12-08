@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS archive_triage(
 # bei jeder Neuberechnung vor der Automatik und werden nie automatisch geändert. archive_triage ist das Ergebnis der
 # letzten Neuberechnung: Uploads, die kein Film und keine Serie sind (Trailer, Clips, Podcasts, Predigten), werden nicht
 # als Werk bei IMDb/TVDB/TMDB nachgeschlagen – sonst wird ein Trailer „Titel (1984) Trailer“ als der Film erkannt.
-PARSE_VERSION = 'p2'
+PARSE_VERSION = 'p3'
 CATEGORIES = ('main', 'clip', 'podcast', 'religious')
 CATEGORY_LABELS = {'main': 'Film oder Serie', 'clip': 'Trailer, Clip oder Kurzvideo', 'podcast': 'Podcast oder Videocast',
                    'religious': 'Predigt, Gottesdienst oder Rezitation'}
@@ -116,6 +116,25 @@ YEAR_INSIDE = re.compile(r'(?i)\s*[\[(]\s*((?:18|19|20)\d{2})(?:\s+(?:tv[ -])?(?
 YEAR_RANGE = re.compile(r'(?i)\s*[\[(]\s*((?:18|19|20)\d{2})\s*[-–]\s*((?:18|19|20)?\d{2}|present|heute|now)?\s*[\])]')
 COLLECTION_TAIL = re.compile(r'(?i)\s*[-–:]?\s*(?:the\s+)?complete\s+collection\s*$')
 SEASON_TAIL = re.compile(r'\s+S(\d{1,2})$')
+# Nachtlauf 9.12. (Probe: „You Asked For It - 26 July 1951“ ×8, „Howdy Doody - 1 November 1951“, „Stump the Stars -
+# 13 May 1963 (…)“, „''Ozzie and Harriet'' - … (Aired 23 November 1960)“): a show named by its broadcast date. Only a
+# full date (day, month, year) counts; the rebuild makes it a series only if the same name has two different dates.
+_MONTH_NAMES = ('january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december')
+_MONTH = r'(?P<mon>%s|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?' % '|'.join(_MONTH_NAMES)
+AIR_DATE = re.compile(r'(?i)(?:\(\s*(?:aired\s+)?|\b(?:aired\s+)?)(?:'
+                      r'(?P<d1>[0-3]?\d)(?:st|nd|rd|th)?\s+(?:of\s+)?' + _MONTH + r',?\s+(?P<y1>(?:19|20)\d{2})'
+                      r'|' + _MONTH.replace('mon>', 'mon2>') + r'\s+(?P<d2>[0-3]?\d)(?:st|nd|rd|th)?,?\s+(?P<y2>(?:19|20)\d{2})'
+                      r'|(?P<n1>[01]?\d)/(?P<n2>[0-3]?\d)/(?P<y3>(?:19|20)\d{2}))\b')
+QUOTED_SHOW = re.compile(r"(?:''|[\"“„])([^'\"“”„]{2,80})(?:''|[\"”“])")
+
+
+# „VICTORY AT SEA part 1 of 4“, „1979. Mathias Sandorf (Teil 1)“: parts of one work. „Gangs of Wasseypur - Part 2 (2012)“
+# is a film of its own – so only „part N of M“ always counts; „(Teil N)“ only when the rebuild sees two parts.
+PART_OF = re.compile(r'(?i)\s*[-–,]?\s*\b(?:part|teil|pt\.?)\s*(\d{1,2})\s+(?:of|von|/)\s+(\d{1,2})\b.*$')
+DASH_YEAR = re.compile(r'\s+[-–]\s+((?:18|19|20)\d{2})(?=\s+[-–]\s+|\s*$)')
+PART_PAREN = re.compile(r'(?i)\s*\(\s*(?:part|teil)\s*(\d{1,2})\s*\)\s*$')
+
+
 EPISODE_ROMANCE = re.compile(r'(?i)\b(?:episodio|[ée]pisode|episodi)\s*(\d{1,3})\b')
 STRONG_TAGS = (r'dub|dubbed|subbed|subtitled|subtitles|subs|untertitel(?:t)?|omu|vose|vostfr|dublado|legendado|doblada|'
                r'avi|mkv|mp4|m4v|3gp|ogv|divx|xvid|dvdrip|bdrip|webrip|vhsrip|hdtv|colou?rized|remaster(?:ed)?|'
@@ -211,6 +230,10 @@ def parse(raw_title, year=None):
             kind, title, season, episode = 'series', head, 1, int(romance.group(1))
             if lead_year:
                 claimed = int(lead_year.group(1))
+    part_of = None
+    part = PART_OF.search(title) if kind == 'movie' else None
+    if part and 1 <= int(part.group(1)) <= int(part.group(2)) and identity_rules.meaning_title(title[:part.start()].strip(' -._:,')):
+        title, part_of = title[:part.start()].strip(' -._:,'), int(part.group(1))
     lead_group = LEAD_GROUP.match(title)
     if lead_group and identity_rules.meaning_title(title[lead_group.end():]):
         title = title[lead_group.end():]
@@ -286,8 +309,53 @@ def parse(raw_title, year=None):
         year = None
     # A year written into the title is the uploader's statement about the work; the item's own
     # year is often the upload date.
+    if not claimed and kind == 'movie':
+        # „The Odyssey - 1997 - Part 1 of 2 - AVI“, „Metropolis - 1927“: the release cleaner drops the year segment
+        dash = DASH_YEAR.search(raw)
+        if dash and identity_rules.meaning_title(raw[:dash.start()].strip(' -._:,"')):
+            claimed = int(dash.group(1))
     year = claimed or (year if year and 1880 <= year <= 2100 else None)
-    return {'title': title[:240], 'year': year, 'kind': kind, 'season': season, 'episode': episode}
+    result = {'title': title[:240], 'year': year, 'kind': kind, 'season': season, 'episode': episode}
+    if part_of:
+        result['part'] = part_of
+    elif kind == 'movie':
+        part = PART_PAREN.search(title)
+        if part:
+            if identity_rules.meaning_title(title[:part.start()].strip(' -._:,')):
+                # decided in rebuild: a part only if the same title and year has another part number
+                result['part_candidate'] = (title[:part.start()].strip(' -._:,')[:240], int(part.group(1)))
+    return result
+
+
+def air_date(raw_title):
+    """(show name, ISO date) for an upload named by its broadcast date, else None.
+
+    „You Asked For It - 26 July 1951“ → („You Asked For It“, „1951-07-26“); „1960's TV: ''Ozzie and Harriet'' (Sitcom,
+    4 November 1964, …)“ → the quoted name. Numeric dates (11/10/1996) count only with a four-digit year; their day/month
+    order is unknown, so the date stays a mark without month. A name that is only a word or a number is no show.
+    """
+    raw = ' '.join(str(raw_title or '').split())[:250]
+    found = AIR_DATE.search(raw)
+    if not found:
+        return None
+    quoted = QUOTED_SHOW.search(raw[:found.start()] + ' ' + raw[found.end():])
+    if quoted and QUOTED_SHOW.search(raw[:found.start()]):
+        name = quoted.group(1)
+    else:
+        name = re.split(r'\s*\((?:episode|sitcom|aired)\b', re.sub(r'^\([^()]{1,40}\)\s*', '', raw[:found.start()]), flags=re.I)[0]
+        name = re.sub(r'\s*[-–:,(]\s*$', '', name.strip()).strip(' -–:,(')
+        name = re.sub(r"^''|''$", '', name).strip()
+    # „Wednesday, 24th March 1915: …“ is a date, not a show „Wednesday“; „(Sender) Sendung (9/4/2016)“ names the station first
+    name = re.sub(r'(?i)[\s,]*\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\.?[\s,]*$', '', name).strip(' -–:,(')
+    name = parse(name)['title'] if name else ''
+    if not identity_rules.meaning_title(name) or len(name.split()) < 2 and len(name) < 6:
+        return None
+    if found.group('y3'):
+        day = '%s/%s' % (found.group('n1'), found.group('n2'))
+        return name, '%s-%s' % (found.group('y3'), day)
+    month = found.group('mon') or found.group('mon2')
+    number = next(i for i, m in enumerate(_MONTH_NAMES, 1) if m.startswith(month.lower().rstrip('.')[:3]))
+    return name, '%s-%02d-%02d' % (found.group('y1') or found.group('y2'), number, int(found.group('d1') or found.group('d2')))
 
 
 def triage(raw_title):
@@ -346,9 +414,19 @@ def rebuild(root, uploads, now=None):
         manual = {r['item_id']: dict(r) for r in db.execute('SELECT * FROM archive_manual')}
     finally:
         db.close()
+    uploads = [item for item in uploads if isinstance(item, dict) and item.get('id')]
+    # shows named by broadcast date: a series only if the same name comes with two different dates
+    dated = {str(item['id']): air_date(item.get('title')) for item in uploads}
+    dates = {}
+    for found in filter(None, dated.values()):
+        dates.setdefault(title_key(found[0]), set()).add(found[1])
+    parsed_all, parts = {}, {}
     for item in uploads:
-        if not isinstance(item, dict) or not item.get('id'):
-            continue
+        parsed = parsed_all[str(item['id'])] = parse(item.get('title'), item.get('year'))
+        found = parsed.get('part_candidate')
+        if found:
+            parts.setdefault((title_key(found[0]), parsed['year']), set()).add(found[1])
+    for item in uploads:
         fixed = manual.get(str(item['id'])) or {}
         if fixed.get('title'):
             parsed = {k: fixed[k] for k in ('kind', 'title', 'year', 'season', 'episode')}
@@ -357,7 +435,13 @@ def rebuild(root, uploads, now=None):
             if category != 'main':
                 sorted_out[str(item['id'])] = (category, 'manual' if fixed.get('category') else 'auto', reason)
                 continue
-            parsed = parse(item.get('title'), item.get('year'))
+            parsed = parsed_all[str(item['id'])]
+            show = dated.get(str(item['id']))
+            if show and parsed['kind'] == 'movie' and len(dates.get(title_key(show[0]), ())) >= 2:
+                parsed = {'kind': 'series', 'title': show[0], 'year': None, 'season': None, 'episode': None}
+            candidate = parsed.get('part_candidate')
+            if candidate and len(parts.get((title_key(candidate[0]), parsed['year']), ())) >= 2:
+                parsed = dict(parsed, title=candidate[0], part=candidate[1])
         if not identity_rules.meaning_title(parsed['title']):
             continue
         wid = work_id(parsed['kind'], parsed['title'], parsed['year'])
