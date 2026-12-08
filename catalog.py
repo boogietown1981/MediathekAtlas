@@ -6623,19 +6623,7 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
           AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
           AND q.last_outcome IN (%s)"""%','.join('?'*len(outcomes)),(cand['show_key'],cand['provider'],cand['ref'],*outcomes)).fetchall()
     match=DB_EPISODE_MATCH[cand['provider']]
-    position_ok=_bare_number_is_position(c,cand,episodes)
-    for wid,meta,payload in rows:
-        if not payload:continue
-        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
-        except ValueError:continue
-        if m.get('episode_verified'):continue
-        counts['checked']+=1
-        e,why=fs.title_hit(episodes,p.get('title'),cand['title'])
-        if e is None and why=='kein eigener Folgentitel' and position_ok:
-            bare=fs.BARE_NUMBER.match(str(metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or ''))
-            if bare:
-                e=fs.position_entry(episodes,int(bare.group(1)))
-                why='' if e is not None else why
+    def settle(wid,m,p,e,why):
         if e is not None and (e.get('season') is None or not e.get('episode')):e,why=None,'ohne Staffel/Folgennummer'
         if e is not None:
             runtime,duration=e.get('runtime'),p.get('duration')
@@ -6648,12 +6636,32 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,why=None,MIXED_OFFERS_REASON
         if e is None:
-            counts[why or 'ohne Treffer']=counts.get(why or 'ohne Treffer',0)+1;continue
+            counts[why or 'ohne Treffer']=counts.get(why or 'ohne Treffer',0)+1;return
         before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
         verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',db_before=before,
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match=match,episode_list_ref=str(list_ref or cand['ref']),reason=DB_EPISODE_SOURCE[match])
         save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+    # 0.6.292 (BEFUND-06291 H1): reine Nummern erst NACH dem Titelgang prüfen – die Gegenprobe stützt sich auf die Werke, die eben
+    # über „Folge N“ bestätigt wurden; sonst greift die Regel beim ersten Lauf nie und die Reihe ruht danach 30 Tage.
+    bare_rows=[]
+    for wid,meta,payload in rows:
+        if not payload:continue
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        if m.get('episode_verified'):continue
+        counts['checked']+=1
+        e,why=fs.title_hit(episodes,p.get('title'),cand['title'])
+        if e is None and why=='kein eigener Folgentitel':
+            bare=fs.BARE_NUMBER.match(str(metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or ''))
+            if bare:
+                bare_rows.append((wid,m,p,int(bare.group(1))));continue
+        settle(wid,m,p,e,why)
+    if bare_rows:
+        position_ok=_bare_number_is_position(c,cand,episodes)
+        for wid,m,p,number in bare_rows:
+            e=fs.position_entry(episodes,number) if position_ok else None
+            settle(wid,m,p,e,'' if e is not None else 'kein eigener Folgentitel')
     stats=get_state(c,'db_episode_stats',None) or {'since':now,'shows':0,'checked':0,'confirmed':0,'by_provider':{}}
     stats['shows']+=1;stats['checked']+=counts['checked'];stats['confirmed']+=counts['confirmed']
     bp=stats['by_provider'].setdefault(match,[0,0]);bp[0]+=counts['checked'];bp[1]+=counts['confirmed']

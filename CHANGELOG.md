@@ -1,3 +1,8 @@
+## 0.6.292 – BEFUND-06291 H1; auf 0.6.291
+- catalog.db_episode_apply in zwei Gängen: erst Titelgang (inkl. „Folge N“), Angebote mit reiner Nummer ohne Treffer werden gesammelt; danach _bare_number_is_position (Gegenprobe stützt sich auf die eben bestätigten Werke) und zweiter Gang über fs.position_entry mit denselben Prüfungen (Laufzeit, Konflikt, gemischte Angebote). Vorher lief die Gegenprobe vor der Schleife, ergab am echten Stand 0 und die Reihe ruhte danach 30 Tage (DB_EPISODE_RECHECK_DAYS). Zählung: jedes Werk einmal geprüft, Gründe nur für offen bleibende.
+- Mac-Vorschau: werkzeuge/probe_06292_position.py (wie probe_06282, plus „sendungen_mit_position“).
+- Tests: tests/test_v06292.py.
+
 ## 0.6.291 – Probe 06291 (fortlaufende Position); auf 0.6.290
 - fernsehserien.position_entry: Listeneintrag an fortlaufender Position (Staffeln ≥ 1 nach Staffel/Folge), nur aus lückenlosen Staffeln ab 1 (abgesetzte Staffel 51 zählt nicht).
 - catalog._bare_number_is_position (Gegenprobe je Reihe): ≥ BARE_POSITION_MIN = 3 bestätigte Werke mit reiner Nummer stehen genau an ihrer Position, keines weicht ab. Nur dann ordnet db_episode_apply ein Angebot mit reiner Nummer ohne „Folge N“-Eintrag über die Position zu; Laufzeit, Konflikt, Nummer mehrfach und gemischte Angebote wie bisher. Nur TVDB/TMDB-Nachprüfung, nicht fernsehserien.de. Mac-Probe: Gegenprobe Schloss Einstein 67/67, Panda 58/58; Zugewinn Panda 216 von 218.

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.292 – Position im ersten Lauf (8. Dezember 2026)
+- Cloud: test_v06292 (ein Lauf bestätigt „Folge N“ und Position, zwei „Folge N“-Treffer reichen nicht; gegen 0.6.291 rot), test_v06291, test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py mit Checkout 0.6.292 an frischer Kopie ohne frühere db_episodes-Bestätigungen (--imdb) – Panda ~212 über Position im ERSTEN Lauf, keine andere Sendung in „sendungen_mit_position“.
+
 ## 0.6.291 – fortlaufende Position (8. Dezember 2026)
 - Cloud: test_v06291 (Position, Staffel 51/0 ausgenommen, ≥ 3 passende nötig, eine Abweichung sperrt, Laufzeit), test_v0628x/0629x, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06282_db_folgen.py oder probe_06291_laufnummer.py mit Checkout 0.6.291 an Kopie (--imdb) – Panda ~216 neu bestätigt, Stichprobe Staffel/Folge („(#N)“ im Listentitel, Erstausstrahlung steigend), keine andere Reihe betroffen.

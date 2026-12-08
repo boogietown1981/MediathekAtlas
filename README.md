@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.291
+# MediathekAtlas · 0.6.292
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.292: Fortlaufende Position schon im ersten Lauf
+Die Zuordnung reiner Folgennummern über die Position prüft die Reihe jetzt erst, nachdem die „Folge N“-Treffer desselben Durchgangs bestätigt sind. So greift sie schon beim ersten Abgleich einer Reihe und nicht erst nach der 30-tägigen Ruhezeit.
 
 ## Neu in 0.6.291: Folgennummer als fortlaufende Position
 Bei Reihen wie „Panda, Gorilla & Co.“, deren Angebote nur „(136)“ heißen, ordnet die Nachprüfung die Folge über ihre fortlaufende Position in der TVDB/TMDB-Liste zu – aber nur, wenn schon mindestens drei bestätigte Folgen der Reihe genau so passen und keine abweicht, und nur mit passender Laufzeit.
