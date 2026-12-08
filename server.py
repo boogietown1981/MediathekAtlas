@@ -715,7 +715,7 @@ def catalog_status():
     left=snapshot[1].get('first_pass_remaining',0)
     rpm=scan.get('first_pass_per_minute',0)
     return {**snapshot[1],**scan,'first_pass_eta_hours':round(left/rpm/60,1) if rpm>0 else None,
-            'sync':SERVICE.current or snapshot[1].get('sync',{}),'quota':quota_summary()}
+            'sync':SERVICE.current or snapshot[1].get('sync',{})}
 def quota_summary():
     """0.6.318: Erkennungsquote in Kurzform für Status und Dashboard (aus der letzten Hintergrund-Zählung; leer davor)."""
     q=_RECOGNITION['quota'] or {};out={}
@@ -2331,7 +2331,7 @@ def get_state(self,path):
     s=_timed(parts,'settings',settings)
     imdb=_timed(parts,'imdb',IMDB.status);job_list=_timed(parts,'jobs',jobs)
     tools=_timed(parts,'tools',runtime_tools.cached_report)
-    catalog_part=_timed(parts,'catalog',catalog_status)
+    catalog_part={**_timed(parts,'catalog',catalog_status),'quota':quota_summary()}     # 0.6.318: Kurzform der Erkennungsquote
     pauses=_timed(parts,'provider_pauses',lambda:{'omdb':metadata.omdb_status(s.get('omdb','')),
             'tmdb':metadata.network_provider_status('TMDB'),
             'wikidata':metadata.network_provider_status('Wikidata')})

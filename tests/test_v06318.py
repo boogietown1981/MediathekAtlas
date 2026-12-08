@@ -100,7 +100,7 @@ class Wiring(unittest.TestCase):
     def test_server_and_ui(self):
         server = (ROOT / 'server.py').read_text(encoding='utf-8')
         for needle in ("quota['catalog']=catalog.assignable_quota(c)", "quota['lokal']=lokal_enrichment.quota(ROOT)",
-                       "'quota':_RECOGNITION['quota']", "'quota':quota_summary()"):
+                       "'quota':_RECOGNITION['quota']", "'quota':quota_summary()}"):
             self.assertIn(needle, server)
         app = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
         for needle in ('function renderQuota(q)', 'renderQuota(d.quota||{})', 'Erkennungsquote (zuordenbare Titel): ',
