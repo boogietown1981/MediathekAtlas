@@ -40,7 +40,17 @@ Vorschau („wird Teil des Werks …“), gespeichert wird erst auf Klick. Die A
 jeder automatischen Neuberechnung. Sie lässt sich zurücknehmen. Trailer, TV-Spots, Featurettes, Podcasts und Predigten
 ordnet `video_triage` automatisch aus (`archive_triage`). Sie werden kein Werk und nicht nachgeschlagen, sonst wäre
 „Titel (1984) Trailer“ der Film. Die Einordnung lässt sich von Hand ändern. Neue Titelregeln (`PARSE_VERSION`) führen
-einmal zur Neuberechnung aller Werke.
+einmal zur Neuberechnung aller Werke. Sendungen, die nach dem Sendedatum benannt sind („You Asked For It - 26 July 1951“),
+werden zur Serie, aber nur, wenn derselbe Name mit zwei verschiedenen Daten vorkommt. „part N of M“ zählt immer als Teil
+eines Werks, „(Teil N)“ nur, wenn ein zweiter Teil mit gleichem Titel und Jahr vorliegt.
+
+Anime-Themensuche (L3, aus ArchiveMedia `ANIME_DISCOVERY_QUERY`): Scanbereich „Anime-Themensuche“ mit fester Abfrage
+(subject anime/animation), pausiert angelegt. Die Sammlung `anime` bleibt eine normale Collection.
+
+Spurprüfung im Hintergrund (L4, aus ArchiveMedia `remote_probe_enabled`/`probe_daily_mb`, Modul `archive_probe_queue`):
+standardmäßig aus. Eingeschaltet prüft sie je gespeichertem Upload die größte Videodatei mit demselben Teilabruf wie
+„Spuren prüfen“ (höchstens 8 MB), innerhalb eines Tagesbudgets (Standard 512 MB). Trailer und Clips überspringt sie.
+Läuft im gemeinsamen Planer als Aufgabe `enrich:archive_probe`. Ein nicht erreichbarer Upload ruht 7 Tage.
 
 Der im MediathekAtlas-Reiter integrierte Archive-Light-Scanner ist bewusst
 begrenzter: explizite Archive-Item-URLs, konkrete Collection-IDs und
@@ -95,6 +105,7 @@ automatisch historische Uploader-Nachverfolgung oder Clean-Scan-Fenster.
 - `POST /api/archive-assign`: Vorschau einer Zuordnung von Hand, mit `apply: true` speichern
 - `POST /api/archive-assign-undo`: Angaben von Hand zurücknehmen
 - `POST /api/archive-category`: Einordnung (auto/main/clip/podcast/religious)
+- `GET`/`POST /api/archive-probe-auto`: Spurprüfung im Hintergrund (`enabled`, `daily_mb`)
 
 Die API verwendet die bestehende MediathekAtlas-Authentifizierung;
 ArchiveMedia besitzt weiterhin seine unabhängige Loopback-Sicherheitsgrenze.

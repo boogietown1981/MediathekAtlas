@@ -642,9 +642,15 @@
       <label>Sprache in dieser Plattform<select id="archive-scanner-locale"><option value="de">Deutsch bevorzugt, unbekannt sichtbar</option><option value="all">Alle Sprachen</option></select></label>
       <button type="submit">Plattform speichern</button>
     </form>
+    <form id="archive-probe-auto" class="platform-config-form">
+      <label class="platform-checkbox"><input id="archive-probe-auto-enabled" type="checkbox"> Ton- und Untertitelsprachen gespeicherter Uploads im Hintergrund prüfen</label>
+      <label>Tagesbudget (MB)<input id="archive-probe-auto-mb" type="number" min="16" max="4096" step="16" value="512"></label>
+      <button type="submit">Spurprüfung speichern</button>
+    </form>
+    <p class="muted">Wie „Spuren prüfen“ an einer Datei: je Upload ein Teilabruf von höchstens 8 MB aus der größten Videodatei, kein Download und kein ganzer Film; Trailer und Clips werden übersprungen. Einschalten bestätigt diesen Teilabruf für alle gespeicherten Uploads. <span id="archive-probe-auto-status" role="status"></span></p>
     <form id="archive-scope-add" class="platform-scope-form">
       <label>Scanbereich
-        <select id="archive-scope-kind"><option value="item">Einzelne Archive.org-URL / ID</option><option value="uploader">Öffentlicher Uploader (@Name)</option><option value="collection">Collection-ID</option></select>
+        <select id="archive-scope-kind"><option value="item">Einzelne Archive.org-URL / ID</option><option value="uploader">Öffentlicher Uploader (@Name)</option><option value="collection">Collection-ID</option><option value="anime">Anime-Themensuche (Anime, Animation)</option></select>
       </label>
       <label>Adresse oder Kennung<input id="archive-scope-value" required maxlength="300" placeholder="https://archive.org/details/…"></label>
       <label>Priorität (0 zuerst)<input id="archive-scope-priority" type="number" min="0" max="90" value="0"></label>

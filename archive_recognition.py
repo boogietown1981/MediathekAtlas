@@ -732,6 +732,15 @@ def metrics(root):
     return engine.metrics(SPEC, root)
 
 
+def sorted_out_ids(root):
+    """Uploads that are no film or series (Trailer, Clips, Podcasts; archive_triage) – the track probe skips them."""
+    db = connect(root)
+    try:
+        return {r[0] for r in db.execute('SELECT item_id FROM archive_triage')}
+    finally:
+        db.close()
+
+
 def background_pending(main_db):
     """The list of titles to check, after taking over new Archive.org items into the work list and
     noting the uploaders of recognised works (``main_db`` is the server's connection context). Used

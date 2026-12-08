@@ -74,6 +74,21 @@ async function waitFor(url, seconds) {
     await box.getByRole('button', { name: /zurücknehmen/ }).click();
     await page.waitForFunction(() => !/von Hand zugeordnet/.test(document.querySelector('#portal-items').innerText), null, { timeout: 10000 })
       .catch(() => problems.push('Zurücknehmen wirkt nicht'));
+    // L4: Spurprüfung im Hintergrund – Standard aus, Einschalten mit Budget, Stand sichtbar
+    await page.waitForFunction(() => /Ausgeschaltet · heute 0 von 512 MB/.test(document.getElementById('archive-probe-auto-status').textContent), null, { timeout: 10000 })
+      .catch(async () => problems.push('Spurprüfung-Stand: ' + await page.$eval('#archive-probe-auto-status', n => n.textContent)));
+    if (await page.isChecked('#archive-probe-auto-enabled')) problems.push('Spurprüfung ist ohne Zutun an');
+    await page.check('#archive-probe-auto-enabled');
+    await page.fill('#archive-probe-auto-mb', '256');
+    await page.click('#archive-probe-auto button[type="submit"]');
+    await page.waitForFunction(() => /Eingeschaltet · heute 0 von 256 MB/.test(document.getElementById('archive-probe-auto-status').textContent), null, { timeout: 10000 })
+      .catch(async () => problems.push('Nach dem Speichern: ' + await page.$eval('#archive-probe-auto-status', n => n.textContent)));
+    // L3: Anime-Themensuche braucht keinen Eintrag
+    await page.selectOption('#archive-scope-kind', 'anime');
+    if (!(await page.isDisabled('#archive-scope-value'))) problems.push('Anime-Suche verlangt einen Eintrag');
+    await page.click('#archive-scope-add button[type="submit"]');
+    await page.waitForFunction(() => /Anime-Themensuche · discovery/.test(document.getElementById('archive-scope-results').textContent), null, { timeout: 10000 })
+      .catch(() => problems.push('Anime-Themensuche nicht angelegt'));
   } catch (e) {
     problems.push(String(e && e.stack || e));
   } finally {
@@ -82,5 +97,5 @@ async function waitFor(url, seconds) {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
   }
   if (problems.length) { console.error('FEHLER\n' + problems.join('\n')); process.exit(1); }
-  console.log('OK Zuordnung korrigieren: Vorschau, Übernehmen, Trailer eingeordnet');
+  console.log('OK Zuordnung korrigieren, Trailer eingeordnet, Spurprüfung-Schalter, Anime-Themensuche');
 })();
