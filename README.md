@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.314
+# MediathekAtlas · 0.6.315
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.315: Teile lokaler Folgen, Netzfreigaben ohne lange Pause
+Liegt neben einer lokalen Folge ein zweiter Teil ohne eigene NFO („CD2“, „Part B“), gehört er jetzt zur selben Folge statt als Film zu erscheinen; eine weitere „DVD 2“ wird derselben Serie zugeordnet. Kürzel wie „[a4e]“ am Anfang eines Namens stehen nicht mehr im Titel. Ist der Schlüsselbund des Macs gesperrt, wartet die App mit der Anmeldung an der Netzfreigabe, statt stundenlang zu pausieren; eine Anmelde-Pause dauert höchstens eine Stunde. Nach dem Wiedereinbinden gelten die Ordner sofort als erreichbar.
 
 ## Neu in 0.6.314: Folgensuche ohne Endlosschleife, Live-TV ohne Untertitel, Sendermetadaten an
 Findet die Folgensuche eine Folge, die schon einem anderen Werk mit anderer Folge gehört, ruht sie jetzt 30 Tage, statt sofort erneut geprüft zu werden (behebt Dauerlast nach dem Trennlauf aus 0.6.306).

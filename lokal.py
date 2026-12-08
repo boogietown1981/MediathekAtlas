@@ -106,8 +106,8 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
                  ('nfo_note', "TEXT NOT NULL DEFAULT ''"), ('nfo_people', "TEXT NOT NULL DEFAULT ''"))   # 0.6.212: NFO eines anderen Films
 _MIGRATED = set()
 _MIGRATE_LOCK = threading.Lock()
-DESCRIBE_VERSION = '6250'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
-                                   # 0.6.212 NFO eines anderen Films; 0.6.250 Bewertungen und Filmreihe)
+DESCRIBE_VERSION = '6315'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
+                                   # 0.6.212 NFO eines anderen Films; 0.6.250 Bewertungen und Filmreihe; 0.6.315 Teil 2 ff. wie Teil 1, Gruppenkürzel)
 MULTI_FILE_COLLECTION = 'mehrfach'    # 0.6.199: Auswahl „Mehrere Dateien“ (nur Lokales Archiv)
 NFO_COLLECTION = 'nfo'               # 0.6.212: Auswahl „NFO prüfen“ (nur Lokales Archiv)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
@@ -321,6 +321,56 @@ def _words(text):
     return re.sub(r'\s+', ' ', text).strip(' -–[]()')
 
 
+# 0.6.315 (Björn 8.12., Foto „[a4e]Chinese Ghost Story“): ein Gruppen- bzw. Veröffentlichungskürzel in eckigen Klammern am
+# Anfang („[a4e]Titel“, „[SubGroup] Titel - 01“) ist kein Teil des Titels. Nur kurze Kürzel ohne Leerzeichen; „[Rec]“ als
+# ganzer Name bleibt (danach muss noch Text folgen).
+GROUP_TAG = re.compile(r'^\s*\[[A-Za-z0-9][A-Za-z0-9._&+-]{0,19}\]\s*(?=\S)')
+
+
+def strip_group_tag(text):
+    return GROUP_TAG.sub('', str(text or ''), count=1)
+
+
+# 0.6.315 (Mac-Probe PROBE-LOKAL-SERIENFILME-0812: 15 Dateien in Serienordnern als Film, fast nur Teil 2 ff. – Hogfather CD2,
+# Going Postal Part 2, Arslan Senki Part B, Cosprayer DVD 02 …; Teil 1 daneben ist eine Folge mit eigener NFO): Teilangabe im
+# Dateinamen, auch mit Buchstaben („Part B“) und als „DVD 02“.
+SIBLING_PART = re.compile(r'(?i)(?:^|[ ._\-\[\(])(cd|disc|disk|dvd|part|teil|pt)[ ._-]?(\d{1,2}|[a-d])(?=$|[ ._\-\]\)])')
+
+
+def _part_key(stem):
+    """(Name ohne Teilangabe in Kleinbuchstaben, Teilnummer, Wort) oder None ohne Teilangabe."""
+    m = None
+    for m in SIBLING_PART.finditer(stem):
+        pass
+    if not m:
+        return None
+    value = m.group(2).lower()
+    number = int(value) if value.isdigit() else ord(value) - 96
+    base = re.sub(r'[\W_]+', ' ', unicodedata.normalize('NFC', strip_group_tag(stem[:m.start()] + ' ' + stem[m.end():]))).strip().casefold()
+    return (base, number, m.group(1).lower()) if base and number else None
+
+
+def first_part_sibling(path):
+    """Teil 1 (bzw. der kleinste kleinere Teil) derselben Aufnahme im selben Ordner, oder None."""
+    p = Path(path)
+    own = _part_key(p.stem)
+    if not own or own[1] < 2:
+        return None
+    best = None
+    try:
+        names = os.listdir(p.parent)
+    except OSError:
+        return None
+    for name in names:
+        q = p.parent / name
+        if name == p.name or q.suffix.lower() not in VIDEO or name.startswith('._'):
+            continue
+        key = _part_key(q.stem)
+        if key and key[0] == own[0] and key[1] < own[1] and (best is None or key[1] < best[0]):
+            best = (key[1], q)
+    return best[1] if best else None
+
+
 def loose_episode(path, season=None):
     """0.6.193: Folge ohne SxxEyy im Namen (Datei in einem Staffelordner oder unter tvshow.nfo). Nummer aus „Folge n“,
     „Episode n“, „E n“, „Teil n“ oder einer führenden Zahl („01 - Mord“); der Rest ist der Folgentitel."""
@@ -350,7 +400,7 @@ def loose_episode(path, season=None):
 def parse_name(path):
     """Titel, Jahr und (Folge) aus Datei- und Ordnernamen, ohne Netz."""
     p = Path(path)
-    stem = p.stem
+    stem = strip_group_tag(p.stem)       # 0.6.315
     ep = EPISODE.search(stem)
     if ep:
         season = int(ep.group(1) or ep.group(3))
@@ -372,7 +422,7 @@ def parse_name(path):
     season_dir = SEASON_DIR.match(p.parent.name)
     if season_dir and _words(p.parent.parent.name):
         return loose_episode(path, int(season_dir.group(1) or season_dir.group(2)))
-    for name in (stem, p.parent.name):
+    for name in (stem, strip_group_tag(p.parent.name)):
         # 0.6.261 (BEFUND-06260 H1: „Kopflos … (1997) - 2026-10-08T…“ bekam 2026): ein Datum mit Monat und Tag (Aufnahme-
         # oder Download-Zeitpunkt) ist kein Erscheinungsjahr
         name = DATE_STAMP.sub(' ', name)
@@ -630,11 +680,29 @@ def _show_nfo(path):
     return None
 
 
-def describe(path, single_in_folder=True):
+def describe(path, single_in_folder=True, siblings=True):
     """Alles Bekannte zu einer Videodatei: NFO zuerst, sonst der Name."""
     guess = parse_name(path)
     nfo_path = _nfo_for(path, ('movie.nfo',) if single_in_folder else ())
     nfo = read_nfo(nfo_path) if nfo_path else {}
+    if nfo.get('title'):
+        nfo['title'] = strip_group_tag(nfo['title']) or nfo['title']       # 0.6.315: „[a4e]Chinese Ghost Story“
+    # 0.6.315 (Mac-Probe 8.12.): Teil 2 ff. ohne eigene NFO, dessen Teil 1 im selben Ordner eine Folge ist, gehört zu derselben
+    # Folge (vorher Film nach dem Dateinamen, z. B. „Hogfather CD2“ neben der Folge „Hogfather CD1“). Ist Teil 1 ein Film,
+    # bleibt alles wie bisher (group_parts fasst die Teile zusammen). „CD2“/„Part 2“/„Teil 2“ = dieselbe Folge; „DVD 2“/„Disc 2“ =
+    # dieselbe Serie, Folge offen (lieber offen als falsch verbunden).
+    if siblings and not nfo and guess['kind'] == 'movie':
+        first = first_part_sibling(path)
+        if first is not None:
+            lead = describe(str(first), False, siblings=False)
+            if lead.get('kind') == 'episode':
+                own = _part_key(Path(path).stem)
+                out = {**lead, 'duration': None, 'nfo': False, 'part_of': first.name, 'part': own[1]}
+                out['title'] = ('%s (Teil %d)' % (lead.get('title') or '', own[1])).strip()
+                if own[2] in ('dvd', 'disc', 'disk'):
+                    # eine weitere Scheibe derselben Serie kann eine andere Folge sein: Serie und Staffel von Teil 1, Folge offen
+                    out.update(episode=None, title='%s %d' % ('DVD' if own[2] == 'dvd' else 'Disc', own[1]), summary='')
+                return out
     if guess['kind'] == 'movie' and nfo.get('tag') not in ('movie', 'episodedetails') and _show_nfo(path):
         guess = loose_episode(path)          # 0.6.193: Ordner mit tvshow.nfo enthält Folgen
     # 0.6.182 (Mac-Probe 29.11.: 19 Dateien „Die Schurken von nebenan - S01E01 …“ mit <movie>-NFO und Serien-TMDB-Kennung
@@ -2134,6 +2202,18 @@ def state(root):
                     e['reachable'] = False
                     e['share_down'] = str(why)[:120]
                     shares_down += 1
+        # 0.6.315 (L4b, M4 8.12.: nach dem Wiedereinbinden blieb „nicht erreichbar“ bis zum Ende des Einlesens stehen): ein Ordner,
+        # den das letzte Einlesen nicht erreichte, dessen Freigabe die Prüfung danach aber eingebunden fand, gilt als erreichbar
+        try:
+            up = netshares.up_points(root) if any(e.get('reachable') is False and not e.get('share_down') for e in summary) else {}
+        except Exception:
+            up = {}
+        if up:
+            scanned = float(_get(db, 'last_attempt', '0') or 0)
+            for e in summary:
+                if e.get('reachable') is False and not e.get('share_down') and any(
+                        stamp >= scanned and netshares.inside(e.get('folder'), p) for p, stamp in up.items()):
+                    e.update(reachable=True, pending=True, share_back=True)
         hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
         hours = hours if hours in RHYTHMS else RESCAN // 3600
         if _ACTIVE:

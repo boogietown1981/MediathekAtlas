@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.315 – Teile lokaler Folgen, Gruppenkürzel, NS3/L4b (8. Dezember 2026)
+- Cloud: test_v06315, test_v06298/06308/06309 (Netzfreigaben), volle Suite, Node-Tests, Klicktests.
+- Mac (Kopie von lokal.sqlite3 + Archiv lesend, Björns Ja): Vorschau – welche Dateien wechseln von Film zu Folge (erwartet die 15 aus der Probe, keine weiteren), Dauer des einmaligen Neu-Lesens (DESCRIBE_VERSION), Chinese Ghost Story; Netzfreigabe: Protokoll netshare_ensure mit keychain-Feld bei gesperrtem Mac.
+
 ## 0.6.314 – Sendermetadaten an, Live-TV-Untertitel aus (8. Dezember 2026)
 - Cloud: test_v06314 (HolderConflictLoop mit 0.6.313 rot: 50 statt 1 Prüfung), live_subtitles.cjs (mit 0.6.313 rot), player_tracks.cjs, volle Suite, Node-Tests, Klicktests.
 - Mac zuerst: Kopie des M4-Datenordners mit 0.6.313-Stand (nach Trennlauf) unter 0.6.314 starten, 10 min: catalog_episode_merge_blocked je Folge höchstens 1×, episode_queue last_outcome holder_conflict mit next_try +30 T, keine Dauerlast.
