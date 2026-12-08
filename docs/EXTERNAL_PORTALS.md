@@ -34,6 +34,14 @@ Wiederaufnahme (`archive_scan_recovery`), Folgenauswahl (`archive_selection`), U
 (`archive_recognition`) und Downloads (`archive_downloads`) sind nachgebaut. Noch offene Punkte und bewusst
 ausgelassene Teile: `berichte/bestandsaufnahme-archivemedia-2026-12-08.md` (Projektablage).
 
+Zuordnung von Hand und Einordnung (L1/L2, aus ArchiveMedia `assign_variant` und `video_triage.override`): An jedem
+Archive.org-Upload öffnet „Zuordnung korrigieren“ ein Formular (Film/Serie, Titel, Jahr, Staffel/Folge). Zuerst kommt die
+Vorschau („wird Teil des Werks …“), gespeichert wird erst auf Klick. Die Angabe steht in `archive_manual` und gilt vor
+jeder automatischen Neuberechnung. Sie lässt sich zurücknehmen. Trailer, TV-Spots, Featurettes, Podcasts und Predigten
+ordnet `video_triage` automatisch aus (`archive_triage`). Sie werden kein Werk und nicht nachgeschlagen, sonst wäre
+„Titel (1984) Trailer“ der Film. Die Einordnung lässt sich von Hand ändern. Neue Titelregeln (`PARSE_VERSION`) führen
+einmal zur Neuberechnung aller Werke.
+
 Der im MediathekAtlas-Reiter integrierte Archive-Light-Scanner ist bewusst
 begrenzter: explizite Archive-Item-URLs, konkrete Collection-IDs und
 öffentliche Uploader-@IDs mit höchstens 25 Seiten pro Start, maximal
@@ -83,6 +91,10 @@ automatisch historische Uploader-Nachverfolgung oder Clean-Scan-Fenster.
 - `POST /api/portal-controls`: Quelle, Worker, Sprachansicht, Aktivierung
 - `POST /api/portal-scope-add`: Item-/Collection-/Uploader-Scope
 - `POST /api/portal-scope-control`: Start, Pause, Priorität, Löschen
+- `GET /api/archive-assign?id=`: Zuordnung und Einordnung eines Archive.org-Uploads
+- `POST /api/archive-assign`: Vorschau einer Zuordnung von Hand, mit `apply: true` speichern
+- `POST /api/archive-assign-undo`: Angaben von Hand zurücknehmen
+- `POST /api/archive-category`: Einordnung (auto/main/clip/podcast/religious)
 
 Die API verwendet die bestehende MediathekAtlas-Authentifizierung;
 ArchiveMedia besitzt weiterhin seine unabhängige Loopback-Sicherheitsgrenze.

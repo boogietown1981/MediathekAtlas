@@ -33,6 +33,7 @@ import portal_enrichment as engine
 from archive_core import anime_match
 from archive_core import catalog_identity as identity_rules
 from archive_core import catalog_repair as repair_rules
+from archive_core import video_triage
 
 DB_NAME = 'archive_works.sqlite3'
 SOURCE = 'internet_archive'
@@ -68,7 +69,33 @@ CREATE TABLE IF NOT EXISTS archive_anime(
  title TEXT NOT NULL,
  payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS archive_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS archive_manual(
+ item_id TEXT PRIMARY KEY,
+ kind TEXT,
+ title TEXT,
+ year INTEGER,
+ season INTEGER,
+ episode INTEGER,
+ category TEXT,
+ updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS archive_triage(
+ item_id TEXT PRIMARY KEY,
+ category TEXT NOT NULL,
+ origin TEXT NOT NULL,
+ reason TEXT NOT NULL DEFAULT '');
 """
+# L1/L2 (Bestandsaufnahme Archive Media 8.12.2026, ArchiveMedia assign_variant und video_triage.override):
+# archive_manual hält Björns Korrekturen je Upload (Werk: Art/Titel/Jahr/Staffel/Folge; oder nur die Einordnung). Sie gelten
+# bei jeder Neuberechnung vor der Automatik und werden nie automatisch geändert. archive_triage ist das Ergebnis der
+# letzten Neuberechnung: Uploads, die kein Film und keine Serie sind (Trailer, Clips, Podcasts, Predigten), werden nicht
+# als Werk bei IMDb/TVDB/TMDB nachgeschlagen – sonst wird ein Trailer „Titel (1984) Trailer“ als der Film erkannt.
+PARSE_VERSION = 'p2'
+CATEGORIES = ('main', 'clip', 'podcast', 'religious')
+CATEGORY_LABELS = {'main': 'Film oder Serie', 'clip': 'Trailer, Clip oder Kurzvideo', 'podcast': 'Podcast oder Videocast',
+                   'religious': 'Predigt, Gottesdienst oder Rezitation'}
+TRIAGE_EXTRA = re.compile(r'(?i)\btv[ -]?spots?\b|dvd[ -]?trailers?\b|\btrailers?\d*\b|\bteasers?\b|\bfeaturettes?\b|'
+                          r'\bopening credits\b|\bbloopers?\b|\bpromos?\b|\bpromotion(?:al)? videos?\b')
+TRAILER_END = re.compile(r'(?i)\b(?:tv[ -])?trailers?\s*\d*\s*$')    # „Serie - Season 1 (1999) HBO TV Trailer“
 # year_state: 0 = year of the upload not questioned yet, 1 = questioned, the year stays,
 # 2 = the year of the upload found nothing, the work is matched without it (year repair).
 
@@ -79,6 +106,33 @@ YEAR_TAIL = re.compile(r'\s*[\[(]\s*((?:18|19|20)\d{2})\s*[\])]\s*$')
 TECH_TAIL = re.compile(r'(?i)\s*[\[(]?\b(?:1080p|720p|480p|2160p|4k|x264|x265|h\.?264|h\.?265|hevc|blu-?ray|bdrip|dvdrip|vhsrip|webrip|web-dl|hdtv|'
                        r'full movie|ganzer film|complete series|komplette serie|german|deutsch|english|dub|sub(?:bed)?|remastered)\b[\])]?\s*$')
 ANIME_HINT = re.compile(r'(?i)\b(?:anime|ova|oav|manga|fansub|sub(?:bed)? ?ita|dual audio)\b')
+# Nachtlauf 8./9.12.2026 (Probe mit 11.657 Archive.org-Titeln, werkzeuge/ia-probe): Titel, die die Datenbanken bisher mit
+# Anhängen gefragt wurden. Jeder Schritt schneidet nur, wenn davor ein sinnvoller Titel bleibt.
+WITH_TRAILERS = re.compile(r'(?i)\s*[\[(]?\s*(?:with|\+|&|and|inkl\.?|mit)\s+(?:the\s+|all\s+|original\s+|bonus\s+)*trailers?\s*[\])]?')
+YEAR_PREFIX = re.compile(r'^\s*((?:18|19|20)\d{2})(?:\s*[-–]\s+|\.\s+)(?P<rest>.+)$')    # not „2001: A Space Odyssey“
+YEAR_INSIDE = re.compile(r'(?i)\s*[\[(]\s*((?:18|19|20)\d{2})(?:\s+(?:tv[ -])?(?:series|serie|film|movie))?\s*[\])]')
+# „(2004-2006)“, „(1983-90)“, „(1999 - present)“: a run of years is a series (at most 40 years; an archive film
+# „Lost Landscapes (1897-2025)“ stays a film)
+YEAR_RANGE = re.compile(r'(?i)\s*[\[(]\s*((?:18|19|20)\d{2})\s*[-–]\s*((?:18|19|20)?\d{2}|present|heute|now)?\s*[\])]')
+COLLECTION_TAIL = re.compile(r'(?i)\s*[-–:]?\s*(?:the\s+)?complete\s+collection\s*$')
+SEASON_TAIL = re.compile(r'\s+S(\d{1,2})$')
+EPISODE_ROMANCE = re.compile(r'(?i)\b(?:episodio|[ée]pisode|episodi)\s*(\d{1,3})\b')
+STRONG_TAGS = (r'dub|dubbed|subbed|subtitled|subtitles|subs|untertitel(?:t)?|omu|vose|vostfr|dublado|legendado|doblada|'
+               r'avi|mkv|mp4|m4v|3gp|ogv|divx|xvid|dvdrip|bdrip|webrip|vhsrip|hdtv|colou?rized|remaster(?:ed)?|'
+               r'\d{3,4}x\d{3,4}|\d+h\s*\d+m|\d{3,4}[pi]|full\s+hd|hd|dual\s+audio|english\s+(?:dub|subs?)')
+LANG_TAGS = (r'english|german|deutsch|french|fran[cç]ais|spanish|italian|japanese|castellano|espa[nñ]ol|portugu[eê]s|pt-br|'
+             r'vo|ve|vf|ov|sd|uhd|uncut|restored|silent|stumm|intert[ií]tulos[^)\]]*|intertitles|color|colou?r|b&w|'
+             r'(?:english|japanese|german|spanish|french|italian)\s+language|language|[\d.+]+\s*(?:ch|channel)?')
+_ANY = r'(?:' + STRONG_TAGS + '|' + LANG_TAGS + r')'
+# a whole bracket of tags at the end: „(1080p) (English + Japanese)“, „[Dubbed]“, „(1h 22m, 640x464)“
+TAG_GROUP = re.compile(r'(?i)\s*[\[(](?:\s*' + _ANY + r'\b[\s,&/+.-]*(?:and|und|with|in|en|y|e)?\s*)+[\])]\s*$')
+# tags without brackets: only the unambiguous ones (a title may end in „Japanese“), languages only after „ - “
+TAG_TAIL = re.compile(r'(?i)(?:\s+[-–]\s+(?:' + _ANY + r')\b(?:[\s,&/+.-]+' + _ANY + r'\b)*|'
+                      r'[\s.]+(?:' + STRONG_TAGS + r')\b(?:[\s,&/+.-]+' + _ANY + r'\b)*)[\s.]*$')
+BARE_YEAR = re.compile(r'[\s.]+((?:18|19|20)\d{2})[\s.]*$')
+LEAD_GROUP = re.compile(r'^\s*\[[A-Za-z0-9 ._-]{1,20}\]\s*')
+WHOLE_SERIES = re.compile(r'(?i)\s*[\[(]?\s*\b(?:the\s+)?(?:complete|full|entire|whole)\s+(?:tv\s+)?series\b(?:\s+\d{1,2})?[\])]?|'
+                          r'\s*[\[(]?\s*\ball\s+episodes\b(?:\s+collection)?[\])]?|\s*[\[(]?\s*\bkomplette\s+serie\b[\])]?')
 
 
 def connect(root):
@@ -135,6 +189,86 @@ def parse(raw_title, year=None):
     else:
         season = episode = None
     claimed = None
+    # Nachtlauf 8./9.12.: „Titel (with Trailers)“, „1924 - Titel - Regie - VOSE“, „Titel (1983) Anhang“, „Serie Complete Series“
+    raw = str(raw_title or '').strip()
+    if raw[:1] in '"“„' and kind == 'movie':
+        # „"Go West" (1925) starring Buster Keaton“: the quoted part is the title, the rest is cast and credits
+        quoted = re.match(r'^["“„]([^"“”]{2,160})["”“]\s*(.*)$', raw)
+        found_year = YEAR_INSIDE.match(quoted.group(2)) if quoted else None
+        if quoted and identity_rules.meaning_title(quoted.group(1)) and (found_year or not quoted.group(2).strip()):
+            # only „"Titel" (Jahr) …“ or „"Titel"“: „"Mister Ed" - Ed the Beneficiary“ is an episode, not a film „Mister Ed“
+            title = identity_rules.normalize_title(quoted.group(1))
+            if found_year:
+                claimed = int(found_year.group(1))
+        else:
+            title = title.replace('"', '').replace('”', '').replace('“', '').strip()
+    if kind == 'movie':
+        romance = EPISODE_ROMANCE.search(title)
+        head = re.split(r'\s+[-–]\s+', title[:romance.start()].strip(' -._:,'))[-1] if romance else ''
+        lead_year = YEAR_PREFIX.match(head) if head else None
+        head = lead_year.group('rest').strip(' -._:,') if lead_year and identity_rules.meaning_title(lead_year.group('rest')) else head
+        if romance and identity_rules.meaning_title(head):
+            kind, title, season, episode = 'series', head, 1, int(romance.group(1))
+            if lead_year:
+                claimed = int(lead_year.group(1))
+    lead_group = LEAD_GROUP.match(title)
+    if lead_group and identity_rules.meaning_title(title[lead_group.end():]):
+        title = title[lead_group.end():]
+    stripped = WITH_TRAILERS.sub(' ', title).strip(' -._')
+    if identity_rules.meaning_title(stripped):
+        title = ' '.join(stripped.split())
+    whole = WHOLE_SERIES.search(title)
+    if whole and kind == 'movie' and identity_rules.meaning_title(title[:whole.start()].strip(' -._:,([')):
+        kind, title = 'series', title[:whole.start()].strip(' -._:,([')
+    lead = YEAR_PREFIX.match(title)
+    if lead:
+        rest = lead.group('rest').strip()
+        first = re.split(r'\s+[-–]\s+', rest)[0].strip(' -._:,')
+        if identity_rules.meaning_title(first) and not first.isdigit():
+            claimed, title = int(lead.group(1)), first
+    run = YEAR_RANGE.search(title)
+    if run and identity_rules.meaning_title(title[:run.start()].strip(' -._:,')):
+        start, end = int(run.group(1)), run.group(2) or ''
+        end_year = int(end) if end.isdigit() and len(end) == 4 else (start // 100 * 100 + int(end)) if end.isdigit() else None
+        if end_year is not None and end_year < start:
+            end_year += 100
+        if end_year is None or 0 < end_year - start <= 40:
+            claimed = claimed or start
+            title = title[:run.start()].strip(' -._:,')
+            if kind == 'movie' and end_year is not None:
+                kind = 'series'
+    inside = YEAR_INSIDE.search(title)
+    if inside and identity_rules.meaning_title(title[:inside.start()].strip(' -._:,')):
+        claimed = claimed or int(inside.group(1))
+        if kind == 'movie' and re.search(r'(?i)\bseries|\bserie\b', inside.group(0)):
+            kind = 'series'    # „Pathfinders (1972 Series)“
+        title = title[:inside.start()].strip(' -._:,')
+    square = re.search(r'\s*\[[^\[\]]{1,80}\]\s*$', title)
+    if square and identity_rules.meaning_title(title[:square.start()].strip(' -._:,')):
+        title = title[:square.start()].strip(' -._:,')    # „Seduction [Erotikon]“: second title or tag in square brackets
+    collection = COLLECTION_TAIL.search(title)
+    if collection and identity_rules.meaning_title(title[:collection.start()].strip(' -._:,')):
+        title = title[:collection.start()].strip(' -._:,')
+    season_tail = SEASON_TAIL.search(title)
+    if season_tail and kind == 'series' and season is None and identity_rules.meaning_title(title[:season_tail.start()]):
+        season, title = int(season_tail.group(1)), title[:season_tail.start()].strip(' -._:,')
+    tagged = False
+    for _ in range(4):
+        group = TAG_GROUP.search(title) or TAG_TAIL.search(title)
+        if group and identity_rules.meaning_title(title[:group.start()].strip(' -._:,')):
+            title, tagged = title[:group.start()].strip(' -._:,'), True
+            continue
+        break
+    if title.count('(') > title.count(')'):
+        cut = title.rfind('(')
+        if identity_rules.meaning_title(title[:cut].strip(' -._:,')):
+            title = title[:cut].strip(' -._:,')
+    # a bare year only counts behind removed tags or between dots („Walled In 2009 Dvdrip“, „Titel. 1957. 720p“) –
+    # „Death Race 2000“ keeps its number
+    bare = BARE_YEAR.search(title)
+    if bare and (tagged or '.' in title[bare.start():bare.start() + 2]) and identity_rules.meaning_title(title[:bare.start()].strip(' -._:,')):
+        claimed = claimed or int(bare.group(1))
+        title = title[:bare.start()].strip(' -._:,')
     for _ in range(4):
         tail = YEAR_TAIL.search(title)
         if tail and title[:tail.start()].strip(' -._'):
@@ -156,6 +290,48 @@ def parse(raw_title, year=None):
     return {'title': title[:240], 'year': year, 'kind': kind, 'season': season, 'episode': episode}
 
 
+def triage(raw_title):
+    """(category, reason) of an upload: 'main' = film or series, else a format that is not looked up.
+
+    ArchiveMedia video_triage.classify, plus: „Titel (with Trailers)“ is a film with trailers, not a trailer
+    (Probe 8.12.: 9 Uploads); „TV Spot“, „DVDTrailer“, „Trailer 2“ are trailers (Probe: Titel (1975) TV Spot → Film).
+    """
+    title = ' '.join(str(raw_title or '').split())[:250]
+    cleaned = WITH_TRAILERS.sub(' ', title)
+    category, reason = video_triage.classify(cleaned)
+    if category == 'main' and (TRIAGE_EXTRA.search(cleaned) and not video_triage.FEATURE.search(cleaned)
+                               or TRAILER_END.search(cleaned)):
+        category, reason = 'clip', 'Trailer, TV-Spot oder Teaser im Titel'
+    return category, reason
+
+
+def manual_entry(kind, title, year=None, season=None, episode=None):
+    """Checked manual assignment (ArchiveMedia assign_variant): raises ValueError with a German text."""
+    title = ' '.join(str(title or '').split())[:160]
+    if not identity_rules.meaning_title(title):
+        raise ValueError('Bitte einen aussagekräftigen Film- oder Serientitel eingeben')
+    if kind not in ('movie', 'series'):
+        raise ValueError('Bitte Film oder Serie auswählen')
+    def number(value, low, high, label):
+        if value in ('', None):
+            return None
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            raise ValueError('Ungültige Angabe: ' + label) from None
+        if not low <= value <= high:
+            raise ValueError(label + ' außerhalb des Bereichs')
+        return value
+    year = number(year, 1880, 2100, 'Jahr')
+    if kind == 'series':
+        season, episode = number(season, 0, 99, 'Staffel'), number(episode, 1, 999, 'Folge')
+        if (season is None) != (episode is None):
+            raise ValueError('Staffel und Folge bitte beide angeben oder beide leer lassen')
+    else:
+        season = episode = None
+    return {'kind': kind, 'title': title, 'year': year, 'season': season, 'episode': episode}
+
+
 def work_id(kind, title, year):
     key = '%s\x00%s\x00%s' % (kind, title_key(title), year if kind == 'movie' and year else '')
     return 'aw' + hashlib.sha1(key.encode()).hexdigest()[:16]
@@ -164,11 +340,24 @@ def work_id(kind, title, year):
 def rebuild(root, uploads, now=None):
     """Recompute works from all stored uploads (dicts with id, title, year, description)."""
     now = time.time() if now is None else float(now)
-    works, members = {}, {}
+    works, members, sorted_out = {}, {}, {}
+    db = connect(root)
+    try:
+        manual = {r['item_id']: dict(r) for r in db.execute('SELECT * FROM archive_manual')}
+    finally:
+        db.close()
     for item in uploads:
         if not isinstance(item, dict) or not item.get('id'):
             continue
-        parsed = parse(item.get('title'), item.get('year'))
+        fixed = manual.get(str(item['id'])) or {}
+        if fixed.get('title'):
+            parsed = {k: fixed[k] for k in ('kind', 'title', 'year', 'season', 'episode')}
+        else:
+            category, reason = (fixed['category'], 'Von Hand eingeordnet') if fixed.get('category') else triage(item.get('title'))
+            if category != 'main':
+                sorted_out[str(item['id'])] = (category, 'manual' if fixed.get('category') else 'auto', reason)
+                continue
+            parsed = parse(item.get('title'), item.get('year'))
         if not identity_rules.meaning_title(parsed['title']):
             continue
         wid = work_id(parsed['kind'], parsed['title'], parsed['year'])
@@ -204,6 +393,9 @@ def rebuild(root, uploads, now=None):
             db.execute('DELETE FROM archive_work_items')
             db.executemany('INSERT INTO archive_work_items(item_id,work_id,season,episode) VALUES(?,?,?,?)',
                            [(item_id, wid, s, e) for item_id, (wid, s, e) in members.items()])
+            db.execute('DELETE FROM archive_triage')
+            db.executemany('INSERT INTO archive_triage(item_id,category,origin,reason) VALUES(?,?,?,?)',
+                           [(item_id,) + entry for item_id, entry in sorted_out.items()])
             db.execute("INSERT INTO archive_meta(key,value) VALUES('last_success',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(now),))
     finally:
         db.close()
@@ -213,7 +405,8 @@ def rebuild(root, uploads, now=None):
 def sync(root, c, now=None):
     """Rebuild when the stored uploads changed (main database connection ``c``); cheap otherwise."""
     row = c.execute('SELECT COUNT(*),MAX(updated) FROM portal_items WHERE source=?', (SOURCE,)).fetchone()
-    signature = '%s:%s' % (row[0], row[1])
+    # PARSE_VERSION: a new title rule recomputes the works once; manual changes reset the signature (resync)
+    signature = '%s:%s:%s' % (PARSE_VERSION, row[0], row[1])
     db = connect(root)
     try:
         if _meta(db, 'signature') == signature:
@@ -234,6 +427,134 @@ def sync(root, c, now=None):
     finally:
         db.close()
     return result
+
+
+def resync(root, c, now=None):
+    """Recompute at once (after a manual change), whatever the stored signature says."""
+    db = connect(root)
+    try:
+        with db:
+            db.execute("DELETE FROM archive_meta WHERE key='signature'")
+    finally:
+        db.close()
+    return sync(root, c, now)
+
+
+def _upload(c, item_id):
+    item_id = str(item_id or '')[:200]
+    row = c.execute('SELECT metadata FROM portal_items WHERE source=? AND external_id=?', (SOURCE, item_id)).fetchone() \
+        if item_id else None
+    if not row:
+        row = c.execute('SELECT metadata FROM portal_items WHERE source=? AND id=?', (SOURCE, item_id)).fetchone() if item_id else None
+    if not row:
+        raise ValueError('Archive.org-Upload nicht gefunden')
+    try:
+        item = json.loads(row[0])
+    except ValueError:
+        raise ValueError('Archive.org-Upload nicht lesbar') from None
+    return item
+
+
+def _target(root, kind, title, year):
+    """The work a (manual) entry joins: existing work with its uploads and reference, or a new one."""
+    wid = work_id(kind, title, year if kind == 'movie' else None)
+    works, members, reports, anime = _load(root)
+    group = _groups(works, reports, anime)
+    if wid not in works:
+        return {'work_id': wid, 'exists': False, 'title': title, 'kind': kind, 'year': year if kind == 'movie' else None,
+                'uploads': 0, 'reference': None}
+    head = group[wid]
+    size = sum(w['uploads'] for k, w in works.items() if group[k] == head)
+    public = _public(works[wid], reports.get(wid) or reports.get(head), anime.get(wid) or anime.get(head), size, head)
+    return {'work_id': wid, 'exists': True, 'title': public['title'], 'kind': kind, 'year': public['year'],
+            'uploads': size, 'reference': public['reference'], 'status': public['status']}
+
+
+def assignment(root, c, item_id):
+    """What the app made of one upload and what Björn set by hand (no provider traffic)."""
+    item = _upload(c, item_id)
+    db = connect(root)
+    try:
+        fixed = db.execute('SELECT * FROM archive_manual WHERE item_id=?', (str(item['id']),)).fetchone()
+        sorted_out = db.execute('SELECT category,origin,reason FROM archive_triage WHERE item_id=?', (str(item['id']),)).fetchone()
+        member = db.execute('SELECT work_id,season,episode FROM archive_work_items WHERE item_id=?', (str(item['id']),)).fetchone()
+    finally:
+        db.close()
+    category, reason = triage(item.get('title'))
+    auto = parse(item.get('title'), item.get('year'))
+    current = _target(root, auto['kind'], auto['title'], auto['year'])
+    if member:
+        work = _work(root, member['work_id'])
+        if work:
+            current = _target(root, work['kind'], work['title'], work['year_claim'] if work['kind'] == 'movie' else None)
+            current.update(season=member['season'], episode=member['episode'])
+    return {'id': str(item['id']), 'upload_title': str(item.get('title') or '')[:300], 'upload_year': item.get('year'),
+            'automatic': dict(auto, category=category, category_reason=reason, category_label=CATEGORY_LABELS[category]),
+            'manual': {k: fixed[k] for k in ('kind', 'title', 'year', 'season', 'episode', 'category')} if fixed else None,
+            'category': ({'category': sorted_out['category'], 'origin': sorted_out['origin'], 'reason': sorted_out['reason'],
+                          'label': CATEGORY_LABELS.get(sorted_out['category'], sorted_out['category'])} if sorted_out
+                         else {'category': 'main', 'origin': 'manual' if fixed and fixed['category'] == 'main' else 'auto',
+                               'reason': '', 'label': CATEGORY_LABELS['main']}),
+            'work': current if member else None, 'labels': CATEGORY_LABELS}
+
+
+def assign(root, c, item_id, payload, *, apply=False, now=None):
+    """L1: preview (apply=False) or save Björn's assignment of one upload to a film or a series episode."""
+    item = _upload(c, item_id)
+    entry = manual_entry(payload.get('kind'), payload.get('title'), payload.get('year'), payload.get('season'), payload.get('episode'))
+    target = _target(root, entry['kind'], entry['title'], entry['year'])
+    result = {'id': str(item['id']), 'entry': entry, 'target': target, 'saved': False}
+    if not apply:
+        return result
+    db = connect(root)
+    try:
+        with db:
+            db.execute("""INSERT INTO archive_manual(item_id,kind,title,year,season,episode,category,updated) VALUES(?,?,?,?,?,?,NULL,?)
+                ON CONFLICT(item_id) DO UPDATE SET kind=excluded.kind,title=excluded.title,year=excluded.year,
+                season=excluded.season,episode=excluded.episode,category=NULL,updated=excluded.updated""",
+                       (str(item['id']), entry['kind'], entry['title'], entry['year'], entry['season'], entry['episode'],
+                        time.time() if now is None else float(now)))
+    finally:
+        db.close()
+    resync(root, c, now)
+    result.update(saved=True, target=_target(root, entry['kind'], entry['title'], entry['year']))
+    return result
+
+
+def set_category(root, c, item_id, category, now=None):
+    """L2: Einordnung von Hand (main/clip/podcast/religious) oder zurück zur Automatik ('auto')."""
+    item = _upload(c, item_id)
+    if category not in CATEGORIES + ('auto',):
+        raise ValueError('Ungültige Einordnung')
+    db = connect(root)
+    try:
+        with db:
+            if category == 'auto':
+                db.execute('UPDATE archive_manual SET category=NULL WHERE item_id=?', (str(item['id']),))
+                db.execute('DELETE FROM archive_manual WHERE item_id=? AND title IS NULL AND category IS NULL', (str(item['id']),))
+            else:
+                # a new Einordnung replaces a manual work assignment of the same upload (one decision per upload)
+                db.execute("""INSERT INTO archive_manual(item_id,category,updated) VALUES(?,?,?)
+                    ON CONFLICT(item_id) DO UPDATE SET kind=NULL,title=NULL,year=NULL,season=NULL,episode=NULL,
+                    category=excluded.category,updated=excluded.updated""",
+                           (str(item['id']), category, time.time() if now is None else float(now)))
+    finally:
+        db.close()
+    resync(root, c, now)
+    return assignment(root, c, item['id'])
+
+
+def undo(root, c, item_id, now=None):
+    """Remove every manual decision about one upload; the automatic result applies again."""
+    item = _upload(c, item_id)
+    db = connect(root)
+    try:
+        with db:
+            removed = db.execute('DELETE FROM archive_manual WHERE item_id=?', (str(item['id']),)).rowcount
+    finally:
+        db.close()
+    resync(root, c, now)
+    return dict(assignment(root, c, item['id']), removed=bool(removed))
 
 
 def _work(root, wid):
@@ -420,14 +741,24 @@ def annotate(root, items):
     size = Counter()
     for wid, work in works.items():
         size[group[wid]] += work['uploads']
+    db = connect(root)
+    try:
+        sorted_out = {r['item_id']: dict(r) for r in db.execute('SELECT * FROM archive_triage')}
+        fixed = {r[0] for r in db.execute('SELECT item_id FROM archive_manual WHERE title IS NOT NULL')}
+    finally:
+        db.close()
     for item in wanted:
+        other = sorted_out.get(str(item['id']))
+        if other:
+            item['video_category'] = {'category': other['category'], 'origin': other['origin'], 'reason': other['reason'],
+                                      'label': CATEGORY_LABELS.get(other['category'], other['category'])}
         member = members.get(item['id'])
         if not member or member['work_id'] not in works:
             continue
         wid = member['work_id']
         head = group[wid]
         public = _public(works[wid], reports.get(wid) or reports.get(head), anime.get(wid) or anime.get(head), size[head], head)
-        public.update(season=member['season'], episode=member['episode'])
+        public.update(season=member['season'], episode=member['episode'], manual=str(item['id']) in fixed)
         item['work'] = public
     return items
 
@@ -473,4 +804,14 @@ def summary(root):
             'recognised': len({group[w] for w in works if selected(reports.get(w)) or (anime.get(w) or {}).get('id')}),
             'checked': len(reports), 'year_repaired': sum(1 for w in works.values() if w['year_state'] == 2),
             'series': sum(1 for w in works.values() if w['kind'] == 'series'),
-            'anilist': sum(1 for a in anime.values() if a.get('id'))}
+            'anilist': sum(1 for a in anime.values() if a.get('id')), **_side_counts(root)}
+
+
+def _side_counts(root):
+    db = connect(root)
+    try:
+        other = db.execute('SELECT COUNT(*) FROM archive_triage').fetchone()[0]
+        manual = db.execute('SELECT COUNT(*) FROM archive_manual').fetchone()[0]
+    finally:
+        db.close()
+    return {'other_videos': other, 'manual': manual}

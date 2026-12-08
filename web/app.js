@@ -802,7 +802,7 @@ function portalShellItem(item){
     card.classList.add('atlas-uc-expanded');
     showArchiveManifest(holder,detail,state.probes||{},item.id);
   }).then(()=>{if(card.classList.contains('atlas-uc-expanded'))card.querySelector('.atlas-uc-main').textContent='Details erneut öffnen';});   // busy() setzt den Text zurück
-  if(archive)extra.append(holder);
+  if(archive)extra.append(holder,archiveFixBox(item));
   const kind=work?(work.kind==='series'?'Serie':'Film'):'';
   card=C.shell({poster:work?.poster||'',source:portalLabel(item.source),title:item.title,
     meta:[item.year,kind].filter(Boolean).join(' · '),
@@ -814,6 +814,58 @@ function portalShellItem(item){
     main:archive?{label:'Fassungen prüfen',title:'Fassungen, Folgen und Sprachen prüfen',onClick:inspect}:target?{label:'↗ Originalseite',href:target,title:'Originalseite beim Anbieter öffnen'}:null,
     icons:archive&&target?[(()=>{const a=el('a',undefined,'atlas-uc-ico');a.href=target;a.target='_blank';a.rel='noopener noreferrer';a.title='Originalseite beim Anbieter öffnen';a.setAttribute('aria-label',a.title);const sign=el('span','↗','atlas-uc-ico-sign');sign.setAttribute('aria-hidden','true');a.append(sign,el('span',a.title,'atlas-uc-sr'));return a;})()]:[]});
   return card;
+}
+// L1/L2 (Bestandsaufnahme Archive Media, aus ArchiveMedia assign_variant/video_triage.override): Zuordnung eines Uploads
+// von Hand – erst Vorschau („wird Teil von …“), dann Klick; Einordnung Trailer/Clip/Podcast; alles zurücknehmbar
+function archiveFixBox(item){
+  const box=el('details',undefined,'archive-fix');
+  box.append(el('summary',item.video_category?'Nicht als Film/Serie eingeordnet: '+item.video_category.label+' · ändern':'Zuordnung korrigieren'));
+  box.ontoggle=async()=>{
+    if(!box.open||box.dataset.loaded)return;box.dataset.loaded='1';
+    const body=el('div',undefined,'archive-fix-body');box.append(body);
+    const render=state=>{
+      body.replaceChildren();
+      const cat=state.category||{};
+      body.append(el('small','Upload: „'+state.upload_title+'“'+(state.upload_year?' ('+state.upload_year+')':''),'muted'));
+      if(cat.category&&cat.category!=='main')body.append(el('p',(cat.origin==='manual'?'Von Hand eingeordnet als ':'Automatisch eingeordnet als ')+cat.label+(cat.reason&&cat.origin!=='manual'?' ('+cat.reason+')':'')+' – wird nicht bei IMDb, TVDB oder TMDB nachgeschlagen.','portal-match'));
+      else if(state.work)body.append(el('p','Derzeit '+(state.manual&&state.manual.title?'von Hand ':'')+'zugeordnet: '+state.work.title+(state.work.year?' ('+state.work.year+')':'')+' · '+(state.work.kind==='series'?'Serie':'Film')+(state.work.season!=null&&state.work.episode!=null?' · S'+state.work.season+'E'+state.work.episode:''),'muted'));
+      // Einordnung
+      const row=el('div',undefined,'archive-fix-row');
+      const select=el('select');select.setAttribute('aria-label','Einordnung des Uploads');
+      for(const [value,label] of [['auto','Automatisch ('+state.automatic.category_label+')'],['main','Film oder Serie'],['clip','Trailer, Clip oder Kurzvideo'],['podcast','Podcast oder Videocast'],['religious','Predigt, Gottesdienst oder Rezitation']]){const o=el('option',label);o.value=value;select.append(o);}
+      select.value=state.manual&&state.manual.category?state.manual.category:'auto';
+      const setCat=el('button','Einordnung übernehmen');setCat.type='button';
+      setCat.onclick=()=>busy(setCat,async()=>{render(await api('archive-category',{id:item.id,category:select.value}));notice('Einordnung gespeichert.');});
+      row.append(el('label','Einordnung '),select,setCat);body.append(row);
+      // Werk von Hand
+      const form=el('form',undefined,'archive-fix-form');
+      const m=state.manual&&state.manual.title?state.manual:state.automatic;
+      const kind=el('select');for(const [v,l] of [['movie','Film'],['series','Serie']]){const o=el('option',l);o.value=v;kind.append(o);}kind.value=m.kind==='series'?'series':'movie';
+      const field=(label,value,type='text',attrs={})=>{const i=el('input');i.type=type;i.value=value==null?'':value;Object.assign(i,attrs);const l=el('label',label+' ');l.append(i);form.append(l);return i;};
+      const kl=el('label','Art ');kl.append(kind);form.append(kl);
+      const title=field('Titel',m.title,'text',{maxLength:160,required:true});
+      const year=field('Jahr',m.year,'number',{min:1880,max:2100});
+      const season=field('Staffel',m.season,'number',{min:0,max:99});
+      const episode=field('Folge',m.episode,'number',{min:1,max:999});
+      const seriesOnly=()=>{season.parentNode.hidden=episode.parentNode.hidden=kind.value!=='series';};kind.onchange=seriesOnly;seriesOnly();
+      const preview=el('div',undefined,'archive-fix-preview');
+      const payload=()=>({id:item.id,kind:kind.value,title:title.value.trim(),year:year.value,season:kind.value==='series'?season.value:'',episode:kind.value==='series'?episode.value:''});
+      const check=el('button','Vorschau');check.type='button';
+      const save=el('button','Zuordnung übernehmen','primary');save.type='button';save.disabled=true;
+      for(const i of [kind,title,year,season,episode])i.addEventListener('input',()=>{save.disabled=true;preview.replaceChildren();});
+      check.onclick=()=>busy(check,async()=>{
+        const r=await api('archive-assign',payload());const t=r.target;
+        preview.replaceChildren(el('p',t.exists?'Wird Teil des Werks „'+t.title+'“'+(t.year?' ('+t.year+')':'')+' mit '+t.uploads+(t.uploads===1?' Upload':' Uploads')+(t.reference?' · erkannt: '+t.reference.provider.replace(' Offline','')+' '+t.reference.id:' · noch nicht erkannt')+'.':'Wird ein neues Werk „'+t.title+'“'+(t.year?' ('+t.year+')':'')+'; es wird danach bei IMDb, TVDB und TMDB nachgeschlagen.'));
+        save.disabled=false;});
+      save.onclick=()=>busy(save,async()=>{await api('archive-assign',{...payload(),apply:true});notice('Zuordnung gespeichert. Sie gilt auch nach jedem neuen Abgleich.');render(await api('archive-assign?'+new URLSearchParams({id:item.id})));});
+      const actions=el('div',undefined,'archive-fix-row');actions.append(check,save);
+      if(state.manual){const undo=el('button','Von Hand gesetzte Angaben zurücknehmen');undo.type='button';undo.onclick=()=>busy(undo,async()=>{render(await api('archive-assign-undo',{id:item.id}));notice('Automatische Zuordnung gilt wieder.');});actions.append(undo);}
+      form.onsubmit=e=>{e.preventDefault();check.click();};
+      body.append(form,actions,preview);
+    };
+    try{render(await api('archive-assign?'+new URLSearchParams({id:item.id})));}catch(e){body.append(el('p',e.message,'portal-match'));}
+  };
+  return box;
 }
 function portalItemCard(item){
   if(window.AtlasCards?.shell)return portalShellItem(item);
