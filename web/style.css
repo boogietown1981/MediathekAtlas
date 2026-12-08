@@ -1528,3 +1528,13 @@ dialog.person-dialog{width:min(980px,94vw);max-height:90vh;overflow:auto}
 :is(#atlas-source-content,#portals,#display,#atlas-watch) .atlas-uc-art-empty{background:#0d1520}
 .lokal-tidy-item{display:flex;align-items:flex-start;gap:8px;cursor:pointer;flex:1;min-width:0}.lokal-tidy-item input[type=checkbox]{margin:4px 0 0;flex:none;width:auto;min-width:0}.lokal-tidy-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}.lokal-tidy-line{font-size:.92em}.lokal-tidy>div>button{margin:8px 8px 4px 0}
 .atlas-quota{margin:12px 0}.atlas-quota details{margin:8px 0}.atlas-quota summary{cursor:pointer;padding:4px 0}.atlas-quota h5{margin:10px 0 4px}
+
+/* L1/L2 Archive.org: Zuordnung und Einordnung von Hand (Bestandsaufnahme Archive Media) */
+.archive-fix{margin-top:.4rem}
+.archive-fix>summary{cursor:pointer;font-size:.85rem;color:var(--muted,#9aa4b2)}
+.archive-fix-body{display:grid;gap:.45rem;margin-top:.4rem}
+.archive-fix-row{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.archive-fix-form{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center}
+.archive-fix-form input[type=text]{min-width:14rem}
+.archive-fix-form input[type=number]{width:5.5rem}
+.archive-fix-preview p{margin:.2rem 0}

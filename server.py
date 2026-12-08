@@ -2642,6 +2642,36 @@ def post_netzkino_download_add(self,path,d):
     diagnostics.event('netzkino_download_enqueued',created=result['created'],licensed_file=bool(d.get('file_url')))
     return self.send(result)
 
+@ROUTES.get('/api/archive-assign')
+def get_archive_assign(self,path):
+    # L1/L2 (Bestandsaufnahme Archive Media): was die App aus einem Upload gemacht hat und was von Hand gilt
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    with db() as c:
+        archive_recognition.sync(ROOT,c)
+        return self.send(archive_recognition.assignment(ROOT,c,q.get('id',[''])[0]))
+
+@ROUTES.post('/api/archive-assign')
+def post_archive_assign(self,path,d):
+    # L1: ohne apply nur Vorschau (welchem Werk der Upload zugeordnet würde), mit apply=true speichern; nur auf Klick
+    apply=d.get('apply') is True
+    with db() as c:result=archive_recognition.assign(ROOT,c,d.get('id'),d,apply=apply)
+    if apply:diagnostics.event('archive_assign_manual',kind=result['entry']['kind'],joins_existing=result['target']['exists'])
+    return self.send(result)
+
+@ROUTES.post('/api/archive-assign-undo')
+def post_archive_assign_undo(self,path,d):
+    with db() as c:result=archive_recognition.undo(ROOT,c,d.get('id'))
+    diagnostics.event('archive_assign_undone',removed=result['removed'])
+    return self.send(result)
+
+@ROUTES.post('/api/archive-category')
+def post_archive_category(self,path,d):
+    # L2: Einordnung (Film/Serie, Trailer/Clip, Podcast, religiöses Format) von Hand oder zurück zur Automatik
+    category=str(d.get('category',''))
+    with db() as c:result=archive_recognition.set_category(ROOT,c,d.get('id'),category)
+    diagnostics.event('archive_category_manual',category=category)
+    return self.send(result)
+
 @ROUTES.post('/api/archive-work-check')
 def post_archive_work_check(self,path,d):
     with SERVICE.provider_slots:
