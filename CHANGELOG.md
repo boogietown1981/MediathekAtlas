@@ -1,3 +1,8 @@
+## 0.6.324 – BEFUND-06321 Hinweis 2; PR #118 (Archive-Thread); auf 0.6.323
+- catalog.show_median_duration; sender_series_candidates und sender_series_filled geben der Laufzeitprobe (metadata.sender_series_identity, Ein-Wort-Namen ±25 %) den Median der Folgenlängen der Reihe statt der Länge einer zufälligen Probefolge. Nachprüfung und Nachtrag urteilen damit gleich.
+- PR #118: portal_control Scanart „anime“ (ANIME_DISCOVERY_QUERY, pausiert angelegt); archive_probe_queue (Spurprüfung gespeicherter Uploads, Teilabruf ≤ 8 MB, Tagesbudget 512 MB, Fehlschlag ruht 7 Tage, Standard aus, /api/archive-probe-auto, Planer enrich:archive_probe); Titelregeln Runde 3 (PARSE_VERSION p4; „Home Movie: Nummer“ wird nicht nachgeschlagen).
+- Tests: tests/test_v06324.py, tests/test_archive_probe_queue_l4.py, test_archive_assign_l1_l2 (AnimeScope), tests/browser/archive_fix.cjs.
+
 ## 0.6.323 – Björns Nachtauftrag 8.12.; Mac-Probe PROBE-06321-FILM-VARIANTEN (Handprüfung); auf 0.6.322
 - metadata.film_double_title_candidates: Film ohne Titeljahr und ohne Treffer unter dem ganzen Titel, Titel aus genau zwei Teilen „A – B“ (Klammern um einen Teil zählen nicht), mindestens 40 min: führen BEIDE Teile im lokalen IMDb-Archiv zum selben einen Film mit passender Laufzeit und passt unter keinem Teil ein anderer Film, ist es dieser Film (reason DOUBLE_TITLE_REASON, double_title). In der Handprüfung waren alle solchen Treffer richtig; falsch waren nur Treffer auf einen Teil.
 - catalog_service.requeue_double_titles (einmal, Merker query_noise_v06323, erst mit IMDb-Archiv): offene Filme der Form „A – B“ einmal neu suchen. SEARCH_REV v06323.

@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.324 – Median-Laufzeit für Serien über die Senderseite, Archive.org L3/L4 (9. Dezember 2026)
+- Cloud: test_v06324, test_archive_probe_queue_l4, volle Suite, Node-Tests, Klicktests Chromium (click_all, archive_fix).
+- Mac (Kopie): HUNDERTZEHN – Nachtrag und (auf einer Kopie ohne Merker sender_series_recheck_v06320) Nachprüfung kommen zum selben Urteil, kein Zurücknehmen-und-wieder-Füllen; Archive.org: Spurprüfungs-Schalter bleibt aus, Anime-Themensuche wird pausiert angelegt, Neuberechnung nach PARSE_VERSION p4.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.323 – Doppeltitel Original/Übersetzung (9. Dezember 2026)
 - Cloud: test_v06323, volle Suite, Node-Tests, Klicktest Chromium.
 - Mac (Kopie + IMDb-Archiv als Klon): Ereignis catalog_query_noise_requeued rules=v06323 (Zahl); alle Werke mit reason „Originaltitel und zweiter Titel …“ auflisten und JEDEN von Hand gegenprüfen (Erwartung: Amur senza fin, I see the sun, Trębaczka/Practice = Å Øve, Die Welt braucht mehr Zauberer; kein Treffer bei Reihenfilmen).

@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.323
+# MediathekAtlas · 0.6.324
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.324: Serien-Genre nach mittlerer Folgenlänge, Archive.org-Spurprüfung
+- Ob eine Serie mit nur einem Wort im Namen zur gleichnamigen IMDb-Reihe gehört, entscheidet jetzt die mittlere Länge ihrer Folgen statt einer zufälligen Folge („HUNDERTZEHN“ wurde zurückgenommen und sofort wieder gefüllt).
+- Archive.org: Anime-Themensuche als Scanart (pausiert angelegt) und Spurprüfung im Hintergrund mit Tagesbudget (Standard aus, Schalter im Archive.org-Bereich); weitere Titelregeln, Privataufnahmen „Home Movie: Nummer“ werden nicht mehr nachgeschlagen.
 
 ## Neu in 0.6.323: Filme mit Original- und Übersetzungstitel
 - Stehen im Sendertitel zwei Titel nebeneinander („Amur senza fin – Liebe ohne Ende“, „Trębaczka - (Å Øve)“) und führen beide zum selben einen Film mit passender Laufzeit, wird der Film erkannt. Passt nur ein Teil, bleibt er offen – so entstehen keine Treffer auf fremde Filme bei „Reihe – Folgentitel“.

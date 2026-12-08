@@ -6232,6 +6232,19 @@ def film_episode_formats_undo(c,work_ids=None):
     return fixed
 
 SENDER_SERIES_BATCH=300
+def show_median_duration(c,show):
+    """0.6.324 (BEFUND-06321 H2: „HUNDERTZEHN“ wurde zurückgenommen und im selben Lauf wieder gefüllt – das Urteil hing an der
+    zufälligen Probefolge, 466–1.230 s): mittlere Länge (Median) der Folgen einer Reihe aus ihren aktiven Angeboten, je Werk
+    ein Angebot; None ohne Längenangabe."""
+    import statistics
+    values=[]
+    for (d,) in c.execute("""SELECT (SELECT json_extract(o.payload,'$.duration') FROM offers o WHERE o.work_id=w.id AND o.active=1
+            ORDER BY o.rank LIMIT 1) FROM works w WHERE w.show_key=? AND w.kind='series'""",(show,)):
+        try:d=float(d or 0)
+        except (TypeError,ValueError):d=0
+        if d>0:values.append(d)
+    return int(statistics.median(values)) if values else None
+
 def sender_series_candidates(c,stamp,limit=SENDER_SERIES_BATCH,shows=None):
     """0.6.318: Reihen, deren Folgen über die ARD-/ZDF-Seite zugeordnet sind und kein Genre tragen – je Reihe ein Werk mit
     Angebot als Probe; je Archivstand nur einmal gefragt. Returns [(show_key, work id, meta, row)]."""
@@ -6248,6 +6261,7 @@ def sender_series_candidates(c,stamp,limit=SENDER_SERIES_BATCH,shows=None):
         offer=c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY rank LIMIT 1',(wid,)).fetchone()
         try:row=json.loads(offer[0]);m=json.loads(meta)
         except (TypeError,ValueError):continue
+        row['duration']=show_median_duration(c,show) or row.get('duration')
         out.append((show,wid,m,row))
         if len(out)>=limit:break
     return out
@@ -6296,6 +6310,7 @@ def sender_series_filled(c):
         offer=c.execute('SELECT payload FROM offers WHERE work_id=? ORDER BY active DESC,rank LIMIT 1',(wid,)).fetchone()
         try:row=json.loads(offer[0]) if offer else {}
         except (TypeError,ValueError):row={}
+        row['duration']=show_median_duration(c,show) or row.get('duration')
         out.append((show,wid,m,row,ref))
     return out
 
