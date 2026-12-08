@@ -214,7 +214,8 @@ class SettingsLayoutTests(unittest.TestCase):
                       'clear-keys','mesh-config','runtime-details','recheck-tools'):
             self.assertEqual(parser.ids.get(field),1,field)
         self.assertIn('atlas-settings-layout',html)
-        self.assertEqual(html.count('atlas-settings-submenu'),3)
+        # 0.6.314: vierter Bereich „Wiedergabe“ (Live-TV-Untertitel, Björn 8.12.)
+        self.assertEqual(html.count('atlas-settings-submenu'),4)
         self.assertIn('grid-template-columns:repeat(2,minmax(0,1fr))',css)
         self.assertIn('.atlas-settings-layout>.panel{max-width:none;',css)
         self.assertIn('@media(max-width:660px)',css)

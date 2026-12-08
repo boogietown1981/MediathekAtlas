@@ -1466,6 +1466,27 @@ def broadcaster_spelling(title,topic):
     if _all_upper(title) and _camel(topic):return topic
     return None
 
+# 0.6.314: Ruhezeit einer Folge, deren Zusammenführung episode_holder_conflict sperrt (catalog_service, Ergebnis 'holder_conflict'),
+# und Schutz gegen ein Fluten des Protokolls: dasselbe Ereignis für dieselbe Folge höchstens einmal je Stunde.
+EPISODE_HOLDER_REST=30*86400
+_MERGE_BLOCKED_SEEN={}
+_MERGE_BLOCKED_LOCK=threading.Lock()
+
+def _merge_blocked_event(m,now=None):
+    key=(str(m.get('title') or '')[:90],m.get('season'),m.get('episode'))
+    now=time.time() if now is None else now
+    with _MERGE_BLOCKED_LOCK:
+        last=_MERGE_BLOCKED_SEEN.get(key)
+        if last is not None and now-last<3600:
+            _MERGE_BLOCKED_SEEN[key+('n',)]=_MERGE_BLOCKED_SEEN.get(key+('n',),0)+1
+            return False
+        repeats=_MERGE_BLOCKED_SEEN.pop(key+('n',),0)
+        if len(_MERGE_BLOCKED_SEEN)>5000:_MERGE_BLOCKED_SEEN.clear()
+        _MERGE_BLOCKED_SEEN[key]=now
+    import diagnostics
+    diagnostics.event('catalog_episode_merge_blocked',title=key[0],season=key[1],episode=key[2],**({'repeats_last_hour':repeats} if repeats else {}))
+    return True
+
 def save_metadata(c,wid,m,state='manual'):
     m={k:v for k,v in m.items() if k not in ('suggestions','metadata_warnings')}
     row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
@@ -1487,8 +1508,7 @@ def save_metadata(c,wid,m,state='manual'):
         # 0.6.298: nicht zusammenführen – das Werk bleibt mit seiner Reihe erkannt, die Folge offen („lieber offen als falsch verbunden“)
         m=dict(m,episode_verified=False,state='work_identified',reason=EPISODE_HOLDER_REASON,episode_conflict=EPISODE_HOLDER_REASON)
         if state=='matched':state='identified'
-        import diagnostics
-        diagnostics.event('catalog_episode_merge_blocked',title=str(m.get('title') or '')[:90],season=m.get('season'),episode=m.get('episode'))
+        _merge_blocked_event(m)
         dest=wid;alias=None
         old=c.execute('SELECT state,meta,attempts,next_try FROM works WHERE id=?',(dest,)).fetchone()
     if old and old['state']=='manual' and state!='manual':

@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.314 – Sendermetadaten an, Live-TV-Untertitel aus (8. Dezember 2026)
+- Cloud: test_v06314 (HolderConflictLoop mit 0.6.313 rot: 50 statt 1 Prüfung), live_subtitles.cjs (mit 0.6.313 rot), player_tracks.cjs, volle Suite, Node-Tests, Klicktests.
+- Mac zuerst: Kopie des M4-Datenordners mit 0.6.313-Stand (nach Trennlauf) unter 0.6.314 starten, 10 min: catalog_episode_merge_blocked je Folge höchstens 1×, episode_queue last_outcome holder_conflict mit next_try +30 T, keine Dauerlast.
+- Mac: Update von 0.6.313 an einer Kopie – Einstellung „Direkte Sendermetadaten“ danach an (vorher aus gespeichert), einmal ausschalten + Neustart bleibt aus; Live-TV ARD/ZDF/3sat mit Untertitelspur startet ohne Untertitel, Auswahl „Deutsch“ wirkt, Einstellung an → Sender-Vorgabe; Folgenquelle ZDF-Sendungsseiten im Diagnoseprotokoll.
+
 ## 0.6.313 – Live-TV zwei Zeilen je Gruppe, Netzkino-Hinweis (8. Dezember 2026)
 - Cloud: live_tv_rows.cjs, netzkino_sitemap_note.cjs, epg_live.cjs, test_v06313, volle Suite, Node-Tests, Klicktests.
 - Mac: Live-TV mit echter Senderliste ansehen (Gruppen zwei Zeilen, Alle anzeigen, Suche/Gruppe/Favoriten vollständig, Fenster schmal/breit); Netzkino-Seite zeigt den Sitemap-Hinweis.

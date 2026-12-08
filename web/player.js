@@ -100,7 +100,10 @@ function probeLevels(){const info=S.info;if(!info||!info.hls||(info.levels||[]).
 function startHls(url,t){stopHls();gateOff();S.cues=null;S.sub='';showCues();S.gated=false;S.fresh=true;S.mode='hls';video.controls=true;bar.hidden=true;say('Stream wird geladen …');
  const live=!!S.info.live,H=window.Hls,hls=new H({startPosition:live||!t?-1:t,maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30,liveSyncDurationCount:3,liveMaxLatencyDurationCount:10,
   manifestLoadingMaxRetry:1,levelLoadingMaxRetry:3,fragLoadingMaxRetry:4,capLevelToPlayerSize:false});
- S.hls=hls;let recovered=0;
+ S.hls=hls;let recovered=0;S.subsChosen=false;
+ // 0.6.314 (Björn 8.12.): Live-Sender starten ohne Untertitel, auch wenn die Playlist eine Spur als DEFAULT/AUTOSELECT
+ // markiert (hls.js wählt sie sonst von selbst und zeigt sie). Einstellung „Wiedergabe“ → live_subtitles schaltet das ab.
+ if(live&&!liveSubsWanted())try{hls.subtitleDisplay=false;}catch{}
  const fallback=reason=>{if(S.hls!==hls)return;const at=live?0:(video.currentTime||t||0);stopHls();S.hlsFailed=reason;video.removeAttribute('src');video.load();
   if(S.info.ffmpeg){startRemux(at);probeLevels();}else if(nativeHls())startDirect(url,at);else say('Dieser Stream lässt sich im Browser nicht laden ('+reason+') und ffmpeg fehlt.');
   renderQuality();describe(S.info);};
@@ -108,7 +111,7 @@ function startHls(url,t){stopHls();gateOff();S.cues=null;S.sub='';showCues();S.g
   const seen=new Map();for(const l of hls.levels)if(l.height&&(!seen.has(l.height)||l.bitrate<seen.get(l.height)))seen.set(l.height,l.bitrate);
   if(seen.size)S.info.levels=[...seen].map(([height,bandwidth])=>({id:String(height),label:height+'p',height,bandwidth}));
   hls.currentLevel=hlsLevel(wish());renderQuality();video.play().catch(()=>{});reportLanguages(hls);hlsPrefs(hls);});
- for(const e of ['AUDIO_TRACKS_UPDATED','SUBTITLE_TRACKS_UPDATED','AUDIO_TRACK_SWITCHED','SUBTITLE_TRACK_SWITCH'])if(H.Events[e])hls.on(H.Events[e],()=>{if(S.hls===hls)renderTracks();});
+ for(const e of ['AUDIO_TRACKS_UPDATED','SUBTITLE_TRACKS_UPDATED','AUDIO_TRACK_SWITCHED','SUBTITLE_TRACK_SWITCH'])if(H.Events[e])hls.on(H.Events[e],()=>{if(S.hls!==hls)return;if(live&&!S.subsChosen&&!liveSubsWanted()&&(hls.subtitleTrack>=0||hls.subtitleDisplay)){hls.subtitleDisplay=false;hls.subtitleTrack=-1;}renderTracks();});
  hls.on(H.Events.LEVEL_SWITCHED,(e,d)=>{const l=hls.levels[d.level];S.hlsHeight=l&&l.height||0;if(S.stats)S.stats.switches=(S.stats.switches||0)+1;renderQuality();});
  hls.on(H.Events.ERROR,(e,d)=>{if(S.hls!==hls||!d.fatal)return;
   if(d.type===H.ErrorTypes.MEDIA_ERROR&&recovered<2){recovered++;hls.recoverMediaError();return;}
@@ -132,6 +135,8 @@ const [audioBox,audioSelect]=trackBox('player-audio','Ton','Tonspur bzw. Sprache
 const pref=k=>{try{return localStorage.getItem('atlas-play-'+k)||'';}catch{return '';}};
 const setPref=(k,v)=>{try{localStorage.setItem('atlas-play-'+k,v||'');}catch{}};
 const lang2=v=>String(v||'').toLowerCase().slice(0,2);
+// 0.6.314: Einstellung „Live-TV: Untertitel beim Start einschalten“ (Standard aus; Wert aus /api/state)
+const liveSubsWanted=()=>{try{return typeof latestSettings!=='undefined'&&!!latestSettings&&latestSettings.live_subtitles===true;}catch{return false;}};
 let ownTrack=null;
 function showCues(){if(!ownTrack){if(!S.cues)return;ownTrack=video.addTextTrack('subtitles','MediathekAtlas','de');}
  const tr=ownTrack;tr.mode='hidden';for(const c of [...(tr.cues||[])])tr.removeCue(c);
@@ -154,9 +159,9 @@ function renderTracks(){
  subSelect.replaceChildren(new Option('Aus',''),...t.subtitles.map(s=>new Option(s.label,s.id)));subSelect.value=S.sub||'';
  audioSelect.replaceChildren(...t.audio.map(a=>new Option(a.label,a.id)));audioSelect.value=S.audio||'a0';}
 // remembered choice for a stream played by hls.js
-function hlsPrefs(h){try{const sp=pref('subs'),ap=pref('audio');
+function hlsPrefs(h){try{const sp=S.info&&S.info.live&&!liveSubsWanted()?'off':pref('subs'),ap=pref('audio');
  if(ap){const i=(h.audioTracks||[]).findIndex(t=>lang2(t.lang)===ap);if(i>=0&&i!==h.audioTrack)h.audioTrack=i;}
- if(sp==='off'){h.subtitleTrack=-1;}else if(sp){const i=(h.subtitleTracks||[]).findIndex(t=>lang2(t.lang)===sp&&!t.forced);if(i>=0){h.subtitleDisplay=true;h.subtitleTrack=i;}}
+ if(sp==='off'){h.subtitleDisplay=false;h.subtitleTrack=-1;}else if(sp){const i=(h.subtitleTracks||[]).findIndex(t=>lang2(t.lang)===sp&&!t.forced);if(i>=0){h.subtitleDisplay=true;h.subtitleTrack=i;}}
  }catch{}renderTracks();}
 async function loadTracks(){const call=S.call,info=S.info;if(!info||info.live||info.mode==='embed'||!S.ref)return;S.tracks={pending:true};
  let r;try{r=await api('play-tracks?'+new URLSearchParams(S.ref));}catch{r={audio:[],subtitles:[]};}
@@ -173,7 +178,7 @@ async function chooseSub(id){S.sub=id;S.cues=null;showCues();renderTracks();if(!
   const text=await r.text();if(call!==S.call||S.sub!==id)return;
   const cues=vttCues(text);if(!cues.length)throw Error('Die Untertitel enthalten keinen Text.');S.cues=cues;showCues();}
  catch(e){if(call===S.call&&S.sub===id){S.sub='';renderTracks();if(typeof notice==='function')notice('Untertitel: '+e.message,'error');}}}
-subSelect.onchange=()=>{const v=subSelect.value;
+subSelect.onchange=()=>{const v=subSelect.value;S.subsChosen=true;
  if(S.mode==='hls'&&S.hls){const i=v?Number(v.slice(1)):-1;S.hls.subtitleDisplay=i>=0;S.hls.subtitleTrack=i;setPref('subs',i>=0?lang2(S.hls.subtitleTracks[i]?.lang)||'':'off');renderTracks();return;}
  const s=(S.tracks?.subtitles||[]).find(x=>x.id===v);setPref('subs',s?s.lang||'':'off');chooseSub(v);};
 audioSelect.onchange=()=>{const v=audioSelect.value;
@@ -182,12 +187,16 @@ audioSelect.onchange=()=>{const v=audioSelect.value;
  if(!S.info?.ffmpeg){audioSelect.value=S.audio||'a0';say('Für die Wahl der Tonspur wird ffmpeg benötigt.');return;}
  const t=position();S.audio=v==='a0'?'':v;startRemux(t);describe(S.info);};
 function startDirect(src,t){if(typeof src==='string'&&src.startsWith('/api/stream?')&&!/[?&]token=/.test(src)&&typeof token==='string')src+='&token='+encodeURIComponent(token);   // 0.6.8: lokale Datei sofort mit Seitenschlüssel (vorher erst 403, dann Umweg)
- gateOff();S.gated=false;S.fresh=true;S.mode='direct';video.controls=true;bar.hidden=true;video.src=src;if(t)video.addEventListener('loadedmetadata',()=>{try{video.currentTime=t;}catch{}},{once:true});video.play().catch(()=>{});say('Wird geladen …');showCues();if(!S.tracks&&!S.info?.hls)loadTracks();}
+ gateOff();S.gated=false;S.fresh=true;S.mode='direct';video.controls=true;bar.hidden=true;video.src=src;if(t)video.addEventListener('loadedmetadata',()=>{try{video.currentTime=t;}catch{}},{once:true});video.play().catch(()=>{});say('Wird geladen …');showCues();if(S.info?.live&&!liveSubsWanted())liveTextOff();if(!S.tracks&&!S.info?.hls)loadTracks();}
+// 0.6.314: Safari spielt Live-HLS selbst ab und blendet eine als Standard markierte Untertitelspur ein – dort ebenfalls aus
+// (nur in den ersten Sekunden; eine spätere Wahl über das Untertitel-Menü von Safari bleibt bestehen).
+function liveTextOff(){S.liveOffUntil=Date.now()+8000;const off=()=>{for(const tr of [...(video.textTracks||[])])if(tr.label!=='MediathekAtlas'&&tr.mode!=='disabled')tr.mode='disabled';};off();
+ try{const list=video.textTracks;if(list&&!list.atlasLiveOff){list.atlasLiveOff=true;list.addEventListener('addtrack',()=>{if(S.info?.live&&!liveSubsWanted())off();});list.addEventListener('change',()=>{if(S.info?.live&&!liveSubsWanted()&&Date.now()<S.liveOffUntil)off();});}}catch{}}
 function seek(t){const d=duration();t=Math.max(0,d?Math.min(t,d-1):t);if(S.mode==='direct'){video.currentTime=t;return;}
  // Restarting ffmpeg for every arrow key press would be wasteful: wait until input settles.
  S.offset=t;slider.value=t;time.textContent=fmt(t)+' / '+fmt(d);clearTimeout(S.seekTimer);S.seekTimer=setTimeout(()=>startRemux(t),350);}
 async function open(ref,label,key,start){
- const call=++S.call;save();sendStats();S.retried=false;S.embedAlt=false;S.key=key||'';S.session=Math.random().toString(36).slice(2);stopVideo();S.ref=ref;S.level='';S.stats=null;S.info=null;S.hlsFailed='';S.hlsHeight=0;S.tracks=null;S.sub='';S.audio='';S.cues=null;showCues();renderQuality();renderTracks();
+ const call=++S.call;save();sendStats();S.retried=false;S.embedAlt=false;S.key=key||'';S.session=Math.random().toString(36).slice(2);stopVideo();S.ref=ref;S.level='';S.stats=null;S.info=null;S.hlsFailed='';S.hlsHeight=0;S.tracks=null;S.sub='';S.audio='';S.cues=null;S.subsChosen=false;S.liveOffUntil=0;showCues();renderQuality();renderTracks();
  $('player-title').textContent=label||'Wird geladen …';$('player-meta').textContent='';$('player-restart').hidden=true;
  if(!dialog.open)dialog.showModal();say('Quelle wird ermittelt …');renderNext();
  let info;try{info=await api('play?'+new URLSearchParams({...ref,quality:wish(),...(hlsWanted()?{levels:'0'}:{})}));}catch(e){if(call===S.call)say(e.message+(ref.direct?' Auf youtube.com lässt sich das Video weiterhin ansehen.':''));return;}

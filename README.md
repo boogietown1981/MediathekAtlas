@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.313
+# MediathekAtlas · 0.6.314
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.314: Folgensuche ohne Endlosschleife, Live-TV ohne Untertitel, Sendermetadaten an
+Findet die Folgensuche eine Folge, die schon einem anderen Werk mit anderer Folge gehört, ruht sie jetzt 30 Tage, statt sofort erneut geprüft zu werden (behebt Dauerlast nach dem Trennlauf aus 0.6.306).
+Live-Sender starten ohne Untertitel, auch wenn der Sender eine Untertitelspur als Standard vorgibt. Unter Einstellungen → „Wiedergabe“ lässt sich das wieder einschalten; im Player bleiben Untertitel jederzeit wählbar. „Direkte ARD-/ZDF-Sendermetadaten“ ist jetzt standardmäßig an: Die Erkennung liest Staffel- und Folgenangaben auch von den Sendungsseiten der Mediatheken.
 
 ## Neu in 0.6.313: Live-TV ohne langes Scrollen
 Jede Sendergruppe im Live-TV zeigt zunächst zwei Zeilen; „Alle anzeigen“ klappt die Gruppe auf. Bei einer Suche, einer gewählten Gruppe und bei den Favoriten stehen alle Sender da. Die Netzkino-Seite nennt, dass Netzkino keine Sitemap mit Filmen veröffentlicht.
