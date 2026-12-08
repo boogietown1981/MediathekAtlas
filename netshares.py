@@ -82,10 +82,11 @@ _AUTH_PAUSE = {}
 # abgelehnt“ bis 14:11 – dasselbe Passwort klappte um 09:15 per „Jetzt einlesen“): eine Ablehnung kurz nach einer Netzunterbrechung
 # (Server hing oder war nicht erreichbar) ist eher ein Übergang als ein falsches Passwort – sofort einmal nach kurzer Wartezeit erneut
 # versuchen und danach nur bis zur nächsten Runde (10 min) ruhen, höchstens AUTH_OUTAGE_TRIES-mal; danach wie bisher 30 min doppelt.
+# 0.6.309: bei falschem Passwort damit höchstens 5 Fehlanmeldungen in ~30 min.
 OUTAGE_WINDOW = 3600
 AUTH_RETRY_SECONDS = 15
 AUTH_PAUSE_AFTER_OUTAGE = 540
-AUTH_OUTAGE_TRIES = 6
+AUTH_OUTAGE_TRIES = 3     # 0.6.309 (BEFUND-06308): bei wirklich falschem Passwort höchstens 1+1+3 Fehlanmeldungen vor der 30-min-Pause
 _OUTAGE = {}
 # 0.6.308 (L4): letzter Zustand je Freigabe aus ensure (für den Lokal-Status ohne erneuten Zugriff)
 LAST = {}
@@ -941,7 +942,8 @@ def ensure(root, runner=None, now=None):
                     break
                 if str(e) != AUTH_REASON or entry.get('guest'):
                     break
-                if attempt == 0 and after_outage and AUTH_RETRY_SECONDS >= 0:
+                # 0.6.309 (BEFUND-06308): der sofortige zweite Versuch nur bei der ersten Ablehnung nach dem Ausfall
+                if attempt == 0 and after_outage and not paused and AUTH_RETRY_SECONDS >= 0:
                     time.sleep(AUTH_RETRY_SECONDS)   # NS1b: Übergang nach Netzrückkehr – gleich noch einmal
                     continue
                 keychain[entry['host']] = _keychain_state(entry['host'], entry.get('user') or '', runner)

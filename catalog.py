@@ -6845,6 +6845,34 @@ _APOSTROPHE=re.compile(r"[’‘'`´ʼ]")
 def _part_numbers(title):
     return {int(next(g for g in m.groups() if g)) for m in _PART_NUMBER.finditer(str(title or ''))}
 
+def _title_core(t,show_key,display=False):
+    """Eigener Folgentitel ohne Nummern-Schreibweisen, Fassungs-Klammerzusatz und Sendungsnamen-Teile (0.6.303/0.6.304).
+    display=True (0.6.309): Schreibweise unverändert lassen („&“, Apostroph) – für die Anzeige eines Folgentitels."""
+    import fernsehserien as fs
+    if not display:
+        # 0.6.304 (BEFUND-06303): „&“ = „und“ (Eisenbahn-Romantik), Apostroph weg („Mach's“ = „Machs“, Fertig lustig)
+        t=_APOSTROPHE.sub('',re.sub(r'\s*&\s*',' und ',t))
+    t=_NUMBER_NOISE.sub(' ',t)
+    if t.count('(')>t.count(')'):t+=')'
+    # Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“, „(Audiodeskription)“) fällt weg
+    t=re.sub(r'\(([^()]*)\)',lambda mm:' ' if set(fs.episode_key(mm.group(1)).split())<=_VERSION_WORDS else mm.group(0),t)
+    parts=[x.strip(' -–—:|·') for x in _TITLE_SPLIT.split(t)]
+    kept=[]
+    for x in parts:
+        if x.count(')')>x.count('('):x=x.replace(')','',x.count(')')-x.count('('))   # Rest von „5/5): Schafe“
+        k=fs.episode_key(x)
+        words=k.split()
+        if not words or (show_key and k.replace(' ','')==show_key) or set(words)<=_VERSION_WORDS:continue
+        kept.append(re.sub(r'\s{2,}',' ',x).strip())
+    return ' – '.join(kept)
+
+def episode_display_title(title,show=''):
+    """0.6.309 (BEFUND-06307 H2): lesbarer Folgentitel aus dem Mediathek-Titel – ohne Sendungsnamen, Nummern und Fassungszusatz,
+    aber mit „1x1“ & Co. (metadata.episode_title kürzt „1x1“ als Nummer). Leer, wenn nichts Eigenes bleibt."""
+    import fernsehserien as fs
+    show_key=fs.episode_key(show).replace(' ','') if show else ''
+    return _title_core(str(title or ''),show_key,display=True)
+
 def _offer_title_keys(title,show=''):
     """0.6.298: Schlüssel eines eigenen Folgentitels aus der Mediathek – mit Schreibweisen ohne Fassungs-/Sprachzusatz in Klammern
     („(swe)“, „(Französisch)“, „(mit Originalton)“), ohne Artikel vorn, ohne Nummer-Vorsatz und „ · Reihe“.
@@ -6856,21 +6884,7 @@ def _offer_title_keys(title,show=''):
     if _GENERIC_TITLE.match(text):return set()
     show_key=fs.episode_key(show).replace(' ','') if show else ''
     def own(t):
-        # 0.6.304 (BEFUND-06303): „&“ = „und“ (Eisenbahn-Romantik), Apostroph weg („Mach's“ = „Machs“, Fertig lustig)
-        t=_APOSTROPHE.sub('',re.sub(r'\s*&\s*',' und ',t))
-        t=_NUMBER_NOISE.sub(' ',t)
-        if t.count('(')>t.count(')'):t+=')'
-        # Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“, „(Audiodeskription)“) fällt weg
-        t=re.sub(r'\(([^()]*)\)',lambda mm:' ' if set(fs.episode_key(mm.group(1)).split())<=_VERSION_WORDS else mm.group(0),t)
-        parts=[x.strip(' -–—:|·') for x in _TITLE_SPLIT.split(t)]
-        kept=[]
-        for x in parts:
-            if x.count(')')>x.count('('):x=x.replace(')','',x.count(')')-x.count('('))   # Rest von „5/5): Schafe“
-            k=fs.episode_key(x)
-            words=k.split()
-            if not words or (show_key and k.replace(' ','')==show_key) or set(words)<=_VERSION_WORDS:continue
-            kept.append(x)
-        return ' – '.join(kept)
+        return _title_core(t,show_key)
     out=set()
     for t in [text]+[v for v,_ in fs.title_variants(text)]:
         t=own(t)
@@ -6994,17 +7008,23 @@ def split_mixed_works_v06306(c,event=None,now=None):
     undo=[];created=0
     for p in plans:
         wid,m=p['work_id'],p['meta']
-        row=c.execute('SELECT topic FROM works WHERE id=?',(wid,)).fetchone()
+        # 0.6.309 (BEFUND-06307 H1): Sendungskennung und Jahr wie das Ursprungswerk – showkey(nm) gab „Meine Freundin Conni“ ohne
+        # Jahr eine andere Kennung als die übrigen 94 Conni-Werke (eigene Sendung in der Liste)
+        row=c.execute('SELECT topic,show_key,year FROM works WHERE id=?',(wid,)).fetchone()
         for i,g in enumerate(p['groups']):
             if i==p['keep']:continue
             oids=sorted(x[0] for x in g)
             new=digest('split-v06306|'+wid+'|'+'|'.join(oids))
             nm={k:v for k,v in m.items() if k not in ('season','episode','episode_verified','episode_reference_id','episode_match','episode_conflict',
                                                        'fs_before','episode_title','reason','state','overview','episode_overview','runtime')}
-            nm.update(kind='series',episode_verified=False,state='work_identified',episode_title=sorted(x[2] for x in g)[0],
+            # 0.6.309 (BEFUND-06307 H2): lesbarer Folgentitel („Die Spitzmaus ist keine Maus“ statt „… · Das kleine der Artenkunde“)
+            titles=sorted(episode_display_title(x[1],p['show']) or x[2] for x in g)
+            if row and row[2] and not nm.get('year'):nm['year']=row[2]
+            nm.update(kind='series',episode_verified=False,state='work_identified',episode_title=titles[0],
                       reason=SPLIT_REASON,split_from=wid)
             c.execute("""INSERT OR IGNORE INTO works(id,title,kind,year,show_key,meta,state,updated,attempts,next_try,topic)
-                VALUES(?,?,?,?,?,?,'identified',?,0,0,?)""",(new,nm['title'],'series',nm.get('year'),showkey(nm),json.dumps(nm),now,row[0] if row else ''))
+                VALUES(?,?,?,?,?,?,'identified',?,0,0,?)""",(new,nm['title'],'series',row[2] if row else nm.get('year'),
+                (row[1] if row and row[1] else showkey(nm)),json.dumps(nm),now,row[0] if row else ''))
             for genre in normalized_genres(nm.get('genres')):c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(new,genre))
             c.executemany('UPDATE offers SET work_id=? WHERE id=? AND work_id=?',[(new,oid,wid) for oid in oids])
             c.execute("INSERT OR IGNORE INTO episode_queue(work_id,next_try) VALUES(?,?)",(new,now))

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.308
+# MediathekAtlas · 0.6.309
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.309: Getrennte Folgen bleiben bei ihrer Sendung
+Abgetrennte Folgen stehen unter derselben Sendung wie die übrigen Folgen (Meine Freundin Conni erschien sonst doppelt) und tragen einen lesbaren Folgentitel. Nach einer Netzunterbrechung versucht die App bei abgelehnter Anmeldung höchstens fünfmal in rund einer halben Stunde, bevor sie länger wartet.
 
 ## Neu in 0.6.308: Netzfreigaben nach Netzwechsel schneller zurück
 Lehnt das NAS die Anmeldung direkt nach einer Netzunterbrechung ab, versucht die App es gleich noch einmal und danach alle 10 Minuten statt erst nach 30 Minuten oder mehr. Das Protokoll nennt die genaue Meldung und ob der Schlüsselbund gesperrt war. Eine hängende Freigabe blockiert die Oberfläche nicht mehr (Platzabfrage mit Zeitlimit), und „Lokale Medien“ zeigt Ordner einer fehlenden Freigabe sofort als nicht erreichbar.

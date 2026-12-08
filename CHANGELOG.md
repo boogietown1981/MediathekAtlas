@@ -1,3 +1,9 @@
+## 0.6.309 – BEFUND-06307 H1/H2, BEFUND-06308 Hinweis; auf 0.6.308
+- split_mixed_works_v06306: neues Werk übernimmt show_key und Jahr aus der Zeile des Ursprungswerks (H1: Meine Freundin Conni ohne Jahr bekam eine eigene Sendungskennung); Folgentitel über catalog.episode_display_title (H2: „1x1“ blieb erhalten, kein „(Audiodeskription“-Rest, Sendungsname-Teile weg). _title_core gemeinsam für Titelschlüssel und Anzeige.
+- netshares.ensure: der sofortige zweite Versuch nur bei der ersten Ablehnung nach einem Ausfall, AUTH_OUTAGE_TRIES 6 → 3 – bei wirklich falschem Passwort höchstens 5 Fehlanmeldungen in ~30 min vor der 30-min-Pause (0.6.308: bis zu 12 in einer Stunde).
+- Nicht geändert (Hinweis BEFUND-06307): Conni S2E15 doppelt – „Conni wird Clown“ trägt die Sendernummer, IMDb führt die Folge als E17; offen gelassen.
+- Tests: tests/test_v06309.py; test_v06308 AfterOutage an die eine Wiederholung angepasst.
+
 ## 0.6.308 – Pro-Diagnose M4 8.12. (0.6.297): NS1b, NS2, S2, L4; auf 0.6.307
 - NS1b netshares.ensure: Ablehnung innerhalb einer Stunde nach „hängt“/„nicht erreichbar“ (OUTAGE_WINDOW) gilt als Übergang – sofort ein zweiter Versuch nach 15 s (AUTH_RETRY_SECONDS), danach Pause nur bis zur nächsten Runde (9 min, höchstens 6-mal, AUTH_OUTAGE_TRIES), dann wie bisher 30 min doppelt bis 24 h. Ursache der Ablehnung offen: der 10-Minuten-Lauf und „Jetzt einlesen“ rufen denselben Weg (ensure → mount_smbfs -N); Vermutung gesperrter Schlüsselbund nach Ruhezustand – dazu neu im Protokoll keychain = vorhanden/fehlt/gesperrt (security find-internet-password ohne Kennwort, fragt nie).
 - NS2: netshare_ensure schreibt die Meldung von mount_smbfs mit (messages, ohne Kennwort); _explain: „Permission denied“ ohne Anmeldewörter = „Zugriff verweigert (Einhängeordner oder Rechte der Freigabe) – kein Passwortfehler“, ohne Anmelde-Pause.

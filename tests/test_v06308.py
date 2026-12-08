@@ -46,7 +46,7 @@ class AfterOutage(Base):
 
         def mount(args):
             flaky['n'] += 1
-            return AUTH if flaky['n'] <= 3 else self.mount_ok(args)
+            return AUTH if flaky['n'] <= 2 else self.mount_ok(args)     # 0.6.309: zweiter Versuch nur einmal je Ausfall
         run = test_v06214.Runner({'mount_smbfs': mount, 'security': (0, '', '')})
         out = netshares.ensure(self.root, runner=run, now=1600)          # zurück: abgelehnt, gleich noch einmal, wieder abgelehnt
         self.assertEqual(self.mounts(run), 2)
