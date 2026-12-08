@@ -133,5 +133,25 @@ class TidyHints(Base):
         self.assertEqual(p['new_dir'], '')            # im Ordner liegt noch ein anderer Eintrag: Ordner bleibt
 
 
+class RetryFreshAddress(unittest.TestCase):
+    def test_refresh_source(self):
+        import catalog
+        import job_queue
+        job = {'source': {'_id': 'a', 'url_video': 'https://alt.example/f.mp4', 'url_video_hd': 'https://alt.example/f.hd.mp4',
+                          '_download_url': 'https://alt.example/f.hd.mp4'}}
+        now = {'url_video': 'https://neu.example/f.mp4', 'url_video_hd': 'https://neu.example/f.720p.mp4', 'url_video_low': ''}
+        self.assertTrue(job_queue.refresh_source(job, now, catalog.links))
+        self.assertEqual(job['source']['_download_url'], 'https://neu.example/f.720p.mp4')
+        self.assertFalse(job_queue.refresh_source(job, now, catalog.links))            # gleich = keine Änderung
+        tube = {'source': {'_id': 'y', '_resolver': 'youtube', 'url_video': 'x'}}
+        self.assertFalse(job_queue.refresh_source(tube, now, catalog.links))
+        self.assertFalse(job_queue.refresh_source({'source': {'url_video': 'x'}}, None))
+
+    def test_manual_retry_is_logged(self):
+        server = (ROOT / 'server.py').read_text(encoding='utf-8')
+        self.assertIn("diagnostics.event('download_retry_manual',job_id=job['id']", server)
+        self.assertIn('job_queue.refresh_source(job,current,catalog.links)', server)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -3171,7 +3171,19 @@ def post_job_control(self,path,d):
 @ROUTES.post('/api/retry')
 def post_retry(self,path,d):
     # 0.5.43: same job again (one card), earlier failed twins disappear.
-    with db() as c:job_queue.retry(c,str(d.get('id','')))
+    with db() as c:job=job_queue.retry(c,str(d.get('id','')))
+    # 0.6.317: von Hand wiederholt (im Protokoll von den automatischen Wegen unterscheidbar); Mediathek-Aufträge bekommen
+    # dabei die heutigen Dateiadressen des Angebots, wenn sie sich seit dem Einreihen geändert haben
+    fresh=False
+    try:
+        offer_id=(job.get('source') or {}).get('_id')
+        if offer_id and not (job.get('source') or {}).get('_resolver'):
+            with db() as c:
+                current=catalog.source(c,offer_id)
+                if current and job_queue.refresh_source(job,current,catalog.links):
+                    c.execute('UPDATE jobs SET payload=? WHERE id=?',(json.dumps(job),job['id']));fresh=True
+    except Exception as e:diagnostics.error('download_retry_refresh_failed',e)
+    diagnostics.event('download_retry_manual',job_id=job['id'],origin=job.get('origin') or '',fresh_address=fresh)
     return self.send({'ok':True})
 
 @ROUTES.post('/api/watch-progress')

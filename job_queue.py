@@ -37,6 +37,32 @@ def dedupe(c):
                      "(o.state NOT IN " + _FAILED + " OR o.rowid>jobs.rowid))").rowcount
 
 
+URL_FIELDS = ('url_video_hd', 'url_video', 'url_video_low')
+
+
+def refresh_source(job, current, links=None):
+    """0.6.317 (M4-Diagnose 8.12.: „Erneut versuchen“ scheiterte wieder mit HTTP 403 an derselben ARD-Dateiadresse): ein
+    Mediathek-Auftrag trägt die Dateiadressen vom Tag des Einreihens; steht dasselbe Angebot inzwischen mit anderen Adressen im
+    Katalog (``current`` = heutiger Angebotseintrag), gelten die neuen. Aufträge mit eigenem Abrufweg (YouTube, Netzkino,
+    Portale) bleiben unberührt. Gibt True zurück, wenn sich eine Adresse geändert hat."""
+    source = job.get('source')
+    if not isinstance(source, dict) or not isinstance(current, dict) or source.get('_resolver'):
+        return False
+    changed = False
+    for field in URL_FIELDS:
+        fresh = current.get(field)
+        if isinstance(fresh, str) and fresh and fresh != source.get(field):
+            source[field] = fresh
+            changed = True
+    if changed and source.get('_download_url') and links is not None:
+        choices = links(source)
+        if choices:
+            source['_download_url'] = choices[0]['url']
+        else:
+            source.pop('_download_url', None)
+    return changed
+
+
 def retry(c, job_id):
     row = c.execute("SELECT payload FROM jobs WHERE id=? AND state IN " + _FAILED, (job_id,)).fetchone()
     if not row:
