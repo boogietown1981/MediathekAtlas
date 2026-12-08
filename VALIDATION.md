@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.323 – Doppeltitel Original/Übersetzung (9. Dezember 2026)
+- Cloud: test_v06323, volle Suite, Node-Tests, Klicktest Chromium.
+- Mac (Kopie + IMDb-Archiv als Klon): Ereignis catalog_query_noise_requeued rules=v06323 (Zahl); alle Werke mit reason „Originaltitel und zweiter Titel …“ auflisten und JEDEN von Hand gegenprüfen (Erwartung: Amur senza fin, I see the sun, Trębaczka/Practice = Å Øve, Die Welt braucht mehr Zauberer; kein Treffer bei Reihenfilmen).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.322 – sichere Film-Zusätze im Suchtitel, Archive.org-Zuordnung von Hand (9. Dezember 2026)
 - Cloud: test_v06322, test_archive_assign_l1_l2, volle Suite, Node-Tests, Klicktests Chromium (click_all, archive_fix).
 - Mac (Kopie + IMDb-Archiv als Klon): Ereignis catalog_query_noise_requeued (rules v06322) – wie viele Werke; nach dem Durchlauf: wie viele davon erkannt, und JEDEN neuen Treffer von Hand gegenprüfen (Erwartung aus der Probe: Alma & Oskar, Mutter muss weg, Hüftkreisen mit Nancy, Edgar Wallace, Erde, Endlich Tacheles …; kein Treffer bei Maria Wern/Dänemark-Krimi/Legenden/Schule am Meer). Archive.org: „Zuordnung korrigieren“, Neuberechnung nach PARSE_VERSION.

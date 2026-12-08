@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.322
+# MediathekAtlas · 0.6.323
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.323: Filme mit Original- und Übersetzungstitel
+- Stehen im Sendertitel zwei Titel nebeneinander („Amur senza fin – Liebe ohne Ende“, „Trębaczka - (Å Øve)“) und führen beide zum selben einen Film mit passender Laufzeit, wird der Film erkannt. Passt nur ein Teil, bleibt er offen – so entstehen keine Treffer auf fremde Filme bei „Reihe – Folgentitel“.
 
 ## Neu in 0.6.322: mehr Filme erkannt, Archive.org von Hand zuordnen
 - Filme, deren Sendertitel eine Beschreibung trägt („… - Nach dem Roman von …“, „… - Tiefschwarze TV-Komödie mit …“, „Edgar Wallace: …“, „… - Dokumentarfilm von …,“), werden unter ihrem eigentlichen Titel gesucht. Offene Filme mit solchen Titeln sucht die App einmal neu.

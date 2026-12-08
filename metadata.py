@@ -623,7 +623,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06322'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06323'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -732,6 +732,32 @@ def film_part_candidates(row,meta,year):
             if not (h.get('runtime_agrees') and int(h['year'])==int(year)):h.update(similarity=.9,confidence='possible')
             found.setdefault(h['reference_id'],h)
     return list(found.values())
+DOUBLE_TITLE_SPLIT=re.compile(r'\s+[-–]\s+')
+DOUBLE_TITLE_REASON='Originaltitel und zweiter Titel führen im lokalen IMDb-Archiv zum selben Film, Laufzeit passt'
+def double_title_shape(title):
+    """True für „A – B“ aus genau zwei Teilen (einmal neu suchen, catalog.query_noise_works, Merker query_noise_v06323)."""
+    pieces=[p.strip().strip('()').strip() for p in DOUBLE_TITLE_SPLIT.split(query_title(title))]
+    return len(pieces)==2 and all(len(p)>=4 and not generic_topic(p) and not re.fullmatch(r'[\d\s/.]+',p) for p in pieces)
+def film_double_title_candidates(row,meta):
+    """0.6.323 (Mac-Probe PROBE-06321-FILM-VARIANTEN, Handprüfung: „Amur senza fin – Liebe ohne Ende“, „I see the sun - (Widzę
+    słońce)“, „Trębaczka - (Å Øve)“ richtig; falsch waren nur Treffer auf EINEN Titelteil): ARTE und 3sat stellen Original-
+    und Übersetzungstitel nebeneinander. Führen BEIDE Teile zum selben einen Film, dessen Laufzeit passt, und passt unter
+    keinem der Teile ein anderer Film, ist es dieser Film. Ein Teil allein belegt nichts („Reihe – Folgentitel“)."""
+    import imdb_archive
+    if (row.get('duration') or 0)<40*60:return []
+    pieces=[p.strip().strip('()').strip() for p in DOUBLE_TITLE_SPLIT.split(str(meta.get('title') or ''))]
+    if len(pieces)!=2 or any(len(p)<4 or generic_topic(p) or re.fullmatch(r'[\d\s/.]+',p) for p in pieces):return []
+    if norm(pieces[0])==norm(pieces[1]):return []
+    fitting=[]
+    for part in pieces:
+        hits={}
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':part}):
+            if h.get('kind')=='movie' and h.get('runtime_agrees') and not h.get('runtime_mismatch'):hits.setdefault(h['reference_id'],h)
+        fitting.append(hits)
+    both=set(fitting[0])&set(fitting[1])
+    if len(both)!=1 or len(set(fitting[0])|set(fitting[1]))!=1:return []
+    h=fitting[0][next(iter(both))]
+    return [dict(h,reason=DOUBLE_TITLE_REASON,title_part=pieces[0],double_title=True)]
 SENDER_SERIES_FILLER=frozenset({'der','die','das','ein','eine','the','a','an','und','and'})
 GENITIVE_WORD=re.compile(r"(?<![\w'’])([A-ZÄÖÜ][a-zäöüß]{4,})s(?![\w'’])")
 def genitive_variants(title,limit=3):
@@ -894,6 +920,8 @@ def _candidates(row,meta,settings):
             local=imdb_archive.ACTIVE.candidates(row,meta)
             if suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_part_candidates(row,meta,suffix_year))
+            if not suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_double_title_candidates(row,meta))
             if meta.get('kind') not in ('movie','series') and row.get('topic') and row['topic']!=meta.get('title'):
                 local.extend(imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'series','title':row['topic']}))
             out.extend(local)
