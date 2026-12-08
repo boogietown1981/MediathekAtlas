@@ -1,6 +1,45 @@
-# MediathekAtlas · 0.6.284
+# MediathekAtlas · 0.6.297
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.297: Audiodeskription nach der Sendernummer
+Titel wie „Bären sammeln (S04/E02) - Audiodeskription“ gelten als Fassung derselben Folge; vorher blieben solche Folgen offen.
+
+## Neu in 0.6.296: Keine gemischten Einträge bei Sendernummern
+Die Folgen-Nachprüfung prüft jetzt in jedem Fall, ob unter der Staffel/Folge schon ein Eintrag einer anderen Folge liegt, auch bei Einträgen, die bisher nur als Sendung erkannt waren. Vorher konnten dabei zwei verschiedene Folgen in einem Eintrag landen (z. B. Werkel-Ferkel).
+
+## Neu in 0.6.295: fernsehserien.de findet Sendungen mit Untertitel
+Heißt eine Sendung bei fernsehserien.de wie bei uns, nur mit Untertitel nach Gedankenstrich („NANO – Die Welt von morgen“ für „nano“), gilt sie als dieselbe Sendung, solange Sender und Jahre passen.
+
+## Neu in 0.6.294: Keine falschen Zusammenführungen, Lauf hält nicht mehr an
+Eine Folge wird nicht mehr mit einem Eintrag zusammengelegt, dessen Angebot eine andere Folge zeigt. Findet TVDB oder TMDB eine Sendung nicht mehr, vermerkt die Nachprüfung das und macht mit der nächsten Sendung weiter, statt den Lauf zu beenden.
+
+## Neu in 0.6.293: Mehr Folgen bei IMDb-erkannten Sendungen
+Folgen, die über IMDb erkannt sind, deren Folge das IMDb-Archiv aber nicht zuordnen konnte, prüft die Nachprüfung jetzt zusätzlich über die TMDB-Folgenliste. Führt IMDb denselben Folgentitel unter einer anderen Nummer, bleibt die Folge offen, damit keine fremde Zählung hineinkommt.
+
+## Neu in 0.6.292: Fortlaufende Position schon im ersten Lauf
+Die Zuordnung reiner Folgennummern über die Position prüft die Reihe jetzt erst, nachdem die „Folge N“-Treffer desselben Durchgangs bestätigt sind. So greift sie schon beim ersten Abgleich einer Reihe und nicht erst nach der 30-tägigen Ruhezeit.
+
+## Neu in 0.6.291: Folgennummer als fortlaufende Position
+Bei Reihen wie „Panda, Gorilla & Co.“, deren Angebote nur „(136)“ heißen, ordnet die Nachprüfung die Folge über ihre fortlaufende Position in der TVDB/TMDB-Liste zu – aber nur, wenn schon mindestens drei bestätigte Folgen der Reihe genau so passen und keine abweicht, und nur mit passender Laufzeit.
+
+## Neu in 0.6.290: Mehrere Fassungszusätze
+Folgentitel mit mehreren Zusätzen wie „(Hörfassung) (Audiodeskription)“ gelten als Fassung derselben Folge.
+
+## Neu in 0.6.289: Keine Bestätigung bei gemischten Angeboten
+Steckt in einem Eintrag mehr als eine Folge (verschiedene Folgentitel in den Angeboten), bestätigt die Nachprüfung über TVDB/TMDB oder fernsehserien.de keine Folgennummer mehr, sondern lässt den Eintrag offen.
+
+## Neu in 0.6.288: Fassungen derselben Folge
+Hat eine Folge schon eine Fassung mit Gebärdensprache oder Audiodeskription oder eine Schreibweise mit vorangestellter Folgennummer, gilt die normale Fassung nicht mehr als „andere Folge unter dieser Nummer“, sondern kommt als weitere Fassung dazu.
+
+## Neu in 0.6.287: Folgen mit reiner Nummer
+Angebote wie „Schloss Einstein (1067)“, deren Titel nur aus einer Folgennummer besteht, ordnet die Nachprüfung jetzt der Folge „Folge 1067“ der TVDB/TMDB-Liste zu – nur wenn genau ein solcher Eintrag existiert und die Laufzeit passt.
+
+## Neu in 0.6.286: Stand sofort nach dem Zurücknehmen
+Nach dem Zurücknehmen der fernsehserien.de- oder TVDB/TMDB-Bestätigungen zeigt der Erkennungsstand sofort die neuen Zahlen.
+
+## Neu in 0.6.285: Filmteile bleiben zusammen
+Ein Film aus mehreren Dateien (CD1/CD2) bleibt eine Kachel, auch wenn nur eine der Dateien schon eine Kennung hat – solange im Ordner keine andere Kennung vorkommt und Titel und Jahr übereinstimmen. Kennungen und NFO-Dateien bleiben dabei unverändert. Die Diagnose zeigt die Ruhegründe der Folgensuche jetzt auch dann, wenn gerade einzelne Folgen zur Prüfung anstehen.
 
 ## Neu in 0.6.284: Vorpremieren und genaue Zahl beim Zurücknehmen
 Folgen, die die Mediathek vor der Fernsehausstrahlung zeigt, bestätigt der fernsehserien.de-Testlauf jetzt auch – aber nur, wenn die Staffelzählung schon durch andere Folgen belegt ist und die Vorpremiere höchstens 60 Tage vor der Erstausstrahlung liegt. Die Rückfrage beim Zurücknehmen der TVDB/TMDB-Nachprüfung nennt jetzt die Zahl der Werke, die tatsächlich zurückgesetzt werden.

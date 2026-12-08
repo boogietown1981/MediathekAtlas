@@ -1577,6 +1577,32 @@ def _part_order(row):
     return (marker if marker is not None else 99, season, (f.get('file') or '').casefold())
 
 
+def _join_unkeyed_parts(groups, in_dir):
+    """0.6.285 (Air-Diagnose 7.12. abends, LD1b: Firefox/Rookie – ein Teil bekam später eine Kennung, der andere nicht, und die
+    Kachel zerfiel wieder): Teile ohne Kennung (CD1/CD2 …) schließen sich der Kennung an, wenn im Ordner genau diese eine Kennung
+    vorkommt, alle Teile eine ausdrückliche Teilnummer tragen und Titel und Jahr (±1) übereinstimmen. Nur Anzeige: Kennung und NFO
+    der Dateien bleiben unverändert."""
+    for nkey in [k for k in groups if k[0].startswith('name:')]:
+        folder = nkey[1]
+        keys = in_dir.get(folder, set()) - {''}
+        if len(keys) != 1:
+            continue
+        target = (next(iter(keys)), folder)
+        keyed = groups.get(target)
+        loose = groups[nkey]
+        if not keyed or not all(str(r['_facts'].get('part') or '').isdigit() for r in keyed + loose):
+            continue
+        names = {_name_key(r) for r in loose}
+        keyed_names = {_name_key(r) for r in keyed}
+        if len(names) != 1 or None in keyed_names or None in names:
+            continue
+        words, year = next(iter(names))
+        if not all(w == words and abs(y - year) <= 1 for w, y in keyed_names):
+            continue
+        keyed.extend(loose)
+        del groups[nkey]
+
+
 def group_parts(rows, all_rows=None):
     """Kacheln (nach der Fassungs-Gruppierung) derselben Kennung im selben Ordner als Teile einer Kachel: Teil 1 führt die
     Kachel mit ``parts`` (alle Teile in Reihenfolge, je mit ihren Fassungen); die übrigen Teile entfallen aus der Liste."""
@@ -1606,6 +1632,7 @@ def group_parts(rows, all_rows=None):
         if f.get('name_year') and year and abs(f['name_year'] - year) > 1:
             continue
         groups.setdefault((rk(r), f['dir']), []).append(r)
+    _join_unkeyed_parts(groups, in_dir)
     drop = set()
     for (key, folder), members in groups.items():
         if len(members) < 2:

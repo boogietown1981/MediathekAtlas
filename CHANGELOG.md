@@ -1,3 +1,69 @@
+## 0.6.297 – BEFUND-06294 H-A; auf 0.6.296
+- metadata.episode_title: leere Klammern nach Entfernen der Sendernummer fallen weg („Bären sammeln (S04/E02) - Audiodeskription“ → „Bären sammeln - Audiodeskription“ statt „Bären sammeln () - …“).
+- fernsehserien.VERSION_SUFFIX: Fassungszusatz auch nach Gedankenstrich/Bindestrich mit Leerzeichen („ - Audiodeskription“, „ – Hörfassung“); Bindestrich im Wort zählt nicht. Mac 0.6.294: Tiere bis unters Dach −38, Pfefferkörner −5 durch _holder_offers_differ.
+- Tests: tests/test_v06297.py.
+
+## 0.6.296 – Mac 8.12. (Werkel-Ferkel); auf 0.6.295
+- catalog._fs_episode_conflict: Schlüssel des Halters mit neutralem Zustand (state='auto_matched', wie beim Speichern) und über work_aliases wie save_metadata. Vorher gab canonical() bei state 'work_identified' None, die Halter-Prüfung entfiel, und save_metadata führte mit dem Werk einer anderen Folge zusammen (Halter über Sendernummer „(S01/E51)“ geschlüsselt, abweichende TVDB-Zählung). Mac-Lauf 800 Sendungen: 16 gemischte Werke (Werkel-Ferkel 14, Rudis Rasselbande 1, Watzmann ermittelt 1); vorhanden seit db_episodes 0.6.282, betrifft auch fernsehserien.de. Bestehende Werke bleiben unverändert.
+- Tests: tests/test_v06296.py.
+
+## 0.6.295 – Air-Diagnose 8.12. (FS1, D1); auf 0.6.294
+- FS1: fernsehserien.subtitle_name in judge – Seitenname = unser Sendungsname + „ – Untertitel“ (Gedankenstrich/Bindestrich mit Leerzeichen) gilt als gleicher Name; Sender und Jahre weiter Pflicht, nur in dieser Richtung. Gilt für Genres und Folgen. Air: 13 von 80 Sendungen „anderer Name“ (NANO, euromaxx, Die Sendung mit der Maus, Science Busters).
+- D1: Ereignis catalog_genres_fernsehserien trägt die Summe der Runde als eigenes Feld „replaced“ statt „ersetzt_gesamt“ am ersten Beispiel.
+- FS2 (Auswahl auf ergiebige Sendungen lenken): erst Mac-Probe werkzeuge/probe_06295_fs_auswahl.py. FS3/FS4: kein Code – Oberfläche zeigt seit 0.6.284 works_now und eigene Zähler; mismatch_* nur Diagnosefelder; Rücknahme lässt zusammengeführte Wiederholungen beisammen (save_metadata überschreibt das Ziel).
+- Tests: tests/test_v06295.py.
+
+## 0.6.294 – BEFUND-06293 H1–H3; auf 0.6.293
+- H1: catalog._holder_offers_differ (in _fs_episode_conflict): der Halter einer Nummer gilt nur als dieselbe Folge, wenn auch jeder eigene Folgentitel seiner aktiven Angebote dieselbe Folge ergibt (Schreibweise wie _same_episode_title oder Listentreffer derselben Staffel/Folge); Angebote ohne eigenen Titel zählen nicht. Anlass: 11 Zusammenführungen zweier Folgen (Schwarzwaldklinik „Die Heimkehr“ + „Udos Konflikt“, Inga Lindström, Checkpoint …) – Halter über Sendernummer bei IMDb bestätigt, episode_title = IMDb-Titel, Angebot andere Folge. Schon bestehende Werke bleiben unverändert.
+- H2: catalog_service.backfill_db_episodes – „nicht gefunden“ (HTTP 404, _not_found) einer Kennung beendet den Lauf nicht mehr, die Sendung wird als „keine Folgenliste“ vermerkt (30 Tage). Netz-/Kontingentfehler beenden den Lauf weiter. Betraf alle Fassungen seit 0.6.282 (TVDB 464299).
+- H3: Prüfung „IMDb führt unter dieser Nummer eine andere Folge“ nutzt _same_episode_title (Platzhalter „Episode #S.E“, Klammerzusatz ohne Ziffern, Fassungszusätze). Probe: Checkpoint 53, Zoom 44, Pirate Academy 26, Robin Hood 21.
+- Tests: tests/test_v06294.py.
+
+## 0.6.293 – Probe 06293 (IMDb „unresolved“ über TMDB); auf 0.6.292
+- DB_EPISODE_OUTCOMES: „IMDb Offline“ nimmt zusätzlich Ruhegrund 'unresolved' (IMDb-Archiv hat Folgen, aber keine passende) in die Nachprüfung über die TMDB-Liste der IMDb-Kennung. Mac-Probe: +2.380 aus 'unresolved' in 102 Sendungen (Pfefferkörner, unter den linden, Tiere bis unters Dach …), alles Titeltreffer.
+- Neue Sperre in _fs_episode_conflict (IMDB_OTHER_NUMBER_REASON „IMDb führt diese Folge unter anderer Nummer“): IMDb führt denselben Folgentitel nur unter einer anderen Staffel/Folge (nicht zusätzlich unter dieser). Probe: 86 Widersprüche (Kinder vom Alstertal 34, WaPo Bodensee 21, Wunderschön! 9, Heiter bis tödlich 7 …). Gilt auch für fernsehserien.de bei IMDb-Werken.
+- _same_episode_title (Halter „andere Folge unter dieser Nummer“): IMDb-Platzhalter „Episode #S.E“ genau dieser Nummer, Zusatz in Klammern ohne Ziffern und ohne Teil/Folge/Staffel („Abgeschnitten (Coupés du monde)“), gleicher Angebotstitel bis auf Fassungszusatz („65. Lawinenhunde“ / „65. Lawinenhunde (Hörfassung“, Laufnummer ≠ Folgennummer). Probe: Checkpoint, Zoom, Tiere bis unters Dach 85, ECHT 20, Pfefferkörner 14.
+- Offen: Inga Lindström „Entscheidung für die Liebe“ als S15E4 (Einzelfall, Mac sieht nach).
+- Tests: tests/test_v06293.py.
+
+## 0.6.292 – BEFUND-06291 H1; auf 0.6.291
+- catalog.db_episode_apply in zwei Gängen: erst Titelgang (inkl. „Folge N“), Angebote mit reiner Nummer ohne Treffer werden gesammelt; danach _bare_number_is_position (Gegenprobe stützt sich auf die eben bestätigten Werke) und zweiter Gang über fs.position_entry mit denselben Prüfungen (Laufzeit, Konflikt, gemischte Angebote). Vorher lief die Gegenprobe vor der Schleife, ergab am echten Stand 0 und die Reihe ruhte danach 30 Tage (DB_EPISODE_RECHECK_DAYS). Zählung: jedes Werk einmal geprüft, Gründe nur für offen bleibende.
+- Mac-Vorschau: werkzeuge/probe_06292_position.py (wie probe_06282, plus „sendungen_mit_position“).
+- Tests: tests/test_v06292.py.
+
+## 0.6.291 – Probe 06291 (fortlaufende Position); auf 0.6.290
+- fernsehserien.position_entry: Listeneintrag an fortlaufender Position (Staffeln ≥ 1 nach Staffel/Folge), nur aus lückenlosen Staffeln ab 1 (abgesetzte Staffel 51 zählt nicht).
+- catalog._bare_number_is_position (Gegenprobe je Reihe): ≥ BARE_POSITION_MIN = 3 bestätigte Werke mit reiner Nummer stehen genau an ihrer Position, keines weicht ab. Nur dann ordnet db_episode_apply ein Angebot mit reiner Nummer ohne „Folge N“-Eintrag über die Position zu; Laufzeit, Konflikt, Nummer mehrfach und gemischte Angebote wie bisher. Nur TVDB/TMDB-Nachprüfung, nicht fernsehserien.de. Mac-Probe: Gegenprobe Schloss Einstein 67/67, Panda 58/58; Zugewinn Panda 216 von 218.
+- Tests: tests/test_v06291.py.
+
+## 0.6.290 – BEFUND-06289 H1; auf 0.6.289
+- fernsehserien.title_variants zieht mehrere Fassungszusätze nacheinander ab („(Hörfassung) (Audiodeskription)“); Unter unserem Himmel 2022/36 wurde sonst als „Angebote im Werk mit verschiedenen Folgentiteln“ blockiert. Ein Titel nur aus Zusätzen bleibt offen.
+- Tests: tests/test_v06290.py.
+
+## 0.6.289 – BEFUND-06288 H1; auf 0.6.288
+- catalog._offers_disagree (db_episode_apply und fs_episode_apply): bestätigt wird nur, wenn kein weiteres aktives Angebot des Werks einen anderen Folgentitel trägt (fs.title_hit auf jedes Angebot: gleiche Staffel/Folge oder „kein eigener Folgentitel“); sonst Grund MIXED_OFFERS_REASON „Angebote im Werk mit verschiedenen Folgentiteln“, Werk bleibt offen. Mac 0.6.288: ZDF.reportage (vier Reportagen in einem Werk als S17E12), Terra X Lesch & Co 2021/30 und 2021/24. Kein Abtrennen, kein Reparaturlauf; schon bestätigte Werke bleiben unverändert.
+- Tests: tests/test_v06289.py.
+
+## 0.6.288 – Probe 06288 (Konflikte); auf 0.6.287
+- catalog._same_episode_title (in _fs_episode_conflict): das Werk, das Staffel/Folge schon hält, gilt als dieselbe Folge, wenn sein Folgentitel oder eine Schreibweise ohne Fassungszusatz/„N. “-Vorsatz (Nummer = Folgennummer)/„ · Reihe“ (fs.title_variants) den Listentitel ergibt. Mac-Probe: 168 von 179 Konflikten (PUR+ 84, Arthur 76, SingAlarm 5, Y-Kollektiv 3); bleiben Konflikt: andere Sprache (Simon 1), andere Titel (Terra X Lesch & Co 6, In aller Freundschaft 4). Gilt für TVDB/TMDB und fernsehserien.de.
+- Tests: tests/test_v06288.py.
+
+## 0.6.287 – Probe 06286 (b); auf 0.6.286
+- fernsehserien.title_hit: Folgentitel nur Nummer (BARE_NUMBER, z. B. „Schloss Einstein (1067)“) → genau ein Listeneintrag „Folge N“/„Episode N“ (NUMBER_TITLE, _numbered_entry); mehrere → „Titel mehrdeutig“, keiner → weiter „kein eigener Folgentitel“; Nummer mehrfach vergeben, Laufzeit und Konflikte wie bisher. Gilt für TVDB/TMDB und fernsehserien.de (dort zusätzlich Datum).
+- Unverändert bewusst offen (Probe 06286): ZDFinfo-Doku-Sammelsendung gegen fremde Liste (a), PUR+ Jahresnummern (c), mehrdeutige Titel (d), Rundschau/PUR+ Doppelnummern (e).
+- Probe werkzeuge/probe_06287_folgen_gruende.py: zusätzlich je Grund die Sendungen mit Anzahl und der genaue spätere Ablehnungsgrund (Laufzeit/andere Folge/IMDb).
+- Tests: tests/test_v06287.py.
+
+## 0.6.286 – BEFUND-06284 Hinweis; auf 0.6.285
+- CatalogService.db_episodes_undo/fs_episodes_undo zählen die Folgen-Schlange sofort neu (_count_episode_queue), statt nur den Zwischenstand zu verwerfen – works_now im Status stimmt direkt nach der Rücknahme.
+- Probe werkzeuge/probe_06286_folgen_gruende.py: offene Gründe der TVDB/TMDB-Nachprüfung mit Beispielen (ähnlichster Listentitel) für die nächste Regel.
+- Tests: tests/test_v06286.py.
+
+## 0.6.285 – Air-Diagnose 0.6.279 abends (LD1b, N2b); auf 0.6.284
+- LD1b: lokal._join_unkeyed_parts (in group_parts) – Teile ohne Kennung mit ausdrücklicher Teilnummer schließen sich der einzigen Kennung im Ordner an, wenn alle Teile (auch die mit Kennung) eine Teilnummer tragen und Titel + Jahr (±1) gleich sind (Firefox, Rookie: ein Teil bekam nachträglich eine Kennung). Nur Anzeige, keine Kennung/NFO geändert.
+- N2b: CatalogService._count_episode_queue – Ruhegrund-Übersicht (episode_queue_waiting/next_due) auch bei bis zu EPISODE_OVERVIEW_DUE_MAX = 20 fälligen Einträgen (Archiv-Nachprüfung macht laufend einzelne fällig; Air: dauerhaft 1). Hinweis-Chip „Folgensuche ruht“ unverändert nur bei 0 fälligen.
+- Tests: tests/test_v06285.py.
+
 ## 0.6.284 – BEFUND-06283 H1/H2; auf 0.6.283
 - H1: catalog.db_episode_overview – Zähler plus works_now (Werke mit db_before, genau die, die db_episode_undo zurücksetzt); scan_progress db_episode_stats.works_now; Rückfrage und Einstellungszeile nennen Werke statt Bestätigungen (Mac 0.6.283: 2.436 Bestätigungen, 2.046 Werke).
 - H2: fernsehserien.confirm_episode – Angebot vor der Erstausstrahlung gilt als Vorpremiere (PREVIEW_REASON), wenn die Staffelzählung bestätigt ist (aligned, wie bei Wiederholungen) und es höchstens PREVIEW_DAYS = 60 Tage vorher liegt; sonst weiter „Angebot vor der Erstausstrahlung“. Quelle am Werk FS_EPISODE_PREVIEW_SOURCE, Testlauf zählt „preview“, Anzeige „davon … Vorpremieren“. TVDB/TMDB-Lauf unverändert (prüft kein Datum).

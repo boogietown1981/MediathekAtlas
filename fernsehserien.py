@@ -294,12 +294,22 @@ def guide(root, path, opener=None, stop=None, now=None):
 
 # ------------------------------------------------------------------ Abgleich
 
+NAME_SUBTITLE = re.compile(r'\s+[–—-]\s+')
+
+
+def subtitle_name(name, title):
+    """0.6.295 (Air-Diagnose 8.12. FS1: 13 von 80 Sendungen „anderer Name“, z. B. „NANO – Die Welt von morgen“ für „nano“): der
+    Seitenname ist unser Sendungsname plus Untertitel nach Gedankenstrich. Nur in dieser Richtung; Sender und Jahre prüft judge weiter."""
+    parts = NAME_SUBTITLE.split(str(name or ''), maxsplit=1)
+    return len(parts) == 2 and bool(parts[1].strip()) and bool(norm(title)) and norm(parts[0]) == norm(title)
+
+
 def judge(info, title, channels, years, need_genre=True):
     """(angenommen, Grund). Name gleich, Sender der Reihe im Bereich der Reihe genannt, Start nicht nach unseren Sendungen.
     need_genre=False (0.6.279, Folgen): die Seite muss kein verwertbares Genre tragen."""
     if not info:
         return False, 'keine Seite'
-    if norm(info.get('name')) != norm(title):
+    if norm(info.get('name')) != norm(title) and not subtitle_name(info.get('name'), title):
         return False, 'anderer Name: ' + str(info.get('name') or '')[:80]
     text = info.get('channels_text') or ''
     names = set()
@@ -355,7 +365,7 @@ CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON, PREVIEW_REASON)
 # Nummer muss dann zur Folgennummer passen.
 LEAD_NUMBER = re.compile(r'^\s*(\d{1,3})\.\s+(?=\S)')
 DOT_SUFFIX = re.compile(r'\s+·\s+[^·]+$')
-VERSION_SUFFIX = re.compile(r'(?i)\s*[\(\[](?:hörfassung|audiodeskription|mit audiodeskription|gebärdensprache|mit gebärdensprache|'
+VERSION_SUFFIX = re.compile(r'(?i)(?:\s*[\(\[]|\s+[-–]\s*)(?:hörfassung|audiodeskription|mit audiodeskription|gebärdensprache|mit gebärdensprache|'
                             r'in gebärdensprache|originalfassung|original mit untertiteln|omu|ov|untertitel\w*|mit untertiteln|'
                             r'klare sprache|einfache sprache)[\)\]]?\s*$')   # metadata.episode_title kürzt die schließende Klammer
 
@@ -368,7 +378,14 @@ def title_variants(text):
     m = LEAD_NUMBER.match(text)
     if m:
         number = int(m.group(1))
-    for t in (text, VERSION_SUFFIX.sub('', text)):
+    # 0.6.290 (BEFUND-06289 H1: „… (Hörfassung) (Audiodeskription)“): mehrere Fassungszusätze nacheinander abziehen
+    stripped = text
+    while True:
+        shorter = VERSION_SUFFIX.sub('', stripped)
+        if shorter == stripped or not shorter.strip():
+            break
+        stripped = shorter
+    for t in (text, stripped):
         for u in (t, DOT_SUFFIX.sub('', t)):
             v = LEAD_NUMBER.sub('', u) if number is not None else u
             for w in (u, v):
@@ -383,6 +400,9 @@ def title_hit(episodes, offer_title, show_title):
     import metadata
     own = metadata.episode_title(str(offer_title or ''), str(show_title or ''))
     key = episode_key(own)
+    bare = BARE_NUMBER.match(str(own or ''))
+    if bare:
+        return _numbered_entry(episodes, int(bare.group(1)))
     if len(key) < MIN_KEY or key.replace(' ', '').isdigit() or key == episode_key(show_title):
         return None, 'kein eigener Folgentitel'
     hits = [e for e in episodes or [] if episode_key(e.get('title')) == key]
@@ -406,6 +426,48 @@ def title_hit(episodes, offer_title, show_title):
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
     return _unique_number(episodes, hits[0])
+
+
+# 0.6.287 (Probe 06286 b: „Schloss Einstein (1067)“ – die Liste führt die Folge als „Folge 1067“ [S27E15]): ein Angebot, dessen
+# Folgentitel nur eine Nummer ist, passt zu genau einem Listeneintrag „Folge N“/„Episode N“ mit derselben Nummer – sonst offen.
+BARE_NUMBER = re.compile(r'^\s*\(?\s*(\d{1,5})\s*\)?\s*$')
+NUMBER_TITLE = re.compile(r'(?i)^\s*(?:folge|episode|ep\.?)\s*(\d{1,5})\s*$')
+
+
+def _numbered_entry(episodes, number):
+    found = [e for e in episodes or [] if (lambda m: m and int(m.group(1)) == number)(NUMBER_TITLE.match(str(e.get('title') or '')))]
+    if not found:
+        return None, 'kein eigener Folgentitel'
+    if len(found) > 1:
+        return None, 'Titel mehrdeutig'
+    return _unique_number(episodes, found[0])
+
+
+def position_entry(episodes, number):
+    """0.6.291 (Probe 06291: Panda, Gorilla & Co. „(136)“ – die Nummer ist die fortlaufende Position in der Liste, Gegenprobe 58/58 und
+    Schloss Einstein 67/67): Listeneintrag an fortlaufender Position ``number`` (Zählweise wie running_number), nur aus den lückenlosen
+    Staffeln ab 1 (eine abgesetzte Staffel wie 51 hinten zählt nicht). None, wenn es ihn nicht gibt."""
+    numbers = set()
+    for x in episodes or []:
+        try:
+            s, n = int(x.get('season')), int(x.get('episode'))
+        except (TypeError, ValueError):
+            continue
+        if s >= 1 and n >= 1:
+            numbers.add((s, n))
+    ordered = sorted(numbers)
+    if not 1 <= number <= len(ordered):
+        return None
+    seasons, run = sorted({s for s, _ in ordered}), 0
+    for s in seasons:
+        if s != run + 1:
+            break
+        run = s
+    season, episode = ordered[number - 1]
+    if season > run:
+        return None
+    found = [x for x in episodes if (x.get('season'), x.get('episode')) == (season, episode)]
+    return found[0] if len(found) == 1 else None
 
 
 def running_number(episodes, e):

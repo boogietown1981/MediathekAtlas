@@ -44,6 +44,13 @@ METADATA_PAUSE=.1
 MAX_RECOGNITION_WORKERS=8
 MAX_EPISODE_WORKERS=4
 
+def _not_found(exc):
+    """0.6.294: Anbieter meldet „nicht gefunden“ (HTTP 404) – betrifft nur diese Kennung, keine Störung des Dienstes."""
+    import urllib.error
+    if isinstance(exc,urllib.error.HTTPError):return exc.code==404
+    if getattr(exc,'status',None)==404:return True
+    return bool(re.search(r'\bHTTP 404\b',str(exc)))
+
 def sqlite_busy(exc):
     return isinstance(exc,sqlite3.OperationalError) and any(
         x in str(exc).lower() for x in ('database is locked','database table is locked','database is busy','database snapshot is busy'))
@@ -1321,6 +1328,8 @@ class Service:
         diagnostics.event(name,**fields,**({'repeats':repeats} if repeats else {}))
         return True
 
+    EPISODE_OVERVIEW_DUE_MAX=20
+
     def _count_episode_queue(self):
         try:
             with self.db() as c:
@@ -1330,7 +1339,9 @@ class Service:
                 due_ep=c.execute('''SELECT COUNT(*) FROM episode_queue q WHERE q.next_try<=?
                     AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=q.work_id AND o.active=1)''',(time.time(),)).fetchone()[0]
                 # 0.6.88: why nothing is due (outcome of the resting entries, next due time, last archive recheck)
-                overview=catalog.episode_queue_overview(c) if total_ep and not due_ep else {'waiting':{},'next_due':None}
+                # 0.6.285 (Air-Diagnose 7.12. abends, N2b: die Archiv-Nachprüfung macht laufend einzelne Einträge fällig, „fällig“ stand
+                # dauernd auf 1 und die Ruhegründe fehlten in der Diagnose): Übersicht auch bei wenigen fälligen Einträgen
+                overview=catalog.episode_queue_overview(c) if total_ep and due_ep<=self.EPISODE_OVERVIEW_DUE_MAX else {'waiting':{},'next_due':None}
                 overview['archive_recheck']=catalog.get_state(c,'episode_archive_recheck',None)
                 overview['fs_trial']=catalog.fs_episode_trial(c)
                 overview['db_episodes']=catalog.db_episode_overview(c)
@@ -2364,7 +2375,9 @@ class Service:
             if paused:diagnostics.event('fernsehserien_paused','WARNING',reason=paused[:120])
             return 0
         with self.db() as c:n,matched,samples=catalog.fs_apply(c,results,fs.SOURCE)
-        diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,
+        # 0.6.295 (Air-Diagnose 8.12. D1): Summe der Runde als eigenes Feld, nicht am ersten Beispiel
+        replaced=samples[0].pop('ersetzt_gesamt',0) if samples else 0
+        diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,replaced=replaced,
                           paused=paused[:120],samples=samples[:15],seconds=round(time.monotonic()-started,1))
         return n
     # 0.6.279 (Koordinator 2.12., Probe fs_folgen): Folgen echter Serien, deren Datenbank-Folgentitel nicht passen, über den
@@ -2417,8 +2430,13 @@ class Service:
                 else:
                     list_ref=cand['ref'];episodes,complete=fetch(provider,list_ref)
             except Exception as e:
-                # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
-                stopped=core.safe_error(e)[:120];break
+                # 0.6.294 (BEFUND-06293 H2): „nicht gefunden“ (HTTP 404) betrifft nur diese Kennung – als „keine Folgenliste“
+                # vermerken und weitermachen; sonst hielt jeder Tageslauf an derselben Sendung an
+                if _not_found(e):
+                    list_ref,episodes,complete=(list_ref if provider!='IMDb Offline' else ''),[],False
+                else:
+                    # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
+                    stopped=core.safe_error(e)[:120];break
             with self.db() as c:
                 counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive)
                 day=catalog.get_state(c,'db_episode_day',{}) or {}
@@ -2436,14 +2454,18 @@ class Service:
         """0.6.283: über TVDB/TMDB-Folgenlisten bestätigte Folgen zurücknehmen (Einstellung schaltet der Aufrufer aus)."""
         with self.db() as c:n=catalog.db_episode_undo(c)
         diagnostics.event('db_episodes_undone',works=n)
+        # 0.6.286 (BEFUND-06284): Zählung sofort neu, sonst zeigt der Status bis zur nächsten Auffrischung den alten Stand
         self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        if self.db is not None:self._count_episode_queue()
         return n
 
     def fs_episodes_undo(self):
         """0.6.281: Testlauf zurücknehmen (Einstellung schaltet der Aufrufer aus). Returns Anzahl zurückgenommener Folgen."""
         with self.db() as c:n=catalog.fs_episode_undo(c)
         diagnostics.event('fs_episodes_undone',works=n)
+        # 0.6.286 (BEFUND-06284): Zählung sofort neu, sonst zeigt der Status bis zur nächsten Auffrischung den alten Stand
         self.episode_last_count=(0,)+tuple(self.episode_last_count[1:])
+        if self.db is not None:self._count_episode_queue()
         return n
 
     def backfill_fs_episodes(self,opener=None,archive=None,now=None):

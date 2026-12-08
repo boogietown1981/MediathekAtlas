@@ -1,5 +1,57 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.297 – Fassungszusatz nach Sendernummer (8. Dezember 2026)
+- Cloud: test_v06297 (leere Klammern, Strich-Zusatz, Halter gleich, Titeltreffer; gegen 0.6.296 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): wie 0.6.296 (probe_06292_position.py alle Anbieter + Gegenlesen gemischter Werke) – Tiere bis unters Dach/Pfefferkörner wieder wie 0.6.293, 0 neu gemischt.
+
+## 0.6.296 – Halter-Prüfung auch bei „work_identified“ (8. Dezember 2026)
+- Cloud: test_v06296 (andere Folge nicht zusammengeführt, Umzug des Ziels gefolgt, gleiche Folge weiter zusammen; gegen 0.6.295 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter, --sendungen 800) mit Checkout 0.6.296 an frischer Kopie (--imdb) und Gegenlesen gemischter Werke: 0 neu gemischte Werke (Werkel-Ferkel, Rudis Rasselbande, Watzmann ermittelt), Panda-Zusammenführungen derselben Folge bleiben; Rest wie 0.6.294; danach probe_06295_fs_auswahl.py.
+
+## 0.6.295 – Untertitel-Name fernsehserien.de (8. Dezember 2026)
+- Cloud: test_v06295 (Paare, Richtung, Sender/Jahre Pflicht), test_v06265/06279/06281/06282, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06295_fs_auswahl.py mit Checkout 0.6.295 an frischer Kopie (--imdb, --sendungen 40, ggf. --ab 40) – fs1_namensregel: angenommene Paare gegenlesen (gleiche Sendung?), Bestätigungen dieser Sendungen stichprobenartig; Merkmale je Sendung für FS2.
+
+## 0.6.294 – BEFUND-06293 H1–H3 (8. Dezember 2026)
+- Cloud: test_v06294 (fremder Halter sperrt, gleicher/ohne Titel nicht; 404 läuft weiter, 429 beendet; Platzhalter/Klammerzusatz sperrt nicht; gegen 0.6.293 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter, --sendungen 800) und probe_06293_imdb_unresolved.py mit Checkout 0.6.294 an frischer Kopie (--imdb) plus Gegenlesen: 0 gemischte Werke neu, kein Abbruch bei TVDB 464299, Checkpoint/Zoom/Pirate Academy/Robin Hood Zugewinn, Zugewinn sonst wie 0.6.293.
+
+## 0.6.293 – IMDb „unresolved“ über TMDB (8. Dezember 2026)
+- Cloud: test_v06293 (unresolved bestätigt, IMDb andere Nummer sperrt, gleiche Nummer zusätzlich/ohne Nummer sperrt nicht, Halter-Fälle; gegen 0.6.292 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter) bzw. probe_06293_imdb_unresolved.py mit Checkout 0.6.293 an frischer Kopie (--imdb) – Zugewinn ~2.300, 0 Widersprüche zur IMDb-Zählung, „andere Folge unter dieser Nummer“ kleiner (Tiere bis unters Dach/ECHT/Pfefferkörner/Checkpoint/Zoom), Inga Lindström S15E4 nachsehen.
+
+## 0.6.292 – Position im ersten Lauf (8. Dezember 2026)
+- Cloud: test_v06292 (ein Lauf bestätigt „Folge N“ und Position, zwei „Folge N“-Treffer reichen nicht; gegen 0.6.291 rot), test_v06291, test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py mit Checkout 0.6.292 an frischer Kopie ohne frühere db_episodes-Bestätigungen (--imdb) – Panda ~212 über Position im ERSTEN Lauf, keine andere Sendung in „sendungen_mit_position“.
+
+## 0.6.291 – fortlaufende Position (8. Dezember 2026)
+- Cloud: test_v06291 (Position, Staffel 51/0 ausgenommen, ≥ 3 passende nötig, eine Abweichung sperrt, Laufzeit), test_v0628x/0629x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06282_db_folgen.py oder probe_06291_laufnummer.py mit Checkout 0.6.291 an Kopie (--imdb) – Panda ~216 neu bestätigt, Stichprobe Staffel/Folge („(#N)“ im Listentitel, Erstausstrahlung steigend), keine andere Reihe betroffen.
+
+## 0.6.290 – mehrere Fassungszusätze (8. Dezember 2026)
+- Cloud: test_v06290, test_v0628x/06290, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06288_konflikte.py mit Checkout 0.6.290 – „Angebote im Werk mit verschiedenen Folgentiteln“ nur noch ZDF.reportage, Unter unserem Himmel 2022/36 bestätigt.
+
+## 0.6.289 – gemischte Angebote (8. Dezember 2026)
+- Cloud: test_v06289 (fremder Titel/andere Folge blockt, Fassung und Angebot ohne Folgentitel nicht), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06288_konflikte.py mit Checkout 0.6.289 an Kopie (--imdb) – bestätigt gegen 5.772 (0.6.288), Zahl „Angebote im Werk mit verschiedenen Folgentiteln“ und Beispiele (ZDF.reportage, Terra X Lesch & Co sollen dazugehören, keine echten Fassungen).
+
+## 0.6.288 – Fassungen derselben Folge (7. Dezember 2026)
+- Cloud: test_v06288 (Fassung, Vorsatz, andere Sprache/Titel/Nummer bleiben Konflikt; DB-Lauf), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06288_konflikte.py mit Checkout 0.6.288 an Kopie (--imdb, --beispiele 200) – „andere Folge unter dieser Nummer“ 179 → ~11 (Simon, Terra X Lesch & Co, In aller Freundschaft), neue Bestätigungen zusammengeführt mit dem Halter (eine Kachel/Folge, Fassungen als Angebote).
+
+## 0.6.287 – Folgentitel nur Nummer (7. Dezember 2026)
+- Cloud: test_v06287 (Treffer, Episode N, nicht in Liste, mehrdeutig, Nummer mehrfach, „Folge 12“ unverändert; DB-Lauf mit Laufzeitprüfung), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06282_db_folgen.py bzw. probe_06287_folgen_gruende.py mit Checkout 0.6.287 an Kopie (--imdb-Klon): neue Schloss-Einstein-Bestätigungen gegenlesen (Staffel/Folge laut Sender/fernsehserien.de), Zahl „kein eigener Folgentitel“ gegen 347, je-Sendung-Zählung für „Titel nicht im Episodenführer“.
+
+## 0.6.286 – Status nach Rücknahme (7. Dezember 2026)
+- Cloud: test_v06286, test_v0628x, volle Suite, Node-Tests, Klicktests.
+- Mac: Rücknahme an Kopie – Einstellungszeile zeigt direkt danach „jetzt 0 Werke“; probe_06286_folgen_gruende.py an Kopie (--imdb-Klon) für die nächste Runde.
+
+## 0.6.285 – LD1b, N2b (7. Dezember 2026)
+- Cloud: test_v06285 (ein Teil mit Kennung: CD1/CD2 eine Kachel in beiden Richtungen; anderes Jahr/Titel/Ordner, zweite Kennung im Ordner, Datei ohne Teilnummer bleiben getrennt; Übersicht bei 1 fälligen Eintrag), test_v06279_lokal, test_v06261, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): werkzeuge/probe_06279_lokal_doppel.py mit Checkout 0.6.285 an Kopie (Air-Stand, Wörter „firefox rookie“, dann ohne Wörter) – Kachelzahl gegen 0.6.284, keine neue Zusammenlegung verschiedener Filme; Diagnose-Export zeigt episode_queue_waiting.
+
 ## 0.6.284 – BEFUND-06283 H1/H2 (7. Dezember 2026)
 - Cloud: test_v06284 (Vorpremiere nur mit bestätigter Staffel und ≤ 60 Tage, Grenze, versetzte Staffel bleibt offen; Testlauf zählt Vorpremieren; works_now = zurückzunehmende Werke, auch nach Mehrfachzählung; scan_progress), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac: Kopie mit fs-Lauf – neue Vorpremieren-Bestätigungen (Grund „Vorpremiere …“) einzeln gegenlesen, „Angebot vor der Erstausstrahlung“ gegen 95 (0.6.283); Rückfrage db-Rücknahme nennt dieselbe Zahl wie „undone“.

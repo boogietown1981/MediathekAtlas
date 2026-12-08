@@ -6456,8 +6456,10 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
         e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day,
                                     aligned=aligned.get((m.get('provider'),str(m.get('reference_id'))),()))
         if e is not None:
-            reason=_fs_episode_conflict(c,wid,m,e,archive) or reason
+            reason=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')),episodes=episodes) or reason
             if reason not in fs.CONFIRM_REASONS:e=None
+        if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
+            e,reason=None,MIXED_OFFERS_REASON
         counts[reason]=counts.get(reason,0)+1
         if e is None:continue
         # 0.6.281 (Testlauf, Björn 7.12.): vorheriger Stand bleibt am Werk, damit der Testlauf zurückgenommen werden kann
@@ -6571,7 +6573,7 @@ def episode_source_undo(c,matches,before_key,extra=(),now=None):
 # (fs.title_hit), bekannter Staffel/Nummer, passender Laufzeit und ohne andere Folge unter derselben Nummer.
 DB_EPISODE_OUTCOMES={'TVDB':('unresolved','episodes_mismatch','no_imdb_episodes'),
                      'TMDB':('unresolved','episodes_mismatch','no_imdb_episodes'),
-                     'IMDb Offline':('sendung_only','no_imdb_episodes')}
+                     'IMDb Offline':('sendung_only','no_imdb_episodes','unresolved')}   # 'unresolved' seit 0.6.293 (Probe 06293)
 DB_EPISODE_MIN=3            # ruhende Folgen je Sendung
 DB_EPISODE_SHOWS_PER_DAY=200
 DB_EPISODE_RECHECK_DAYS=30
@@ -6621,13 +6623,7 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
           AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
           AND q.last_outcome IN (%s)"""%','.join('?'*len(outcomes)),(cand['show_key'],cand['provider'],cand['ref'],*outcomes)).fetchall()
     match=DB_EPISODE_MATCH[cand['provider']]
-    for wid,meta,payload in rows:
-        if not payload:continue
-        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
-        except ValueError:continue
-        if m.get('episode_verified'):continue
-        counts['checked']+=1
-        e,why=fs.title_hit(episodes,p.get('title'),cand['title'])
+    def settle(wid,m,p,e,why):
         if e is not None and (e.get('season') is None or not e.get('episode')):e,why=None,'ohne Staffel/Folgennummer'
         if e is not None:
             runtime,duration=e.get('runtime'),p.get('duration')
@@ -6635,15 +6631,37 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
                and abs(runtime*60-duration)>max(300,runtime*6):
                 e,why=None,'Laufzeit passt nicht'
         if e is not None:
-            why=_fs_episode_conflict(c,wid,m,e,archive) or ''
+            why=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')),episodes=episodes) or ''
             if why:e=None
+        if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
+            e,why=None,MIXED_OFFERS_REASON
         if e is None:
-            counts[why or 'ohne Treffer']=counts.get(why or 'ohne Treffer',0)+1;continue
+            counts[why or 'ohne Treffer']=counts.get(why or 'ohne Treffer',0)+1;return
         before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
         verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',db_before=before,
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match=match,episode_list_ref=str(list_ref or cand['ref']),reason=DB_EPISODE_SOURCE[match])
         save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+    # 0.6.292 (BEFUND-06291 H1): reine Nummern erst NACH dem Titelgang prüfen – die Gegenprobe stützt sich auf die Werke, die eben
+    # über „Folge N“ bestätigt wurden; sonst greift die Regel beim ersten Lauf nie und die Reihe ruht danach 30 Tage.
+    bare_rows=[]
+    for wid,meta,payload in rows:
+        if not payload:continue
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        if m.get('episode_verified'):continue
+        counts['checked']+=1
+        e,why=fs.title_hit(episodes,p.get('title'),cand['title'])
+        if e is None and why=='kein eigener Folgentitel':
+            bare=fs.BARE_NUMBER.match(str(metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or ''))
+            if bare:
+                bare_rows.append((wid,m,p,int(bare.group(1))));continue
+        settle(wid,m,p,e,why)
+    if bare_rows:
+        position_ok=_bare_number_is_position(c,cand,episodes)
+        for wid,m,p,number in bare_rows:
+            e=fs.position_entry(episodes,number) if position_ok else None
+            settle(wid,m,p,e,'' if e is not None else 'kein eigener Folgentitel')
     stats=get_state(c,'db_episode_stats',None) or {'since':now,'shows':0,'checked':0,'confirmed':0,'by_provider':{}}
     stats['shows']+=1;stats['checked']+=counts['checked'];stats['confirmed']+=counts['confirmed']
     bp=stats['by_provider'].setdefault(match,[0,0]);bp[0]+=counts['checked'];bp[1]+=counts['confirmed']
@@ -6668,24 +6686,129 @@ def fs_episode_aligned(c,cand,episodes):
         confirmed.setdefault((m.get('provider'),str(m.get('reference_id'))),[]).append(item)
     return {k:fs.aligned_seasons(fs.season_alignment(episodes,v,cand['title'])) for k,v in confirmed.items()}
 
-def _fs_episode_conflict(c,wid,m,e,archive=None):
+MIXED_OFFERS_REASON='Angebote im Werk mit verschiedenen Folgentiteln'
+
+BARE_POSITION_MIN=3
+
+def _bare_number_is_position(c,cand,episodes):
+    """0.6.291 (Probe 06291): eine reine Nummer im Angebotstitel gilt als fortlaufende Position in der Liste nur für eine Reihe, bei der
+    schon mindestens BARE_POSITION_MIN bestätigte Werke mit reiner Nummer genau an dieser Position stehen und keines abweicht."""
+    import metadata
+    import fernsehserien as fs
+    agree=0
+    for meta,payload in c.execute("""SELECT w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=w.id AND o.active=1 ORDER BY o.rank DESC LIMIT 1)
+            FROM works w WHERE w.kind='series' AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
+              AND COALESCE(json_extract(w.meta,'$.episode_verified'),0)!=0""",(cand['provider'],cand['ref'])):
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        bare=fs.BARE_NUMBER.match(str(metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or ''))
+        if not bare:continue
+        e=fs.position_entry(episodes,int(bare.group(1)))
+        if e is None or (e.get('season'),e.get('episode'))!=(m.get('season'),m.get('episode')):return False
+        agree+=1
+    return agree>=BARE_POSITION_MIN
+
+def _offers_disagree(c,wid,episodes,show_title,e):
+    """0.6.289 (BEFUND-06288 H1: ZDF.reportage – ein Werk mit vier Reportagen wurde über das beste Angebot als S17E12 bestätigt und
+    nahm die drei anderen mit): bestätigt wird nur, wenn kein weiteres aktives Angebot des Werks einen anderen Folgentitel trägt.
+    Ein Angebot ohne eigenen Folgentitel zählt nicht dagegen. Nichts wird abgetrennt; das Werk bleibt offen."""
+    import fernsehserien as fs
+    want=(int(e['season']),int(e['episode']))
+    for (payload,) in c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1',(wid,)):
+        try:title=json.loads(payload or '{}').get('title')
+        except ValueError:continue
+        hit,why=fs.title_hit(episodes,title,show_title)
+        if hit is None and why=='kein eigener Folgentitel':continue
+        if hit is None or hit.get('season') is None or not hit.get('episode') or (int(hit['season']),int(hit['episode']))!=want:
+            return True
+    return False
+
+IMDB_GENERIC_EPISODE=re.compile(r'(?i)^\s*episode\s*#\s*(\d+)\.(\d+)\s*$')
+TRAILING_NOTE=re.compile(r'(?i)\s*\((?!\s*(?:teil|part|folge|episode|kapitel|staffel)\b)([^()\d]*[^\W\d_][^()\d]*)\)\s*$')
+IMDB_OTHER_NUMBER_REASON='IMDb führt diese Folge unter anderer Nummer'
+
+def _same_episode_title(held,key,e,own=None):
+    """0.6.288 (Probe 06288: 168 von 179 „andere Folge unter dieser Nummer“ waren dieselbe Folge – PUR+/SingAlarm/Y-Kollektiv als
+    Fassung „(Gebärdensprache)“/„(Audiodeskription)“, Arthur „32. Das Feuer der Anderen Welt“): der Folgentitel des Werks, das die
+    Nummer schon hält, gilt als dieselbe Folge, wenn er oder eine seiner Schreibweisen ohne Fassungszusatz/„N. “-Vorsatz/„ · Reihe“
+    genau den Listentitel ergibt; ein Vorsatz muss die Folgennummer sein. Andere Sprache oder anderer Titel bleibt Konflikt."""
+    import fernsehserien as fs
+    if fs.episode_key(held)==key:return True
+    for variant,number in fs.title_variants(str(held or '')):
+        if fs.episode_key(variant)!=key:continue
+        if number is None or number==int(e.get('episode') or -1):return True
+    # 0.6.293 (Probe 06293 Abschnitt 4): (a) IMDb-Platzhalter „Episode #S.E“ genau dieser Nummer, (b) Zusatz in Klammern ohne Ziffern
+    # („Abgeschnitten (Coupés du monde)“), (c) Halter und neues Angebot tragen denselben Titel bis auf Fassungszusätze
+    # („65. Lawinenhunde“ / „65. Lawinenhunde (Hörfassung“ – die 65 ist eine Laufnummer, nicht die Folgennummer).
+    generic=IMDB_GENERIC_EPISODE.match(str(held or ''))
+    if generic:return (int(generic.group(1)),int(generic.group(2)))==(int(e.get('season') or -1),int(e.get('episode') or -1))
+    note=TRAILING_NOTE.search(str(held or ''))
+    if note and fs.episode_key(str(held)[:note.start()])==key:return True
+    if own and held:
+        def bare(t):
+            t=str(t).strip()
+            while True:
+                u=fs.VERSION_SUFFIX.sub('',t).strip()
+                if u==t or not u:return fs.episode_key(t)
+                t=u
+        if bare(held) and bare(held)==bare(own):return True
+    return False
+
+def _holder_offers_differ(c,holder,om,key,e,own,episodes):
+    """0.6.294 (BEFUND-06293 H1: 11 falsch zusammengeführte Werke, Schwarzwaldklinik „Die Heimkehr“ + „Udos Konflikt“): ein Halter, der
+    über die Sendernummer „(SxxEyy)“ bei IMDb bestätigt wurde, trägt IMDbs Titel dieser Nummer als episode_title, obwohl sein Angebot
+    eine andere Folge ist. Deshalb zählen auch die eigenen Folgentitel seiner aktiven Angebote: jeder muss dieselbe Folge ergeben
+    (Schreibweise wie _same_episode_title oder Treffer derselben Staffel/Folge in der Liste); Angebote ohne eigenen Titel zählen nicht."""
+    import metadata
+    import fernsehserien as fs
+    show=str(om.get('title') or '')
+    want=(int(e['season']),int(e['episode']))
+    for (payload,) in c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1',(holder,)):
+        try:title=str(json.loads(payload or '{}').get('title') or '')
+        except ValueError:continue
+        mine=metadata.episode_title(title,show)
+        if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine):continue
+        if _same_episode_title(mine,key,e,own):continue
+        if episodes:
+            hit,why=fs.title_hit(episodes,title,show)
+            if hit is not None and hit.get('season') is not None and hit.get('episode') and (int(hit['season']),int(hit['episode']))==want:continue
+        return True
+    return False
+
+def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
     import fernsehserien as fs
     key=fs.episode_key(e.get('title'))
-    other=canonical(dict(m,kind='series',season=int(e['season']),episode=int(e['episode']),episode_verified=True))
+    # 0.6.296 (Mac 8.12., Werkel-Ferkel): Zustand neutral wie beim Speichern (state='auto_matched') – mit 'work_identified' gab
+    # canonical() None, die Halter-Prüfung entfiel, und save_metadata führte mit dem Werk einer anderen Folge zusammen
+    other=canonical(dict(m,kind='series',season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched'))
+    if other:   # wie save_metadata: einem Umzug des Ziels folgen
+        alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(other,)).fetchone()
+        if alias:other=alias[0]
     if other and other!=wid:
         row=c.execute('SELECT meta FROM works WHERE id=?',(other,)).fetchone()
         if row:
             try:om=json.loads(row[0] or '{}')
             except ValueError:om={}
-            if fs.episode_key(om.get('episode_title'))!=key:return 'andere Folge unter dieser Nummer'
+            if not _same_episode_title(om.get('episode_title'),key,e,own):return 'andere Folge unter dieser Nummer'
+            if _holder_offers_differ(c,other,om,key,e,own,episodes):return 'andere Folge unter dieser Nummer'
     if archive is not None and m.get('provider')=='IMDb Offline' and str(m.get('reference_id') or '').startswith('tt'):
         try:listing=archive._episode_list(str(m['reference_id']))
         except Exception:listing=[]
+        elsewhere=here=False
         for r in listing or []:
             try:same=int(r['seasonNumber'] or -1)==int(e['season']) and int(r['episodeNumber'] or -1)==int(e['episode'])
             except (TypeError,ValueError,KeyError,IndexError):same=False
-            if same and fs.episode_key(r['primaryTitle'])!=key:return 'IMDb führt unter dieser Nummer eine andere Folge'
+            # 0.6.294 (BEFUND-06293 H3): IMDb-Platzhalter „Episode #S.E“ und Titel mit Klammerzusatz gelten wie beim Halter als dieselbe Folge
+            if same and not _same_episode_title(r['primaryTitle'],key,e):return 'IMDb führt unter dieser Nummer eine andere Folge'
+            # 0.6.293 (Probe 06293: 86 Fälle, Kinder vom Alstertal, WaPo Bodensee …): IMDb führt denselben Titel unter einer ANDEREN
+            # Staffel/Folge – das Werk ist über die IMDb-Kennung geschlüsselt, die fremde Zählung käme sonst hinein.
+            try:numbered=int(r['seasonNumber'])>=0 and int(r['episodeNumber'])>0
+            except (TypeError,ValueError,KeyError,IndexError):numbered=False
+            if numbered and key and fs.episode_key(r['primaryTitle'])==key:
+                if same:here=True
+                else:elsewhere=True
+        if elsewhere and not here:return IMDB_OTHER_NUMBER_REASON
     return None
 
 def fs_apply(c,results,source,now=None):
