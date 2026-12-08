@@ -564,10 +564,11 @@ LANGUAGE_NOTE=re.compile(r'(?i)\s*\((?:englisch|französisch|franzoesisch|italie
                          r'english|french|ov|omu|omdu|originalfassung|original version|version originale|vo|vost(?:fr)?)\)\s*$')
 GENRE_WORD=(r'(?:spielfilm|fernsehfilm|dokumentarfilm|kurzfilm|animationsfilm|trickfilm|fernsehspiel|stummfilm|musikfilm|kinofilm|'
             r'fernsehkrimi|krimi|fernsehkomödie|komödie|tragikomödie|jugendfilm|kinderfilm|familienfilm|märchenfilm|heimatfilm|liebesfilm|'
-            r'abenteuerfilm|historienfilm|politthriller|thriller|drama|filmdrama|dokumentation|dokudrama)')
+            r'abenteuerfilm|historienfilm|politthriller|thriller|drama|filmdrama|dokumentation|dokudrama|'
+            r'krimidrama|krimikomödie|liebeskomödie|tv-komödie|satire|melodram)')   # 0.6.322: Mac-Probe PROBE-06321
 FILM_SUFFIX_MORE=re.compile(r'(?i)\s+[-–]\s+'+GENRE_WORD+r'(?:\s+(?:von|nach|mit)\s+[^,]{2,80})?,\s*[^,]{2,80}?\s+((?:18|19|20)\d{2})\s*$')
 FILM_SUFFIX_CUT=re.compile(r'(?i)\s+[-–]\s+(?:spielfilm|fernsehfilm|dokumentarfilm|kurzfilm|animationsfilm|trickfilm|fernsehspiel|stummfilm|kinofilm|fernsehkrimi)'
-                           r'(?:\s+(?:von|nach|mit)\b[^,]*|,[^,]*)?$')
+                           r'(?:\s+(?:von|nach|mit)\b[^,]*,?\s*|,[^,]*)?$')   # 0.6.322: „… von Nikolaus Geyrhalter,“ (Komma am Ende)
 SRF_QUOTED=re.compile(r'^«([^«»]{2,120})»\s*[-–]\s*(?!«).{3,}$')
 RUBRIC_PIPE=re.compile(r'(?i)\s+\|\s+(?:märchen|film|spielfilm|fernsehfilm|komödie|krimi|drama|dokumentation|doku|kinderfilm|familienfilm|heimatfilm)\s*$')
 # 0.6.184 (Mac-Prüfung 0.6.183, b: „Das Konto, 2. Teil“ als dritte Karte neben „Das Konto (1)/(2)“): Teilangabe als
@@ -577,7 +578,42 @@ PART_ORDINAL=re.compile(r'(?i)\s*(?:,|\s[-–])\s*(?:([1-4])\.\s*teil|teil\s+([1
 # „(Türkische Fassung)“, „(Langfassung)“, „(English Version)“, „(klare Sprache)“. Nur im Suchtitel entfernt.
 VERSION_NOTE=re.compile(r'(?i)\s*\((?:[a-zäöüß]+e\s+fassung|langfassung|kurzfassung|kinofassung|tv-fassung|english version|deutsche version|'
                         r'(?:video\s+in\s+)?klarer?\s+sprache)\)\s*$')
-QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(VERSION_NOTE,LANGUAGE_NOTE,VERSION_NOTE,FILM_SUFFIX_MORE,FILM_SUFFIX,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL)
+# 0.6.322 (Mac-Probe PROBE-06321-FILM-VARIANTEN, Handprüfung: Titelteile allein wären zu einem Drittel falsch – übernommen
+# werden nur Zusätze, die sicher eine BESCHREIBUNG sind; gesucht wird dann der Titel davor, mit den üblichen strengen Regeln):
+# * „ - (Frei) nach dem (gleichnamigen) Roman …“ (Alma & Oskar, Die geschützten Männer, Hüftkreisen mit Nancy),
+# * Gattung als Beschreibung, auch mit Eigenschaftswort und „mit/von/frei nach …“ („ - Tiefschwarze TV-Komödie mit Bastian
+#   Pastewka“, „ - Komödie“, „ - Komödie frei nach den Romanfiguren …“). „Krimi“ und „Dokumentation“ allein gehören nicht dazu
+#   (Reihennamen, Sendungen).
+# * Rubrik oder Verfasser vor dem Doppelpunkt, die keine Filmdatenbank im Titel führt („Edgar Wallace: Der Zinker“,
+#   „Junger Dokumentarfilm: Born To Fake“, „Astrid Lindgrens: …“). Bewusst eine kurze Liste.
+FILM_TAIL_SOURCE=re.compile(r'(?i)\s+[-–]\s+(?:frei\s+)?nach\s+(?:dem|der|den|einem|einer|motiven)\b[^|]{0,60}?'
+                            r'(?:roman|romans|romanen|romanfiguren|erzählung|novelle|bestseller|theaterstück|bühnenstück|kinderbuch|buch)\b.*$')
+FILM_TAIL_GENRE=re.compile(r'(?i)\s+[-–]\s+(?:[a-zäöüß]{3,}e\s+)?(?:tv-)?(?:komödie|tragikomödie|krimikomödie|liebeskomödie|fernsehkomödie|krimidrama|'
+                           r'filmdrama|drama|thriller|politthriller|satire|melodram|liebesfilm|heimatfilm|familienfilm|kinderfilm|jugendfilm|'
+                           r'märchenfilm|abenteuerfilm|historienfilm)(?:\s+(?:mit|von|nach|frei\s+nach|um|über)\b.*)?\s*$')
+class _TailAfterTitle:
+    """Wie ein Muster (sub/search), gilt aber nicht, wenn davor selbst nur ein Gattungswort steht – „Thriller - Drama“ ist ein
+    Titel, keine Beschreibung (Test 0.6.175)."""
+    def __init__(self,rx):self.rx=rx;self.pattern=rx.pattern
+    def search(self,text):
+        m=self.rx.search(str(text or ''))
+        if m and re.fullmatch(r'(?i)\W*'+GENRE_WORD+r'\W*',str(text)[:m.start()]):return None
+        return m
+    def sub(self,repl,text):
+        m=self.search(text)
+        return text[:m.start()]+repl+text[m.end():] if m else text
+FILM_TAIL_GENRE=_TailAfterTitle(FILM_TAIL_GENRE)
+FILM_PREFIX=re.compile(r'(?i)^(?:edgar\s+wallace|junger\s+dokumentarfilm|astrid\s+lindgrens?)\s*:\s+(?=\S.{3,})')
+QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(VERSION_NOTE,LANGUAGE_NOTE,VERSION_NOTE,FILM_SUFFIX_MORE,FILM_SUFFIX,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL,
+                                             FILM_TAIL_SOURCE,FILM_TAIL_GENRE,FILM_PREFIX)
+def query_noise_v06322(title):
+    """True, wenn 0.6.321/0.6.322 diesen Titel anders sucht (einmal neu suchen, catalog.query_noise_works)."""
+    t=str(title or '')
+    bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',t))
+    return bool(VERSION_NOTE.search(t) or FILM_TAIL_SOURCE.search(bare) or FILM_TAIL_GENRE.search(bare) or FILM_PREFIX.search(t)
+                or (bare!=t and (FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare)))
+                or re.search(r'(?i)\s[-–]\s+\S*film\s+(?:von|nach|mit)\b[^,]*,\s*$',bare)
+                or re.search(r'(?i)\s[-–]\s+(?:krimidrama|krimikomödie|liebeskomödie|tv-komödie|satire|melodram),',bare))
 def query_noise_v06175(title):
     """True if 0.6.175 searches this title differently (requeue once, catalog.query_noise_works)."""
     t=str(title or '')
@@ -587,7 +623,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06184'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06322'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local

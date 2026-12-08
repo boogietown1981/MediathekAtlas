@@ -3506,12 +3506,14 @@ def truncated_note_works(c):
         AND (title LIKE '%(%' OR title LIKE '%[%')""").fetchall()
     return [r[0] for r in rows if metadata.TRUNCATED_NOTE.search(str(r[1] or ''))]
 
-def query_noise_works(c):
-    """0.6.175: ids of open films/unknown works the new search-title rules search differently (searched again once)."""
+def query_noise_works(c,changed=None):
+    """0.6.175: ids of open films/unknown works the new search-title rules search differently (searched again once).
+    0.6.322: ``changed`` = Prüfung einer späteren Regelrunde (metadata.query_noise_v06322)."""
     import metadata
     rows=c.execute("""SELECT id,title FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
         AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
-    return [r[0] for r in rows if metadata.query_noise_v06175(r[1])]
+    changed=changed or metadata.query_noise_v06175
+    return [r[0] for r in rows if changed(r[1])]
 
 # 0.6.177 (Diagnose Pro 29.11.2026, Probelauf probe_0675 Teil C: 370 ARD-Filme „prüfen“ sind Folgen einer IMDb-Serie –
 # „Bretonisches Gold – Kommissar Dupin“, „Der Geheimcode – Harter Brocken“, „Hotel Heidelberg – Kommen und Gehen“,
