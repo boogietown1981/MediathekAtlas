@@ -1,6 +1,30 @@
-# MediathekAtlas · 0.6.297
+# MediathekAtlas · 0.6.305
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.305: Apostroph-Schreibweisen
+„Ich hab`alles gesehen!“ und „Ich hab' alles gesehen!“, „Schmirinski‘s“ und „Schmirinski's“ oder „Rock’n’Roll“ und „Rock n Roll“ gelten als derselbe Folgentitel – solche Folgen bleiben nicht mehr unnötig offen.
+
+## Neu in 0.6.304: Teil 1 und Teil 2 bleiben verschieden
+„Teil 1“/„Teil 2“, „(1/2)“/„(2/2)“ und „(1)“/„(2)“ gelten wieder als verschiedene Folgen, die Sperre gegen gemischte Folgen hält sie auseinander. „&“ und „und“, „Mach's“ und „Machs“ sowie „Sendung: Titel“ und „Sendung (7) – Titel“ gelten als gleicher Titel. Bricht beim Folgenabgleich mit TMDB/TVDB kurz die Verbindung ab, wiederholt die App die Sendung, statt den ganzen Lauf zu beenden.
+
+## Neu in 0.6.303: Gleicher Folgentitel trotz anderer Schreibweise
+Die Prüfung, ob zwei Mediathek-Angebote dieselbe Folge sind, übersieht Nummern-Schreibweisen („(12/12)“, „(S02/E12)“, „Staffel 2“), den Sendungsnamen im Titel, vertauschte Namen („Lydia & Jakob“/„Jakob & Lydia“) und reine Fassungsangaben („Audiodeskription“, „1. Folge“) nicht mehr. Davon profitieren die Sperre gegen gemischte Folgen und die Vorschau zur Trennung. Eine Jahres-Staffel des Senders („S2024/E22“) gilt nicht mehr als Widerspruch zu fernsehserien.de.
+
+## Neu in 0.6.302: Eine Zählweise je Sendung
+Nennt der Sender eine andere Staffel/Folge als fernsehserien.de (Siebenstein: Sender „S17/E08“, fernsehserien.de S32E7), bleibt die Folge offen – jetzt für alle Datenbanken, nicht nur IMDb. So mischen sich keine zwei Zählweisen in einer Sendung.
+
+## Neu in 0.6.301: Geteilte Fassung spielt vollständig
+Auf der Titelseite startet „Diese Fassung (Teil 1 von 2)“ die geteilte Fassung (CD1+CD2) Teil für Teil; vorher spielte nur CD1. Abzeichen und Titelseite zählen alle Dateien (z. B. 3 Dateien in 2 Fassungen).
+
+## Neu in 0.6.300: Weniger doppelte lokale Filme
+Liegt ein Film als ganze Datei und zusätzlich geteilt (CD1/CD2) vor, auch in verschiedenen Ordnern, zeigt die App eine Kachel mit zwei Fassungen; die geteilte Fassung spielt Teil für Teil. Eine Kopie mit Nummer am Ende („Mad Max 1“ neben „Mad Max“, gleiche Größe und Länge) und eine Datei ohne Jahr neben derselben mit Jahr landen ebenfalls in einer Kachel.
+
+## Neu in 0.6.299: Netzfreigaben schonen das NAS
+Lehnt der Server die Anmeldung ab, versucht MediathekAtlas es nicht mehr alle 10 Minuten für jede Freigabe, sondern pausiert (erst 30 Minuten, dann länger, höchstens einen Tag). Neu anmelden oder „Jetzt einlesen“ hebt die Pause sofort auf. Der Diagnose-Export zeigt die Folgen-Zähler je Quelle wieder und entfernt Dateinamen aus alten Protokollzeilen.
+
+## Neu in 0.6.298: Keine gemischten Folgen auf allen Wegen
+Wird eine Folge erkannt und unter ihrer Staffel/Folge liegt schon ein Eintrag mit einem anderen Folgentitel, bleiben beide getrennt; die Folge bleibt offen statt falsch verbunden (vorher nur in der Folgen-Nachprüfung, nicht in der normalen Erkennung). fernsehserien.de: „&“ und „und“ gelten als gleicher Name; Folgen werden dort jetzt auch für episodische Serien ohne Datenbank-Treffer gesucht, nicht für Dokus, Magazine und Nachrichten.
 
 ## Neu in 0.6.297: Audiodeskription nach der Sendernummer
 Titel wie „Bären sammeln (S04/E02) - Audiodeskription“ gelten als Fassung derselben Folge; vorher blieben solche Folgen offen.

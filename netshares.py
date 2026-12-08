@@ -70,6 +70,20 @@ _IPV6 = re.compile(r'^[0-9A-Fa-f:]{2,39}$')
 _SHARE = re.compile(r'^[^\x00-\x1f/\\:*?"<>|]{1,80}$')
 _USER = re.compile(r'^[^\x00-\x1f/\\:@"]{1,64}$')
 _LOCK = threading.Lock()
+# 0.6.298 (Pro-Diagnose 8.12. NS1: nach dem NAS-Ausfall alle 3 Freigaben alle 10 min „Anmeldung abgelehnt“ = 18 Fehlanmeldungen je
+# Stunde – NAS-Sperren für wiederholte Fehlanmeldungen (Synology/QNAP „Auto Block“, Kontosperre) könnten greifen): nach einer
+# Ablehnung ruht dieser Server mit diesem Benutzer, 30 min, dann jeweils doppelt so lang, höchstens 24 h; die übrigen Freigaben
+# desselben Servers und Benutzers werden in dieser Runde nicht versucht. Neu anmelden (mount) hebt die Pause auf.
+AUTH_REASON = 'Anmeldung abgelehnt – Benutzername oder Passwort prüfen'
+AUTH_PAUSE_FIRST = 1800
+AUTH_PAUSE_MAX = 86400
+_AUTH_PAUSE = {}
+
+
+def resume():
+    """0.6.299: „Jetzt einlesen“ (Hand) versucht alle Freigaben sofort wieder, auch während einer Anmelde-Pause (Björn 8.12.:
+    nach einem Netzwechsel nicht warten müssen)."""
+    _AUTH_PAUSE.clear()
 PLATFORM = None                     # Tests: 'darwin' / 'win32' / 'linux'
 SECRET_TOOL_ATTRS = ('protocol', 'smb')
 
@@ -625,7 +639,7 @@ def _explain(text, guest=False):
         # 0.6.215 (BEFUND-06214 A1): beim Gast-Zugang gibt es weder Benutzer noch Passwort
         if guest:
             return 'Dieser Server erlaubt keinen Gast-Zugang – bitte mit Benutzer und Passwort anmelden'
-        return 'Anmeldung abgelehnt – Benutzername oder Passwort prüfen'
+        return AUTH_REASON
     if ('no route' in t or 'timed out' in t or 'not resolve' in t or 'unknown host' in t or 'host is down' in t
             or 'error 53' in t or 'systemfehler 53' in t or 'netzwerkpfad wurde nicht gefunden' in t or 'network path was not found' in t
             or 'nt_status_host_unreachable' in t or 'nt_status_io_timeout' in t):
@@ -702,6 +716,7 @@ def mount(root, host, share, user='', guest=False, runner=None, now=None, protoc
     if not guest and not user:
         raise ShareError('Benutzername angeben – oder „Als Gast“ wählen')
     point = _nfs_point_for(root, host, share) if nfs else _point_for(root, host, share)
+    _AUTH_PAUSE.pop((host.casefold(), str(user or '').casefold()), None)   # 0.6.298: neu anmelden hebt die Pause auf
     with _LOCK:
         items = load(root)
         entry = next((s for s in items if s['host'].casefold() == host.casefold() and s['share'] == share
@@ -841,7 +856,7 @@ def remove(root, share_id, runner=None):
     return entry['mountpoint']
 
 
-def ensure(root, runner=None):
+def ensure(root, runner=None, now=None):
     """Vor dem Einlesen/beim Start: fehlende Freigaben wieder einbinden. Gibt {id: Zustand} zurück; wirft nie."""
     out = {}
     if not available()[0]:
@@ -862,15 +877,27 @@ def ensure(root, runner=None):
         if state is None:
             out[entry['id']] = 'hängt – Server antwortet nicht'
             continue
+        who = (str(entry.get('host') or '').casefold(), str(entry.get('user') or '').casefold())
+        paused = _AUTH_PAUSE.get(who)
+        if paused and not entry.get('guest') and (now or time.time()) < paused[0]:
+            out[entry['id']] = '%s (Pause bis %s; „Jetzt einlesen“ oder neu anmelden versucht es sofort)' % (
+                AUTH_REASON, time.strftime('%H:%M', time.localtime(paused[0])))
+            continue
         try:
             with _LOCK:
                 _attach(entry, point, runner)
             out[entry['id']] = 'wieder eingebunden'
+            _AUTH_PAUSE.pop(who, None)
         except ShareError as e:
             out[entry['id']] = str(e)
+            if str(e) == AUTH_REASON and not entry.get('guest'):
+                count = (paused[1] if paused else 0) + 1
+                _AUTH_PAUSE[who] = ((now or time.time()) + min(AUTH_PAUSE_MAX, AUTH_PAUSE_FIRST * 2 ** (count - 1)), count)
     again = [k for k, v in out.items() if v == 'wieder eingebunden']
     failed = {k: v for k, v in out.items() if v not in ('eingebunden', 'wieder eingebunden')}
-    if again or failed:
+    # 0.6.300 (BEFUND-06299): eine Runde, in der nur pausierte Freigaben übersprungen wurden, nicht alle 10 min protokollieren
+    tried = again or any(not str(v).startswith(AUTH_REASON + ' (Pause') for v in failed.values())
+    if tried and (again or failed):
         _event('netshare_ensure', remounted=len(again), failed=len(failed), reasons=sorted(set(failed.values()))[:3])
     return out
 

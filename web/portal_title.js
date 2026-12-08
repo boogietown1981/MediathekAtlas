@@ -127,13 +127,18 @@
   }
   // 0.6.182 (Björn 29.11.2026): derselbe Film in mehreren Dateien – eine Kachel, hier die Fassung wählen (beste zuerst)
   function lokalVersions(m, label, host) {
-    const sec = section('Fassungen · ' + m.versions.length + ' Dateien', 'portal-title-lokal-versions'), list = make('div', undefined, 'portal-title-jobs');
+    // 0.6.301 (BEFUND-06300): eine geteilte Fassung zählt mit allen ihren Dateien
+    const files = m.versions.reduce((n, v) => n + Math.max(1, (v.parts || []).length), 0);
+    const sec = section('Fassungen · ' + m.versions.length + ' · ' + files + ' Dateien', 'portal-title-lokal-versions'), list = make('div', undefined, 'portal-title-jobs');
     for (const v of m.versions) {
       const row = make('div', undefined, 'portal-title-job lokal-version' + (v.id === m.id ? ' current' : ''));
       const text = make('span', v.label + (v.duration ? ' · ' + mins(v.duration) : '')); text.title = v.file || '';
       if (v.file) text.append(make('small', v.file, 'muted lokal-file'));     // 0.6.212: Dateiname je Fassung
       if (v.runtime_off) text.append(make('small', v.runtime_off === 'nfo' ? '⚠ Laufzeit weicht deutlich ab – andere Fassung oder falsche NFO-Kennung' : '⚠ Laufzeit weicht deutlich ab, möglicherweise andere Schnittfassung', 'lokal-runtime-hint'));
-      const b = button(v.id === m.id ? '▶ Abspielen' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '', () => play({...m, id: v.id}, label));
+      // 0.6.300: geteilte Fassung (CD1+CD2) – spielt ihre Teile nacheinander
+      const split = (v.parts || []).length > 1;
+      const b = button(v.id === m.id ? '▶ Abspielen' : split ? '▶ Diese Fassung (Teil 1 von ' + v.parts.length + ')' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '',
+        () => split && typeof window.playLokalParts === 'function' ? window.playLokalParts(v.parts, 0, label || m.title) : play({...m, id: v.id}, label));
       b.disabled = !v.playable; if (!v.playable) b.title = 'Freigabe gerade nicht erreichbar';
       row.append(text, b); list.append(row);
     }
@@ -397,7 +402,7 @@
       ['NFO', lokal ? (m.nfo_note || (m.nfo ? '' : 'keine NFO-Datei')) : ''], ['Cover', m.cover_note],
       ...(lokal ? [] : (m.age_rating && !facts.includes(m.age_rating) ? [['Altersfreigabe', m.age_rating]] : []))];
     if (lokal && (m.parts || []).length > 1) info.push(['Teile', m.parts.length + ' Dateien – siehe unten']);
-    else if (lokal && (m.versions || []).length > 1) info.push(['Dateien', m.versions.length + ' Fassungen – siehe unten']);
+    else if (lokal && (m.versions || []).length > 1) info.push(['Dateien', m.versions.reduce((n, v) => n + Math.max(1, (v.parts || []).length), 0) + ' Dateien in ' + m.versions.length + ' Fassungen – siehe unten']);
     const roles = m.cast_roles || {};
     const startable = m.kind !== 'series' && m.kind !== 'channel' && m.playable && SOURCES[source].play() !== null;
     host.replaceChildren(...hero({meta: {title: label, poster: m.poster || localArt(m.local_poster), fanart: m.fanart}, type: m.kind_label + ' · ' + m.provider, facts,

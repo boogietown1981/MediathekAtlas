@@ -1,3 +1,53 @@
+## 0.6.305 – BEFUND-06304 H1 (Apostroph, 2 Fehlsperren); auf 0.6.304
+- catalog._offer_title_keys: ‘ (U+2018) zählt als Apostroph; zusätzlicher Schlüssel ohne Leerzeichen („=“), damit „hab`alles“/„hab' alles“ und „Rock’n’Roll“/„Rock n Roll“ gleich sind (Die Borger S1E3, SommerLacher S2E1). Teilnummern-Regel aus 0.6.304 unverändert.
+- Tests: tests/test_v06305.py.
+
+## 0.6.304 – BEFUND-06303 (H1 Teilnummern, Trenn-Vorschau 4 Fehltrennungen, H2 Netzfehler); auf 0.6.303
+- catalog._offer_titles_same: tragen beide Titel Teilnummern („Teil n“/„Part n“, „(n/m)“ auch abgeschnitten, „(n)“ bis 9) und sind sie verschieden, sind es verschiedene Titel (_part_numbers) – die Sperre hält Teil 1/Teil 2 wieder auseinander; eine Seite ohne Nummer oder Senderzähler „(19)“/„(20)“ bleiben gleich.
+- _offer_title_keys: „&“ = „und“, Apostroph weg („Mach's“ = „Machs“), abgeschnittene Nummer vorn „7) – “ fällt weg („Daheim in den Bergen (7) – Brüder“ = „Daheim in den Bergen: Brüder“).
+- backfill_db_episodes: Netzfehler (Verbindung geschlossen/zurückgesetzt, Zeitüberschreitung, HTTP 500/502/503/504; _transient) – die Sendung wird nach 5 s einmal wiederholt (DB_TRIES/DB_RETRY_WAIT); scheitert sie wieder, bleibt sie ungeprüft für den nächsten Lauf (Zähler network_skipped) und der Lauf geht weiter; erst nach 3 Sendungen in Folge (DB_NET_FAILS) endet er. Kontingent/Schlüssel (429/401/403) beendet den Lauf wie bisher sofort.
+- Tests: tests/test_v06304.py.
+
+## 0.6.303 – BEFUND-06302 (Trennungs-Vorschau ~45 von 116 „trennbar“ falsch, H1 BesserEsser, H2 fs-Pause); auf 0.6.302
+- catalog._offer_title_keys/_offer_titles_same (Sperre in save_metadata und Vorschau nutzen dieselbe Funktion): ohne Nummern-Schreibweisen („(n/m)“ auch abgeschnitten „5/5):“, „(n)“, „(Sxx/Eyy)“, „Staffel/Stagione/Saison/Season n“, „Folge/Teil n“, „N. Folge“), ohne Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“), ohne Teile gleich dem Sendungsnamen, zusätzlich Wortmenge ohne Reihenfolge; nur Nummer/Fassung/Sendungsname = kein eigener Titel. Neuer Parameter show (Sendungsname) in _own_offer_titles und episode_holder_conflict.
+- fs_episode_apply: Sender-Staffel ≥ 1900 (Jahres-Staffel, BesserEsser „(S2024/E22)“) ist kein Widerspruch zur Zählung von fernsehserien.de.
+- backfill_fs_episodes: Ergebnis nennt den Grund einer Pause (out['paused'], z. B. HTTP 429), ohne ihn als Grund-Zähler zu führen.
+- werkzeuge/probe_06302_trennung_vorschau.py Stand 2: braucht Checkout ab 0.6.303; „unklar“, wenn Sendernummern der bleibenden Gruppe der Nummer des Werks widersprechen oder eine umziehende Gruppe genau diese Nummer trägt.
+- Tests: tests/test_v06303.py.
+
+## 0.6.302 – BEFUND-06298 H1; auf 0.6.301
+- fs_episode_apply: Sendernummer „(SxxEyy)“, die der Zählung von fernsehserien.de widerspricht, hält die Folge offen – für jede Datenbankkennung (vorher nur IMDb Offline). Grund „Sendernummer weicht von fernsehserien.de ab“. Mac 0.6.298: Simon/Vegesaurier/Ritter Rost/Zoom haben Sendernummer = fs (nicht betroffen), Siebenstein S16/S17 gegen S31/S32 bleibt offen.
+- H2 (0 Ertrag bei Schloss Einstein, H2O …): keine Änderung – nach dem Abruf ruhen diese Sendungen 90 Tage (fs_episode_checked „ok“).
+- Vorschau werkzeuge/probe_06302_trennung_vorschau.py (nur lesend): wie sähe die Trennung der gemischten Werke aus – Ausführung nur nach Björns Ja.
+- Tests: tests/test_v06298.py SenderNumber.
+
+## 0.6.301 – BEFUND-06300 H1; auf 0.6.300
+- portal_title.model: Fassungen behalten ``parts`` (geteilte Fassung) – vorher fielen sie weg, die Titelseite zeigte „Diese Fassung“ und spielte nur CD1.
+- web/portal_title.js, web/unified_catalog.js: Dateien zählen die Teile einer geteilten Fassung („3 Dateien in 2 Fassungen“, Abzeichen „⧉ 3 Dateien“).
+- Tests: tests/test_v06300.py TitlePage.
+
+## 0.6.300 – Björn 8.12. (Foto M4, „Ab in den Knast“ ×3), BEFUND-06299-lokal-doppel, BEFUND-06299; auf 0.6.299
+- lokal._cross_folder_parts + _split_as_version: Teile derselben Kennung über Ordner hinweg (ausdrückliche Teilnummer 1..n, gleiche Endung, Größe ±15 %), nur wenn derselbe Film auch als ganze Datei vorliegt; die ganze Datei führt die Kachel, die geteilte Fassung steht unter „Fassungen“ mit ihren Teilen (Abspielen Teil für Teil, web/portal_title.js). Ohne ganze Datei bleiben Teile verschiedener Ordner getrennt (wie 0.6.261).
+- lokal._same_copy: Endnummer nur auf einer Seite trennt nicht, wenn Größe und Laufzeit ±2 % gleich sind und keine andere Endnummer in der Kennungsgruppe vorkommt (Mad Max 1979/1981/1985).
+- group_versions: Datei ohne Jahr und ohne Kennung tritt der einen Datei(gruppe) gleichen Titels mit Jahr ohne Kennung bei (Star Wars Vintage: Ewoks).
+- BEFUND-06299: Pausentext der Netzfreigaben nennt „Jetzt einlesen“; „Jetzt einlesen“ hebt die Pause auch ohne Archivordner auf; Runden, die nur Pausen überspringen, werden nicht protokolliert.
+- Nicht geändert: Laufzeit-Grenzfälle (Batman v Superman, Blade Runner, Da Vinci Code, Transformers), Rio 2 32 min, Hobbit 81 min; „2012“ wohl falsch erkannt (tmdb:124082) – nur Hinweis, nicht ungefragt berichtigt.
+- Tests: tests/test_v06300.py; test_v06273 EXPECTED Ab in den Knast 3→1, Mad Max ×3 2→1 (gewollt), Fassungen zählen ihre Teile.
+
+## 0.6.299 – Pro-Diagnose 8.12. (M4, 0.6.296): NS1, D1, N1b; auf 0.6.298
+- NS1: netshares.ensure – nach „Anmeldung abgelehnt“ ruht der Server mit diesem Benutzer (30 min, verdoppelt, höchstens 24 h; _AUTH_PAUSE, nur im Speicher), weitere Freigaben desselben Servers/Benutzers werden in der Runde nicht versucht; mount() (neu anmelden) und /api/lokal-scan („Jetzt einlesen“, netshares.resume) heben die Pause auf. Vorher 3 Freigaben × alle 10 min = 18 Fehlanmeldungen je Stunde (Risiko NAS-Sperre). Ursache der Ablehnung offen: netshares.py, Keepalive und Einhängeweg sind zwischen 0.6.266 und 0.6.298 unverändert (git diff leer), mount_smbfs liest den Schlüsselbund selbst – eine App-Änderung als Ursache ist damit unwahrscheinlich.
+- D1: diagnostics.clean schwärzt Schlüssel wie „tmdb“/„tvdb“ nur noch, wenn der Wert kein Zähler ist (Zahl oder Zahlenliste); db_episode_stats.by_provider wieder lesbar.
+- N1b: Diagnose-Export ersetzt last_error alter lokal_tracks_checked-Zeilen mit Dateinamen; die Protokolldatei bleibt unverändert.
+- Tests: tests/test_v06298.py (Redaction, OldLogLines, AuthPause).
+
+## 0.6.298 – Mac 8.12. (Werkel-Ferkel über die Erkennung, Probe 06295 FS1/FS2); auf 0.6.297
+- catalog.save_metadata: Sperre vor dem Zusammenführen einer Serienfolge mit einem anderen Werk unter derselben Staffel/Folge (episode_holder_conflict) – gilt für jeden Weg (Erkennung „Werk und Episode abgeglichen“, Vorlagen, Nachprüfungen). Tragen beide Werke aktive Angebote mit eigenem Folgentitel und hat ein Paar keine gemeinsame Schreibweise (_offer_titles_same: Fassungs- und Sprachzusätze in Klammern, Artikel vorn, Nummer-Vorsatz, ganzer Titel als Anfang/Ende des anderen ab 8 Zeichen), bleibt das Werk unter seiner Reihe erkannt (episode_verified False, Grund „andere Folge unter dieser Nummer“, Ereignis catalog_episode_merge_blocked). Manuelle und vom Nutzer bestätigte Zuordnungen bleiben unberührt. store_outcome meldet dann „identified“ (auch an den Verbund). Bestehende gemischte Werke bleiben unverändert (Trennung erst nach Vorschau und Björns Ja).
+- FS1: fernsehserien.name_norm – „&“ = „und“ im Namensvergleich (judge, subtitle_name); „Elefant, Tiger & Co.“.
+- FS2: fs_episode_candidates nimmt nach den Sendungen mit „Folgen passen nicht“ auch Sendungen mit ≥5 Folgen „ohne Treffer“, nur wenn episodisch (fs_episodic_show: Median-Dauer ≥5 min, >30 % Titel mit Folgennummer) und ohne Doku-/Info-Genre (FS_EPISODE_STRICT_GENRES).
+- fs_episode_apply: Werk unter IMDb-Kennung mit Sendernummer „(SxxEyy)“, die der Zählung von fernsehserien.de widerspricht, bleibt offen (FS_SENDER_NUMBER_REASON; Momente der Geschichte S3E3 ≠ S09/E01).
+- Probe werkzeuge/probe_06296_gemischte_werke.py Stand 3 (Sprachkürzel, ab 0.6.298 mit _offer_titles_same).
+- Tests: tests/test_v06298.py.
+
 ## 0.6.297 – BEFUND-06294 H-A; auf 0.6.296
 - metadata.episode_title: leere Klammern nach Entfernen der Sendernummer fallen weg („Bären sammeln (S04/E02) - Audiodeskription“ → „Bären sammeln - Audiodeskription“ statt „Bären sammeln () - …“).
 - fernsehserien.VERSION_SUFFIX: Fassungszusatz auch nach Gedankenstrich/Bindestrich mit Leerzeichen („ - Audiodeskription“, „ – Hörfassung“); Bindestrich im Wort zählt nicht. Mac 0.6.294: Tiere bis unters Dach −38, Pfefferkörner −5 durch _holder_offers_differ.

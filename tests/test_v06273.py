@@ -175,13 +175,15 @@ class LocalThirdFile(unittest.TestCase):
 
 
 # Soll je Kennung (Anzahl Kacheln nach group_versions); Mac-Befund 0.6.272 + Koordinator 2.12.
+# 0.6.300 (BEFUND-06299-lokal-doppel): Mad Max 1979/1981/1985 – Kopie mit Endnummer, gleiche Größe/Laufzeit = eine Kachel
 EXPECTED = {'imdb:tt0076759': 1, 'imdb:tt0080684': 1, 'imdb:tt0086190': 1, 'imdb:tt0115433': 1, 'imdb:tt2294629': 1,
             'imdb:tt2488496': 1, 'imdb:tt2527336': 1, 'imdb:tt0103064': 1, 'imdb:tt0181852': 1,
             # bleiben getrennt: Endnummer ohne NFO (Mad Max), andere Sprache ohne Laufzeit/NFO, Laufzeit >35 % (Blade Runner,
             # Da Vinci, Hobbit, Transformers, Rio 2, Susi, Batman), Teilnummer (Knast), Zusatztitel (Barbie Dreamtopia)
-            'imdb:tt0079501': 2, 'imdb:tt0082694': 2, 'imdb:tt0089530': 2, 'imdb:tt0082340': 2, 'imdb:tt0083658': 2,
+            'imdb:tt0079501': 1, 'imdb:tt0082694': 1, 'imdb:tt0089530': 1, 'imdb:tt0082340': 2, 'imdb:tt0083658': 2,
             'imdb:tt0092991': 2, 'imdb:tt0099044': 2, 'imdb:tt0099423': 2, 'imdb:tt0112864': 2, 'imdb:tt0277434': 2,
-            'imdb:tt0327084': 2, 'imdb:tt0382625': 2, 'imdb:tt0454987': 3, 'imdb:tt1137470': 2, 'imdb:tt1170358': 2,
+            'imdb:tt0327084': 2, 'imdb:tt0382625': 2, 'imdb:tt0454987': 1,   # 0.6.300: ganze Datei + CD1/CD2 = eine Kachel, zwei Fassungen
+            'imdb:tt1137470': 2, 'imdb:tt1170358': 2,
             'imdb:tt1323594': 2, 'imdb:tt2109248': 2, 'imdb:tt2357291': 2, 'imdb:tt5788866': 2, 'imdb:tt7025388': 2,
             'imdb:tt8096832': 2, 'tmdb:209112': 2}
 
@@ -218,7 +220,8 @@ class LocalRealPatterns(unittest.TestCase):
             out = lokal.group_versions(rows)
             got[g['key']] = len(out)
             # jede Datei steht genau einmal da (als Kachel oder Fassung), keine Teile-Kachel entsteht nebenbei
-            seen = sorted(v['id'] for r in out for v in (r.get('versions') or [{'id': r['id']}]))
+            # 0.6.300: eine geteilte Fassung (CD1+CD2) zählt mit ihren Teilen
+            seen = sorted(p['id'] for r in out for v in (r.get('versions') or [{'id': r['id']}]) for p in (v.get('parts') or [v]))
             self.assertEqual(seen, sorted(r['id'] for r in rows), g['key'])
             self.assertFalse([r for r in out if r.get('parts')], g['key'])
         self.assertEqual(got, EXPECTED)

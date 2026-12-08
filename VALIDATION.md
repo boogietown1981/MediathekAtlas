@@ -1,5 +1,37 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.305 – Apostroph-Schreibweisen (8. Dezember 2026)
+- Cloud: test_v06305, test_v06304, test_v06303, test_v06298, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06292 mit 0.6.305 an Kopie (Die Borger S1E3, SommerLacher S2E1 nicht mehr gesperrt, sonst gleich 0.6.304); probe_06302 (weiter 8 trennbar).
+
+## 0.6.304 – Teilnummern, Schreibweisen, Netzfehler (8. Dezember 2026)
+- Cloud: test_v06304 (Teil 1/2, &/und, Apostroph, Daheim in den Bergen, Wiederholung/Überspringen/Abbruch bei Netzfehlern), test_v06303, test_v06298, test_v06294, test_v06282, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06302_trennung_vorschau.py mit Checkout 0.6.304 an Kopie (Eisenbahn-Romantik ×2, Fertig lustig, Daheim in den Bergen nicht mehr „trennbar“, Bergdoktor S16E4 „unklar“); Sperre mit probe_06292 (Lauf sollte bei einzelnen Netzfehlern durchlaufen).
+
+## 0.6.303 – Titelgleichheit Sperre/Vorschau (8. Dezember 2026)
+- Cloud: test_v06303 (Paare aus BEFUND-06302, Jahres-Staffel, Pausengrund), test_v06298, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06302_trennung_vorschau.py Stand 2 mit Checkout 0.6.303 an Kopie (Stichprobe „trennbar“ auf Fehltrennungen prüfen); Sperre: probe_06296/probe_06292 mit 0.6.303 (keine neuen Fehlsperren, keine neuen Zusammenführungen verschiedener Folgen).
+
+## 0.6.302 – Sendernummer für alle Kennungen (8. Dezember 2026)
+- Cloud: test_v06298 SenderNumber (TVDB-Fall gegen 0.6.301 rot), test_v06279_fs, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06295_fs_auswahl.py mit Checkout 0.6.302 (Ertrag wie 0.6.298 außer Siebenstein; Zahl „Sendernummer weicht ab“); probe_06302_trennung_vorschau.py an Kopie (nur Vorschau für Björn).
+
+## 0.6.301 – Titelseite geteilte Fassung (8. Dezember 2026)
+- Cloud: test_v06300 (TitlePage gegen 0.6.300 rot), volle Suite, Node-Tests, Klicktests.
+- Mac: Titelseite „Ab in den Knast“ im Browser (Knopf „Diese Fassung (Teil 1 von 2)“, „3 Dateien in 2 Fassungen“, Abzeichen „⧉ 3 Dateien“); Abspielen nur mit Björns Ja.
+
+## 0.6.300 – Lokale Mehrfachkacheln (8. Dezember 2026)
+- Cloud: test_v06300 (gegen 0.6.299 rot), test_v06261/06273 (Mac-Muster D1), test_v06298 (Pause), volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06279_lokal_doppel.py Stand 2 mit Checkout 0.6.300 an Kopie M4: Ab in den Knast 1 Kachel/2 Fassungen, Mad Max ×3 je 1, Ewoks 1, die 17 Neuverfilmungen weiter getrennt; Titelseite Ab in den Knast „Diese Fassung (Teil 1 von 2)“ im Browser.
+
+## 0.6.299 – Netzfreigaben-Pause, Diagnose-Export (8. Dezember 2026)
+- Cloud: test_v06298 (AuthPause, Redaction, OldLogLines; gegen 0.6.298 rot), test_v06214/06239/06240, test_diagnostics/06260/06279_privacy, volle Suite, Node-Tests, Klicktests.
+- Mac: Diagnose-Export ansehen (by_provider lesbar, keine Dateinamen); Netzfreigabe-Pause nur mit Björns echtem NAS prüfbar – nicht ohne sein Ja.
+
+## 0.6.298 – Sperre gemischter Folgen in der Erkennung, fernsehserien.de-Auswahl (8. Dezember 2026)
+- Cloud: test_v06298 (Titelpaare, Sperre in save_metadata und store_outcome, gleiche Folge/Halter ohne Titel/manuell weiter zusammen, „&“, Auswahl „ohne Treffer“, Sendernummer bei IMDb; gegen 0.6.297 rot), volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): Erkennungslauf an frischer Kopie (--imdb) und Ereignisse catalog_episode_merge_blocked zählen/gegenlesen (blockt sie echte gleiche Folgen?); probe_06296_gemischte_werke.py Stand 3 mit Checkout 0.6.298 (Fehlalarme weg?); probe_06295_fs_auswahl.py ohne --mit-unresolved (neue Auswahl, Ertrag je Sendung, Grund „Sendernummer weicht ab“).
+
 ## 0.6.297 – Fassungszusatz nach Sendernummer (8. Dezember 2026)
 - Cloud: test_v06297 (leere Klammern, Strich-Zusatz, Halter gleich, Titeltreffer; gegen 0.6.296 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): wie 0.6.296 (probe_06292_position.py alle Anbieter + Gegenlesen gemischter Werke) – Tiere bis unters Dach/Pfefferkörner wieder wie 0.6.293, 0 neu gemischt.

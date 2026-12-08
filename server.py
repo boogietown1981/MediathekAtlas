@@ -1637,6 +1637,7 @@ def post_netshares_remove(self,path,d):
 
 @ROUTES.post('/api/lokal-scan')
 def post_lokal_scan(self,path,d):
+    netshares.resume()   # 0.6.299: von Hand – Anmelde-Pause der Netzfreigaben aufheben (0.6.300: auch ohne Archivordner)
     if not lokal.dirs(ROOT):return self.send({'error':'Noch kein Archivordner eingetragen'},400)
     return self.send({**lokal.state(ROOT),'started':lokal.start_sync(ROOT)})
 
