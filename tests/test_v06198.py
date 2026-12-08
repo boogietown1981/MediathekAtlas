@@ -200,7 +200,8 @@ class ReiheEpisodeNotFilm(unittest.TestCase):
         self.assertEqual(out[1]['reference_id'], 'tt500')
 
     def test_films_stay_films(self):
-        self.assertEqual(self.hit('Edgar Wallace: Der Zinker', 89), (None, 'folge_ist_film'))
+        # 0.6.322: „Edgar Wallace:“ fällt schon im Suchtitel weg – es entsteht gar kein Paar Reihe/Folge mehr (Ergebnis wie zuvor: kein Reihenfilm)
+        self.assertEqual(self.hit('Edgar Wallace: Der Zinker', 89), (None, None))
         self.assertIsNone(self.hit('Largo Winch: Die Burma Verschwörung – Spielfilm', 114)[0])
 
 

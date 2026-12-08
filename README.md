@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.321
+# MediathekAtlas · 0.6.322
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.322: mehr Filme erkannt, Archive.org von Hand zuordnen
+- Filme, deren Sendertitel eine Beschreibung trägt („… - Nach dem Roman von …“, „… - Tiefschwarze TV-Komödie mit …“, „Edgar Wallace: …“, „… - Dokumentarfilm von …,“), werden unter ihrem eigentlichen Titel gesucht. Offene Filme mit solchen Titeln sucht die App einmal neu.
+- Bewusst nicht übernommen: „Reihenname – Folgentitel“ als Filmsuche – die Probe am echten Bestand ergab dabei jeden dritten Treffer falsch.
+- Archive.org: Zuordnung eines Uploads von Hand korrigieren (Vorschau, dann Klick, zurücknehmbar); Trailer, TV-Spots und Ähnliches werden kein Werk mehr.
 
 ## Neu in 0.6.321: weniger Fehlzuordnungen, mehr erkannte Filme
 - Ein bekanntes Magazin eines Senders („nano“ bei 3sat) wird nicht mehr einer gleichnamigen fremden Spielserie zugeordnet. Bereits falsch zugeordnete Ausgaben werden erst nach einer Vorschau zurückgenommen.

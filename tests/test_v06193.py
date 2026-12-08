@@ -263,7 +263,8 @@ class ReiheMisses(unittest.TestCase):
         self.assertEqual(self.hit('Steve McQueen – Król luzu', 77, 'Kino – Mistrzowie kina'), (None, 'reihe_eine_folge'))
 
     def test_film_title_is_no_reihe(self):
-        self.assertEqual(self.hit('Edgar Wallace: Der Zinker', 89), (None, 'folge_ist_film'))
+        # 0.6.322: „Edgar Wallace:“ fällt schon im Suchtitel weg – es entsteht gar kein Paar Reihe/Folge mehr (Ergebnis wie zuvor: kein Reihenfilm)
+        self.assertEqual(self.hit('Edgar Wallace: Der Zinker', 89), (None, None))
         self.assertIsNone(self.hit('Largo Winch: Die Burma Verschwörung – Spielfilm', 114)[0])
         self.assertIsNone(self.hit('Homo Sapiens – Dokumentarfilm von Nikolaus Geyrhalter', 94)[0])
 

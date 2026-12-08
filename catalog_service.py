@@ -312,6 +312,21 @@ class Service:
             if not sqlite_busy(e):raise
             self.busy('query_noise');return 0
         if ids:diagnostics.event('catalog_query_noise_requeued',works=len(ids))
+        return len(ids)+self.requeue_query_noise_v06322()
+    def requeue_query_noise_v06322(self):
+        """0.6.322, einmal: offene Filme („prüfen“/„später erneut“), deren Suchtitel sich mit 0.6.321/0.6.322 ändert (Jahr hinter
+        Sprachvermerk, Fassungsvermerk, „nach dem Roman“, Gattung als Beschreibung, Rubrik vor Doppelpunkt), werden einmal neu
+        gesucht. Es wird nichts zugeordnet – die Suche entscheidet nach den üblichen Regeln."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'query_noise_v06322',False):return 0
+                ids=catalog.query_noise_works(c,metadata.query_noise_v06322)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'query_noise_v06322',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('query_noise');return 0
+        if ids:diagnostics.event('catalog_query_noise_requeued',works=len(ids),rules='v06322')
         return len(ids)
     def requeue_reihen(self):
         """0.6.177, once with the IMDb archive ready: films „Folge – Reihe“ in prüfen/erneut are searched again, now
