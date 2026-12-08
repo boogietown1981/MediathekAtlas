@@ -66,12 +66,13 @@ COARSE = {'dokuserien': 'Dokumentation', 'kinderserien': 'Kinder', 'krimiserien'
           'dramaserien': 'Drama', 'animationsserien': 'Animation', 'zeichentrickserien': 'Animation'}
 
 # Sender der Filmliste → Schreibweisen auf fernsehserien.de
+# 0.6.312 (Probe 06313, M4-Zwischenspeicher 2.097 Seiten: SF 1 7×, SF zwei 2×, SF DRS 1×): ältere Schweizer Sendernamen = SRF
 CHANNELS = {'ard': ('Das Erste', 'ARD'), 'das erste': ('Das Erste', 'ARD'), 'zdf': ('ZDF',), 'zdfinfo': ('ZDFinfo', 'ZDF'),
             'zdfneo': ('ZDFneo', 'ZDF'), '3sat': ('3sat',), 'arte.de': ('arte',), 'arte.fr': ('arte',), 'arte': ('arte',),
             'br': ('BR', 'BR Fernsehen'), 'swr': ('SWR',), 'sr': ('SR', 'SR Fernsehen'), 'ndr': ('NDR',), 'wdr': ('WDR',),
             'mdr': ('MDR',), 'hr': ('hr', 'hr-fernsehen'), 'rbb': ('rbb',), 'radio bremen tv': ('Radio Bremen',),
             'phoenix': ('phoenix',), 'kika': ('KiKA', 'Kinderkanal'), 'one': ('ONE', 'One'), 'tagesschau24': ('tagesschau24',),
-            'orf': ('ORF',), 'srf': ('SRF',), 'dw': ('DW', 'Deutsche Welle'), 'alpha': ('ARD alpha', 'BR alpha')}
+            'orf': ('ORF',), 'srf': ('SRF', 'SF 1', 'SF zwei', 'SF DRS'), 'dw': ('DW', 'Deutsche Welle'), 'alpha': ('ARD alpha', 'BR alpha')}
 
 
 def norm(text):
