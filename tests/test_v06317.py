@@ -47,7 +47,7 @@ class PartOneIsMovie(Base):
     def test_group_tag_with_underscore(self):
         self.assertEqual(lokal.strip_group_tag('[A-Flux]_Mamotte_Shugogetten_09'), 'Mamotte_Shugogetten_09')
         self.assertEqual(lokal.strip_group_tag('[Rec]'), '[Rec]')
-        self.assertEqual(lokal.DESCRIBE_VERSION, '6317')
+        self.assertGreaterEqual(int(lokal.DESCRIBE_VERSION), 6317)
 
 
 class TidyHints(Base):
@@ -150,7 +150,7 @@ class RetryFreshAddress(unittest.TestCase):
     def test_manual_retry_is_logged(self):
         server = (ROOT / 'server.py').read_text(encoding='utf-8')
         self.assertIn("diagnostics.event('download_retry_manual',job_id=job['id']", server)
-        self.assertIn('job_queue.refresh_source(job,current,catalog.links)', server)
+        self.assertIn('job_queue.retry_fresh(c,', server)      # 0.6.319: Auffrischen in derselben Transaktion (job_queue.retry_fresh)
 
 
 if __name__ == '__main__':

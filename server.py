@@ -720,7 +720,7 @@ def quota_summary():
     """0.6.318: Erkennungsquote in Kurzform für Status und Dashboard (aus der letzten Hintergrund-Zählung; leer davor)."""
     q=_RECOGNITION['quota'] or {};out={}
     t=(q.get('catalog') or {}).get('total') or {}
-    if t.get('assignable'):out['catalog']={'assignable':t['assignable'],'recognised':t.get('full',0),'partial':t.get('partial',0)}
+    if t.get('assignable'):out['catalog']={'assignable':t['assignable']-t.get('single',0),'recognised':t.get('full',0),'partial':t.get('partial',0),'single':t.get('single',0)}
     lk=q.get('lokal') or {}
     a=sum((lk.get(k) or {}).get('assignable',0) for k in ('movie','series'));r=sum((lk.get(k) or {}).get('recognised',0) for k in ('movie','series'))
     if a:out['lokal']={'assignable':a,'recognised':r}
@@ -3189,20 +3189,11 @@ def post_job_control(self,path,d):
 @ROUTES.post('/api/retry')
 def post_retry(self,path,d):
     # 0.5.43: same job again (one card), earlier failed twins disappear.
-    with db() as c:job=job_queue.retry(c,str(d.get('id','')))
     # 0.6.317: von Hand wiederholt (im Protokoll von den automatischen Wegen unterscheidbar); Mediathek-Aufträge bekommen
-    # dabei die heutigen Dateiadressen des Angebots, wenn sie sich seit dem Einreihen geändert haben
-    fresh=False
-    try:
-        offer_id=(job.get('source') or {}).get('_id')
-        if offer_id and not (job.get('source') or {}).get('_resolver'):
-            with db() as c:
-                current=catalog.source(c,offer_id)
-                if current and job_queue.refresh_source(job,current,catalog.links):
-                    c.execute('UPDATE jobs SET payload=? WHERE id=?',(json.dumps(job),job['id']));fresh=True
-    except Exception as e:diagnostics.error('download_retry_refresh_failed',e)
-    diagnostics.event('download_retry_manual',job_id=job['id'],origin=job.get('origin') or '',fresh_address=fresh)
-    return self.send({'ok':True})
+    # dabei die heutigen Dateiadressen des Angebots. 0.6.319: beides in einer Transaktion, ehrlicher Hinweis bei gleicher Adresse
+    with db() as c:job,fresh,hint=job_queue.retry_fresh(c,str(d.get('id','')),lambda offer_id:catalog.source(c,offer_id),catalog.links)
+    diagnostics.event('download_retry_manual',job_id=job['id'],origin=job.get('origin') or '',fresh_address=fresh,same_address_refused=bool(hint))
+    return self.send({'ok':True,'fresh_address':fresh,'hint':hint})
 
 @ROUTES.post('/api/watch-progress')
 def post_watch_progress(self,path,d):

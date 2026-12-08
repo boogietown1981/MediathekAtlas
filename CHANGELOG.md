@@ -1,3 +1,11 @@
+## 0.6.319 – BEFUND-06317 (Mac 8.12.) H1–H3, Quote nach Folgenliste; auf 0.6.318
+- H1 lokal.group_parts: Teile ohne Kennung mit ausdrücklicher Teilnummer zählen über den Dateinamen ohne Teilangabe (_part_key) im selben Ordner – auch ohne Jahr (Steamboy, Devil Man, Porco Rosso …). Geänderte Regel gegenüber 0.6.279 („ohne Jahr kein Schlüssel“); Test test_v06279_lokal angepasst.
+- H1b/H1c lokal.clean_part_title: Titel eines Films in Teilen ohne Gruppenkürzel und ohne Datenträger-Angabe (CD/Disc/Disk/DVD n) am Ende; „Teil 1“/„Part 2“ bleibt (kann zum Titel gehören), außer der Titel stammt aus der NFO eines anderen Teils. DESCRIBE_VERSION 6319 (NFO einmal neu lesen).
+- H2 lokal_tidy: „Dateiname passt nicht sicher zur NFO-Kennung“ prüft zusätzlich den Dateistamm (Ordner englisch, Datei deutsch).
+- H3 job_queue.retry_fresh: Wiederholen und Adress-Auffrischung in einer Transaktion; Hinweis, wenn der Auftrag an HTTP 403 scheiterte und die Adresse dieselbe ist (/api/retry → hint, Ereignis same_address_refused).
+- Quote (Analyse MediathekViewWeb 8.12., E1): catalog.assignable_quota weist „single“ aus – Serie erkannt, Folgensuche ruht mit sendung_only (keine Folgenliste in den Datenbanken); nicht im Nenner der Quote, nicht in der Arbeitsliste „Folge offen“.
+- Tests: tests/test_v06319.py.
+
 ## 0.6.318 – Björn 8.12. 21:46 („99,9 % Erkennungsrate für bekannte Dateien“); auf 0.6.317
 - catalog.assignable_quota: Quote nur für zuordenbare Mediathek-Titel mit aktivem Angebot (Erzählgenre laut categories, oder Film ohne Sachgenre); gesamt, je Medienart, je Sender; nicht gezählt werden Titel nur mit Sachgenre und Serienfolgen ohne Genre (als Zahl ausgewiesen). Film mit „Werk erkannt“ = erkannt, Serienfolge mit „Werk erkannt“ = „Serie erkannt, Folge offen“ (zählt nicht). Arbeitsliste: Serien mit den meisten offenen Folgen, Serien mit offenen Folgennummern, offene Filme (je 30). 8 s bei 686.000 Werken, läuft mit der Senderstatistik im Hintergrund, Ergebnis in recognition_last.
 - lokal_enrichment.quota: lokale Filme/Serien/Folgen – zuordenbar = nicht „Nicht zugeordnet“, erkannt = genau eine sichere Kennung, Bericht passt zur heutigen Zeile; nur Zahlen.

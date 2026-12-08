@@ -63,6 +63,29 @@ def refresh_source(job, current, links=None):
     return changed
 
 
+SAME_ADDRESS_HINT = ('Die Mediathek nennt für dieses Angebot weiter dieselbe Dateiadresse. Lehnt der Sender sie erneut ab '
+                     '(HTTP 403), ist das Video dort zurzeit nicht abrufbar – ein weiterer Versuch hilft dann erst später.')
+
+
+def retry_fresh(c, job_id, current_of, links=None):
+    """0.6.319 (BEFUND-06317 H3): Wiederholen und Auffrischen der Dateiadressen in EINER Transaktion – kein Arbeiter kann
+    dazwischen mit der alten Adresse starten. ``current_of(offer id)`` liefert den heutigen Angebotseintrag. Returns
+    (job, fresh, hint): hint nur, wenn der Auftrag zuletzt an HTTP 403 scheiterte und die Adresse dieselbe geblieben ist."""
+    row = c.execute("SELECT payload FROM jobs WHERE id=? AND state IN " + _FAILED, (job_id,)).fetchone()
+    before = json.loads(row[0]) if row else {}
+    refused = '403' in str(before.get('error') or '')
+    job = retry(c, job_id)
+    fresh = False
+    source = job.get('source') if isinstance(job.get('source'), dict) else {}
+    plain = bool(source.get('_id')) and not source.get('_resolver')
+    if plain:
+        current = current_of(source['_id'])
+        if current and refresh_source(job, current, links):
+            c.execute('UPDATE jobs SET payload=? WHERE id=?', (json.dumps(job), job['id']))
+            fresh = True
+    return job, fresh, (SAME_ADDRESS_HINT if plain and refused and not fresh else '')
+
+
 def retry(c, job_id):
     row = c.execute("SELECT payload FROM jobs WHERE id=? AND state IN " + _FAILED, (job_id,)).fetchone()
     if not row:

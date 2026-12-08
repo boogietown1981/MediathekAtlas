@@ -106,7 +106,7 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
                  ('nfo_note', "TEXT NOT NULL DEFAULT ''"), ('nfo_people', "TEXT NOT NULL DEFAULT ''"))   # 0.6.212: NFO eines anderen Films
 _MIGRATED = set()
 _MIGRATE_LOCK = threading.Lock()
-DESCRIBE_VERSION = '6317'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
+DESCRIBE_VERSION = '6319'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
                                    # 0.6.212 NFO eines anderen Films; 0.6.250 Bewertungen und Filmreihe; 0.6.315 Teil 2 ff. wie Teil 1, Gruppenkürzel;
                                    # 0.6.317 Teil 1 mit Folgen-NFO ohne Staffel/Folge neben Film-Teilen = Film)
 MULTI_FILE_COLLECTION = 'mehrfach'    # 0.6.199: Auswahl „Mehrere Dateien“ (nur Lokales Archiv)
@@ -349,6 +349,27 @@ def _part_key(stem):
     number = int(value) if value.isdigit() else ord(value) - 96
     base = re.sub(r'[\W_]+', ' ', unicodedata.normalize('NFC', strip_group_tag(stem[:m.start()] + ' ' + stem[m.end():]))).strip().casefold()
     return (base, number, m.group(1).lower()) if base and number else None
+
+
+_DISC_WORDS = ('cd', 'disc', 'disk', 'dvd')
+
+
+def clean_part_title(title, any_word=False):
+    """0.6.319 (BEFUND-06317 H1b/H1c: Teil 1 hieß „Terry.Pratchett's.Hogfather.CD2“, „[a4e]Chinese Ghost Story“): Titel eines
+    Films in mehreren Dateien ohne Gruppenkürzel und ohne Teilangabe am Ende; Punkte/Unterstriche statt Leerzeichen werden
+    Leerzeichen. Bleibt nichts übrig, gilt der Titel unverändert."""
+    text = strip_group_tag(str(title or '')).strip()
+    last = None
+    for last in SIBLING_PART.finditer(text):
+        pass
+    # „Teil 1“/„Part 2“ kann zum Filmtitel gehören (Heiligtümer des Todes – Teil 1): nur Datenträger-Angaben entfallen,
+    # außer der Titel stammt aus der NFO eines anderen Teils (any_word)
+    if last and not text[last.end():].strip(' ._-[]()') and (any_word or last.group(1).lower() in _DISC_WORDS):
+        text = text[:last.start()]
+    if ' ' not in text.strip():
+        text = re.sub(r'[._]+', ' ', text)
+    text = text.strip(' ._-')
+    return text or str(title or '')
 
 
 def first_part_sibling(path):
@@ -734,6 +755,7 @@ def describe(path, single_in_folder=True, siblings=True):
             # ein Film in mehreren Dateien: Titel, Jahr und Kennungen wie beim anderen Teil (group_parts fasst sie zusammen),
             # die gemessene Laufzeit bleibt die dieser Datei; die NFO-Datei wird nicht angefasst
             nfo = {**twin, 'seconds': nfo.get('seconds'), 'runtime': nfo.get('runtime', 0)}
+            nfo['title'] = clean_part_title(nfo.get('title'), any_word=True)
     if guess['kind'] == 'movie' and nfo.get('tag') not in ('movie', 'episodedetails') and _show_nfo(path):
         guess = loose_episode(path)          # 0.6.193: Ordner mit tvshow.nfo enthält Folgen
     # 0.6.182 (Mac-Probe 29.11.: 19 Dateien „Die Schurken von nebenan - S01E01 …“ mit <movie>-NFO und Serien-TMDB-Kennung
@@ -760,7 +782,10 @@ def describe(path, single_in_folder=True, siblings=True):
         return {'kind': 'movie', 'title': guess['title'] or Path(path).stem, 'year': guess.get('year'), 'imdb_id': '',
                 'tmdb_id': '', 'genres': [], 'summary': '', 'poster': '', 'local_poster': '', 'duration': nfo.get('seconds') or None,
                 'age': None, 'nfo': False, 'nfo_note': 'NFO-Datei beschreibt einen anderen Film: %s – Angaben aus dem Dateinamen' % other[:160]}
-    return {'kind': 'movie', 'title': nfo.get('title') or guess['title'] or Path(path).stem,
+    movie_title = nfo.get('title') or guess['title'] or Path(path).stem
+    if _part_key(Path(path).stem):
+        movie_title = clean_part_title(movie_title)       # 0.6.319: alle Teile tragen denselben Titel ohne „CD2“/Kürzel
+    return {'kind': 'movie', 'title': movie_title,
             'year': nfo.get('year') or guess.get('year'), 'imdb_id': nfo.get('imdb_id', ''), 'tmdb_id': nfo.get('tmdb_id', ''),
             'genres': nfo.get('genres') or [], 'summary': nfo.get('plot') or nfo.get('outline', ''),
             'poster': nfo.get('poster', ''), 'local_poster': local_poster(path, single_in_folder),
@@ -1806,8 +1831,15 @@ def group_parts(rows, all_rows=None):
             # zwei Kacheln): ohne Kennung nur mit ausdrücklicher Teilnummer (CD1/CD2, part1/part2) bei gleichem Titel und
             # gleichem Jahr im selben Ordner; Teilnamen aus Wörtern brauchen weiter eine Kennung
             nk = _name_key(r)
-            if nk and str(f.get('part') or '').isdigit():
-                groups.setdefault(('name:%s|%d' % nk, f['dir']), []).append(r)
+            if str(f.get('part') or '').isdigit():
+                # 0.6.319 (BEFUND-06317 H1: Steamboy, Devil Man, Porco Rosso … ohne Kennung und ohne Jahr blieben zwei Kacheln;
+                # Teil 2 trägt oft noch „… CD2“ im NFO-Titel): zuerst zählt der Dateiname ohne Teilangabe – gleicher Namensstamm
+                # im selben Ordner mit ausdrücklicher Teilnummer –, sonst wie bisher gleicher Titel und gleiches Jahr
+                pk = _part_key(os.path.splitext(str(f.get('file') or ''))[0])
+                if pk:
+                    groups.setdefault(('name:stem:' + pk[0], f['dir']), []).append(r)
+                elif nk:
+                    groups.setdefault(('name:%s|%d' % nk, f['dir']), []).append(r)
             continue
         year = _ref_year(r)
         if f.get('name_year') and year and abs(f['name_year'] - year) > 1:

@@ -53,9 +53,9 @@ class CatalogQuota(unittest.TestCase):
 
     def test_totals_and_rules(self):
         q = self.q
-        self.assertEqual(q['kinds']['movie'], {'assignable': 3, 'full': 2, 'partial': 0, 'review': 1, 'open': 0})
-        self.assertEqual(q['kinds']['series'], {'assignable': 5, 'full': 1, 'partial': 1, 'review': 0, 'open': 3})
-        self.assertEqual(q['total'], {'assignable': 8, 'full': 3, 'partial': 1, 'review': 1, 'open': 3})
+        self.assertEqual(q['kinds']['movie'], {'assignable': 3, 'full': 2, 'partial': 0, 'single': 0, 'review': 1, 'open': 0})
+        self.assertEqual(q['kinds']['series'], {'assignable': 5, 'full': 1, 'partial': 1, 'single': 0, 'review': 0, 'open': 3})
+        self.assertEqual(q['total'], {'assignable': 8, 'full': 3, 'partial': 1, 'single': 0, 'review': 1, 'open': 3})
         self.assertEqual(q['excluded'], {'nonfiction': 2, 'series_without_genre': 1})
         self.assertIn('Nachrichten', q['rules'])
         self.assertIn('Folge offen', q['rules'])

@@ -214,7 +214,11 @@ def _proposal(root, row, report, folders, cache, others, minutes=None):
         # einen anderen Film meinen; ebenso, wenn die Datei deutlich anders lang ist als der Film der Kennung
         words = set(lokal._norm_words(guess.get('title'))) - lokal._STOP
         known = [set(lokal._norm_words(t)) - lokal._STOP for t in (row.get('title'), ref_title)]
-        if words and not any(words <= k for k in known if k):
+        # 0.6.319 (BEFUND-06317 H2: „Angels & Demons (2009)/Illuminati.mp4“ – ohne Jahr im Dateinamen nimmt parse_name den
+        # englischen Ordnertitel): passt der Dateistamm selbst zum gezeigten oder zum Titel der Kennung, wird nicht übergangen
+        stem_words = set(lokal._norm_words(lokal.strip_group_tag(p.stem))) - lokal._STOP
+        stem_fits = bool(stem_words) and any(stem_words <= k for k in known if k)
+        if words and not stem_fits and not any(words <= k for k in known if k):
             return {**base, 'skip': 'Dateiname passt nicht sicher zur NFO-Kennung'}
         want = minutes.get(ids.get('imdb') or '', 0) if minutes else 0
         have = (row.get('duration') or 0) / 60.0

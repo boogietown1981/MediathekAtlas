@@ -1,6 +1,12 @@
-# MediathekAtlas · 0.6.318
+# MediathekAtlas · 0.6.319
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.319: Film-Teile, Namens-Vorschau, ehrlicher Wiederholen-Hinweis
+- Filme in mehreren Dateien ohne Kennung (CD1/CD2 …) erscheinen als eine Kachel; der Titel trägt kein „CD2“ und kein Gruppenkürzel mehr.
+- „Namen, Ordner und NFO“: eine deutsch benannte Datei in einem englisch benannten Ordner wird nicht mehr übergangen.
+- „Erneut versuchen“: nennt die Mediathek weiter dieselbe Adresse und lehnte der Sender sie ab (403), sagt die App das.
+- Erkennungsquote: Einzelbeiträge einer erkannten Sendung ohne Folgenliste stehen getrennt und zählen nicht in den Nenner.
 
 ## Neu in 0.6.318: Erkennungsquote nur für zuordenbare Titel
 Unter Verwaltung → „Zuordnung“ steht jetzt die Erkennungsquote für das, was sich überhaupt zuordnen lässt: lokale Filme, Serien und Folgen sowie Filme und Serienfolgen der Mediatheken mit Erzählgenre – ohne Nachrichten, Magazine, Dokumentationen, Clips und Livestreams. Die Regeln stehen wörtlich dabei. Dazu die Quote je Sender und eine Arbeitsliste: Serien mit den meisten offenen Folgen, Serien, bei denen nur Staffel und Folge fehlen, und offene Filme. Die Kurzform steht im Status („Erkennungsquote (zuordenbare Titel): lokal … · Mediatheken …“) und in der Diagnose.
