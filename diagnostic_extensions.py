@@ -189,8 +189,7 @@ def work_and_portals(root):
             video['findings_count']=int(db.execute('SELECT COUNT(*) FROM video_role_audit').fetchone()[0])
             video['by_role']={str(r[0]):int(r[1]) for r in db.execute('SELECT video_role,COUNT(*) FROM video_role_audit GROUP BY video_role')}
         portals={'available':'portal_items' in tables,
-                 'archive_companion_mode':'external_read_only',
-                 'archive_companion_network_check':'not_performed_during_diagnostics'}
+                 'archive_mode':'integrated'}
         if 'portal_items' in tables:
             portals['by_source']={str(r[0]):int(r[1]) for r in db.execute('SELECT source,COUNT(*) FROM portal_items GROUP BY source')}
         if 'portal_scopes' in tables:

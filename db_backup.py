@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from vendor.archive_portals import backup_manager
+from archive_core import backup_manager
 
 DB_NAME='catalog.db'
 AUTO_INTERVAL=7*86400

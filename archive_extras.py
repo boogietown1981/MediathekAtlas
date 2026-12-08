@@ -21,8 +21,8 @@ import re
 import urllib.parse
 from pathlib import PurePosixPath
 
-from vendor.archive_portals import bluray_playlist, catalog_enrichment, catalog_taxonomy
-from vendor.archive_portals import unified_inventory as inventory
+from archive_core import bluray_playlist, catalog_enrichment, catalog_taxonomy
+from archive_core import unified_inventory as inventory
 
 CATEGORIES = ('audio', 'documents', 'software')
 LABELS = {'audio': 'Audio', 'documents': 'Dokumente', 'software': 'Programme'}

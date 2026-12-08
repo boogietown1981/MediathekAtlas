@@ -2243,7 +2243,7 @@ Datenordner macOS: `~/Library/Application Support/MediathekAtlas`, sonst `~/.med
 
 Tests: `python3 -m unittest discover -s tests -v`. Details der tatsächlich durchgeführten Prüfung stehen in `VALIDATION.md`.
 
-ArchiveMedia-Basis: fünf unveränderte Module aus `ArchiveMedia_v0.10.12_Source.zip` samt MIT-Lizenz unter `vendor/archivemedia`. Herkunft und Hashes: `PROVENANCE.json`. Der Archive.org-Crawler wird nicht gestartet.
+ArchiveMedia-Basis: die 18 aus ArchiveMedia v0.10.53 übernommenen Module liegen seit 8.12.2026 als MediathekAtlas-eigenes Paket `archive_core/` (MIT-Lizenz `archive_core/LICENSE-ArchiveMedia.txt`); eine installierte ArchiveMedia-Anwendung wird nicht gebraucht. Herkunft und Hashes: `PROVENANCE.json`. Der Archive.org-Crawler wird nicht gestartet.
 
 Das Paket enthält den vollständigen Quellcode und ein Git-Bundle. Ein GitHub-Remote wurde nicht angelegt; der verfügbare Connector bot keine Repository-Erstellung. Der vorbereitete Projektname bleibt MediathekAtlas.
 

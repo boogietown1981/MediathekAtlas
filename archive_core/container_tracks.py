@@ -48,7 +48,7 @@ def _mp4_language(payload):
     if any(not 1<=x<=26 for x in chars):return None
     lang=''.join(chr(96+x) for x in chars)
     # ISO-639-2 language in mdhd. Canonicalise through app's existing table.
-    from linguistics import normalize_language
+    from archive_core.linguistics import normalize_language
     result=normalize_language(lang)
     return result if result not in ('und','unk','mul','zxx') else None
 
@@ -169,7 +169,7 @@ def mkv_tracks(data:bytes):
     if segment is None:return []
     entries=_element(segment,0x1654AE6B)
     if entries is None:return []
-    from linguistics import normalize_language
+    from archive_core.linguistics import normalize_language
     tracks=[]
     for kind,entry in _elements(entries):
         if kind!=0xAE:continue

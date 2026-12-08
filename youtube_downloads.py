@@ -1022,7 +1022,7 @@ def music_metadata(row, album=None):
 
 def music_target(download_dir, row, album=None):
     import core
-    from package_media import clean_path_part
+    from archive_core.package_media import clean_path_part
     # 0.6.44: tidy names (core.tidy_name); an existing playlist folder keeps its old name.
     label = (album or {}).get('title') or row.get('category') or 'Einzelne Videos'
     folder = clean_path_part(label) or 'YouTube'

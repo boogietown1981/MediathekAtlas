@@ -456,7 +456,7 @@ def screen(facts, minimum):
     if facts['duration'] < minimum:
         return 'zu kurz'
     try:
-        from vendor.archive_portals import video_triage
+        from archive_core import video_triage
         category, _ = video_triage.classify(facts['title'])
     except ImportError:   # bundle without the ArchiveMedia modules: own vocabulary only
         category = 'main'

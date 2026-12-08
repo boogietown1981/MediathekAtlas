@@ -15,7 +15,7 @@ PACKAGING=ROOT/'packaging'
 NAME='MediathekAtlas';PORT=8730;SPK_BUILD='0001'
 # Everything the server needs at runtime; build helpers stay out of packages.
 BUILD_ONLY={'build_icons.py','build_macos.py','build_nas.py','build_desktop.py'}
-APP_DIRS=('web','vendor','assets')
+APP_DIRS=('web','vendor','archive_core','assets')
 
 def app_files():
     return sorted(p.name for p in ROOT.glob('*.py') if p.name not in BUILD_ONLY)+['LICENSE']

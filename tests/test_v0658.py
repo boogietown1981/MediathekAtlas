@@ -186,7 +186,7 @@ class WikidataMediaOnly(unittest.TestCase):
                  'evidence_type': 'unknown_type', 'similarity': 1.0, 'confidence': 'possible', 'reason': ''}
         entity = {'entities': {'Q45402': claim('Q5')}}
         with patch('core.wikidata_lookup', return_value=dict(found)), \
-                patch('external_metadata.fetch_json', return_value=entity), patch('diagnostics.event') as log:
+                patch('archive_core.external_metadata.fetch_json', return_value=entity), patch('diagnostics.event') as log:
             self.assertIsNone(metadata.wikidata('Rainhard Fendrich', 'movie', None))
         self.assertEqual(log.call_args.args[0], 'wikidata_not_media')
         with patch('core.wikidata_lookup', side_effect=AssertionError('cached')):
@@ -197,7 +197,7 @@ class WikidataMediaOnly(unittest.TestCase):
         found = {'candidate_id': 'Q1', 'candidate_title': 'Tatort: Colonius', 'candidate_year': 2025,
                  'evidence_type': 'correct_type', 'similarity': 1.0, 'confidence': 'high', 'reason': ''}
         with patch('core.wikidata_lookup', return_value=dict(found)), \
-                patch('external_metadata.fetch_json', return_value={'entities': {'Q1': claim('Q11424')}}):
+                patch('archive_core.external_metadata.fetch_json', return_value={'entities': {'Q1': claim('Q11424')}}):
             self.assertEqual(metadata.wikidata('Tatort: Colonius', 'movie', 2025)['candidate_id'], 'Q1')
 
 

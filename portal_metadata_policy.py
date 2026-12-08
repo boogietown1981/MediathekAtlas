@@ -5,7 +5,7 @@ downloaded video. ArchiveMedia's canonical assessment is used for Archive.org.
 Netzkino's link metadata never supplies independent content verification.
 MediathekView broadcaster evidence is treated as a different source domain.
 """
-from vendor.archive_portals import reference_pipeline,work_validation
+from archive_core import reference_pipeline,work_validation
 
 PRIORITY=reference_pipeline.PRIORITY
 PROVENANCE={
@@ -127,7 +127,7 @@ def assess_archive(upload,external_references=()):
 
 def filename_rules():
     """Stable policy: all platforms use the existing ArchiveMedia canonical target."""
-    return {"engine":"vendor.archivemedia.package_media.canonical_target",
+    return {"engine":"archive_core.package_media.canonical_target",
             "movie":"Filme",
             "series":"Serien",
             "uses_technical_audio_proof":True,

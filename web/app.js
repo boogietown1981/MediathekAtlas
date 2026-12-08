@@ -1129,25 +1129,6 @@ function showArchiveManifest(host,manifest,probes={},itemId=''){
   host.append(el('small','FFprobe/Containerindex bestätigen nur deklarierte Ton- und Untertitelspuren, nicht die tatsächlich gesprochene Sprache oder die Vollständigkeit des Films.','portal-rights'));
 }
 
-async function loadArchiveCompanion(){
-  const status=$('archive-companion-status'),open=$('archive-full-open');
-  if(!status||!open)return;
-  open.hidden=true;
-  status.textContent='Verbindung zu ArchiveMedia auf diesem Rechner wird geprüft …';
-  try{
-    const data=await api('archive-companion');
-    if(!data.connected){
-      status.textContent='ArchiveMedia läuft nicht auf 127.0.0.1:8789. Starte die eigenständige Anwendung, um ihre vollständigen Scan-, Erkennungs- und Downloadfunktionen zu nutzen.';
-    }else{
-      status.textContent='ArchiveMedia '+data.version+
-         ' · '+(data.ready?'Bereit':data.phase||'Initialisierung läuft')+
-         (data.compatible?' · eigenständiger Vollmodus':' · Aktualisierung empfohlen');
-      if(data.compatible&&data.ui_url==='http://127.0.0.1:8789/'){
-        open.hidden=false;open.href=data.ui_url;
-      }
-    }
-  }catch(e){status.textContent='ArchiveMedia-Status derzeit nicht verfügbar: '+e.message;}
-}
 function portalView(name){
   $('portals').dataset.platform=name;
   for(const b of document.querySelectorAll('.platform-tab'))
@@ -1155,7 +1136,6 @@ function portalView(name){
   $('portal-source').value=name==='archive'?'internet_archive':name==='netzkino'?'netzkino':'';
   $('portal-language').value=name==='archive'?'de':'all';
   portalOffset=0;loadPortals();
-  if(name==='archive')loadArchiveCompanion();
   if(name==='mediatheken'){catalogKey='';loadCatalog().catch(()=>{});loadTree().catch(()=>{});}
   if(name==='netzkino')window.MediathekAtlasNetzkino?.refresh?.();
   if(name==='pluto')window.MediathekAtlasPluto?.refresh?.();

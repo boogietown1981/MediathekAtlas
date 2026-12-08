@@ -1,38 +1,110 @@
 [
   {
-    "path": "vendor/archivemedia/catalog_identity.py",
+    "path": "archive_core/anime_match.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/anime_match.py",
+    "upstream_sha256": "3185734bfa8978486467975746f9f69fbbbe804efadd89ee462f2f1ecbf09836",
+    "note": "Importe auf archive_core.* umgestellt (MediathekAtlas-eigener Code seit 8.12.2026)"
+  },
+  {
+    "path": "archive_core/backup_manager.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/backup_manager.py",
+    "upstream_sha256": "707af4a890eea718a9bc01f24e27ab370bc399e17496fa3272ad36b0eec11e7b",
+    "sha256": "707af4a890eea718a9bc01f24e27ab370bc399e17496fa3272ad36b0eec11e7b"
+  },
+  {
+    "path": "archive_core/bluray_playlist.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/bluray_playlist.py",
+    "upstream_sha256": "8e7877faf87e37c0fe354b5575af40550e6802a2a1f278f028f043dda7c488c1",
+    "sha256": "8e7877faf87e37c0fe354b5575af40550e6802a2a1f278f028f043dda7c488c1"
+  },
+  {
+    "path": "archive_core/catalog_enrichment.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/catalog_enrichment.py",
+    "upstream_sha256": "78cf788a1c391b17ef1ff1bb25216e2543b6d4e25d2c7a37482220c7c13261c1",
+    "sha256": "78cf788a1c391b17ef1ff1bb25216e2543b6d4e25d2c7a37482220c7c13261c1"
+  },
+  {
+    "path": "archive_core/catalog_identity.py",
     "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/catalog_identity.py",
+    "upstream_sha256": "cdb4a1dbb5b762af4cbdd55a8e5f445bfcd2b28cabf714a734f5203b61c88294",
     "sha256": "cdb4a1dbb5b762af4cbdd55a8e5f445bfcd2b28cabf714a734f5203b61c88294"
   },
   {
-    "path": "vendor/archivemedia/external_metadata.py",
+    "path": "archive_core/catalog_repair.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/catalog_repair.py",
+    "upstream_sha256": "05eb767a791753c61bf162af55a0ed9fd6d5a746ffcec69cce0e235ff9dc70aa",
+    "sha256": "05eb767a791753c61bf162af55a0ed9fd6d5a746ffcec69cce0e235ff9dc70aa"
+  },
+  {
+    "path": "archive_core/catalog_taxonomy.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/catalog_taxonomy.py",
+    "upstream_sha256": "ef663cf90357d1c49e126d12c6739c0953d2be1477f9a2c8350b96785e987855",
+    "sha256": "ef663cf90357d1c49e126d12c6739c0953d2be1477f9a2c8350b96785e987855"
+  },
+  {
+    "path": "archive_core/container_tracks.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/container_tracks.py",
+    "upstream_sha256": "15a65e53eda356991ecfa79e5ca8aa92f2810a966e47cbe829ffa3dde72c0028",
+    "note": "Importe auf archive_core.* umgestellt (MediathekAtlas-eigener Code seit 8.12.2026)"
+  },
+  {
+    "path": "archive_core/external_metadata.py",
     "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/external_metadata.py",
+    "upstream_sha256": "a9ee25c45fa022930f0ab90a338a5a3cc5595ebf9bbb75d2929ef8f1cd1420d8",
     "sha256": "a9ee25c45fa022930f0ab90a338a5a3cc5595ebf9bbb75d2929ef8f1cd1420d8"
   },
   {
-    "path": "vendor/archivemedia/linguistics.py",
-    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/linguistics.py",
-    "sha256": "471488f9dd0a27ff4357362ba30f0823916e6946130414b1ef415845c0a66268"
-  },
-  {
-    "path": "vendor/archivemedia/media_probe.py",
-    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/media_probe.py",
-    "sha256": "648c43134e70da43b64b79bdbb934a6c123c5924b0b344b4c639020412ad4c67",
-    "note": "Importpfade auf vendor.* angepasst (wie vendor/archive_portals/media_probe.py)"
-  },
-  {
-    "path": "vendor/archivemedia/package_media.py",
-    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/package_media.py",
-    "sha256": "9d4deae3a0507212a42c4d557471210ad6fbe85bf272aa2b61694f309fe6266e"
-  },
-  {
-    "path": "vendor/archive_portals/fanart_client.py",
+    "path": "archive_core/fanart_client.py",
     "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/fanart_client.py",
+    "upstream_sha256": "c60fa0bb17c95763809cda4bc89fcadd4210305da6bcf420e0a818fc8fb133c9",
     "sha256": "c60fa0bb17c95763809cda4bc89fcadd4210305da6bcf420e0a818fc8fb133c9"
   },
   {
-    "path": "vendor/archive_portals/backup_manager.py",
-    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/backup_manager.py",
-    "sha256": "707af4a890eea718a9bc01f24e27ab370bc399e17496fa3272ad36b0eec11e7b"
+    "path": "archive_core/item_language_hints.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/item_language_hints.py",
+    "upstream_sha256": "a8515638824b1aab7634afad1b99b8ef7b6b108791e254f6ccf0c8cc6f4eef97",
+    "note": "Importe auf archive_core.* umgestellt (MediathekAtlas-eigener Code seit 8.12.2026)"
+  },
+  {
+    "path": "archive_core/linguistics.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/linguistics.py",
+    "upstream_sha256": "471488f9dd0a27ff4357362ba30f0823916e6946130414b1ef415845c0a66268",
+    "sha256": "471488f9dd0a27ff4357362ba30f0823916e6946130414b1ef415845c0a66268"
+  },
+  {
+    "path": "archive_core/media_probe.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/media_probe.py",
+    "upstream_sha256": "3f42af9ab18d4a4f1a2b839c3986f78448305437b6d2cf4aea0a5fe9af1f79c0",
+    "note": "Importe auf archive_core.* umgestellt (MediathekAtlas-eigener Code seit 8.12.2026)"
+  },
+  {
+    "path": "archive_core/package_media.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/package_media.py",
+    "upstream_sha256": "9d4deae3a0507212a42c4d557471210ad6fbe85bf272aa2b61694f309fe6266e",
+    "sha256": "9d4deae3a0507212a42c4d557471210ad6fbe85bf272aa2b61694f309fe6266e"
+  },
+  {
+    "path": "archive_core/reference_pipeline.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/reference_pipeline.py",
+    "upstream_sha256": "55f055371a199f3204861513c5c54140e98a46c01b2db5bc74cc36f5bcc8e39f",
+    "sha256": "55f055371a199f3204861513c5c54140e98a46c01b2db5bc74cc36f5bcc8e39f"
+  },
+  {
+    "path": "archive_core/unified_inventory.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/unified_inventory.py",
+    "upstream_sha256": "d64e30f7147d025147880054315f577755edae9ae3f257a00b8671f6a243ead7",
+    "note": "Importe auf archive_core.* umgestellt (MediathekAtlas-eigener Code seit 8.12.2026)"
+  },
+  {
+    "path": "archive_core/video_triage.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/video_triage.py",
+    "upstream_sha256": "b0cf18776c71c3753fa72d5e7685524765a2f2c5ae3b08780a7815c0fb90ecee",
+    "sha256": "b0cf18776c71c3753fa72d5e7685524765a2f2c5ae3b08780a7815c0fb90ecee"
+  },
+  {
+    "path": "archive_core/work_validation.py",
+    "source": "ArchiveMedia v0.10.53 (github boogietown1981/ArchiveMedia@e1503fb)/app/work_validation.py",
+    "upstream_sha256": "6d23d2e934e1b86d96b317abb6b953dd8f5150717c71c2b8bf49756d1b35ea86",
+    "sha256": "6d23d2e934e1b86d96b317abb6b953dd8f5150717c71c2b8bf49756d1b35ea86"
   }
 ]

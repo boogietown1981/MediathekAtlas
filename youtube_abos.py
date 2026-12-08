@@ -501,7 +501,7 @@ def _job_states(c, job_ids):
 
 def build_job(root, download_dir, abo, video, now=None):
     import core, youtube_downloads
-    from package_media import clean_path_part
+    from archive_core.package_media import clean_path_part
     now = time.time() if now is None else float(now)
     channel = abo.get('label') or abo.get('title') or 'YouTube'
     title = video.get('title') or video['video']
