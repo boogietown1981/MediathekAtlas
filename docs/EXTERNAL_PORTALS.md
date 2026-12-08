@@ -24,19 +24,15 @@ Regressionstests unter Linux, macOS und NAS.
   Die Ausgabe verwendet die bisherige gemeinsame Funktion
   `vendor.archivemedia.package_media.canonical_target`.
 
-## ArchiveMedia: voller Funktionsumfang
+## ArchiveMedia: in MediathekAtlas integriert
 
-Das vollständige ArchiveMedia **0.10.53** mit Clean Scan, Uploader-Priorität,
-Sammlungsfenstern, AniList, TVmaze, IMDb-Offline-Referenzen, technischen
-Probe-Warteschlangen, Wiederaufnahme, Clip-Filtern, Backups, Export und
-separaten Downloadregeln wird **nicht entfernt oder durch einen
-Teilnachbau ersetzt**.
-
-Wenn die bestehende ArchiveMedia-Anwendung lokal auf Port 8789 läuft,
-zeigt MediathekAtlas ihren Read-only-Health-Status an und öffnet die
-Originaloberfläche. Der Adapter sendet keinerlei Konfigurationsänderung
-an ArchiveMedia und startet dort keine Scans oder Downloads. So können
-beide Programme gleichzeitig ohne Datenbankmigration arbeiten.
+Seit 8.12.2026 braucht MediathekAtlas keine installierte ArchiveMedia-Anwendung mehr. Die Archive.org-Regeln
+(Werkidentität, Fassungen, Containerspuren, Blu-ray-Playlists, Video-Einordnung, Fanart.tv, Sicherungen) liegen im
+eigenen Paket `archive_core/` (aus ArchiveMedia v0.10.53, MIT, Herkunft in `PROVENANCE.json`). Clean Scan und
+Wiederaufnahme (`archive_scan_recovery`), Folgenauswahl (`archive_selection`), Uploader-Vormerkung
+(`archive_uploaders`), Listen-Austausch (`archive_transfer`), Werkerkennung mit Jahresreparatur und AniList
+(`archive_recognition`) und Downloads (`archive_downloads`) sind nachgebaut. Noch offene Punkte und bewusst
+ausgelassene Teile: `berichte/bestandsaufnahme-archivemedia-2026-12-08.md` (Projektablage).
 
 Der im MediathekAtlas-Reiter integrierte Archive-Light-Scanner ist bewusst
 begrenzter: explizite Archive-Item-URLs, konkrete Collection-IDs und
@@ -83,7 +79,6 @@ automatisch historische Uploader-Nachverfolgung oder Clean-Scan-Fenster.
 - `POST /api/portal-archive-inspect`: gezielte Dateiübersicht
 - `POST /api/portal-archive-probe`: kontrollierte technische Teilprüfung
 - `GET /api/portal-archive-detail`: zwischengespeicherte Dateiübersicht
-- `GET /api/archive-companion`: Read-only-Status des lokalen ArchiveMedia
 - `GET /api/portal-policy`: source-spezifische Metadatenrichtlinien
 - `POST /api/portal-controls`: Quelle, Worker, Sprachansicht, Aktivierung
 - `POST /api/portal-scope-add`: Item-/Collection-/Uploader-Scope

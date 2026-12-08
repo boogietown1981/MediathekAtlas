@@ -1,12 +1,9 @@
 """ArchiveMedia preservation and differentiated, source-aware metadata proof."""
-import json
 import pathlib
 import unittest
-import urllib.error
 
-import archive_companion
 import portal_metadata_policy as policy
-from vendor.archive_portals import reference_pipeline
+from archive_core import reference_pipeline
 import core
 
 
@@ -126,55 +123,6 @@ class MetadataEvidenceTests(unittest.TestCase):
         self.assertIn('canonical_target',code)
 
 
-class CompanionTests(unittest.TestCase):
-    def test_companion_read_only_status(self):
-        class Response:
-            url=archive_companion.HEALTH
-            def __enter__(self):return self
-            def __exit__(self,*args):return False
-            def read(self,size):
-                return json.dumps({'version':'0.10.53','ready':True,
-                                   'phase':'Bereit','ok':True}).encode()
-        received=[]
-        def opener(req,timeout):
-            received.append((req.full_url,req.get_method(),timeout))
-            return Response()
-        result=archive_companion.read_status(opener)
-        self.assertTrue(result['connected'])
-        self.assertTrue(result['compatible'])
-        self.assertEqual(result['ui_url'],'http://127.0.0.1:8789/')
-        self.assertFalse(result['write_access'])
-        self.assertEqual(received[0][1],'GET')
-        self.assertEqual(len(received),1)
-
-    def test_companion_does_not_follow_unsafe_redirect(self):
-        class Response:
-            url='http://example.org/unsafe'
-            def __enter__(self):return self
-            def __exit__(self,*args):return False
-            def read(self,size):raise AssertionError('Never read redirected data')
-        result=archive_companion.read_status(lambda *args,**kwargs:Response())
-        self.assertFalse(result['connected'])
-        self.assertIsNone(result['ui_url'])
-
-    def test_companion_absent_is_not_an_automatic_install(self):
-        result=archive_companion.read_status(
-            lambda *args,**kwargs:(_ for _ in ()).throw(urllib.error.URLError('offline')))
-        self.assertFalse(result['connected'])
-        self.assertFalse(result['write_access'])
-
-    def test_outdated_companion_is_not_offered_as_compatible(self):
-        class Response:
-            url=archive_companion.HEALTH
-            def __enter__(self):return self
-            def __exit__(self,*args):return False
-            def read(self,n):return b'{"version":"0.9.0","ready":true}'
-        result=archive_companion.read_status(lambda *_a,**_k:Response())
-        self.assertTrue(result['connected'])
-        self.assertFalse(result['compatible'])
-        self.assertIsNone(result['ui_url'])
-
-
 class FeaturePreservationTests(unittest.TestCase):
     def test_archive_full_mode_and_isolated_scoped_mode_are_distinct(self):
         root=pathlib.Path(__file__).resolve().parents[1]
@@ -182,17 +130,22 @@ class FeaturePreservationTests(unittest.TestCase):
         js=(root/'web'/'app.js').read_text(encoding='utf-8')
         server=(root/'server.py').read_text(encoding='utf-8')
         build=(root/'build_macos.py').read_text(encoding='utf-8')
-        for needle in ('archive-full-mode','archive-companion-status',
-                       'archive-full-open','archive-scanner-enabled',
-                       'archive-scope-add','portal-language'):
+        for needle in ('archive-scanner-enabled','archive-scope-add','portal-language'):
             self.assertIn('id="'+needle+'"',html)
-        for endpoint in ('/api/archive-companion','/api/portal-policy',
-                         '/api/portal-controls','/api/portal-scope-add'):
+        for endpoint in ('/api/portal-policy','/api/portal-controls','/api/portal-scope-add'):
             self.assertIn(endpoint,server)
         self.assertIn('function displayPortalControls',js)
-        for module in ('archive_companion.py','portal_metadata_policy.py',
-                       'portal_control.py','portal_sources.py'):
+        for module in ('portal_metadata_policy.py','portal_control.py','portal_sources.py'):
             self.assertIn("'"+module+"'",build)
+
+    def test_runs_without_archivemedia_installation(self):
+        # 8.12.2026: Archive-Media-Funktionen sind integriert; kein Verweis auf eine zweite Anwendung (Port 8789).
+        root=pathlib.Path(__file__).resolve().parents[1]
+        self.assertFalse((root/'archive_companion.py').exists())
+        for name in ('server.py','web/index.html','web/app.js','build_macos.py','qpkg-files.txt'):
+            text=(root/name).read_text(encoding='utf-8')
+            for needle in ('archive_companion','archive-companion','archive-full-mode','8789'):
+                self.assertNotIn(needle,text,name)
 
 
 if __name__=='__main__':unittest.main()

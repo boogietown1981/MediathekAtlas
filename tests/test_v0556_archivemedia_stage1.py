@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 import artwork  # noqa: E402
 import db_backup  # noqa: E402
 import task_control  # noqa: E402
-from vendor.archive_portals import backup_manager  # noqa: E402
+from archive_core import backup_manager  # noqa: E402
 
 FANART_MOVIE = {'name': 'Film', 'imdb_id': 'tt0111161', 'tmdb_id': '278',
                 'movieposter': [{'url': 'https://assets.fanart.tv/fanart/movies/278/movieposter/a.jpg', 'lang': 'de', 'likes': '4'}],
@@ -26,9 +26,18 @@ FANART_MOVIE = {'name': 'Film', 'imdb_id': 'tt0111161', 'tmdb_id': '278',
 
 class FanartTests(unittest.TestCase):
     def test_provenance_matches_vendored_files(self):
-        for entry in json.loads((ROOT / 'PROVENANCE.json').read_text()):
-            data = (ROOT / entry['path']).read_bytes()
-            self.assertEqual(hashlib.sha256(data).hexdigest(), entry['sha256'], entry['path'])
+        entries = json.loads((ROOT / 'PROVENANCE.json').read_text(encoding='utf-8'))
+        listed = {entry['path'] for entry in entries}
+        own = {'archive_core/' + p.name for p in (ROOT / 'archive_core').glob('*.py') if p.name != '__init__.py'}
+        self.assertEqual(listed, own)
+        for entry in entries:
+            self.assertIn('ArchiveMedia v0.10.53', entry['source'])
+            self.assertEqual(len(entry['upstream_sha256']), 64)
+            if 'sha256' in entry:  # unverändert übernommen
+                data = (ROOT / entry['path']).read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), entry['sha256'], entry['path'])
+            else:
+                self.assertTrue(entry.get('note'), entry['path'])
 
     def test_no_key_no_request(self):
         m = {'title': 'Film', 'kind': 'movie', 'year': 1994, 'imdb_id': 'tt0111161'}

@@ -81,7 +81,7 @@ def classify(filename, data=None):
 
 def store(c,item_id,metadata,files):
     """Upsert complete manifest; one IA item may belong to *many* media sections."""
-    from catalog_taxonomy import classify_entry
+    from archive_core.catalog_taxonomy import classify_entry
     names=[]; grouped={cat:[] for cat in CATEGORY_SET}; counts={cat:0 for cat in CATEGORY_SET}
     for f in files:
         if not isinstance(f,dict) or not isinstance(f.get('name'),str) or not f['name']:continue
@@ -144,7 +144,7 @@ def listings(c,category,page=1,query='',limit=50,subtype=''):
     page=max(1,int(page));limit=max(1,min(100,int(limit)))
     where='WHERE s.category=?';p=[category]
     if subtype:
-        from catalog_taxonomy import SUBTYPES
+        from archive_core.catalog_taxonomy import SUBTYPES
         if subtype not in SUBTYPES.get(category,('images',)):raise ValueError('Ungültige Unterkategorie')
         where+=' AND s.subtype=?';p.append(subtype)
     if query:

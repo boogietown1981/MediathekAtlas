@@ -3,7 +3,7 @@ import json,re,time,urllib.parse
 from pathlib import Path
 import core,diagnostics,metadata
 import broadcaster
-from vendor.archive_portals import fanart_client
+from archive_core import fanart_client
 HOSTS={'assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','images.justwatch.com'}|broadcaster.IMAGE_HOSTS
 # Portal artwork (0.5.42): Pluto TV and Netzkino deliver their covers from these hosts.
 PORTAL_HOST=re.compile(r'^(?:[a-z0-9-]+\.)*(?:pluto\.tv|netzkino\.de|cloudfront\.net|rakuten\.tv|wuaki\.tv|ytimg\.com|joyn\.de|toggo\.de|imgix\.net|crunchyroll\.com|plex\.tv|servustv\.com|redbull\.com|redbull\.tv|rtlde\.bedrock\.tech|disco-api\.com|loma-cms\.com|dmax\.de|tlc\.de|filmwerte-vod\.b-cdn\.net|dailyme\.de|selocon\.com|daygent\.de|hgtv\.com)$')

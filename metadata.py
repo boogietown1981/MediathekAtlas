@@ -469,7 +469,7 @@ def wikidata(title,kind,year):
         if 'zu groß' not in str(e):raise
         diagnostics.event('wikidata_too_many_hits',title=title,kind=kind);d=None
     if d:
-        from external_metadata import fetch_json
+        from archive_core.external_metadata import fetch_json
         try:
             ent=fetch_json('https://www.wikidata.org/w/api.php',{'action':'wbgetentities','ids':d['candidate_id'],'props':'claims','format':'json'}).get('entities',{}).get(d['candidate_id'],{})
             if not wikidata_media(ent,d):

@@ -490,15 +490,13 @@ dialog.player::backdrop{background:#000c;-webkit-backdrop-filter:none;backdrop-f
 #portals #netzkino{display:none}
 #portals[data-platform="netzkino"] #netzkino{display:block}
 
-/* 0.5.31.4: exact platform isolation (ArchiveMedia is still present on its tab). */
-#portals[data-platform="netzkino"] > #archive-full-mode,
+/* 0.5.31.4: exact platform isolation (Archive.org on its own tab). */
 #portals[data-platform="netzkino"] > #archive-platform-controls,
 #portals[data-platform="netzkino"] > #portal-platform-overview,
 #portals[data-platform="netzkino"] > .portal-dashboard,
 #portals[data-platform="netzkino"] > .portal-browser,
 #portals[data-platform="netzkino"] > .portal-rights-note,
 #portals[data-platform="netzkino"] > #portal-status {display:none!important}
-#portals[data-platform="overview"] > #archive-full-mode,
 #portals[data-platform="overview"] > #archive-platform-controls {display:none!important}
 #portals[data-platform="archive"] > #netzkino {display:none!important}
 #portals[data-platform="netzkino"] > #netzkino {display:block!important}

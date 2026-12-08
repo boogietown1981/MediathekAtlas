@@ -1,11 +1,10 @@
 """MediathekAtlas: ArchiveMedia identity/export core with a separate MVW adapter."""
-import sys, json, re, hashlib, time, unicodedata, urllib.request, urllib.parse, urllib.error, socket, ipaddress
+import json, re, hashlib, time, unicodedata, urllib.request, urllib.parse, urllib.error, socket, ipaddress
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent/'vendor'/'archivemedia'))
-from catalog_identity import clean, normalize_title, EPISODE
-from external_metadata import title_similarity, wikidata_lookup
-from package_media import canonical_target, render_nfo
-from media_probe import parse_streams
+from archive_core.catalog_identity import clean, normalize_title, EPISODE
+from archive_core.external_metadata import title_similarity, wikidata_lookup
+from archive_core.package_media import canonical_target, render_nfo
+from archive_core.media_probe import parse_streams
 
 from version import VERSION
 UA='MediathekAtlas/'+VERSION
@@ -166,7 +165,7 @@ def _target(root,meta,source_id,tidy):
     g={**m,'title':title,'match_state':'confirmed'}
     v={'filename':'video.mkv','item_id':source_id,'season':m['season'],'episode':m['episode']}
     dest=canonical_target(root,g,v,{})[0]
-    from package_media import clean_path_part
+    from archive_core.package_media import clean_path_part
     name=clean_path_part(title)+(' - (%s)'%m['year'] if m.get('year') else '')
     if m['kind']=='series':name+=' - S%02dE%02d'%(m['season'],m['episode'])
     return dest.with_name(clean_path_part(name)+dest.suffix)
