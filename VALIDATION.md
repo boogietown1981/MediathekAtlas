@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.295 – Untertitel-Name fernsehserien.de (8. Dezember 2026)
+- Cloud: test_v06295 (Paare, Richtung, Sender/Jahre Pflicht), test_v06265/06279/06281/06282, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06295_fs_auswahl.py mit Checkout 0.6.295 an frischer Kopie (--imdb, --sendungen 40, ggf. --ab 40) – fs1_namensregel: angenommene Paare gegenlesen (gleiche Sendung?), Bestätigungen dieser Sendungen stichprobenartig; Merkmale je Sendung für FS2.
+
 ## 0.6.294 – BEFUND-06293 H1–H3 (8. Dezember 2026)
 - Cloud: test_v06294 (fremder Halter sperrt, gleicher/ohne Titel nicht; 404 läuft weiter, 429 beendet; Platzhalter/Klammerzusatz sperrt nicht; gegen 0.6.293 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter, --sendungen 800) und probe_06293_imdb_unresolved.py mit Checkout 0.6.294 an frischer Kopie (--imdb) plus Gegenlesen: 0 gemischte Werke neu, kein Abbruch bei TVDB 464299, Checkpoint/Zoom/Pirate Academy/Robin Hood Zugewinn, Zugewinn sonst wie 0.6.293.

@@ -2375,7 +2375,9 @@ class Service:
             if paused:diagnostics.event('fernsehserien_paused','WARNING',reason=paused[:120])
             return 0
         with self.db() as c:n,matched,samples=catalog.fs_apply(c,results,fs.SOURCE)
-        diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,
+        # 0.6.295 (Air-Diagnose 8.12. D1): Summe der Runde als eigenes Feld, nicht am ersten Beispiel
+        replaced=samples[0].pop('ersetzt_gesamt',0) if samples else 0
+        diagnostics.event('catalog_genres_fernsehserien',works=n,episodes=matched,shows=len(results),outcomes=outcomes,replaced=replaced,
                           paused=paused[:120],samples=samples[:15],seconds=round(time.monotonic()-started,1))
         return n
     # 0.6.279 (Koordinator 2.12., Probe fs_folgen): Folgen echter Serien, deren Datenbank-Folgentitel nicht passen, über den

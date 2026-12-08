@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.294
+# MediathekAtlas · 0.6.295
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.295: fernsehserien.de findet Sendungen mit Untertitel
+Heißt eine Sendung bei fernsehserien.de wie bei uns, nur mit Untertitel nach Gedankenstrich („NANO – Die Welt von morgen“ für „nano“), gilt sie als dieselbe Sendung, solange Sender und Jahre passen.
 
 ## Neu in 0.6.294: Keine falschen Zusammenführungen, Lauf hält nicht mehr an
 Eine Folge wird nicht mehr mit einem Eintrag zusammengelegt, dessen Angebot eine andere Folge zeigt. Findet TVDB oder TMDB eine Sendung nicht mehr, vermerkt die Nachprüfung das und macht mit der nächsten Sendung weiter, statt den Lauf zu beenden.

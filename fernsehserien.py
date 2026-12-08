@@ -294,12 +294,22 @@ def guide(root, path, opener=None, stop=None, now=None):
 
 # ------------------------------------------------------------------ Abgleich
 
+NAME_SUBTITLE = re.compile(r'\s+[–—-]\s+')
+
+
+def subtitle_name(name, title):
+    """0.6.295 (Air-Diagnose 8.12. FS1: 13 von 80 Sendungen „anderer Name“, z. B. „NANO – Die Welt von morgen“ für „nano“): der
+    Seitenname ist unser Sendungsname plus Untertitel nach Gedankenstrich. Nur in dieser Richtung; Sender und Jahre prüft judge weiter."""
+    parts = NAME_SUBTITLE.split(str(name or ''), maxsplit=1)
+    return len(parts) == 2 and bool(parts[1].strip()) and bool(norm(title)) and norm(parts[0]) == norm(title)
+
+
 def judge(info, title, channels, years, need_genre=True):
     """(angenommen, Grund). Name gleich, Sender der Reihe im Bereich der Reihe genannt, Start nicht nach unseren Sendungen.
     need_genre=False (0.6.279, Folgen): die Seite muss kein verwertbares Genre tragen."""
     if not info:
         return False, 'keine Seite'
-    if norm(info.get('name')) != norm(title):
+    if norm(info.get('name')) != norm(title) and not subtitle_name(info.get('name'), title):
         return False, 'anderer Name: ' + str(info.get('name') or '')[:80]
     text = info.get('channels_text') or ''
     names = set()

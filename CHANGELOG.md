@@ -1,3 +1,9 @@
+## 0.6.295 – Air-Diagnose 8.12. (FS1, D1); auf 0.6.294
+- FS1: fernsehserien.subtitle_name in judge – Seitenname = unser Sendungsname + „ – Untertitel“ (Gedankenstrich/Bindestrich mit Leerzeichen) gilt als gleicher Name; Sender und Jahre weiter Pflicht, nur in dieser Richtung. Gilt für Genres und Folgen. Air: 13 von 80 Sendungen „anderer Name“ (NANO, euromaxx, Die Sendung mit der Maus, Science Busters).
+- D1: Ereignis catalog_genres_fernsehserien trägt die Summe der Runde als eigenes Feld „replaced“ statt „ersetzt_gesamt“ am ersten Beispiel.
+- FS2 (Auswahl auf ergiebige Sendungen lenken): erst Mac-Probe werkzeuge/probe_06295_fs_auswahl.py. FS3/FS4: kein Code – Oberfläche zeigt seit 0.6.284 works_now und eigene Zähler; mismatch_* nur Diagnosefelder; Rücknahme lässt zusammengeführte Wiederholungen beisammen (save_metadata überschreibt das Ziel).
+- Tests: tests/test_v06295.py.
+
 ## 0.6.294 – BEFUND-06293 H1–H3; auf 0.6.293
 - H1: catalog._holder_offers_differ (in _fs_episode_conflict): der Halter einer Nummer gilt nur als dieselbe Folge, wenn auch jeder eigene Folgentitel seiner aktiven Angebote dieselbe Folge ergibt (Schreibweise wie _same_episode_title oder Listentreffer derselben Staffel/Folge); Angebote ohne eigenen Titel zählen nicht. Anlass: 11 Zusammenführungen zweier Folgen (Schwarzwaldklinik „Die Heimkehr“ + „Udos Konflikt“, Inga Lindström, Checkpoint …) – Halter über Sendernummer bei IMDb bestätigt, episode_title = IMDb-Titel, Angebot andere Folge. Schon bestehende Werke bleiben unverändert.
 - H2: catalog_service.backfill_db_episodes – „nicht gefunden“ (HTTP 404, _not_found) einer Kennung beendet den Lauf nicht mehr, die Sendung wird als „keine Folgenliste“ vermerkt (30 Tage). Netz-/Kontingentfehler beenden den Lauf weiter. Betraf alle Fassungen seit 0.6.282 (TVDB 464299).
