@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.298 – Sperre gemischter Folgen in der Erkennung, fernsehserien.de-Auswahl (8. Dezember 2026)
+- Cloud: test_v06298 (Titelpaare, Sperre in save_metadata und store_outcome, gleiche Folge/Halter ohne Titel/manuell weiter zusammen, „&“, Auswahl „ohne Treffer“, Sendernummer bei IMDb; gegen 0.6.297 rot), volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): Erkennungslauf an frischer Kopie (--imdb) und Ereignisse catalog_episode_merge_blocked zählen/gegenlesen (blockt sie echte gleiche Folgen?); probe_06296_gemischte_werke.py Stand 3 mit Checkout 0.6.298 (Fehlalarme weg?); probe_06295_fs_auswahl.py ohne --mit-unresolved (neue Auswahl, Ertrag je Sendung, Grund „Sendernummer weicht ab“).
+
 ## 0.6.297 – Fassungszusatz nach Sendernummer (8. Dezember 2026)
 - Cloud: test_v06297 (leere Klammern, Strich-Zusatz, Halter gleich, Titeltreffer; gegen 0.6.296 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): wie 0.6.296 (probe_06292_position.py alle Anbieter + Gegenlesen gemischter Werke) – Tiere bis unters Dach/Pfefferkörner wieder wie 0.6.293, 0 neu gemischt.

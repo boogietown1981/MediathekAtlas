@@ -1424,6 +1424,12 @@ class Service:
             outcome='matched' if chosen else 'identified'
             recognized.update(state='auto_matched' if chosen else 'work_identified',reason='Werk und Episode abgeglichen' if chosen else 'Werk erkannt; Dateizuordnung noch zu prüfen')
             dest=catalog.save_metadata(c,wid,recognized,outcome) or wid
+            if outcome=='matched' and recognized['kind']=='series':
+                # 0.6.298: save_metadata hat die Zusammenführung mit dem Werk einer anderen Folge abgelehnt – das Ergebnis ist dann
+                # „erkannt“, auch für Verbund und Statistik
+                kept=c.execute('SELECT state,meta FROM works WHERE id=?',(dest,)).fetchone()
+                if kept and kept['state']=='identified':
+                    outcome='identified';recognized.clear();recognized.update(json.loads(kept['meta']))
             if recognized['kind']=='series' and not recognized.get('video_role_needs_review'):
                 if (metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title'])
                         and catalog.template_topic(entry['source'].get('topic')) and not catalog.portal_identity(recognized)):

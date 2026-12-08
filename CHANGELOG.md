@@ -1,3 +1,11 @@
+## 0.6.298 – Mac 8.12. (Werkel-Ferkel über die Erkennung, Probe 06295 FS1/FS2); auf 0.6.297
+- catalog.save_metadata: Sperre vor dem Zusammenführen einer Serienfolge mit einem anderen Werk unter derselben Staffel/Folge (episode_holder_conflict) – gilt für jeden Weg (Erkennung „Werk und Episode abgeglichen“, Vorlagen, Nachprüfungen). Tragen beide Werke aktive Angebote mit eigenem Folgentitel und hat ein Paar keine gemeinsame Schreibweise (_offer_titles_same: Fassungs- und Sprachzusätze in Klammern, Artikel vorn, Nummer-Vorsatz, ganzer Titel als Anfang/Ende des anderen ab 8 Zeichen), bleibt das Werk unter seiner Reihe erkannt (episode_verified False, Grund „andere Folge unter dieser Nummer“, Ereignis catalog_episode_merge_blocked). Manuelle und vom Nutzer bestätigte Zuordnungen bleiben unberührt. store_outcome meldet dann „identified“ (auch an den Verbund). Bestehende gemischte Werke bleiben unverändert (Trennung erst nach Vorschau und Björns Ja).
+- FS1: fernsehserien.name_norm – „&“ = „und“ im Namensvergleich (judge, subtitle_name); „Elefant, Tiger & Co.“.
+- FS2: fs_episode_candidates nimmt nach den Sendungen mit „Folgen passen nicht“ auch Sendungen mit ≥5 Folgen „ohne Treffer“, nur wenn episodisch (fs_episodic_show: Median-Dauer ≥5 min, >30 % Titel mit Folgennummer) und ohne Doku-/Info-Genre (FS_EPISODE_STRICT_GENRES).
+- fs_episode_apply: Werk unter IMDb-Kennung mit Sendernummer „(SxxEyy)“, die der Zählung von fernsehserien.de widerspricht, bleibt offen (FS_SENDER_NUMBER_REASON; Momente der Geschichte S3E3 ≠ S09/E01).
+- Probe werkzeuge/probe_06296_gemischte_werke.py Stand 3 (Sprachkürzel, ab 0.6.298 mit _offer_titles_same).
+- Tests: tests/test_v06298.py.
+
 ## 0.6.297 – BEFUND-06294 H-A; auf 0.6.296
 - metadata.episode_title: leere Klammern nach Entfernen der Sendernummer fallen weg („Bären sammeln (S04/E02) - Audiodeskription“ → „Bären sammeln - Audiodeskription“ statt „Bären sammeln () - …“).
 - fernsehserien.VERSION_SUFFIX: Fassungszusatz auch nach Gedankenstrich/Bindestrich mit Leerzeichen („ - Audiodeskription“, „ – Hörfassung“); Bindestrich im Wort zählt nicht. Mac 0.6.294: Tiere bis unters Dach −38, Pfefferkörner −5 durch _holder_offers_differ.

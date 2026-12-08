@@ -49,7 +49,10 @@ class SerienNachladen(unittest.TestCase):
                            (title,)).fetchone()
         m = json.loads(w['meta'])
         m.update(title=show, kind='series', year=2004, season=season, episode=ep, episode_title=title,
-                 episode_verified=state == 'matched', provider='TMDB', reference_id='1')
+                 episode_verified=state == 'matched', provider='TMDB',
+                 # 0.6.298: jede Sendung eigene Kennung – mit gemeinsamer „1“ führte save_metadata Löwenzahn 1 mit Politik am Abend 1
+                 # zusammen (andere Folge unter derselben Nummer, seit 0.6.298 gesperrt)
+                 reference_id='1' if show == 'Bibi und Tina' else 'tmdb-' + show)
         new_id = catalog.save_metadata(self.c, w['id'], m, state) or w['id']
         self.c.commit()
         return new_id

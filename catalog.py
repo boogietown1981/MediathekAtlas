@@ -1482,6 +1482,15 @@ def save_metadata(c,wid,m,state='manual'):
     alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(original_dest,)).fetchone()
     dest=alias[0] if alias else original_dest
     old=c.execute('SELECT state,meta,attempts,next_try FROM works WHERE id=?',(dest,)).fetchone()
+    if (old and dest!=wid and m.get('kind')=='series' and state!='manual' and m.get('state')!='user_confirmed'
+            and episode_holder_conflict(c,wid,dest,m)):
+        # 0.6.298: nicht zusammenführen – das Werk bleibt mit seiner Reihe erkannt, die Folge offen („lieber offen als falsch verbunden“)
+        m=dict(m,episode_verified=False,state='work_identified',reason=EPISODE_HOLDER_REASON,episode_conflict=EPISODE_HOLDER_REASON)
+        if state=='matched':state='identified'
+        import diagnostics
+        diagnostics.event('catalog_episode_merge_blocked',title=str(m.get('title') or '')[:90],season=m.get('season'),episode=m.get('episode'))
+        dest=wid;alias=None
+        old=c.execute('SELECT state,meta,attempts,next_try FROM works WHERE id=?',(dest,)).fetchone()
     if old and old['state']=='manual' and state!='manual':
         m=json.loads(old['meta']);state='manual'
     elif old and old['state']=='matched' and state=='identified':
@@ -6400,22 +6409,50 @@ FS_EPISODE_SOURCE='fernsehserien.de: Folgentitel und Erstausstrahlung eindeutig'
 FS_EPISODE_REPEAT_SOURCE='fernsehserien.de: Wiederholung, Folgentitel eindeutig, Staffelzählung durch bestätigte Folgen belegt'
 FS_EPISODE_PREVIEW_SOURCE='fernsehserien.de: Vorpremiere vor der Erstausstrahlung, Folgentitel eindeutig, Staffelzählung durch bestätigte Folgen belegt'
 
+# 0.6.298 (Mac-Probe 06295 FS2 an Björns Stand: kaum „Folgen passen nicht“, fast alles IMDb Offline „ohne Treffer“; die Auswahl über
+# „ohne Treffer“ traf vor allem Magazine und Dokus ohne Ertrag, Simon/Die WG brachten 226 von 229): Sendungen, die nur über „ohne
+# Treffer“ hineinkommen, müssen wie eine episodische Serie aussehen – kein Doku-/Info-Genre, Angebote im Mittel ≥ 5 min, mehr als
+# 30 % der Angebotstitel mit Folgennummer.
+FS_EPISODE_STRICT_GENRES=frozenset({'Nachrichten','Magazin','Talk','Talkshow','Politik','Dokumentation','Dokumentarfilm','Doku',
+                                    'Dokudrama','Reportage','Reportagen'})
+FS_EPISODE_MIN_SECONDS=300
+FS_SENDER_NUMBER=re.compile(r'\(\s*S\s*(\d{1,4})\s*/\s*E\s*(\d{1,4})\s*\)',re.I)
+FS_SENDER_NUMBER_REASON='Sendernummer weicht von fernsehserien.de ab (IMDb-Kennung)'
+FS_EPISODE_NUMBER_SHARE=0.3
+FS_EPISODE_NUMBER=re.compile(r'\(\s*\d{1,5}\s*\)|\(\s*\d{1,3}\s*/\s*\d{1,3}\s*\)|\b(?:Folge|Episode|Teil)\s+\d+|\b[Ss]\d{1,2}\s*/?\s*[Ee]\d{1,3}\b|^\s*\d{1,3}\.\s')
+
+def fs_episodic_show(c,show):
+    """Mittlere Dauer und Nummernanteil der aktiven Angebote einer Sendung (bis 200) – True für eine episodische Serie."""
+    import statistics
+    durations=[];numbered=total=0
+    for (payload,) in c.execute("""SELECT o.payload FROM works w JOIN offers o ON o.work_id=w.id WHERE w.show_key=? AND w.kind='series'
+            AND o.active=1 LIMIT 200""",(show,)):
+        try:p=json.loads(payload or '{}')
+        except ValueError:continue
+        total+=1
+        numbered+=int(bool(FS_EPISODE_NUMBER.search(str(p.get('title') or ''))))
+        if isinstance(p.get('duration'),(int,float)) and not isinstance(p.get('duration'),bool) and p['duration']>0:durations.append(p['duration'])
+    if not total or not durations or statistics.median(durations)<FS_EPISODE_MIN_SECONDS:return False
+    return numbered/total>FS_EPISODE_NUMBER_SHARE
+
 def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
     """Sendungen mit ≥ FS_EPISODE_MIN Folgen im Zustand „Folgen passen nicht“ (die Datenbank führt Folgen, die Zuordnung
     scheitert), Datenbankkennung, kein Sammelthema, nicht nur auf Informationssendern, kein reines Info-Format (Genres nur
     Nachrichten/Magazin/Talk/Politik); größte zuerst, ohne die in der Frist geprüften (catalog_state fs_episode_checked).
-    [{show_key,title,channels,years}]. Nur lesen."""
+    0.6.298: danach Sendungen mit ≥ FS_EPISODE_MIN Folgen „ohne Treffer“, nur wenn sie episodisch aussehen (fs_episodic_show,
+    kein Genre aus FS_EPISODE_STRICT_GENRES). [{show_key,title,channels,years}]. Nur lesen."""
     import broadcaster
     now=time.time() if now is None else now
     checked=get_state(c,'fs_episode_checked',{}) or {}
     marks=','.join('?'*len(DATABASE_SERIES_PROVIDERS))
-    rows=c.execute("""SELECT w.show_key,MAX(w.title),COUNT(*) n,MAX(w.topic) FROM episode_queue q JOIN works w ON w.id=q.work_id
-        WHERE q.last_outcome='episodes_mismatch' AND w.kind='series' AND w.state='identified' AND COALESCE(w.show_key,'')!=''
+    rows=c.execute("""SELECT w.show_key,MAX(w.title),SUM(q.last_outcome='episodes_mismatch') mism,COUNT(*) n,MAX(w.topic)
+        FROM episode_queue q JOIN works w ON w.id=q.work_id
+        WHERE q.last_outcome IN ('episodes_mismatch','unresolved') AND w.kind='series' AND w.state='identified' AND COALESCE(w.show_key,'')!=''
           AND json_valid(w.meta) AND json_extract(w.meta,'$.provider') IN (%s)
-        GROUP BY w.show_key HAVING COUNT(*)>=? ORDER BY n DESC,w.show_key LIMIT 2000"""%marks,
-        (*DATABASE_SERIES_PROVIDERS,FS_EPISODE_MIN)).fetchall()
+        GROUP BY w.show_key HAVING COUNT(*)>=? ORDER BY (mism>=?) DESC,mism DESC,n DESC,w.show_key LIMIT 4000"""%marks,
+        (*DATABASE_SERIES_PROVIDERS,FS_EPISODE_MIN,FS_EPISODE_MIN)).fetchall()
     out=[]
-    for show,title,n,topic in rows:
+    for show,title,mism,n,topic in rows:
         seen=checked.get(show)
         if seen and now-float(seen[0])<(found_days if seen[1]=='ok' else missing_days)*86400:continue
         if topic and (broadcaster.CONTAINER.search(str(topic)) or FEW_CONTAINER.search(str(topic))):continue
@@ -6423,6 +6460,7 @@ def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
         genres={g for (g,) in c.execute("""SELECT DISTINCT g.genre FROM works w JOIN work_genres g ON g.work_id=w.id
                 WHERE w.show_key=? AND w.kind='series'""",(show,))}
         if genres and genres<=FS_EPISODE_INFO_GENRES:continue
+        if int(mism or 0)<FS_EPISODE_MIN and (genres&FS_EPISODE_STRICT_GENRES or not fs_episodic_show(c,show)):continue
         out.append(fs_show_facts(c,show,title))
         if len(out)>=limit:break
     return out
@@ -6460,6 +6498,13 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
             if reason not in fs.CONFIRM_REASONS:e=None
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,reason=None,MIXED_OFFERS_REASON
+        if e is not None and m.get('provider')=='IMDb Offline':
+            # 0.6.298 (Mac-Probe 06295: Momente der Geschichte – fernsehserien.de S3E3, Sender „(S09/E01)“, Werk unter IMDb-Kennung):
+            # widerspricht die Sendernummer der Zählung des Führers, ist offen, welche Zählung IMDb hat – die IMDb-Nummer könnte
+            # später mit einer anderen Folge zusammenstoßen; offen lassen
+            sn=FS_SENDER_NUMBER.search(str(p.get('title') or ''))
+            if sn and (int(sn.group(1)),int(sn.group(2)))!=(int(e['season']),int(e['episode'])):
+                e,reason=None,FS_SENDER_NUMBER_REASON
         counts[reason]=counts.get(reason,0)+1
         if e is None:continue
         # 0.6.281 (Testlauf, Björn 7.12.): vorheriger Stand bleibt am Werk, damit der Testlauf zurückgenommen werden kann
@@ -6774,6 +6819,58 @@ def _holder_offers_differ(c,holder,om,key,e,own,episodes):
             if hit is not None and hit.get('season') is not None and hit.get('episode') and (int(hit['season']),int(hit['episode']))==want:continue
         return True
     return False
+
+LEADING_ARTICLE=re.compile(r'(?i)^(?:der|die|das|ein|eine|the|a|an|le|la|les|il|lo)\s+')
+EPISODE_HOLDER_REASON='andere Folge unter dieser Nummer'
+
+def _offer_title_keys(title):
+    """0.6.298: Schlüssel eines eigenen Folgentitels aus der Mediathek – mit Schreibweisen ohne Fassungs-/Sprachzusatz in Klammern
+    („(swe)“, „(Französisch)“, „(mit Originalton)“), ohne Artikel vorn, ohne Nummer-Vorsatz und „ · Reihe“."""
+    import fernsehserien as fs
+    text=str(title or '').strip()
+    if text.count('(')>text.count(')'):text+=')'   # metadata.episode_title kürzt die schließende Klammer
+    out=set()
+    for t in [text]+[v for v,_ in fs.title_variants(text)]:
+        while True:
+            note=TRAILING_NOTE.search(t)
+            if not note or not t[:note.start()].strip():break
+            t=t[:note.start()]
+        for u in (t,LEADING_ARTICLE.sub('',t.strip())):
+            k=fs.episode_key(u)
+            if k and len(k)>=fs.MIN_KEY and not k.replace(' ','').isdigit():out.add(k)
+    return out
+
+def _offer_titles_same(a,b):
+    ka,kb=_offer_title_keys(a),_offer_title_keys(b)
+    if not ka or not kb or ka&kb:return True
+    for x in ka:
+        for y in kb:
+            short,long_=(x,y) if len(x)<=len(y) else (y,x)
+            # „Willy Brandt“ / „Bundeskanzler Willy Brandt“: ein ganzer Titel als Anfang oder Ende des anderen
+            if len(short)>=8 and (long_.startswith(short+' ') or long_.endswith(' '+short)):return True
+    return False
+
+def _own_offer_titles(c,wid,show):
+    import metadata
+    import fernsehserien as fs
+    out=[]
+    for (payload,) in c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1',(wid,)):
+        try:title=str(json.loads(payload or '{}').get('title') or '')
+        except ValueError:continue
+        mine=metadata.episode_title(title,show)
+        if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine) or not _offer_title_keys(mine):continue
+        out.append(mine)
+    return out
+
+def episode_holder_conflict(c,wid,dest,m):
+    """0.6.298 (Mac 8.12., Werkel-Ferkel S1E51 über „Werk und Episode abgeglichen“): save_metadata führt eine bestätigte Folge mit dem
+    Werk zusammen, das ihre Nummer schon hält – auf JEDEM Weg (Erkennung, Vorlage, Nachprüfung). True, wenn beide Werke aktive Angebote
+    mit eigenem Folgentitel tragen und ein Paar davon keine gemeinsame Schreibweise hat. Angebote ohne eigenen Titel zählen nicht."""
+    show=str(m.get('title') or '')
+    mine=_own_offer_titles(c,wid,show)
+    if not mine:return False
+    theirs=_own_offer_titles(c,dest,show)
+    return any(not _offer_titles_same(a,b) for a in mine for b in theirs)
 
 def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""

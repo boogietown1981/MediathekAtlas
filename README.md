@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.297
+# MediathekAtlas · 0.6.298
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.298: Keine gemischten Folgen auf allen Wegen
+Wird eine Folge erkannt und unter ihrer Staffel/Folge liegt schon ein Eintrag mit einem anderen Folgentitel, bleiben beide getrennt; die Folge bleibt offen statt falsch verbunden (vorher nur in der Folgen-Nachprüfung, nicht in der normalen Erkennung). fernsehserien.de: „&“ und „und“ gelten als gleicher Name; Folgen werden dort jetzt auch für episodische Serien ohne Datenbank-Treffer gesucht, nicht für Dokus, Magazine und Nachrichten.
 
 ## Neu in 0.6.297: Audiodeskription nach der Sendernummer
 Titel wie „Bären sammeln (S04/E02) - Audiodeskription“ gelten als Fassung derselben Folge; vorher blieben solche Folgen offen.
