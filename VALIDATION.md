@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.311 – Zwillings-Hinweis über alle Fassungen (8. Dezember 2026)
+- Cloud: test_v06311 (2012 mit Fassungen 151,4/158 min markiert, Remakes mit Fassungen nicht, Stützung über zweite Fassung), test_v06310, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06310_zwillinge.py mit Checkout 0.6.311 an Kopie (erwartet 7 Paare, nur „2012“ tmdb:124082 markiert).
+
 ## 0.6.310 – Zwillingskacheln mit falscher NFO (8. Dezember 2026)
 - Cloud: test_v06310 (2012 markiert, Remakes mit anderer Laufzeit nicht, beide gestützt nicht, Teile/kurze nicht, vorhandener Hinweis bleibt), volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06310_zwillinge.py mit Checkout 0.6.310 an Kopie des Datenordners (M4 und, wenn möglich, Air): Zahl der Hinweise, „2012“ markiert, keine Fehlhinweise bei echten verschiedenen Filmen.

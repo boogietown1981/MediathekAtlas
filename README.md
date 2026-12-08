@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.310
+# MediathekAtlas · 0.6.311
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.311: Hinweis berücksichtigt alle Fassungen
+Der Hinweis auf doppelte lokale Filme mit falscher NFO vergleicht jetzt die Laufzeiten aller Fassungen einer Kachel. So wird auch „2012“ erkannt, wenn die richtige Kachel zwei unterschiedlich lange Fassungen hat.
 
 ## Neu in 0.6.310: Hinweis auf doppelte lokale Filme mit falscher NFO
 Stehen zwei lokale Filme mit gleichem Titel und gleicher Laufzeit, aber verschiedenen Kennungen als getrennte Kacheln da (z. B. „2012“), zeigt die verdächtige Kachel „vielleicht derselbe Film mit falscher NFO-Kennung“ und erscheint unter „NFO prüfen“. Die App ändert dabei nichts.

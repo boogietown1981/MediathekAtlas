@@ -1,3 +1,8 @@
+## 0.6.311 – BEFUND-06310 H1; auf 0.6.310
+- lokal.twin_tile_hints: Laufzeitvergleich über alle Fassungen einer Kachel (Kachel-Laufzeit und versions[].duration), auch für die IMDb-Stützung. „2012“ am M4: richtige Kachel mit Fassungen 151,4/158,0 min, Hauptfassung 151 → 4,4 % > 2 %, daher in 0.6.310 kein Hinweis. Hinweistext nennt die passende Laufzeit.
+- berichte/fall-2012-lokal-m4.md berichtigt: Jahr 2012 kann aus dem Dateinamen stammen (name_year 2012), nur die tmdb-Kennung stammt sicher aus der NFO.
+- Tests: tests/test_v06311.py.
+
 ## 0.6.310 – BEFUND-06299-lokal-doppel („2012“ am M4); auf 0.6.309
 - lokal.twin_tile_hints (nach reference_runtime_hints in listing): Kacheln gleichen Titels, gleicher Laufzeit (±2 %, TWIN_SPREAD) und ohne gemeinsame Kennung – Hinweis „vielleicht derselbe Film mit falscher NFO-Kennung“ an der Kachel, deren Kennung nicht durch die IMDb-Laufzeit gestützt ist (runtime_hint, runtime_reference_off → „NFO prüfen“, twin_hint). Nur Anzeige.
 - Ursache „2012“ (berichte/fall-2012-lokal-m4.md): tmdb-Kennungen lokaler Dateien kommen nur aus der NFO; der Dateiname-Leser liest eine Jahreszahl am Anfang nie als Jahr – die falsche Kennung stammt aus der NFO eines anderen Programms. Kennung nicht ungefragt berichtigt.

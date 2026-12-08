@@ -1397,26 +1397,38 @@ def twin_tile_hints(rows, minutes=None):
         words = ' '.join(_norm_words(r.get('title')))
         if words and _ref_keys(r):
             groups.setdefault(words, []).append(r)
-    pairs = [(a, b) for g in groups.values() if len(g) > 1 for i, a in enumerate(g) for b in g[i + 1:]
-             if not set(_ref_keys(a)) & set(_ref_keys(b))
-             and max(a['duration'], b['duration']) / min(a['duration'], b['duration']) - 1 <= TWIN_SPREAD]
+    # 0.6.311 (BEFUND-06310: „2012“ blieb unmarkiert, weil die richtige Kachel zwei Fassungen hat – 151,4 und 158,0 min – und
+    # nur die Laufzeit der Hauptfassung zählte): alle Fassungen einer Kachel vergleichen
+    def lengths(r):
+        return {d for d in [r.get('duration')] + [v.get('duration') for v in r.get('versions') or []] if d and d > 0}
+
+    def match(a, b):
+        hits = [(x, y) for x in lengths(a) for y in lengths(b) if max(x, y) / min(x, y) - 1 <= TWIN_SPREAD]
+        return min(hits, key=lambda h: max(h) / min(h)) if hits else None
+    pairs = []
+    for g in groups.values():
+        for i, a in enumerate(g):
+            for b in g[i + 1:]:
+                m = None if set(_ref_keys(a)) & set(_ref_keys(b)) else match(a, b)
+                if m:
+                    pairs.append((a, b, {id(a): m[0], id(b): m[1]}))
     if not pairs:
         return rows
-    tconsts = sorted({t for a, b in pairs for t in (_row_tconst(a), _row_tconst(b)) if t})
+    tconsts = sorted({t for a, b, _ in pairs for t in (_row_tconst(a), _row_tconst(b)) if t})
     ref = minutes if minutes is not None else _reference_minutes(tconsts)
 
     def backed(r):
         t = _row_tconst(r)
         want = (ref.get(t) or 0) * 60 if t else 0
-        return bool(want) and max(want, r['duration']) / min(want, r['duration']) - 1 <= REFERENCE_RUNTIME_SPREAD
-    for a, b in pairs:
+        return bool(want) and any(max(want, d) / min(want, d) - 1 <= REFERENCE_RUNTIME_SPREAD for d in lengths(r))
+    for a, b, same in pairs:
         for weak, strong in ((a, b), (b, a)):
             if backed(weak) or weak.get('runtime_hint'):
                 continue
             if backed(strong) or not _row_tconst(weak):
                 weak['runtime_hint'] = ('Gleicher Titel und gleiche Laufzeit (%d min) wie eine andere Kachel mit anderer Kennung – '
                                         'vielleicht derselbe Film mit falscher NFO-Kennung. Bitte prüfen; MediathekAtlas ändert nichts.'
-                                        % round(weak['duration'] / 60))
+                                        % round(same[id(weak)] / 60))
                 weak['runtime_reference_off'] = True
                 weak['twin_hint'] = True
     return rows
