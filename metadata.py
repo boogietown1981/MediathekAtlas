@@ -399,7 +399,7 @@ def tvdb_candidates(row,meta,credential,kind,title):
            'description':(hit.get('overviews') or {}).get('deu') or d.get('overview') or meta.get('description',''),
            'show_description':(hit.get('overviews') or {}).get('deu') or d.get('overview') or '',
            'poster':d.get('image') or hit.get('image_url') or '',
-           'genres':genres(g['name'] for g in (d.get('genres') or []) if g.get('name')),'genre_source':'TVDB',
+           'genres':tvdb_series_genres(d.get('genres')),'genre_source':'TVDB',
            'similarity':score,'year_mismatch':False,'runtime_mismatch':False,'runtime_agrees':False,
            'episode_verified':False,'episode_title':meta.get('episode_title') or row['title'],
            'reason':'TVDB-Serientitel und deutsche Episodentitel; offizielle ausgestrahlte Reihenfolge.'}
@@ -573,7 +573,11 @@ RUBRIC_PIPE=re.compile(r'(?i)\s+\|\s+(?:märchen|film|spielfilm|fernsehfilm|kom�
 # 0.6.184 (Mac-Prüfung 0.6.183, b: „Das Konto, 2. Teil“ als dritte Karte neben „Das Konto (1)/(2)“): Teilangabe als
 # Ordnungszahl am Ende („, 2. Teil“, „ – Teil 2“) – gesucht wird der Film, der Teil folgt aus der Laufzeit
 PART_ORDINAL=re.compile(r'(?i)\s*(?:,|\s[-–])\s*(?:([1-4])\.\s*teil|teil\s+([1-4]))\s*$')
-QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(LANGUAGE_NOTE,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL)
+# 0.6.321 (Mac-Stichprobe PROBE-06320): Fassungsvermerke in Klammern am Ende, die keine Filmdatenbank im Titel führt –
+# „(Türkische Fassung)“, „(Langfassung)“, „(English Version)“, „(klare Sprache)“. Nur im Suchtitel entfernt.
+VERSION_NOTE=re.compile(r'(?i)\s*\((?:[a-zäöüß]+e\s+fassung|langfassung|kurzfassung|kinofassung|tv-fassung|english version|deutsche version|'
+                        r'(?:video\s+in\s+)?klarer?\s+sprache)\)\s*$')
+QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(VERSION_NOTE,LANGUAGE_NOTE,VERSION_NOTE,FILM_SUFFIX_MORE,FILM_SUFFIX,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL)
 def query_noise_v06175(title):
     """True if 0.6.175 searches this title differently (requeue once, catalog.query_noise_works)."""
     t=str(title or '')
@@ -636,7 +640,14 @@ def film_number_variants(title):
     return out
 def film_suffix_year(title):
     """Year of a 3sat film title „… - Spielfilm, USA 1993“ (0.6.175: also „Fernsehkrimi“, „Komödie“ …), else None."""
-    m=FILM_SUFFIX.search(str(title or '')) or FILM_SUFFIX_MORE.search(str(title or ''))
+    text=str(title or '')
+    m=FILM_SUFFIX.search(text) or FILM_SUFFIX_MORE.search(text)
+    if not m:
+        # 0.6.321 (Mac-Stichprobe PROBE-06320: „Bleib bei uns - Spielfilm, Frankreich 2022 (Französisch)“ blieb „prüfen“,
+        # obwohl der Sender das Jahr nennt): ein Sprach- oder Fassungsvermerk hinter dem Jahr verdeckte den Zusatz
+        bare=text
+        for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
+        if bare!=text:m=FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare)
     return int(m.group(1)) if m else None
 PART=re.compile(r'\s*\(\d{1,3}\s*/\s*\d{1,3}\)')
 def query_title(title):
@@ -701,6 +712,23 @@ def _only_nonfiction(raw):
     cats=[set(categories.of_label(g)) for g in labels]
     return bool(labels) and all(c&catalog.QUOTA_NONFICTION and not c&catalog.QUOTA_FICTION for c in cats)
 
+def tvdb_series_genres(raw):
+    """0.6.321 (Mac-Handprüfung: Rockpalast, TVDB 261799, Typ „Live Event“, einziges Genre „Musical“): TVDB kennt kein Genre
+    „Musik“ und führt Konzert- und Musiksendungen als „Musical“. Steht es allein, ist es eine Musiksendung; neben einem
+    Erzählgenre (Drama, Komödie …) bleibt es das Musical."""
+    names=[g['name'] for g in (raw or []) if isinstance(g,dict) and g.get('name')]
+    found=genres(names)
+    return ['Musik'] if found==['Musical'] else found
+
+def known_magazine(row,meta):
+    """Genres, wenn Titel/Thema ein bekanntes Wissens-/Kulturmagazin des eigenen Senders ist (broadcaster.MAGAZINE_GENRES)."""
+    import broadcaster
+    channel=(row or {}).get('channel') or ''
+    for name in ((meta or {}).get('title'),(row or {}).get('topic')):
+        found=broadcaster.magazine_genres(name,channel) if name else []
+        if found:return found
+    return []
+
 def sender_series_identity(row,meta,archive=None):
     """0.6.318 (Björn 8.12.: „Agatha Christies Marple“ – Folgen über die ARD-Seite zugeordnet, Serie ohne Genre/Beschreibung):
     die eine IMDb-Reihe dieses Namens im lokalen Archiv, oder None. Streng: genau eine Reihe mit diesem Namen, keine
@@ -750,6 +778,25 @@ def sender_series_supplement(row,meta,candidate):
     return True
 
 def candidates(row,meta,settings):
+    """Kandidaten wie _candidates; danach der Magazin-Schutz (0.6.321, Mac-Handprüfung: 4.256 Ausgaben des 3sat-Magazins
+    „nano“ hingen an TMDB 205001, einer argentinischen Telenovela „Nano“ von 1994): ein bekanntes Magazin des eigenen Senders
+    nimmt keine gleichnamige Datenbank-Serie mit Erzählgenre (oder ganz ohne Genre) an, solange keine Folge bestätigt ist."""
+    result=_candidates(row,meta,settings)
+    try:
+        import broadcaster
+        if known_magazine(row,meta):
+            for c in result.get('candidates') or []:
+                # die richtige Reihe eines Magazins trägt in der Datenbank nur Sachgenres (Doku, Nachrichten, Talk) – die bleibt;
+                # verdächtig ist ein Erzählgenre oder gar keins
+                if (c.get('kind')=='series' and c.get('provider') not in broadcaster.PROVIDERS and not c.get('episode_verified')
+                        and not _only_nonfiction(c.get('genres'))):
+                    c['magazine_contradicted']=True
+                    c['plausibility_issues']=sorted(set((c.get('plausibility_issues') or [])+[MAGAZINE_ISSUE]))
+    except Exception as e:diagnostics.error('magazine_guard_failed',e)
+    return result
+
+MAGAZINE_ISSUE='Bekanntes Magazin des Senders – gleichnamige Datenbank-Serie nur mit bestätigter Folge'
+def _candidates(row,meta,settings):
     meta={k:v for k,v in meta.items() if k not in ('suggestions','metadata_warnings','deferred_providers')};kind=meta['kind'];topic=row.get('topic','');queries=[]
     suffix_year=film_suffix_year(meta['title']) or film_suffix_year(row.get('title'))
     meta['title']=query_title(meta['title'])

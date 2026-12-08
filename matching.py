@@ -32,6 +32,8 @@ def issues(meta,c,work_only=False):
     suspicious=bool(c.get('video_role_needs_review'))
     if suspicious and not work_only:errors.append('Video ist vermutlich Trailer/Ausschnitt, nicht vollständige Folge')
     if c.get('identity_contradicted'):errors.append('Gleichnamige alte Miniserie, keine bestätigte Folge')
+    if c.get('magazine_contradicted') and not c.get('episode_verified'):
+        errors.append('Bekanntes Magazin des Senders – gleichnamige Datenbank-Serie nur mit bestätigter Folge')
     if short_name_blocked(meta,c):errors.append('Dieselbe Reihe wie die widerlegte IMDb-Kennung (nur Kurzname, Laufzeit passt nicht)')
     if c.get('runtime_mismatch') and not (work_only and suspicious and c.get('kind')=='series'):
         errors.append('Laufzeit widersprüchlich')
