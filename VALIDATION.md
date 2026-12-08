@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.300 – Lokale Mehrfachkacheln (8. Dezember 2026)
+- Cloud: test_v06300 (gegen 0.6.299 rot), test_v06261/06273 (Mac-Muster D1), test_v06298 (Pause), volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06279_lokal_doppel.py Stand 2 mit Checkout 0.6.300 an Kopie M4: Ab in den Knast 1 Kachel/2 Fassungen, Mad Max ×3 je 1, Ewoks 1, die 17 Neuverfilmungen weiter getrennt; Titelseite Ab in den Knast „Diese Fassung (Teil 1 von 2)“ im Browser.
+
 ## 0.6.299 – Netzfreigaben-Pause, Diagnose-Export (8. Dezember 2026)
 - Cloud: test_v06298 (AuthPause, Redaction, OldLogLines; gegen 0.6.298 rot), test_v06214/06239/06240, test_diagnostics/06260/06279_privacy, volle Suite, Node-Tests, Klicktests.
 - Mac: Diagnose-Export ansehen (by_provider lesbar, keine Dateinamen); Netzfreigabe-Pause nur mit Björns echtem NAS prüfbar – nicht ohne sein Ja.

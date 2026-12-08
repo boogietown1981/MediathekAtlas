@@ -1174,6 +1174,22 @@ def _strong_pair(a, b):
     return bool(ia and ia == ib and da and db_ and max(da, db_) / min(da, db_) - 1 <= STRONG_SPREAD)
 
 
+COPY_SIZE_SPREAD = 0.02
+
+
+def _same_copy(a, b):
+    """0.6.300 (BEFUND-06299-lokal-doppel: Mad Max, Mad Max II, Donnerkuppel je 2× – „Mad Max 1“ neben „Mad Max“, selber Ordner,
+    gleiche Kennung, Größe und Laufzeit): eine Endnummer nur auf einer Seite trennt nicht, wenn beide Dateien praktisch gleich groß
+    (±2 %) und gleich lang (±2 %) sind und in der Kennungsgruppe keine weitere Datei eine andere Endnummer trägt (lone_tail)."""
+    fa, fb = a['_facts'], b['_facts']
+    if bool(fa['tail']) == bool(fb['tail']) or not (fa.get('lone_tail') or fb.get('lone_tail')):
+        return False
+    sa, sb = a.get('size') or 0, b.get('size') or 0
+    da, db_ = a.get('duration') or 0, b.get('duration') or 0
+    return bool(sa and sb and da and db_ and max(sa, sb) / min(sa, sb) - 1 <= COPY_SIZE_SPREAD
+                and max(da, db_) / min(da, db_) - 1 <= STRONG_SPREAD)
+
+
 def _version_conflict(a, b):
     """Grund, warum zwei Dateien derselben Kennung KEINE Fassungen voneinander sind ('' = Fassungen)."""
     fa, fb = a['_facts'], b['_facts']
@@ -1186,7 +1202,7 @@ def _version_conflict(a, b):
     # 0.6.195: eine andere Schnittfassung (Director's Cut, Kinofassung …) ist eine Fassung desselben Films (Björn 30.11.)
     if fa['part'] != fb['part']:
         return 'Teilnummer verschieden'
-    if fa['tail'] != fb['tail'] and (fa['tail'] and fb['tail'] or not strong):
+    if fa['tail'] != fb['tail'] and (fa['tail'] and fb['tail'] or not strong) and not _same_copy(a, b):
         return 'Endnummer verschieden'
     if fa.get('name_year') and fb.get('name_year') and abs(fa['name_year'] - fb['name_year']) > 1:
         return 'Jahr im Dateinamen verschieden'
@@ -1417,6 +1433,16 @@ def group_versions(rows):
         keys = {k for k in keys if k in buckets} or keys
         if yearless and len(keys) == 1:
             buckets.setdefault(next(iter(keys)), []).extend(yearless)
+        elif yearless and not keys:
+            # 0.6.300 (BEFUND-06299-lokal-doppel: „Star Wars Vintage: Ewoks“ 2×, beide ohne Kennung, gleiche Größe und Laufzeit, Jahr nur
+            # bei einer): ohne jede Kennung tritt die Datei ohne Jahr der einen Datei(gruppe) gleichen Titels MIT Jahr bei
+            named = {_name_key(r) for r in members if not rk(r) and _name_key(r)}
+            if len(named) == 1:
+                nk = next(iter(named))
+                target = 'name:%s:%s' % nk
+                if target not in buckets:
+                    buckets[target] = [r for r in members if not rk(r) and _name_key(r) == nk]
+                buckets[target].extend(yearless)
     in_dir = {}
     for r in rows:
         if r.get('_facts') and r['_facts'].get('dir'):
@@ -1428,6 +1454,9 @@ def group_versions(rows):
         # 0.6.261: Teile mit eigenem Namen im eigenen Ordner („Splendid Spring“, „… Summer“) sind keine Fassungen
         if _named_parts(members, in_dir, bkey):
             continue
+        tails = {r['_facts']['tail'] for r in members if r['_facts'].get('tail')}
+        for r in members:
+            r['_facts']['lone_tail'] = len(tails) == 1 and not str(r['_facts'].get('part') or '')
         clusters = []
         # 0.6.196 (Mac-Prüfung 0.6.195: 160 / 178 Extended / 240 min → „240+178“ und „160“ allein, weil die größte Datei
         # zuerst kam): nach Laufzeit gruppieren (kürzeste zuerst, ohne Laufzeit zuletzt), die beste Fassung führt die Kachel
@@ -1663,6 +1692,91 @@ def group_parts(rows, all_rows=None):
                 best = max(aged, key=lambda r: r['fsk'])
                 main['fsk'], main['age_source'] = best['fsk'], best.get('age_source') or ''
         drop |= {r['id'] for r in members[1:]}
+    rows = [r for r in rows if r['id'] not in drop]
+    rows = _cross_folder_parts(rows, rk)
+    return _split_as_version(rows, rk)
+
+
+PART_SIZE_SPREAD = 0.15
+
+
+def _parts_entry(members):
+    return [{'id': r['id'], 'number': i, 'name': _part_name(r), 'file': r['_facts']['file'], 'duration': r.get('duration'),
+             'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
+             'versions': r.get('versions') or [], 'runtime_hint': r.get('runtime_hint') or ''} for i, r in enumerate(members, 1)]
+
+
+def _cross_folder_parts(rows, rk):
+    """0.6.300 (BEFUND-06299-lokal-doppel, Björn 8.12.: „Ab in den Knast“ ×3 – „cd1“ und „cd2“ in zwei verschiedenen Ordnern): Teile
+    derselben Kennung über Ordner hinweg nur, wenn es eindeutig ist – jede Datei trägt eine ausdrückliche Teilnummer (CD1/CD2,
+    part1/part2 …), die Nummern sind genau 1..n, alle haben dieselbe Endung und fast dieselbe Größe (±15 %), es gibt je Nummer
+    genau eine Datei, UND derselbe Film liegt auch als ganze Datei vor (dann wird die geteilte Fassung dessen zweite Fassung,
+    _split_as_version). Ohne ganze Datei bleiben Teile in verschiedenen Ordnern wie seit 0.6.261 getrennt."""
+    whole = {rk(r) for r in rows if rk(r) and r.get('_facts') and not r['_facts'].get('episode') and not r.get('parts')
+             and not str(r['_facts'].get('part') or '').isdigit()}
+    by_key = {}
+    for r in rows:
+        f = r.get('_facts')
+        if not f or f.get('episode') or r.get('parts') or not rk(r) or not str(f.get('part') or '').isdigit():
+            continue
+        by_key.setdefault(rk(r), []).append(r)
+    drop = set()
+    for key, members in by_key.items():
+        if len(members) < 2 or len({r['_facts'].get('dir') for r in members}) < 2 or key not in whole:
+            continue
+        numbers = sorted(int(r['_facts']['part']) for r in members)
+        if numbers != list(range(1, len(members) + 1)) or len({r['_facts'].get('ext') for r in members}) != 1:
+            continue
+        sizes = [r.get('size') or 0 for r in members]
+        if not all(sizes) or max(sizes) / min(sizes) - 1 > PART_SIZE_SPREAD:
+            continue
+        members = sorted(members, key=lambda r: int(r['_facts']['part']))
+        main = members[0]
+        main['parts'] = _parts_entry(members)
+        main.pop('runtime_hint', None)
+        # gleiche Laufzeit bei allen Teilen = Laufzeit der Kennung, nicht der Dateien – dann keine Summe
+        durations = [r.get('duration') or 0 for r in members]
+        main['parts_duration'] = (sum(durations) or None) if len(set(durations)) > 1 else (durations[0] or None)
+        main['parts_folders'] = len({r['_facts'].get('dir') for r in members})
+        drop |= {r['id'] for r in members[1:]}
+    return [r for r in rows if r['id'] not in drop]
+
+
+def _split_as_version(rows, rk):
+    """0.6.300: ein Titel als ganze Datei UND als Teile (CD1+CD2) derselben Kennung ist ein Film in zwei Fassungen – eine Kachel.
+    Die ganze Datei führt (spielt ohne Wechsel); die geteilte Fassung steht unter „Fassungen“ mit ihren Teilen (``parts`` im
+    Eintrag). Nur bei genau einer geteilten Fassung und passender Gesamtlaufzeit (±35 %, sofern bekannt)."""
+    split = {}
+    for r in rows:
+        if len(r.get('parts') or []) > 1 and rk(r):
+            split.setdefault(rk(r), []).append(r)
+    drop = set()
+    for r in rows:
+        f = r.get('_facts') or {}
+        key = rk(r)
+        if not key or r.get('parts') or f.get('episode') or str(f.get('part') or '').isdigit() or len(split.get(key, [])) != 1:
+            continue
+        other = split[key][0]
+        if other['id'] in drop:
+            continue
+        whole, total = r.get('duration') or 0, other.get('parts_duration') or 0
+        if whole and total and max(whole, total) / min(whole, total) - 1 > VERSION_SPREAD:
+            continue
+        versions = r.get('versions') or [{'id': r['id'], 'label': version_label(r), 'file': f.get('file'), 'duration': r.get('duration'),
+                                          'playable': r.get('playable', 0), 'offline_share': r.get('offline_share', False),
+                                          'resolution': f.get('res') or ''}]
+        parts = other['parts']
+        label = '%d Teile (%s)' % (len(parts), (other['_facts'].get('ext') or '').upper() or 'Datei')
+        versions = versions + [{'id': other['id'], 'label': label, 'file': ' + '.join(p['file'] for p in parts),
+                                'duration': other.get('parts_duration'), 'playable': min(p.get('playable', 0) for p in parts),
+                                'offline_share': any(p.get('offline_share') for p in parts), 'resolution': '', 'parts': parts}]
+        r['versions'] = versions
+        for field in ('poster', 'local_poster', 'imdb_id', 'tmdb_id'):
+            if not r.get(field) and other.get(field):
+                r[field] = other[field]
+        if r.get('fsk') is None and isinstance(other.get('fsk'), int):
+            r['fsk'], r['age_source'] = other['fsk'], other.get('age_source') or ''
+        drop.add(other['id'])
     return [r for r in rows if r['id'] not in drop]
 
 

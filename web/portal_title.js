@@ -133,7 +133,10 @@
       const text = make('span', v.label + (v.duration ? ' · ' + mins(v.duration) : '')); text.title = v.file || '';
       if (v.file) text.append(make('small', v.file, 'muted lokal-file'));     // 0.6.212: Dateiname je Fassung
       if (v.runtime_off) text.append(make('small', v.runtime_off === 'nfo' ? '⚠ Laufzeit weicht deutlich ab – andere Fassung oder falsche NFO-Kennung' : '⚠ Laufzeit weicht deutlich ab, möglicherweise andere Schnittfassung', 'lokal-runtime-hint'));
-      const b = button(v.id === m.id ? '▶ Abspielen' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '', () => play({...m, id: v.id}, label));
+      // 0.6.300: geteilte Fassung (CD1+CD2) – spielt ihre Teile nacheinander
+      const split = (v.parts || []).length > 1;
+      const b = button(v.id === m.id ? '▶ Abspielen' : split ? '▶ Diese Fassung (Teil 1 von ' + v.parts.length + ')' : '▶ Diese Fassung', v.id === m.id ? 'primary' : '',
+        () => split && typeof window.playLokalParts === 'function' ? window.playLokalParts(v.parts, 0, label || m.title) : play({...m, id: v.id}, label));
       b.disabled = !v.playable; if (!v.playable) b.title = 'Freigabe gerade nicht erreichbar';
       row.append(text, b); list.append(row);
     }

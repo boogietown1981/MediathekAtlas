@@ -206,7 +206,19 @@ class AuthPause(test_v06214.Mounting):
         self.assertEqual(set(netshares.ensure(self.root, runner=good, now=1100).values()), {'wieder eingebunden'})
         src = (Path(__file__).resolve().parents[1] / 'server.py').read_text(encoding='utf-8')
         route = src[src.index("@ROUTES.post('/api/lokal-scan')"):][:400]
-        self.assertIn('netshares.resume()', route)
+        self.assertLess(route.index('netshares.resume()'), route.index('lokal.dirs(ROOT)'))   # auch ohne Archivordner
+
+    def test_paused_round_not_logged(self):
+        run = test_v06214.Runner({'mount_smbfs': self.mount_ok})
+        netshares.mount(self.root, 'nas', 'Movie', 'b', runner=run)
+        self.mounted.clear()
+        bad = test_v06214.Runner({'mount_smbfs': (77, '', 'Authentication error')})
+        with mock.patch.object(netshares, '_event') as ev:
+            out = netshares.ensure(self.root, runner=bad, now=1000)
+            self.assertEqual(ev.call_count, 1)
+            out = netshares.ensure(self.root, runner=bad, now=1600)
+            self.assertEqual(ev.call_count, 1)                           # Pause: kein neuer Eintrag
+        self.assertIn('Jetzt einlesen', next(iter(out.values())))
 
     def test_unreachable_not_paused(self):
         run = test_v06214.Runner({'mount_smbfs': self.mount_ok})

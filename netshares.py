@@ -880,7 +880,7 @@ def ensure(root, runner=None, now=None):
         who = (str(entry.get('host') or '').casefold(), str(entry.get('user') or '').casefold())
         paused = _AUTH_PAUSE.get(who)
         if paused and not entry.get('guest') and (now or time.time()) < paused[0]:
-            out[entry['id']] = '%s (nächster Versuch %s; Zugangsdaten neu speichern hebt die Pause auf)' % (
+            out[entry['id']] = '%s (Pause bis %s; „Jetzt einlesen“ oder neu anmelden versucht es sofort)' % (
                 AUTH_REASON, time.strftime('%H:%M', time.localtime(paused[0])))
             continue
         try:
@@ -895,7 +895,9 @@ def ensure(root, runner=None, now=None):
                 _AUTH_PAUSE[who] = ((now or time.time()) + min(AUTH_PAUSE_MAX, AUTH_PAUSE_FIRST * 2 ** (count - 1)), count)
     again = [k for k, v in out.items() if v == 'wieder eingebunden']
     failed = {k: v for k, v in out.items() if v not in ('eingebunden', 'wieder eingebunden')}
-    if again or failed:
+    # 0.6.300 (BEFUND-06299): eine Runde, in der nur pausierte Freigaben übersprungen wurden, nicht alle 10 min protokollieren
+    tried = again or any(not str(v).startswith(AUTH_REASON + ' (Pause') for v in failed.values())
+    if tried and (again or failed):
         _event('netshare_ensure', remounted=len(again), failed=len(failed), reasons=sorted(set(failed.values()))[:3])
     return out
 

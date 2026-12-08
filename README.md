@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.299
+# MediathekAtlas · 0.6.300
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.300: Weniger doppelte lokale Filme
+Liegt ein Film als ganze Datei und zusätzlich geteilt (CD1/CD2) vor, auch in verschiedenen Ordnern, zeigt die App eine Kachel mit zwei Fassungen; die geteilte Fassung spielt Teil für Teil. Eine Kopie mit Nummer am Ende („Mad Max 1“ neben „Mad Max“, gleiche Größe und Länge) und eine Datei ohne Jahr neben derselben mit Jahr landen ebenfalls in einer Kachel.
 
 ## Neu in 0.6.299: Netzfreigaben schonen das NAS
 Lehnt der Server die Anmeldung ab, versucht MediathekAtlas es nicht mehr alle 10 Minuten für jede Freigabe, sondern pausiert (erst 30 Minuten, dann länger, höchstens einen Tag). Neu anmelden oder „Jetzt einlesen“ hebt die Pause sofort auf. Der Diagnose-Export zeigt die Folgen-Zähler je Quelle wieder und entfernt Dateinamen aus alten Protokollzeilen.

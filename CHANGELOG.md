@@ -1,3 +1,11 @@
+## 0.6.300 – Björn 8.12. (Foto M4, „Ab in den Knast“ ×3), BEFUND-06299-lokal-doppel, BEFUND-06299; auf 0.6.299
+- lokal._cross_folder_parts + _split_as_version: Teile derselben Kennung über Ordner hinweg (ausdrückliche Teilnummer 1..n, gleiche Endung, Größe ±15 %), nur wenn derselbe Film auch als ganze Datei vorliegt; die ganze Datei führt die Kachel, die geteilte Fassung steht unter „Fassungen“ mit ihren Teilen (Abspielen Teil für Teil, web/portal_title.js). Ohne ganze Datei bleiben Teile verschiedener Ordner getrennt (wie 0.6.261).
+- lokal._same_copy: Endnummer nur auf einer Seite trennt nicht, wenn Größe und Laufzeit ±2 % gleich sind und keine andere Endnummer in der Kennungsgruppe vorkommt (Mad Max 1979/1981/1985).
+- group_versions: Datei ohne Jahr und ohne Kennung tritt der einen Datei(gruppe) gleichen Titels mit Jahr ohne Kennung bei (Star Wars Vintage: Ewoks).
+- BEFUND-06299: Pausentext der Netzfreigaben nennt „Jetzt einlesen“; „Jetzt einlesen“ hebt die Pause auch ohne Archivordner auf; Runden, die nur Pausen überspringen, werden nicht protokolliert.
+- Nicht geändert: Laufzeit-Grenzfälle (Batman v Superman, Blade Runner, Da Vinci Code, Transformers), Rio 2 32 min, Hobbit 81 min; „2012“ wohl falsch erkannt (tmdb:124082) – nur Hinweis, nicht ungefragt berichtigt.
+- Tests: tests/test_v06300.py; test_v06273 EXPECTED Ab in den Knast 3→1, Mad Max ×3 2→1 (gewollt), Fassungen zählen ihre Teile.
+
 ## 0.6.299 – Pro-Diagnose 8.12. (M4, 0.6.296): NS1, D1, N1b; auf 0.6.298
 - NS1: netshares.ensure – nach „Anmeldung abgelehnt“ ruht der Server mit diesem Benutzer (30 min, verdoppelt, höchstens 24 h; _AUTH_PAUSE, nur im Speicher), weitere Freigaben desselben Servers/Benutzers werden in der Runde nicht versucht; mount() (neu anmelden) und /api/lokal-scan („Jetzt einlesen“, netshares.resume) heben die Pause auf. Vorher 3 Freigaben × alle 10 min = 18 Fehlanmeldungen je Stunde (Risiko NAS-Sperre). Ursache der Ablehnung offen: netshares.py, Keepalive und Einhängeweg sind zwischen 0.6.266 und 0.6.298 unverändert (git diff leer), mount_smbfs liest den Schlüsselbund selbst – eine App-Änderung als Ursache ist damit unwahrscheinlich.
 - D1: diagnostics.clean schwärzt Schlüssel wie „tmdb“/„tvdb“ nur noch, wenn der Wert kein Zähler ist (Zahl oder Zahlenliste); db_episode_stats.by_provider wieder lesbar.
