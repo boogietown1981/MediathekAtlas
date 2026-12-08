@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.325 – Senderzählung als Schalter (9. Dezember 2026)
+- Cloud: test_v06325, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopie): Schalter ist aus und bleibt beim Update aus, ohne Schalter keine Änderung; „Vorschau zeigen“ – Zahl gegen PROBE-06325 (erwartet deutlich unter 2.307: nur „prüfen“, ohne die vier Fehlmuster und kleine Sendungen); Schalter an → Stundenlauf legt ab; 30 abgelegte Folgen von Hand (Zählung = Sendertitel?), Forum/Jahresrückblick/Sport/DOK/SRF school bleiben offen; Rücknahme stellt den Stand genau wieder her; Folgensuche ohne Schleife.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.324 – Median-Laufzeit für Serien über die Senderseite, Archive.org L3/L4 (9. Dezember 2026)
 - Cloud: test_v06324, test_archive_probe_queue_l4, volle Suite, Node-Tests, Klicktests Chromium (click_all, archive_fix).
 - Mac (Kopie): HUNDERTZEHN – Nachtrag und (auf einer Kopie ohne Merker sender_series_recheck_v06320) Nachprüfung kommen zum selben Urteil, kein Zurücknehmen-und-wieder-Füllen; Archive.org: Spurprüfungs-Schalter bleibt aus, Anime-Themensuche wird pausiert angelegt, Neuberechnung nach PARSE_VERSION p4.

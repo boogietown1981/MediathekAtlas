@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.324
+# MediathekAtlas · 0.6.325
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.325: Folgen mit der Zählung des Senders (Schalter, Standard aus)
+- Neue Einstellung „Folgen mit Staffel- und Folgenangabe des Senders als Folge ihrer Sendung ablegen“: Nennt der Sender selbst Staffel und Folge („(Staffel 6, Folge 3)“, „(S01/E22)“) und kennt keine Filmdatenbank die Sendung, wird die Folge mit dieser Zählung unter ihrer Sendung abgelegt statt in „Prüfen“ zu bleiben.
+- „Vorschau zeigen“ nennt vorher, wie viele Folgen welcher Sendungen betroffen wären; „Ausschalten und … zurücknehmen“ stellt alles wieder her.
+- Bleibt offen: Jahreszahl als Staffel, Sport-Rubriken, doppelte Zählung in einer Sendung, weniger als drei gezählte Folgen, Folgen mit brauchbarem Datenbank-Vorschlag.
 
 ## Neu in 0.6.324: Serien-Genre nach mittlerer Folgenlänge, Archive.org-Spurprüfung
 - Ob eine Serie mit nur einem Wort im Namen zur gleichnamigen IMDb-Reihe gehört, entscheidet jetzt die mittlere Länge ihrer Folgen statt einer zufälligen Folge („HUNDERTZEHN“ wurde zurückgenommen und sofort wieder gefüllt).

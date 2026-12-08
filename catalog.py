@@ -5562,6 +5562,119 @@ def best_source(c,wid):
     best=c.execute('SELECT payload FROM offers WHERE work_id=? ORDER BY active DESC,rank DESC LIMIT 1',(wid,)).fetchone()
     return json.loads(best[0]) if best else None
 
+# 0.6.325 (Björns Nachtauftrag 8.12.; Mac-Probe PROBE-06325-SENDER-ZAEHLUNG mit Handprüfung: 2.307 Serienwerke in „prüfen“/
+# „später erneut“ tragen eine Staffel-/Folgenangabe des Senders, die keine Filmdatenbank kennt – v. a. SRF. Von den 30 größten
+# Sendungen waren 22 glaubwürdig; die 8 anderen: Jahreszahl als Staffel, Sport-Clipnummern, Teil-Zähler in Sammelsendungen,
+# Sammelreihe). Solche Folgen werden mit der Zählung des Senders unter ihrer Sendung abgelegt – nur mit eingeschalteter
+# Einstellung sender_count, zurücknehmbar (sender_count_undo). „(n/m)“ ist ein Teil-Zähler und zählt nie.
+SENDER_COUNT=(re.compile(r'(?i)\(Staffel\s+(\d{1,4}),\s*Folge\s+(\d{1,4})\)'),re.compile(r'(?i)\(S(\d{1,4})\s*/\s*E(\d{1,4})\)'),
+              re.compile(r'(?i)\((?:())Folge\s+(\d{1,4})\)'))
+SENDER_COUNT_NOTE=re.compile(r'(?i)\s*[-–·|]?\s*\(?\s*(?:mit\s+)?(?:audiodeskription|hörfassung|gebärdensprache|in\s+gebärdensprache|untertitel\w*|originalversion[^)]*)\s*\)?\s*$')
+SENDER_COUNT_SPORT=re.compile(r'(?i)\b(?:sport\w*|leichtathletik|tennis|radsport|handball\w*|fu(?:ß|ss)ball\w*|basketball\w*|wintersport|biathlon|ski\w*|'
+                              r'eishockey|schwimmen|reiten|turnen|motorsport|formel\s*1|bundesliga|olympia\w*|paralympics|(?:wm|em)\b|'
+                              r'weltmeisterschaft\w*|europameisterschaft\w*|champions\s+league|dfb\w*|tour\s+de\s+\w+)')
+SENDER_COUNT_MIN=3
+SENDER_COUNT_DATABASES=('TVDB','TMDB','IMDb Offline','IMDb','OMDb','Wikidata','ARD Mediathek','ZDF Mediathek','fernsehserien.de','Sendung')
+def sender_count(title):
+    """(Staffel, Folge) aus dem Sendertitel – „… (Staffel 6, Folge 3)“, „(S01/E22)“, „(Folge 3)“ (Staffel 1) – oder None.
+    Eine Jahreszahl als Staffel („Staffel 2026“) ist keine Staffel; „(2/6)“ ist ein Teil-Zähler."""
+    text=str(title or '')
+    for rx in SENDER_COUNT:
+        m=rx.search(text)
+        if not m:continue
+        season=int(m.group(1)) if m.group(1) else 1;episode=int(m.group(2))
+        if season>=1900 or season<1 or episode<1:return None
+        return season,episode
+    return None
+
+def _sender_count_name(title):
+    """Folgentitel ohne Zählung und ohne Fassungsvermerk – „(Folge 4) (Audiodeskription)“ und „(Staffel 1, Folge 4)“ sind dieselbe Folge."""
+    text=str(title or '')
+    for _ in range(3):
+        before=text
+        text=SENDER_COUNT_NOTE.sub('',text)
+        for rx in SENDER_COUNT:text=rx.sub('',text)
+        if text==before:break
+    return key(re.sub(r'(?i)^\s*Folge\s+\d+\s*[:·–-]\s*','',text))
+
+def sender_count_plan(c,minimum=SENDER_COUNT_MIN):
+    """Vorschau, nur lesend: {'shows':[{'show_key','title','works':[(id,Staffel,Folge)]}], 'skipped':{Grund: Werke}}."""
+    import metadata
+    groups={};skipped={}
+    def skip(why,n=1):skipped[why]=skipped.get(why,0)+n
+    for row in c.execute("SELECT id,title,show_key,meta FROM works WHERE kind='series' AND state='review' AND json_valid(meta)").fetchall():
+        m=json.loads(row['meta'] or '{}')
+        if m.get('scan_requested') or m.get('episode_verified'):continue
+        if m.get('reference_id') and m.get('provider') in SENDER_COUNT_DATABASES:continue
+        source=best_source(c,row['id'])
+        if not source or not c.execute('SELECT 1 FROM offers WHERE work_id=? AND active=1 LIMIT 1',(row['id'],)).fetchone():continue
+        count=sender_count(source.get('title'))
+        if not count:
+            if any(rx.search(str(source.get('title') or '')) for rx in SENDER_COUNT):skip('Jahreszahl als Staffel')
+            continue
+        if any(isinstance(x,dict) and not x.get('plausibility_issues') for x in m.get('suggestions') or []):skip('Vorschlag ohne Einwand – bleibt zur Prüfung');continue
+        topic=cleaned(source.get('topic'))
+        if SENDER_COUNT_SPORT.search(topic) or SENDER_COUNT_SPORT.search(str(row['title'] or '')):skip('Sport-Rubrik (Clip-Nummern)');continue
+        if not topic or key(topic) in FORMAT_GENERIC or metadata.generic_topic(topic) or metadata.RUBRIC.match(topic):skip('Thema ist keine Sendung');continue
+        g=groups.setdefault(row['show_key'] or key(topic),{'title':row['title'],'topic':topic,'works':[],'names':{}})
+        g['works'].append((row['id'],count[0],count[1]))
+        g['names'].setdefault(count,set()).add(_sender_count_name(source.get('title')))
+    shows=[]
+    for show,g in groups.items():
+        if any(len(names)>1 for names in g['names'].values()):skip('doppelte Zählung in der Sendung (Teil-Zähler)',len(g['works']));continue
+        if len(g['names'])<minimum:skip('weniger als %d gezählte Folgen der Sendung'%minimum,len(g['works']));continue
+        shows.append({'show_key':show,'title':g['title'],'works':sorted(g['works'],key=lambda w:(w[1],w[2],w[0]))})
+    shows.sort(key=lambda s:(-len(s['works']),s['title'] or ''))
+    return {'shows':shows,'works':sum(len(s['works']) for s in shows),'skipped':skipped}
+
+SENDER_COUNT_REASON='Folge der Sendung „%s“ mit der Zählung des Senders (Staffel %d, Folge %d); keine Filmdatenbank kennt die Sendung.'
+def sender_count_apply(c,plan=None,now=None):
+    """Die Werke der Vorschau unter ihrer Sendung ablegen (state 'format', Zählung des Senders); der Stand davor steht in
+    sender_count_before. Returns Anzahl."""
+    plan=plan or sender_count_plan(c);now=time.time() if now is None else now
+    done=0
+    for show in plan['shows']:
+        for wid,season,episode in show['works']:
+            row=c.execute("SELECT * FROM works WHERE id=? AND kind='series' AND state='review'",(wid,)).fetchone()
+            source=best_source(c,wid) if row else None
+            if not row or not source:continue
+            m=json.loads(row['meta'] or '{}')
+            before={'title':row['title'],'kind':row['kind'],'state':row['state'],'show_key':row['show_key'],'year':row['year'],'at':now,
+                    'meta':{k:(v[:10] if k=='suggestions' and isinstance(v,list) else v) for k,v in m.items() if k!='sender_count_before'}}
+            own=dict(m,season=season,episode=episode,sender_count=True,sender_count_before=before)
+            sendung=cleaned(source.get('topic')) or row['title']
+            file_under_sendung(c,row,own,source,sendung,'contribution',reason=SENDER_COUNT_REASON%(sendung,season,episode))
+            c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+            done+=1
+    stats=get_state(c,'sender_count_stats',None) or {'since':now,'filed':0}
+    stats['filed']=int(stats.get('filed') or 0)+done;stats['updated']=now
+    set_state(c,'sender_count_stats',stats)
+    return done
+
+def sender_count_overview(c):
+    """{'works_now': jetzt so abgelegte Werke, 'pending': Werke der Vorschau, 'filed','undone'} für Oberfläche und Diagnose."""
+    stats=dict(get_state(c,'sender_count_stats',None) or {})
+    stats['works_now']=c.execute("""SELECT COUNT(*) FROM works WHERE state='format' AND json_valid(meta)
+        AND json_type(meta,'$.sender_count_before')='object'""").fetchone()[0]
+    return stats
+
+def sender_count_undo(c,now=None):
+    """Alle über die Senderzählung abgelegten Werke auf den Stand davor zurücksetzen („prüfen“). Returns Anzahl."""
+    now=time.time() if now is None else now
+    undone=0
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE state='format' AND json_valid(meta)
+            AND json_type(meta,'$.sender_count_before')='object'""").fetchall():
+        before=json.loads(meta)['sender_count_before']
+        c.execute('UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state=?,next_try=0 WHERE id=?',
+                  (before.get('title'),before.get('kind') or 'series',before.get('year'),before.get('show_key') or '',json.dumps(before.get('meta') or {}),
+                   before.get('state') or 'review',wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+        undone+=1
+    stats=get_state(c,'sender_count_stats',None) or {'since':now,'filed':0}
+    stats['undone']=int(stats.get('undone') or 0)+undone;stats['updated']=now
+    set_state(c,'sender_count_stats',stats)
+    return undone
+
 def unknown_before(row,m):
     """What the sweep replaces, so that "Erneut prüfen" can restore the open work (0.6.49)."""
     before={'title':row['title'],'kind':row['kind'],'state':row['state'],'rev':UNKNOWN_RULES_REV}

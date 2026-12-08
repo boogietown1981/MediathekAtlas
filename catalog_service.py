@@ -2241,6 +2241,7 @@ class Service:
             self.fernsehserien_hourly()
             self.fs_episodes_hourly()
             self.db_episodes_hourly()
+            self.sender_count_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2576,6 +2577,35 @@ class Service:
         if stopped:out['stopped']=stopped
         return out
 
+    def sender_count_hourly(self,force=False):
+        """0.6.325: Folgen mit Staffel-/Folgenangabe des Senders unter ihrer Sendung ablegen (catalog.sender_count_plan) – nur
+        mit eingeschalteter Einstellung sender_count (Standard aus, bis Björn entschieden hat)."""
+        if not force and time.monotonic()-getattr(self,'sender_count_at',-1e9)<self.FS_EVERY:return None
+        self.sender_count_at=time.monotonic()
+        if (self.settings() or {}).get('sender_count',False) is not True:return None
+        try:
+            with self.db() as c:
+                plan=catalog.sender_count_plan(c)
+                n=catalog.sender_count_apply(c,plan) if plan['works'] else 0
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('sender_count');return None
+        except Exception as e:
+            diagnostics.error('sender_count_failed',e);return None
+        if n:
+            diagnostics.event('catalog_sender_count_filed',works=n,shows=len(plan['shows']),skipped=plan['skipped'])
+            catalog.invalidate_listings()
+        return n
+    def sender_count_preview(self):
+        with self.db() as c:
+            plan=catalog.sender_count_plan(c);over=catalog.sender_count_overview(c)
+        return {'works':plan['works'],'shows':len(plan['shows']),'skipped':plan['skipped'],'filed_now':over.get('works_now',0),
+                'examples':[{'title':s['title'],'works':len(s['works'])} for s in plan['shows'][:12]]}
+    def sender_count_undo(self):
+        with self.db() as c:n=catalog.sender_count_undo(c)
+        diagnostics.event('catalog_sender_count_undone',works=n)
+        if n:catalog.invalidate_listings()
+        return n
     def db_episodes_undo(self):
         """0.6.283: über TVDB/TMDB-Folgenlisten bestätigte Folgen zurücknehmen (Einstellung schaltet der Aufrufer aus)."""
         with self.db() as c:n=catalog.db_episode_undo(c)
