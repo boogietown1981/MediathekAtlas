@@ -139,15 +139,43 @@
     return box;
   }
 
-  function section(title, stations, favs) {
+  // 0.6.313 (Plan 1.12. „Live-TV ohne langes Scrollen“; Ist-Foto 8.12.: 581 Sender in 21 Gruppen = 27.900 px Seite, 4 Spalten):
+  // jede Gruppe zeigt höchstens zwei Zeilen, „Alle anzeigen (N)“ klappt sie auf – wie die Kinderecke (0.6.267). Bei Suche,
+  // gewählter Gruppe und für Favoriten alles. Aufgeklappte Gruppen bleiben bis zum Neuladen der Seite offen.
+  const PREVIEW_LINES = 2;
+  const opened = new Set();
+  function clamp(grid, button, total) {
+    const update = () => {
+      if (grid.classList.contains('is-open')) { for (const t of grid.children) t.hidden = false; button.hidden = true; return; }
+      const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+      const show = cols * PREVIEW_LINES;
+      [...grid.children].forEach((t, i) => { t.hidden = i >= show; });
+      button.hidden = total <= show;
+    };
+    if (window.ResizeObserver) new ResizeObserver(update).observe(grid); else window.addEventListener('resize', update);
+    requestAnimationFrame(update); update();
+  }
+
+  function section(title, stations, favs, full) {
     const wrap = make('section', undefined, 'livetv-group');
-    wrap.append(make('h3', title + ' · ' + stations.length, 'livetv-group-title'));
+    const head = make('div', undefined, 'livetv-group-head');
+    head.append(make('h3', title + ' · ' + stations.length, 'livetv-group-title'));
+    wrap.append(head);
     const grid = make('div', undefined, 'livetv-grid');
     for (const s of stations) {
       try { grid.append(tile(s, favs)); }
       catch (e) { window.atlasReportError?.('live-tv Sender: ' + e.message); }   // 0.5.63: the other stations stay
     }
     wrap.append(grid);
+    if (!full) {
+      const all = make('button', 'Alle anzeigen (' + stations.length + ')', 'livetv-all'); all.type = 'button';
+      all.setAttribute('aria-label', 'Alle ' + stations.length + ' Sender der Gruppe ' + title + ' anzeigen');
+      all.onclick = () => { opened.add(title); grid.classList.add('is-open'); for (const t of grid.children) t.hidden = false; all.hidden = true; };
+      head.append(all);
+      if (opened.has(title)) grid.classList.add('is-open');
+      grid.classList.add('livetv-preview');
+      clamp(grid, all, stations.length);
+    }
     return wrap;
   }
 
@@ -157,13 +185,14 @@
     const favs = favourites();
     const stations = data.stations || [];
     const top = stations.filter(s => favs.has(s.key));
-    if (top.length) host.append(section('★ Favoriten', top, favs));
+    if (top.length) host.append(section('★ Favoriten', top, favs, true));
+    const full = !!(group || $('livetv-filter').value.trim());
     const order = [], byGroup = {};
     for (const s of stations) {
       if (!byGroup[s.group]) { byGroup[s.group] = []; order.push(s.group); }
       byGroup[s.group].push(s);
     }
-    for (const g of order) host.append(section(g, byGroup[g], favs));
+    for (const g of order) host.append(section(g, byGroup[g], favs, full));
   }
 
   function hints(d) {

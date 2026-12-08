@@ -1466,6 +1466,27 @@ def broadcaster_spelling(title,topic):
     if _all_upper(title) and _camel(topic):return topic
     return None
 
+# 0.6.314: Ruhezeit einer Folge, deren Zusammenführung episode_holder_conflict sperrt (catalog_service, Ergebnis 'holder_conflict'),
+# und Schutz gegen ein Fluten des Protokolls: dasselbe Ereignis für dieselbe Folge höchstens einmal je Stunde.
+EPISODE_HOLDER_REST=30*86400
+_MERGE_BLOCKED_SEEN={}
+_MERGE_BLOCKED_LOCK=threading.Lock()
+
+def _merge_blocked_event(m,now=None):
+    key=(str(m.get('title') or '')[:90],m.get('season'),m.get('episode'))
+    now=time.time() if now is None else now
+    with _MERGE_BLOCKED_LOCK:
+        last=_MERGE_BLOCKED_SEEN.get(key)
+        if last is not None and now-last<3600:
+            _MERGE_BLOCKED_SEEN[key+('n',)]=_MERGE_BLOCKED_SEEN.get(key+('n',),0)+1
+            return False
+        repeats=_MERGE_BLOCKED_SEEN.pop(key+('n',),0)
+        if len(_MERGE_BLOCKED_SEEN)>5000:_MERGE_BLOCKED_SEEN.clear()
+        _MERGE_BLOCKED_SEEN[key]=now
+    import diagnostics
+    diagnostics.event('catalog_episode_merge_blocked',title=key[0],season=key[1],episode=key[2],**({'repeats_last_hour':repeats} if repeats else {}))
+    return True
+
 def save_metadata(c,wid,m,state='manual'):
     m={k:v for k,v in m.items() if k not in ('suggestions','metadata_warnings')}
     row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
@@ -1487,8 +1508,7 @@ def save_metadata(c,wid,m,state='manual'):
         # 0.6.298: nicht zusammenführen – das Werk bleibt mit seiner Reihe erkannt, die Folge offen („lieber offen als falsch verbunden“)
         m=dict(m,episode_verified=False,state='work_identified',reason=EPISODE_HOLDER_REASON,episode_conflict=EPISODE_HOLDER_REASON)
         if state=='matched':state='identified'
-        import diagnostics
-        diagnostics.event('catalog_episode_merge_blocked',title=str(m.get('title') or '')[:90],season=m.get('season'),episode=m.get('episode'))
+        _merge_blocked_event(m)
         dest=wid;alias=None
         old=c.execute('SELECT state,meta,attempts,next_try FROM works WHERE id=?',(dest,)).fetchone()
     if old and old['state']=='manual' and state!='manual':
@@ -6134,6 +6154,7 @@ def film_episode_formats_undo(c,work_ids=None):
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
     return fixed
 
+TMDB_IMDB_SOURCE='IMDb Offline (über IMDb-Nummer des TMDB-Films)'
 def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
@@ -6175,6 +6196,14 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,
                     found=[]
                     if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
             if found and row['kind']=='series' and stats is not None:stats['reihenkennung']=stats.get('reihenkennung',0)+1
+        if not found and imdb_genres and row['kind']=='movie' and m.get('provider')=='TMDB' and str(m.get('imdb_id') or '').startswith('tt'):
+            # 0.6.315 (PROBE-06314-OHNE-GENRE am M4: 110 TMDB-Filme ohne Genre bei TMDB, 34 davon tragen die IMDb-Nummer desselben
+            # Films und das Archiv führt für alle 34 Genres): gleiche Identität, andere Quelle – kein Raten
+            try:found=normalized_genres(imdb_genres(str(m['imdb_id'])))
+            except Exception:found=[]
+            if found:
+                source=TMDB_IMDB_SOURCE
+                if stats is not None:stats['tmdb_film_imdb_nummer']=stats.get('tmdb_film_imdb_nummer',0)+1
         if not found and row['kind']=='series' and row['show_key']:
             # 0.6.138 (Mac-Prüfung 0.6.136: hessenschau 3.442 ohne Genre): a regional news name is Nachrichten itself
             import broadcaster
@@ -6845,6 +6874,34 @@ _APOSTROPHE=re.compile(r"[’‘'`´ʼ]")
 def _part_numbers(title):
     return {int(next(g for g in m.groups() if g)) for m in _PART_NUMBER.finditer(str(title or ''))}
 
+def _title_core(t,show_key,display=False):
+    """Eigener Folgentitel ohne Nummern-Schreibweisen, Fassungs-Klammerzusatz und Sendungsnamen-Teile (0.6.303/0.6.304).
+    display=True (0.6.309): Schreibweise unverändert lassen („&“, Apostroph) – für die Anzeige eines Folgentitels."""
+    import fernsehserien as fs
+    if not display:
+        # 0.6.304 (BEFUND-06303): „&“ = „und“ (Eisenbahn-Romantik), Apostroph weg („Mach's“ = „Machs“, Fertig lustig)
+        t=_APOSTROPHE.sub('',re.sub(r'\s*&\s*',' und ',t))
+    t=_NUMBER_NOISE.sub(' ',t)
+    if t.count('(')>t.count(')'):t+=')'
+    # Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“, „(Audiodeskription)“) fällt weg
+    t=re.sub(r'\(([^()]*)\)',lambda mm:' ' if set(fs.episode_key(mm.group(1)).split())<=_VERSION_WORDS else mm.group(0),t)
+    parts=[x.strip(' -–—:|·') for x in _TITLE_SPLIT.split(t)]
+    kept=[]
+    for x in parts:
+        if x.count(')')>x.count('('):x=x.replace(')','',x.count(')')-x.count('('))   # Rest von „5/5): Schafe“
+        k=fs.episode_key(x)
+        words=k.split()
+        if not words or (show_key and k.replace(' ','')==show_key) or set(words)<=_VERSION_WORDS:continue
+        kept.append(re.sub(r'\s{2,}',' ',x).strip())
+    return ' – '.join(kept)
+
+def episode_display_title(title,show=''):
+    """0.6.309 (BEFUND-06307 H2): lesbarer Folgentitel aus dem Mediathek-Titel – ohne Sendungsnamen, Nummern und Fassungszusatz,
+    aber mit „1x1“ & Co. (metadata.episode_title kürzt „1x1“ als Nummer). Leer, wenn nichts Eigenes bleibt."""
+    import fernsehserien as fs
+    show_key=fs.episode_key(show).replace(' ','') if show else ''
+    return _title_core(str(title or ''),show_key,display=True)
+
 def _offer_title_keys(title,show=''):
     """0.6.298: Schlüssel eines eigenen Folgentitels aus der Mediathek – mit Schreibweisen ohne Fassungs-/Sprachzusatz in Klammern
     („(swe)“, „(Französisch)“, „(mit Originalton)“), ohne Artikel vorn, ohne Nummer-Vorsatz und „ · Reihe“.
@@ -6856,21 +6913,7 @@ def _offer_title_keys(title,show=''):
     if _GENERIC_TITLE.match(text):return set()
     show_key=fs.episode_key(show).replace(' ','') if show else ''
     def own(t):
-        # 0.6.304 (BEFUND-06303): „&“ = „und“ (Eisenbahn-Romantik), Apostroph weg („Mach's“ = „Machs“, Fertig lustig)
-        t=_APOSTROPHE.sub('',re.sub(r'\s*&\s*',' und ',t))
-        t=_NUMBER_NOISE.sub(' ',t)
-        if t.count('(')>t.count(')'):t+=')'
-        # Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“, „(Audiodeskription)“) fällt weg
-        t=re.sub(r'\(([^()]*)\)',lambda mm:' ' if set(fs.episode_key(mm.group(1)).split())<=_VERSION_WORDS else mm.group(0),t)
-        parts=[x.strip(' -–—:|·') for x in _TITLE_SPLIT.split(t)]
-        kept=[]
-        for x in parts:
-            if x.count(')')>x.count('('):x=x.replace(')','',x.count(')')-x.count('('))   # Rest von „5/5): Schafe“
-            k=fs.episode_key(x)
-            words=k.split()
-            if not words or (show_key and k.replace(' ','')==show_key) or set(words)<=_VERSION_WORDS:continue
-            kept.append(x)
-        return ' – '.join(kept)
+        return _title_core(t,show_key)
     out=set()
     for t in [text]+[v for v,_ in fs.title_variants(text)]:
         t=own(t)
@@ -6883,8 +6926,11 @@ def _offer_title_keys(title,show=''):
             if not k or len(k)<fs.MIN_KEY or k.replace(' ','').isdigit() or set(k.split())<=_VERSION_WORDS:continue
             out.add(k)
             out.add('~'+' '.join(sorted(k.split())))   # gleiche Wörter in anderer Reihenfolge
-            # 0.6.305 (BEFUND-06304 H1): ohne Leerzeichen – „hab`alles“/„hab' alles“, „Rock’n’Roll“/„Rock n Roll“
-            out.add('='+k.replace(' ',''))
+    # 0.6.305 (BEFUND-06304 H1): ohne Leerzeichen – „hab`alles“/„hab' alles“, „Rock’n’Roll“/„Rock n Roll“.
+    # 0.6.307 (Mac zu 0.6.305): nur für den ganzen Titel (nicht den Teil vor „·“ oder ohne Klammerzusatz – „Ukrainekrieg · X“ =
+    # „Ukraine-Krieg · Y“, „Room-Tour (Baby Edition)“ = „Roomtour (Mücken Edition)“) und nie mit Ziffern („vom 21.1.2024“ = „vom 2.11.2024“)
+    k=fs.episode_key(own(text))
+    if out and k and not any(ch.isdigit() for ch in k) and len(k.replace(' ',''))>=fs.MIN_KEY:out.add('='+k.replace(' ',''))
     return out
 
 def _offer_titles_same(a,b,show=''):
@@ -6921,6 +6967,114 @@ def episode_holder_conflict(c,wid,dest,m):
     if not mine:return False
     theirs=_own_offer_titles(c,dest,show)
     return any(not _offer_titles_same(a,b,show) for a in mine for b in theirs)
+
+# 0.6.306 (Björn 8.12. 14:21 „für die 8 ja bitte bauen“): Trennung gemischter Folgen-Werke – dieselbe Regel wie die Vorschau
+# werkzeuge/probe_06302_trennung_vorschau.py (Stand 2/3, Mac BEFUND-06304: 138 gemischt, 8 trennbar, alle 8 richtig). Nur „trennbar“
+# wird getrennt, „unklar“ bleibt unverändert; die umziehenden Angebote bekommen je Schreibweisen-Gruppe ein neues Werk derselben Sendung
+# mit offener Folge, die Folgensuche prüft sie neu.
+SPLIT_SENDER_NUMBER=re.compile(r'\(\s*S\s*(\d{1,4})\s*/\s*E\s*(\d{1,4})\s*\)',re.I)
+SPLIT_LABEL_WORKS=3        # eigener Titel in ≥3 Werken derselben Sendung = Reihen-Etikett, zählt nicht
+SPLIT_MAX_WORKS=40         # Sicherung: mehr „trennbar“ als erwartet → nichts trennen, nur melden (Vorschau erneut ansehen)
+SPLIT_REASON='Aus einem gemischten Werk getrennt (andere Folge unter derselben Nummer); Folge wird neu gesucht'
+
+def mixed_work_split_plan(c):
+    """Nur lesen: gemischte bestätigte Folgen-Werke und ihr Urteil. Liste von dicts {work_id, meta, show, verdict ('trennbar'|'unklar'),
+    groups: [[(offer_id, offer_title, own_title), …], …], keep: Index der bleibenden Gruppe oder None}."""
+    import metadata
+    import fernsehserien as fs
+    works,label=[],{}
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND json_valid(meta)
+            AND COALESCE(json_extract(meta,'$.episode_verified'),0)!=0""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        show=str(m.get('title') or '')
+        own=[]
+        for oid,payload in c.execute('SELECT id,payload FROM offers WHERE work_id=? AND active=1',(wid,)).fetchall():
+            try:t=str(json.loads(payload or '{}').get('title') or '')
+            except ValueError:continue
+            mine=metadata.episode_title(t,show)
+            if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine) or not _offer_title_keys(mine,show):continue
+            own.append((oid,t,mine))
+        if len(own)<2:continue
+        works.append((wid,m,show,own))
+        for _,_,mine in own:
+            for k in _offer_title_keys(mine,show):label.setdefault((show,k),set()).add(wid)
+    out=[]
+    for wid,m,show,own in works:
+        own=[x for x in own if not all(len(label.get((show,k),()))>=SPLIT_LABEL_WORKS for k in _offer_title_keys(x[2],show))]
+        if len(own)<2:continue
+        groups=[]
+        for item in own:
+            hits=[g for g in groups if any(_offer_titles_same(item[2],x[2],show) for x in g)]
+            merged=[item]
+            for g in hits:
+                merged+=g;groups.remove(g)
+            groups.append(merged)
+        if len(groups)<2:continue
+        e={'season':m.get('season'),'episode':m.get('episode'),'title':m.get('episode_title')}
+        key=fs.episode_key(m.get('episode_title'))
+        keep=[i for i,g in enumerate(groups) if any(_same_episode_title(x[2],key,e) or _offer_titles_same(x[2],m.get('episode_title') or '',show)
+                                                  for x in g)] if key else []
+        verdict='trennbar' if len(keep)==1 else 'unklar'
+        if verdict=='trennbar':
+            want=(m.get('season'),m.get('episode'))
+            def numbers(g):
+                return {(int(n.group(1)),int(n.group(2))) for x in g for n in [SPLIT_SENDER_NUMBER.search(x[1])] if n}
+            if numbers(groups[keep[0]])-{want} or any(want in numbers(g) for i,g in enumerate(groups) if i!=keep[0]):verdict='unklar'
+        out.append({'work_id':wid,'meta':m,'show':show,'verdict':verdict,'groups':groups,'keep':keep[0] if verdict=='trennbar' else None})
+    return out
+
+def split_mixed_works_v06306(c,event=None,now=None):
+    """Einmal (Björn 8.12.): „trennbar“ eingestufte gemischte Werke trennen. Rücknahme-Daten in catalog_state 'split_mixed_v06306'.
+    Returns die Zahl neuer Werke."""
+    if get_state(c,'split_mixed_v06306_done',False):return 0
+    now=time.time() if now is None else now
+    plans=[p for p in mixed_work_split_plan(c) if p['verdict']=='trennbar']
+    if len(plans)>SPLIT_MAX_WORKS:
+        set_state(c,'split_mixed_v06306_done',{'skipped':len(plans),'at':now})
+        if event:event('catalog_split_mixed_skipped',works=len(plans),limit=SPLIT_MAX_WORKS)
+        return 0
+    undo=[];created=0
+    for p in plans:
+        wid,m=p['work_id'],p['meta']
+        # 0.6.309 (BEFUND-06307 H1): Sendungskennung und Jahr wie das Ursprungswerk – showkey(nm) gab „Meine Freundin Conni“ ohne
+        # Jahr eine andere Kennung als die übrigen 94 Conni-Werke (eigene Sendung in der Liste)
+        row=c.execute('SELECT topic,show_key,year FROM works WHERE id=?',(wid,)).fetchone()
+        for i,g in enumerate(p['groups']):
+            if i==p['keep']:continue
+            oids=sorted(x[0] for x in g)
+            new=digest('split-v06306|'+wid+'|'+'|'.join(oids))
+            nm={k:v for k,v in m.items() if k not in ('season','episode','episode_verified','episode_reference_id','episode_match','episode_conflict',
+                                                       'fs_before','episode_title','reason','state','overview','episode_overview','runtime')}
+            # 0.6.309 (BEFUND-06307 H2): lesbarer Folgentitel („Die Spitzmaus ist keine Maus“ statt „… · Das kleine der Artenkunde“)
+            titles=sorted(episode_display_title(x[1],p['show']) or x[2] for x in g)
+            if row and row[2] and not nm.get('year'):nm['year']=row[2]
+            nm.update(kind='series',episode_verified=False,state='work_identified',episode_title=titles[0],
+                      reason=SPLIT_REASON,split_from=wid)
+            c.execute("""INSERT OR IGNORE INTO works(id,title,kind,year,show_key,meta,state,updated,attempts,next_try,topic)
+                VALUES(?,?,?,?,?,?,'identified',?,0,0,?)""",(new,nm['title'],'series',row[2] if row else nm.get('year'),
+                (row[1] if row and row[1] else showkey(nm)),json.dumps(nm),now,row[0] if row else ''))
+            for genre in normalized_genres(nm.get('genres')):c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(new,genre))
+            c.executemany('UPDATE offers SET work_id=? WHERE id=? AND work_id=?',[(new,oid,wid) for oid in oids])
+            c.execute("INSERT OR IGNORE INTO episode_queue(work_id,next_try) VALUES(?,?)",(new,now))
+            undo.append({'work':new,'from':wid,'offers':oids});created+=1
+    set_state(c,'split_mixed_v06306',undo)
+    set_state(c,'split_mixed_v06306_done',{'works':len(plans),'new':created,'at':now})
+    if event and plans:event('catalog_split_mixed',works=len(plans),new_works=created,offers=sum(len(u['offers']) for u in undo),
+                   shows=sorted({p['show'][:40] for p in plans})[:20])
+    return created
+
+def split_mixed_works_undo(c):
+    """Rücknahme der Trennung: Angebote zurück ins Ursprungswerk, neue Werke entfernen (nur solange sie noch so heißen)."""
+    undo=get_state(c,'split_mixed_v06306',[]) or [];n=0
+    for u in undo:
+        if not c.execute('SELECT 1 FROM works WHERE id=?',(u['from'],)).fetchone():continue
+        c.executemany('UPDATE offers SET work_id=? WHERE id=? AND work_id=?',[(u['from'],oid,u['work']) for oid in u['offers']])
+        if not c.execute('SELECT 1 FROM offers WHERE work_id=?',(u['work'],)).fetchone():
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(u['work'],));c.execute('DELETE FROM works WHERE id=?',(u['work'],))
+        n+=1
+    set_state(c,'split_mixed_v06306',[])
+    return n
 
 def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
@@ -7260,6 +7414,12 @@ def build_deferred_indexes(connect,event=None,error=None):
     with connect() as c:
         recheck_episode_queue_v0641(c,event)
         heal_sendung_only_v06280(c,event)
+    try:
+        with connect() as c:
+            if split_mixed_works_v06306(c,event):
+                import kids_catalog,unified_index;invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate()
+    except Exception as e:
+        if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
             if heal_derived_kids_v0696(c,event) | heal_derived_kids_v06106(c,event):

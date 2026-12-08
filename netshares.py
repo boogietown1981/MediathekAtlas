@@ -76,14 +76,51 @@ _LOCK = threading.Lock()
 # desselben Servers und Benutzers werden in dieser Runde nicht versucht. Neu anmelden (mount) hebt die Pause auf.
 AUTH_REASON = 'Anmeldung abgelehnt – Benutzername oder Passwort prüfen'
 AUTH_PAUSE_FIRST = 1800
-AUTH_PAUSE_MAX = 86400
+AUTH_PAUSE_MAX = 3600        # 0.6.315 (NS3, M4 8.12.: Pause wuchs bis 4 h, „Jetzt einlesen“ band sofort ein): höchstens 1 h
 _AUTH_PAUSE = {}
+# 0.6.308 (Pro-Diagnose M4 8.12. NS1b: 11:10 Netz weg, 11:30–12:01 NAS nicht erreichbar, ab 12:11 alle 3 Freigaben „Anmeldung
+# abgelehnt“ bis 14:11 – dasselbe Passwort klappte um 09:15 per „Jetzt einlesen“): eine Ablehnung kurz nach einer Netzunterbrechung
+# (Server hing oder war nicht erreichbar) ist eher ein Übergang als ein falsches Passwort – sofort einmal nach kurzer Wartezeit erneut
+# versuchen und danach nur bis zur nächsten Runde (10 min) ruhen, höchstens AUTH_OUTAGE_TRIES-mal; danach wie bisher 30 min doppelt.
+# 0.6.309: bei falschem Passwort damit höchstens 5 Fehlanmeldungen in ~30 min.
+OUTAGE_WINDOW = 3600
+AUTH_RETRY_SECONDS = 15
+AUTH_PAUSE_AFTER_OUTAGE = 540
+AUTH_OUTAGE_TRIES = 3     # 0.6.309 (BEFUND-06308): bei wirklich falschem Passwort höchstens 1+1+3 Fehlanmeldungen vor der 30-min-Pause
+_OUTAGE = {}
+# 0.6.308 (L4): letzter Zustand je Freigabe aus ensure (für den Lokal-Status ohne erneuten Zugriff)
+LAST = {}
+# 0.6.315 (NS3): Schlüsselbund gesperrt (Mac im Ruhezustand/gesperrt) – mount_smbfs -N bekäme kein Kennwort und die Anmeldung
+# würde abgelehnt. Dann gar nicht erst anmelden (keine Fehlanmeldung am NAS, keine Pause), nächste Runde wieder prüfen.
+_KEYCHAIN_WAIT = set()
+KEYCHAIN_LOCKED_REASON = 'wartet auf entsperrten Mac (Schlüsselbund gesperrt) – „Jetzt einlesen“ versucht es sofort'
+PERMISSION_REASON = 'Zugriff verweigert (Einhängeordner oder Rechte der Freigabe) – kein Passwortfehler'
 
 
 def resume():
     """0.6.299: „Jetzt einlesen“ (Hand) versucht alle Freigaben sofort wieder, auch während einer Anmelde-Pause (Björn 8.12.:
     nach einem Netzwechsel nicht warten müssen)."""
     _AUTH_PAUSE.clear()
+    _KEYCHAIN_WAIT.clear()
+
+
+def _keychain_state(host, user, runner=None):
+    """0.6.308 (NS1b): Ist der Schlüsselbund-Eintrag für mount_smbfs lesbar? Abfrage ohne Kennwort (fragt nie). 'vorhanden',
+    'fehlt', 'gesperrt' (Schlüsselbund gesperrt, z. B. nach Ruhezustand) oder 'unbekannt'."""
+    if _os() != 'mac' or not user:
+        return ''
+    try:
+        r = _run(['security', 'find-internet-password', '-a', user, '-s', host, '-r', KEYCHAIN_PROTOCOL], runner, timeout=10)
+    except Exception:
+        return 'unbekannt'
+    if r.returncode == 0:
+        return 'vorhanden'
+    text = (str(r.stderr or '') + str(r.stdout or '')).lower()
+    if r.returncode == 44 or 'could not be found' in text:
+        return 'fehlt'
+    if 'interaction is not allowed' in text or 'locked' in text or r.returncode in (36, 51):
+        return 'gesperrt'
+    return 'unbekannt'
 PLATFORM = None                     # Tests: 'darwin' / 'win32' / 'linux'
 SECRET_TOOL_ATTRS = ('protocol', 'smb')
 
@@ -633,6 +670,9 @@ def trace():
 
 def _explain(text, guest=False):
     t = str(text or '').lower()
+    # 0.6.308 (NS2): „Permission denied“ (Einhängeordner, Rechte der Freigabe) ist kein Passwortfehler – nicht pausieren
+    if 'permission denied' in t and not any(w in t for w in ('authentication', 'password', 'login failed', 'logon failure', 'nt_status_logon')):
+        return PERMISSION_REASON
     if ('authentication' in t or 'auth' in t or 'permission' in t or 'password' in t or 'login failed' in t or 'logon failure' in t
             or 'systemfehler 1326' in t or 'system error 1326' in t or 'zugriff verweigert' in t or 'access denied' in t
             or 'access is denied' in t or 'nt_status_logon' in t or 'nt_status_access_denied' in t):
@@ -865,40 +905,117 @@ def ensure(root, runner=None, now=None):
         items = load(root)
     except Exception:
         return out
+    messages, keychain = set(), {}
     for entry in items:
         point = Path(entry['mountpoint']) if _os() == 'mac' else entry['mountpoint']
         if entry.get('protocol') == 'nfs' and not available_nfs()[0]:
             out[entry['id']] = 'NFS auf diesem System nicht verfügbar'
             continue
+        host_key = str(entry.get('host') or '').casefold()
+        clock = now or time.time()
         state = _up(point)
         if state:
             out[entry['id']] = 'eingebunden'
             continue
         if state is None:
             out[entry['id']] = 'hängt – Server antwortet nicht'
+            _OUTAGE[host_key] = clock
             continue
-        who = (str(entry.get('host') or '').casefold(), str(entry.get('user') or '').casefold())
+        who = (host_key, str(entry.get('user') or '').casefold())
         paused = _AUTH_PAUSE.get(who)
-        if paused and not entry.get('guest') and (now or time.time()) < paused[0]:
+        if paused and not entry.get('guest') and clock < paused[0]:
             out[entry['id']] = '%s (Pause bis %s; „Jetzt einlesen“ oder neu anmelden versucht es sofort)' % (
                 AUTH_REASON, time.strftime('%H:%M', time.localtime(paused[0])))
             continue
-        try:
-            with _LOCK:
-                _attach(entry, point, runner)
-            out[entry['id']] = 'wieder eingebunden'
-            _AUTH_PAUSE.pop(who, None)
-        except ShareError as e:
-            out[entry['id']] = str(e)
-            if str(e) == AUTH_REASON and not entry.get('guest'):
+        after_outage = clock - _OUTAGE.get(host_key, -1e12) < OUTAGE_WINDOW
+        if who in _KEYCHAIN_WAIT:
+            # nach einer Ablehnung bei gesperrtem Schlüsselbund: erst wieder anmelden, wenn er lesbar ist (keine Fehlanmeldung)
+            if host_key not in keychain:
+                keychain[host_key] = _keychain_state(entry['host'], entry.get('user') or '', runner)
+            if keychain[host_key] == 'gesperrt':
+                out[entry['id']] = KEYCHAIN_LOCKED_REASON
+                continue
+            _KEYCHAIN_WAIT.discard(who)
+        for attempt in (0, 1):
+            TRACE.pop('mount_smbfs', None)
+            try:
+                with _LOCK:
+                    _attach(entry, point, runner)
+                out[entry['id']] = 'wieder eingebunden'
+                _AUTH_PAUSE.pop(who, None)
+                _OUTAGE.pop(host_key, None)
+                break
+            except ShareError as e:
+                out[entry['id']] = str(e)
+                tail = (TRACE.get('mount_smbfs') or {}).get('message')
+                if tail:
+                    messages.add(str(tail)[:160])     # 0.6.308 (NS2): Meldung von mount_smbfs (ohne Kennwort) ins Protokoll
+                if str(e).startswith('Server nicht erreichbar') or str(e).startswith('Servername') or 'hängt' in str(e):
+                    _OUTAGE[host_key] = clock
+                    break
+                if str(e) != AUTH_REASON or entry.get('guest'):
+                    break
+                # 0.6.309 (BEFUND-06308): der sofortige zweite Versuch nur bei der ersten Ablehnung nach dem Ausfall
+                if attempt == 0 and after_outage and not paused and AUTH_RETRY_SECONDS >= 0:
+                    time.sleep(AUTH_RETRY_SECONDS)   # NS1b: Übergang nach Netzrückkehr – gleich noch einmal
+                    continue
+                keychain[host_key] = keychain.get(host_key) or _keychain_state(entry['host'], entry.get('user') or '', runner)
+                if keychain[host_key] == 'gesperrt':
+                    # NS3: kein Kennwort verfügbar – das ist kein falsches Passwort; keine Pause, warten bis der Mac entsperrt ist
+                    _KEYCHAIN_WAIT.add(who)
+                    _AUTH_PAUSE.pop(who, None)
+                    out[entry['id']] = KEYCHAIN_LOCKED_REASON
+                    break
                 count = (paused[1] if paused else 0) + 1
-                _AUTH_PAUSE[who] = ((now or time.time()) + min(AUTH_PAUSE_MAX, AUTH_PAUSE_FIRST * 2 ** (count - 1)), count)
+                if after_outage and count <= AUTH_OUTAGE_TRIES:
+                    wait = AUTH_PAUSE_AFTER_OUTAGE
+                else:
+                    wait = min(AUTH_PAUSE_MAX, AUTH_PAUSE_FIRST * 2 ** (max(1, count - (AUTH_OUTAGE_TRIES if after_outage else 0)) - 1))
+                _AUTH_PAUSE[who] = (clock + wait, count)
+                break
+    stamp = now or time.time()
+    for k, v in out.items():
+        LAST[k] = (v, stamp)
     again = [k for k, v in out.items() if v == 'wieder eingebunden']
     failed = {k: v for k, v in out.items() if v not in ('eingebunden', 'wieder eingebunden')}
     # 0.6.300 (BEFUND-06299): eine Runde, in der nur pausierte Freigaben übersprungen wurden, nicht alle 10 min protokollieren
-    tried = again or any(not str(v).startswith(AUTH_REASON + ' (Pause') for v in failed.values())
+    tried = again or any(not str(v).startswith(AUTH_REASON + ' (Pause') and v != KEYCHAIN_LOCKED_REASON for v in failed.values()) or bool(messages)
     if tried and (again or failed):
-        _event('netshare_ensure', remounted=len(again), failed=len(failed), reasons=sorted(set(failed.values()))[:3])
+        fields = {'remounted': len(again), 'failed': len(failed), 'reasons': sorted(set(failed.values()))[:3]}
+        if messages:
+            fields['messages'] = sorted(messages)[:3]
+        if any(keychain.values()):
+            fields['keychain'] = sorted({v for v in keychain.values() if v})
+        _event('netshare_ensure', **fields)
+    return out
+
+
+def up_points(root):
+    """0.6.315 (L4b): Einhängepunkte, die die letzte Prüfung eingebunden fand: {Einhängepunkt: Zeitpunkt der Prüfung}."""
+    try:
+        items = load(root)
+    except Exception:
+        return {}
+    out = {}
+    for entry in items:
+        last = LAST.get(entry.get('id'))
+        if last and last[0] in ('eingebunden', 'wieder eingebunden'):
+            out[str(entry.get('mountpoint') or '')] = last[1]
+    return out
+
+
+def down_points(root):
+    """0.6.308 (L4): Einhängepunkte, deren letzte Prüfung (ensure) sie nicht eingebunden fand: {Einhängepunkt: Zustand}.
+    Liest nur gemerkte Zustände, greift nie auf die Freigabe zu."""
+    try:
+        items = load(root)
+    except Exception:
+        return {}
+    out = {}
+    for entry in items:
+        last = LAST.get(entry.get('id'))
+        if last and last[0] not in ('eingebunden', 'wieder eingebunden'):
+            out[str(entry.get('mountpoint') or '')] = last[0]
     return out
 
 

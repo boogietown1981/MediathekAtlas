@@ -196,12 +196,45 @@ _IMPORTANT_LOCK = threading.Lock()
 IMPORTANT_TTL = 120.0
 
 
+# 0.6.308 (Pro-Diagnose M4 8.12. S2: 11:11–11:21 hingen /api/state und /api/youtube-abos bis 600 s, zeitgleich mit einer hängenden
+# SMB-Freigabe): Platzabfragen laufen in einem eigenen Faden mit hartem Zeitlimit. Hängt ein Laufwerk (oder osascript an einer
+# hängenden Freigabe), antwortet die Abfrage nach USAGE_SECONDS mit OSError bzw. ohne „wichtigen“ Platz, und solange der alte
+# Faden noch hängt, startet für denselben Pfad kein neuer.
+USAGE_SECONDS = 5.0
+_STUCK = {}
+_STUCK_LOCK = threading.Lock()
+
+
+def _bounded(key, fn, seconds=None):
+    """fn() mit Zeitlimit; TimeoutError (OSError), wenn sie nicht rechtzeitig fertig wird oder für ``key`` noch hängt."""
+    with _STUCK_LOCK:
+        if key in _STUCK and _STUCK[key].is_alive():
+            raise TimeoutError('Laufwerk antwortet nicht')
+    box = {}
+
+    def work():
+        try:
+            box['value'] = fn()
+        except BaseException as e:          # an den Aufrufer weiterreichen
+            box['error'] = e
+    t = threading.Thread(target=work, daemon=True, name='usage_probe')
+    t.start()
+    t.join(USAGE_SECONDS if seconds is None else seconds)
+    if t.is_alive():
+        with _STUCK_LOCK:
+            _STUCK[key] = t
+        raise TimeoutError('Laufwerk antwortet nicht')
+    if 'error' in box:
+        raise box['error']
+    return box.get('value')
+
+
 def _important_capacity(path):
     """Bytes macOS makes available for important usage on the volume of ``path`` (cached per volume), else None."""
     if sys.platform != 'darwin':
         return None
     try:
-        dev = os.stat(path).st_dev
+        dev = _bounded(('stat', str(path)), lambda: os.stat(path).st_dev)
     except OSError:
         return None
     now = time.monotonic()
@@ -211,8 +244,8 @@ def _important_capacity(path):
             return hit[1]
     value = None
     try:
-        out = subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', _IMPORTANT_JS, str(path)],
-                             capture_output=True, text=True, timeout=5)
+        out = _bounded(('important', dev), lambda: subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', _IMPORTANT_JS, str(path)],
+                                                                  capture_output=True, text=True, timeout=5))
         text = (out.stdout or '').strip()
         value = int(text) if out.returncode == 0 and text.isdigit() and int(text) > 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -225,7 +258,7 @@ def _important_capacity(path):
 def usage(path):
     """shutil.disk_usage with ``free`` as the user sees it: on macOS including purgeable space. ``strict_free`` is the
     plain statvfs value. Raises OSError like shutil.disk_usage."""
-    plain = shutil.disk_usage(path)
+    plain = _bounded(('usage', str(path)), lambda: shutil.disk_usage(path))
     total = getattr(plain, 'total', 0) or 0
     important = _important_capacity(path)
     free = max(plain.free, min(important, total) if total else important) if important else plain.free

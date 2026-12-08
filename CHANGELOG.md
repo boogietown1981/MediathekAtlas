@@ -1,3 +1,68 @@
+## 0.6.315 – M4-Diagnose 8.12. abends (0.6.304), PROBE-LOKAL-SERIENFILME-0812, Björns Foto „[a4e]Chinese Ghost Story“; auf 0.6.314
+- lokal.describe: Teil 2 ff. ohne eigene NFO (first_part_sibling: gleicher Name ohne Teilangabe im selben Ordner, „CD/Part/Teil/Pt n“, auch „Part B“ und „DVD/Disc n“), dessen Teil 1 eine Folge ist, wird Folge derselben Serie – „CD2/Part 2“ dieselbe Folge („… (Teil 2)“), „DVD 2/Disc 2“ dieselbe Serie und Staffel mit offener Folgennummer. Ist Teil 1 ein Film, bleibt alles wie bisher (group_parts). Vorher Film nach dem Dateinamen (Mac-Probe: 15 Dateien, u. a. Hogfather CD2–4, Going Postal Part 2, Arslan Senki Part B, Cosprayer DVD 02/03). DESCRIBE_VERSION 6315 (einmal alles neu lesen).
+- lokal.strip_group_tag: kurzes Kürzel in eckigen Klammern am Anfang von Datei-/Ordnername oder NFO-Titel ist kein Titel.
+- Nicht gebaut (bewusst): Ordnerart Filme/Serien – die Probe zeigt fast nur Teil-2-Dateien; fremde NFO (LS2) nur Einzelfälle; Dune (2000) Part 1–3 als drei Filme bleibt offen.
+- netshares (NS3): meldet der Schlüsselbund nach einer Ablehnung „gesperrt“, keine Anmelde-Pause und keine weiteren Anmeldungen, bis er lesbar ist (Status „wartet auf entsperrten Mac“); AUTH_PAUSE_MAX 24 h → 1 h. Ob macOS „gesperrt“ so meldet, zeigt erst das Protokoll (keychain-Feld seit 0.6.308).
+- lokal.state (L4b): Ordner einer Freigabe, die die Prüfung nach dem letzten Einlesen wieder eingebunden fand, gelten sofort als erreichbar (netshares.up_points).
+- catalog.backfill_genres: ein TMDB-Film ohne Genre bei TMDB, der die IMDb-Nummer desselben Films trägt (meta.imdb_id), bekommt die Genres aus dem IMDb-Archiv (Quelle „IMDb Offline (über IMDb-Nummer des TMDB-Films)“). PROBE-06314-OHNE-GENRE am M4: 538 Filme ohne Genre – 344 ohne Kennung, 110 TMDB ohne Genre in der Quelle, 39 Wikidata, 25 ARD/ZDF, 20 IMDb ohne Genre im Archiv; 34 der TMDB-Filme lösbar über diesen Weg.
+- Tests: tests/test_v06315.py.
+
+## 0.6.314 – Hotfix Folgensuche-Endlosschleife (Kurzdiagnose M4 0.6.313), Björn 8.12.: Sendermetadaten an, Live-TV-Untertitel aus; auf 0.6.313
+- Hotfix: catalog_service._episode_once_claimed – bestätigte die Folgensuche eine Folge und sperrte save_metadata die Zusammenführung (episode_holder_conflict, seit 0.6.298), blieb das Werk 'identified' ohne neuen Termin in episode_queue und war sofort wieder fällig. Am M4 nach dem Trennlauf 9.709× catalog_episode_merge_blocked für 4 Folgen in 6 min (Ding Dong S8E1/E2, Stille Wasser S1E4, Mona mittendrin S1E5), jede als „matched“ gezählt. Jetzt Ergebnis 'holder_conflict': attempts+1, Ruhe 30 Tage (catalog.EPISODE_HOLDER_REST), kein Verbund-Ergebnis, Zähler „ungeklärt“ statt „bestätigt“. Gleiche Prüfung im Serienvorlagen-Weg.
+- web/app.js: Wertung 0 (TMDB „★ 0/10“, Titel ohne Stimmen) wird nicht mehr angezeigt (Björn 8.12., Foto „Ohne Genre“).
+- catalog._merge_blocked_event: dasselbe Sperr-Ereignis je Folge höchstens einmal je Stunde im Protokoll (danach mit repeats_last_hour).
+- Einstellung „Direkte ARD-/ZDF-Sendermetadaten“ (sender_direct_lookup) Standard an (Björn „zu den Senderdaten, ja bitte“; Mac-Probe ZDF-Sendungsseiten 25/28). Das Formular speicherte den Haken bisher bei jedem Speichern mit, deshalb schaltet server.settings_defaults_v06314 ihn einmal je Installation ein (Merker defaults_v06314 in den Einstellungen, Ereignis settings_default_changed); danach gilt die Wahl des Nutzers.
+- Live-TV-Untertitel (Björn: „bei den Live-Sendern ist standardmäßig der Untertitel an“): Ursache – die Master-Playlist der Sender markiert die deutsche Untertitelspur DEFAULT/AUTOSELECT, hls.js wählt und zeigt sie von selbst. web/player.js: bei Live-Streams subtitleDisplay aus und Spur -1, solange der Nutzer im Player nichts wählt; Safari (eigenes HLS) schaltet Textspuren in den ersten Sekunden ab. Neue Einstellung „Wiedergabe → Live-TV: Untertitel beim Start einschalten, wenn der Sender sie vorgibt“ (live_subtitles, Standard aus).
+- Nur gemeldet, nicht geändert: Filme/Folgen über hls.js ohne gemerkte Wahl zeigen eine als DEFAULT markierte Untertitelspur ebenfalls (live_subtitles.cjs, Hinweiszeile).
+- Tests: tests/test_v06314.py, tests/browser/live_subtitles.cjs (mit 0.6.313 rot: „Live: Untertitel beim Start aus“); test_v0531 vier Einstellungsbereiche.
+
+## 0.6.313 – Live-TV ohne langes Scrollen (Plan 1.12.), BEFUND-06312 H1; auf 0.6.312
+- web/live_tv.js: je Gruppe höchstens zwei Zeilen (Spaltenzahl aus dem Raster, ResizeObserver), „Alle anzeigen (N)“ in der Gruppenüberschrift klappt auf und bleibt beim Neuzeichnen offen; Suche, gewählte Gruppe und Favoriten zeigen alles. Ist-Foto mit 581 Sendern (Björns Größenordnung): Seite 27.938 → 8.200 px. Muster wie Kinderecke 0.6.267.
+- web/netzkino.js: Abdeckungszeile nennt „Netzkino veröffentlicht keine Sitemap mit Filmen, der Katalog kommt aus den Kategorien“ bei html_statt_sitemap/sitemap_ohne_filme.
+- Tests: tests/test_v06313.py, tests/browser/live_tv_rows.cjs, tests/browser/netzkino_sitemap_note.cjs (beide mit 0.6.312 rot).
+
+## 0.6.312 – Probe 06313 (fernsehserien.de-Sendungen, Netzkino-Sitemap); auf 0.6.311
+- fernsehserien.CHANNELS: SRF auch als „SF 1“, „SF zwei“, „SF DRS“ (M4-Zwischenspeicher: 7/2/1 Seiten). KIKA groß und DW-TV nicht (nicht belegt).
+- netzkino._collect_sitemaps: HTML-Rückfallseite → „html_statt_sitemap“, urlset ohne Filmadressen → „sitemap_ohne_filme“ statt „invalid_payload“ (Mac 8.12.: sitemap.xml/sitemap-index.xml text/html, /api/sitemap nur 4 statische Seiten). Katalog unverändert über GraphQL-Kategorien.
+- tests/browser/lokal_twin.cjs: Zwillings-Hinweis im Browser (⚠ am Cover, „NFO prüfen“, Titelseite).
+- Mac-Proben: werkzeuge/probe_06312_pruefen.py, probe_06312_unklar.py, probe_06313_fs_sendungen.py, probe_06313_plex_netzkino.py (Plex-Teil offen).
+- Tests: tests/test_v06312.py.
+
+## 0.6.311 – BEFUND-06310 H1; auf 0.6.310
+- lokal.twin_tile_hints: Laufzeitvergleich über alle Fassungen einer Kachel (Kachel-Laufzeit und versions[].duration), auch für die IMDb-Stützung. „2012“ am M4: richtige Kachel mit Fassungen 151,4/158,0 min, Hauptfassung 151 → 4,4 % > 2 %, daher in 0.6.310 kein Hinweis. Hinweistext nennt die passende Laufzeit.
+- berichte/fall-2012-lokal-m4.md berichtigt: Jahr 2012 kann aus dem Dateinamen stammen (name_year 2012), nur die tmdb-Kennung stammt sicher aus der NFO.
+- Tests: tests/test_v06311.py.
+
+## 0.6.310 – BEFUND-06299-lokal-doppel („2012“ am M4); auf 0.6.309
+- lokal.twin_tile_hints (nach reference_runtime_hints in listing): Kacheln gleichen Titels, gleicher Laufzeit (±2 %, TWIN_SPREAD) und ohne gemeinsame Kennung – Hinweis „vielleicht derselbe Film mit falscher NFO-Kennung“ an der Kachel, deren Kennung nicht durch die IMDb-Laufzeit gestützt ist (runtime_hint, runtime_reference_off → „NFO prüfen“, twin_hint). Nur Anzeige.
+- Ursache „2012“ (berichte/fall-2012-lokal-m4.md): tmdb-Kennungen lokaler Dateien kommen nur aus der NFO; der Dateiname-Leser liest eine Jahreszahl am Anfang nie als Jahr – die falsche Kennung stammt aus der NFO eines anderen Programms. Kennung nicht ungefragt berichtigt.
+- Rest aus 0.6.304 (Apostrophe Die Borger/SommerLacher) war schon in 0.6.305 behoben (BEFUND-06307: Sperren 0 statt 2).
+- werkzeuge/probe_06310_zwillinge.py (nur lesend, ohne Dateinamen).
+- Tests: tests/test_v06310.py.
+
+## 0.6.309 – BEFUND-06307 H1/H2, BEFUND-06308 Hinweis; auf 0.6.308
+- split_mixed_works_v06306: neues Werk übernimmt show_key und Jahr aus der Zeile des Ursprungswerks (H1: Meine Freundin Conni ohne Jahr bekam eine eigene Sendungskennung); Folgentitel über catalog.episode_display_title (H2: „1x1“ blieb erhalten, kein „(Audiodeskription“-Rest, Sendungsname-Teile weg). _title_core gemeinsam für Titelschlüssel und Anzeige.
+- netshares.ensure: der sofortige zweite Versuch nur bei der ersten Ablehnung nach einem Ausfall, AUTH_OUTAGE_TRIES 6 → 3 – bei wirklich falschem Passwort höchstens 5 Fehlanmeldungen in ~30 min vor der 30-min-Pause (0.6.308: bis zu 12 in einer Stunde).
+- Nicht geändert (Hinweis BEFUND-06307): Conni S2E15 doppelt – „Conni wird Clown“ trägt die Sendernummer, IMDb führt die Folge als E17; offen gelassen.
+- Tests: tests/test_v06309.py; test_v06308 AfterOutage an die eine Wiederholung angepasst.
+
+## 0.6.308 – Pro-Diagnose M4 8.12. (0.6.297): NS1b, NS2, S2, L4; auf 0.6.307
+- NS1b netshares.ensure: Ablehnung innerhalb einer Stunde nach „hängt“/„nicht erreichbar“ (OUTAGE_WINDOW) gilt als Übergang – sofort ein zweiter Versuch nach 15 s (AUTH_RETRY_SECONDS), danach Pause nur bis zur nächsten Runde (9 min, höchstens 6-mal, AUTH_OUTAGE_TRIES), dann wie bisher 30 min doppelt bis 24 h. Ursache der Ablehnung offen: der 10-Minuten-Lauf und „Jetzt einlesen“ rufen denselben Weg (ensure → mount_smbfs -N); Vermutung gesperrter Schlüsselbund nach Ruhezustand – dazu neu im Protokoll keychain = vorhanden/fehlt/gesperrt (security find-internet-password ohne Kennwort, fragt nie).
+- NS2: netshare_ensure schreibt die Meldung von mount_smbfs mit (messages, ohne Kennwort); _explain: „Permission denied“ ohne Anmeldewörter = „Zugriff verweigert (Einhängeordner oder Rechte der Freigabe) – kein Passwortfehler“, ohne Anmelde-Pause.
+- S2 system_monitor: disk_usage, os.stat und osascript-Platzabfrage in eigenem Faden mit hartem Zeitlimit (USAGE_SECONDS 5 s); hängt ein Pfad noch, antwortet die nächste Abfrage sofort (kein neuer Faden). Vorher konnte /api/state bzw. /api/youtube-abos an einer hängenden SMB-Freigabe bis 600 s hängen.
+- L4 lokal.state: Ordner in einer Freigabe, die die letzte Prüfung (netshares.LAST, alle 10 min) nicht eingebunden fand, gelten als nicht erreichbar (share_down, shares_down) – ohne Zugriff auf die Freigabe.
+- Tests: tests/test_v06308.py; test_v06298 AuthPause zählt mount_smbfs-Aufrufe (die Schlüsselbund-Abfrage ist keine Anmeldung).
+
+## 0.6.307 – Mac zu 0.6.305 (Schlüssel ohne Leerzeichen zu weit); auf 0.6.306
+- catalog._offer_title_keys: der Schlüssel ohne Leerzeichen („=“, 0.6.305) nur noch für den ganzen Titel (nicht den Teil vor „·“, nicht ohne Klammerzusatz) und nie, wenn er Ziffern enthält. Vorher gleich: „vom 21.1.2024“/„vom 2.11.2024“ (SWR Aktuell, Landesschau, 19 Paare), „30.6.2025“/„3.06.2025“, tagesschau24 „Ukrainekrieg · X“/„Ukraine-Krieg · Y“ (16 Paare), Studio 404 „Room-Tour (Baby Edition)“/„Roomtour (Mücken Edition)“. Wirkt auf Sperre und Trennlauf (dieselbe Funktion).
+- Tests: tests/test_v06307.py.
+
+## 0.6.306 – Björn 8.12. („für die 8 ja bitte bauen“): Trennlauf gemischter Folgen-Werke; auf 0.6.305
+- catalog.mixed_work_split_plan (nur lesend): Regel der Vorschau probe_06302 Stand 2/3 in der App – gemischt = bestätigtes Folgen-Werk mit ≥2 Schreibweisen-Gruppen eigener Titel (Reihen-Etiketten in ≥3 Werken zählen nicht); „trennbar“ nur, wenn genau eine Gruppe zum Folgentitel des Werks passt und keine Sendernummer widerspricht.
+- catalog.split_mixed_works_v06306: einmal in build_deferred_indexes (nach dem Serverstart) – je umziehende Gruppe ein neues Werk derselben Sendung (Kennung, Genres, Thema), Folge offen (episode_verified False, Zustand identified, split_from), sofort in der Folgensuche fällig; das Ursprungswerk bleibt bestätigt. Sicherung SPLIT_MAX_WORKS=40 (mehr „trennbar“ → nichts trennen, Ereignis catalog_split_mixed_skipped). Rücknahme-Daten in catalog_state split_mixed_v06306, catalog.split_mixed_works_undo. Ereignis catalog_split_mixed (Zahlen, Sendungsnamen).
+- werkzeuge/probe_06306_trennlauf.py: Trennlauf an einer Kopie mit Prüfung (Sperre gegen Rückkehr, Plan danach, Rücknahme).
+- Tests: tests/test_v06306.py.
+
 ## 0.6.305 – BEFUND-06304 H1 (Apostroph, 2 Fehlsperren); auf 0.6.304
 - catalog._offer_title_keys: ‘ (U+2018) zählt als Apostroph; zusätzlicher Schlüssel ohne Leerzeichen („=“), damit „hab`alles“/„hab' alles“ und „Rock’n’Roll“/„Rock n Roll“ gleich sind (Die Borger S1E3, SommerLacher S2E1). Teilnummern-Regel aus 0.6.304 unverändert.
 - Tests: tests/test_v06305.py.

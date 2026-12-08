@@ -1,6 +1,37 @@
-# MediathekAtlas · 0.6.305
+# MediathekAtlas · 0.6.315
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.315: Teile lokaler Folgen, Netzfreigaben ohne lange Pause
+Liegt neben einer lokalen Folge ein zweiter Teil ohne eigene NFO („CD2“, „Part B“), gehört er jetzt zur selben Folge statt als Film zu erscheinen; eine weitere „DVD 2“ wird derselben Serie zugeordnet. Kürzel wie „[a4e]“ am Anfang eines Namens stehen nicht mehr im Titel. Ist der Schlüsselbund des Macs gesperrt, wartet die App mit der Anmeldung an der Netzfreigabe, statt stundenlang zu pausieren; eine Anmelde-Pause dauert höchstens eine Stunde. Nach dem Wiedereinbinden gelten die Ordner sofort als erreichbar.
+
+## Neu in 0.6.314: Folgensuche ohne Endlosschleife, Live-TV ohne Untertitel, Sendermetadaten an
+Findet die Folgensuche eine Folge, die schon einem anderen Werk mit anderer Folge gehört, ruht sie jetzt 30 Tage, statt sofort erneut geprüft zu werden (behebt Dauerlast nach dem Trennlauf aus 0.6.306).
+Live-Sender starten ohne Untertitel, auch wenn der Sender eine Untertitelspur als Standard vorgibt. Unter Einstellungen → „Wiedergabe“ lässt sich das wieder einschalten; im Player bleiben Untertitel jederzeit wählbar. „Direkte ARD-/ZDF-Sendermetadaten“ ist jetzt standardmäßig an: Die Erkennung liest Staffel- und Folgenangaben auch von den Sendungsseiten der Mediatheken.
+
+## Neu in 0.6.313: Live-TV ohne langes Scrollen
+Jede Sendergruppe im Live-TV zeigt zunächst zwei Zeilen; „Alle anzeigen“ klappt die Gruppe auf. Bei einer Suche, einer gewählten Gruppe und bei den Favoriten stehen alle Sender da. Die Netzkino-Seite nennt, dass Netzkino keine Sitemap mit Filmen veröffentlicht.
+
+## Neu in 0.6.312: Schweizer Sendungen und ehrliche Netzkino-Meldung
+fernsehserien.de-Seiten mit den älteren Sendernamen „SF 1“, „SF zwei“ oder „SF DRS“ gelten für SRF-Sendungen als passend. Netzkino meldet statt „invalid_payload“, dass die Website keine Sitemap mit Filmen veröffentlicht; der Katalog kommt wie bisher über die Kategorien.
+
+## Neu in 0.6.311: Hinweis berücksichtigt alle Fassungen
+Der Hinweis auf doppelte lokale Filme mit falscher NFO vergleicht jetzt die Laufzeiten aller Fassungen einer Kachel. So wird auch „2012“ erkannt, wenn die richtige Kachel zwei unterschiedlich lange Fassungen hat.
+
+## Neu in 0.6.310: Hinweis auf doppelte lokale Filme mit falscher NFO
+Stehen zwei lokale Filme mit gleichem Titel und gleicher Laufzeit, aber verschiedenen Kennungen als getrennte Kacheln da (z. B. „2012“), zeigt die verdächtige Kachel „vielleicht derselbe Film mit falscher NFO-Kennung“ und erscheint unter „NFO prüfen“. Die App ändert dabei nichts.
+
+## Neu in 0.6.309: Getrennte Folgen bleiben bei ihrer Sendung
+Abgetrennte Folgen stehen unter derselben Sendung wie die übrigen Folgen (Meine Freundin Conni erschien sonst doppelt) und tragen einen lesbaren Folgentitel. Nach einer Netzunterbrechung versucht die App bei abgelehnter Anmeldung höchstens fünfmal in rund einer halben Stunde, bevor sie länger wartet.
+
+## Neu in 0.6.308: Netzfreigaben nach Netzwechsel schneller zurück
+Lehnt das NAS die Anmeldung direkt nach einer Netzunterbrechung ab, versucht die App es gleich noch einmal und danach alle 10 Minuten statt erst nach 30 Minuten oder mehr. Das Protokoll nennt die genaue Meldung und ob der Schlüsselbund gesperrt war. Eine hängende Freigabe blockiert die Oberfläche nicht mehr (Platzabfrage mit Zeitlimit), und „Lokale Medien“ zeigt Ordner einer fehlenden Freigabe sofort als nicht erreichbar.
+
+## Neu in 0.6.307: Genauere Titelprüfung
+Sendungen mit Datum im Titel („vom 21.1.2024“ und „vom 2.11.2024“) und ähnlich geschriebene, aber verschiedene Titel gelten nicht mehr als dieselbe Folge. Die Apostroph-Schreibweisen aus 0.6.305 bleiben gleich.
+
+## Neu in 0.6.306: Gemischte Folgen getrennt
+Einmal nach dem Update trennt die App Folgen-Werke, in denen eindeutig zwei verschiedene Folgen unter einer Nummer stecken (z. B. Ding Dong, Meine Freundin Conni, Mona mittendrin). Die falsche Folge bekommt ein eigenes Werk und wird neu gesucht. Unklare Fälle bleiben unverändert.
 
 ## Neu in 0.6.305: Apostroph-Schreibweisen
 „Ich hab`alles gesehen!“ und „Ich hab' alles gesehen!“, „Schmirinski‘s“ und „Schmirinski's“ oder „Rock’n’Roll“ und „Rock n Roll“ gelten als derselbe Folgentitel – solche Folgen bleiben nicht mehr unnötig offen.

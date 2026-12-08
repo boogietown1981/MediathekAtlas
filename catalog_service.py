@@ -1509,7 +1509,7 @@ class Service:
             # counting it as a check made "4 of 25,700" look like 25,700 failures.
             if outcome!='retry':self.episode_checked+=1
             if outcome=='matched':self.episode_matched+=1
-            elif outcome in ('unresolved','sendung_only','episodes_mismatch'):self.episode_unresolved+=1
+            elif outcome in ('unresolved','sendung_only','episodes_mismatch','holder_conflict'):self.episode_unresolved+=1
             elif outcome=='suspected':self.episode_suspected+=1
             elif outcome=='extra':self.episode_extras+=1
             elif outcome=='retry':self.episode_retried+=1
@@ -1849,9 +1849,20 @@ class Service:
                            else 'IMDb-Episode zur erkannten Serie eindeutig bestätigt')
                 dest=catalog.save_metadata(c,selected_id,verified,'matched') or selected_id
                 outcome='matched'
-                # 0.6.56: the other systems of the Verbund take over the confirmed episode.
-                providers=[m['provider']] if m.get('provider') in ('TMDB','TVDB','OMDb') else []
-                for wid in sorted({selected_id,*catalog.origin_ids(c,dest)}):self.mesh_publish(c,'match.result',wid,dest,'matched',dict(verified),providers)
+                still=c.execute('SELECT state FROM works WHERE id=?',(selected_id,)).fetchone()
+                if dest==selected_id and still and still['state']=='identified':
+                    # 0.6.314 (Kurzdiagnose M4 0.6.313: 9.709× catalog_episode_merge_blocked für 4 Folgen in 6 min): save_metadata
+                    # hat die Zusammenführung gesperrt (episode_holder_conflict, 0.6.298) – das Werk bleibt 'identified' und
+                    # damit in der Folgen-Warteschlange. Ohne neuen Termin war es sofort wieder fällig (Endlosschleife seit
+                    # 0.6.298, sichtbar erst mit den getrennten Werken aus 0.6.306). Jetzt ruht es wie „Folgen passen nicht“.
+                    outcome='holder_conflict'
+                    c.execute("""UPDATE episode_queue SET attempts=attempts+1,
+                        last_outcome=?,next_try=?,updated=? WHERE work_id=?""",
+                        (outcome,time.time()+catalog.EPISODE_HOLDER_REST,time.time(),selected_id))
+                else:
+                    # 0.6.56: the other systems of the Verbund take over the confirmed episode.
+                    providers=[m['provider']] if m.get('provider') in ('TMDB','TVDB','OMDb') else []
+                    for wid in sorted({selected_id,*catalog.origin_ids(c,dest)}):self.mesh_publish(c,'match.result',wid,dest,'matched',dict(verified),providers)
             else:
                 enriched=dict(m)
                 if suspicion:
@@ -2012,6 +2023,9 @@ class Service:
                         verified.update(state='auto_matched',reason='Serienvorlage und IMDb-Episode eindeutig bestätigt')
                         dest=catalog.save_metadata(c,wid,verified,'matched')
                         outcome='matched'
+                        still=c.execute('SELECT state FROM works WHERE id=?',(wid,)).fetchone()
+                        if (dest or wid)==wid and still and still['state']=='identified':
+                            dest=wid;outcome='identified'      # 0.6.314: Zusammenführung gesperrt – ruht wie ein erkanntes Werk
                     elif row['state']=='identified' and m.get('provider')==known.get('provider') and m.get('reference_id')==known.get('reference_id'):
                         dest=wid;outcome='identified'
                     else:
