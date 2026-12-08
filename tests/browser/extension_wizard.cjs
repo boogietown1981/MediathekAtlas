@@ -117,6 +117,10 @@ async function waitState(page, wanted, ms) {
         await page.waitForFunction(() => !!document.documentElement.dataset.atlasVideostart, null, { timeout: 8000 });
         check('frisch geladene Erweiterung meldet sich in der offenen Seite (0.0.1)', (await page.evaluate(() => document.documentElement.dataset.atlasVideostart)) === '0.0.1');
 
+        // Die offene Seite bittet die frisch geladene 0.0.1 sofort um ein Neuladen (App-Version ist neuer). Erst wenn dieser
+        // Durchgang beendet ist („veraltet“), die neue Fassung schreiben – sonst lädt sich die Erweiterung womöglich mitten im
+        // Schreiben neu, und die zweite Bitte geht im Neustart verloren (CI 8.12.: Zeitüberschreitung beim Selbst-Update).
+        await waitState(page, 'old', 15000);
         // 4. App hat inzwischen die neue Fassung in den Ordner geschrieben → Selbst-Update
         provide(VERSION, extHome);
         await page.evaluate(() => sessionStorage.clear());
