@@ -5794,12 +5794,12 @@ def recognition(c):
 # je Sender oben zählt alles, was nicht Clip ist – auch Nachrichten, Magazine und Reportagen, die in keiner Film-/Seriendatenbank
 # stehen. Die Erkennungsquote hier zählt nur, was sich überhaupt zuordnen lässt. Regeln (QUOTA_RULES steht wörtlich in der
 # Oberfläche und in der Diagnose):
-QUOTA_FICTION=frozenset({'Action','Abenteuer','Animation','Drama','Erotik','Fantasy','Historie','Horror','Komödie','Krieg','Krimi',
+QUOTA_FICTION=frozenset({'Action','Abenteuer','Animation','Drama','Erotik','Fantasy','Horror','Komödie','Krieg','Krimi',
                          'Musical','Mystery','Romantik','Science-Fiction','Thriller','Western'})
 QUOTA_NONFICTION=frozenset({'Dokumentation','Natur & Tiere','Wissen & Technik','Politik & Gesellschaft','Nachrichten & Magazine',
                             'Kultur','Musik','Sport','Reise','Ratgeber & Lifestyle','Talk','Show & Unterhaltung','Reality-TV'})
 QUOTA_RULES=('Gezählt werden nur Titel mit aktivem Angebot, die sich einer Film- oder Seriendatenbank zuordnen lassen: '
-             'Filme und Serienfolgen mit einem Erzählgenre (z. B. Krimi, Drama, Komödie, Animation) sowie als Film eingestufte '
+             'Filme mit einem Erzählgenre (z. B. Krimi, Drama, Komödie, Animation), Serienfolgen mit Erzählgenre und ohne Sachgenre sowie als Film eingestufte '
              'Titel ohne Sachgenre. Nicht gezählt: Nachrichten, Magazine, Dokumentationen, Reportagen, Talk, Show, Sport, Kultur '
              '(Titel nur mit Sachgenre), Sendungsbeiträge, Clips, Trailer, Livestreams, Titel mit offener Art und Serienfolgen '
              'ohne Genre. „Erkannt“ = Titel sicher zugeordnet, bei Serien samt Staffel und Folge; „Serie erkannt, Folge offen“ '
@@ -5807,7 +5807,9 @@ QUOTA_RULES=('Gezählt werden nur Titel mit aktivem Angebot, die sich einer Film
              'für sie eine Folgenliste – solche Titel können keine Folgennummer bekommen und zählen nicht in den Nenner der Quote.')
 QUOTA_STATES={'matched':'full','manual':'full','identified':'partial','review':'review'}
 def _quota_assignable(kind,fict,nonf):
-    return bool(fict) or (kind=='movie' and not nonf)
+    # 0.6.319 (BEFUND-06318 Hinweis 2: Nano, Terra X, Rockpalast in der Arbeitsliste): eine Serienfolge zählt nur mit Erzählgenre
+    # und ohne Sachgenre; „Historie“ ist kein Erzählgenre mehr (steckt auch in Geschichtsdokus)
+    return (bool(fict) and not nonf) if kind=='series' else (bool(fict) or not nonf)
 def assignable_quota(c,limit=30):
     """Erkennungsquote nur für zuordenbare Titel: gesamt, je Medienart und je Sender, dazu die Arbeitsliste der häufigsten
     offenen Titel. Ein Lauf über den Katalog (Sekunden bei 700.000 Werken) – nur im Hintergrund aufrufen."""
@@ -5846,10 +5848,10 @@ def assignable_quota(c,limit=30):
         add(d,state,n,kind,single);add(d[kind],state,n,kind,single)
     active="EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)"
     open_series=[{'title':r[0],'works':r[1],'review':r[2] or 0} for r in c.execute("""SELECT w.title,COUNT(*) n,SUM(w.state='review')
-        FROM works w JOIN q_work q ON q.work_id=w.id AND q.f=1 WHERE w.kind='series' AND w.state IN ('pending','retry','review')
+        FROM works w JOIN q_work q ON q.work_id=w.id AND q.f=1 AND q.n=0 WHERE w.kind='series' AND w.state IN ('pending','retry','review')
         AND """+active+""" GROUP BY w.show_key ORDER BY n DESC,w.title LIMIT ?""",(limit,)).fetchall()]
     episode_open=[{'title':r[0],'works':r[1]} for r in c.execute("""SELECT w.title,COUNT(*) n FROM works w
-        JOIN q_work q ON q.work_id=w.id AND q.f=1 WHERE w.kind='series' AND w.state='identified' AND """+active+"""
+        JOIN q_work q ON q.work_id=w.id AND q.f=1 AND q.n=0 WHERE w.kind='series' AND w.state='identified' AND """+active+"""
         AND NOT EXISTS(SELECT 1 FROM episode_queue eq WHERE eq.work_id=w.id AND eq.last_outcome='sendung_only')
         GROUP BY w.show_key ORDER BY n DESC,w.title LIMIT ?""",(limit,)).fetchall()]
     open_movies=[{'title':r[0],'year':r[1],'state':r[2]} for r in c.execute("""SELECT w.title,w.year,w.state FROM works w

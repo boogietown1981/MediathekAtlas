@@ -61,7 +61,7 @@ class QueueTests(unittest.TestCase):
         server = (ROOT / 'server.py').read_text()
         self.assertIn("'/api/job-remove'", server)
         self.assertIn('job_queue.dedupe(c)', server)
-        self.assertIn("job_queue.retry(c,", server)
+        self.assertIn("job_queue.retry_fresh(c,", server)      # 0.6.319: retry + Adress-Auffrischung in einer Transaktion (ruft job_queue.retry)
         self.assertIn("api('job-remove'", (ROOT / 'web' / 'app.js').read_text())
         self.assertIn("originalContentDuration') or node.get('duration')", (ROOT / 'pluto.py').read_text())
         import inspect, downloads

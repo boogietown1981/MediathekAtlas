@@ -4,6 +4,9 @@
 - H2 lokal_tidy: „Dateiname passt nicht sicher zur NFO-Kennung“ prüft zusätzlich den Dateistamm (Ordner englisch, Datei deutsch).
 - H3 job_queue.retry_fresh: Wiederholen und Adress-Auffrischung in einer Transaktion; Hinweis, wenn der Auftrag an HTTP 403 scheiterte und die Adresse dieselbe ist (/api/retry → hint, Ereignis same_address_refused).
 - Quote (Analyse MediathekViewWeb 8.12., E1): catalog.assignable_quota weist „single“ aus – Serie erkannt, Folgensuche ruht mit sendung_only (keine Folgenliste in den Datenbanken); nicht im Nenner der Quote, nicht in der Arbeitsliste „Folge offen“.
+- BEFUND-06318 M1: metadata.sender_series_identity fragt bei 0 Treffern zusätzlich die Genitiv-Variante („Agatha Christies Marple“ → „Agatha Christie's Marple“); alle Antworten zusammen müssen genau eine Reihe sein.
+- M2 („Verschollen“, „Das Phantom“, „ANGST“, „Hookline“ fraglich): ein Reihenname aus nur einem tragenden Wort braucht zusätzlich die passende Laufzeit (Folge gegen IMDb-Laufzeit der Reihe, ±25 %); sonst bleibt die Reihe offen. Bereits eingetragene Genres aus 0.6.318 bleiben (Rücknahme nur nach Mac-Liste).
+- M3 Quote: Serienfolgen zählen nur mit Erzählgenre und ohne Sachgenre; „Historie“ ist kein Erzählgenre mehr (Nano, Terra X, Rockpalast fielen in die Arbeitsliste).
 - Tests: tests/test_v06319.py.
 
 ## 0.6.318 – Björn 8.12. 21:46 („99,9 % Erkennungsrate für bekannte Dateien“); auf 0.6.317

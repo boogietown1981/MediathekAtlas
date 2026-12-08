@@ -129,5 +129,68 @@ class QuotaSingles(unittest.TestCase):
         self.assertIn('Einzelbeitrag ohne Folgenliste', q['rules'])
 
 
+class SenderSeriesSharper(unittest.TestCase):
+    """BEFUND-06318: Marple über die Genitivform; ein Name aus einem Wort braucht die passende Laufzeit."""
+    @classmethod
+    def setUpClass(cls):
+        import gzip
+        import tempfile
+        import threading
+        import imdb_archive
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        T = '\t'
+        N = '\\N'
+        rows = {'basics': [T.join(('tt1734537', 'tvSeries', "Agatha Christie's Marple", "Agatha Christie's Marple", '0', '2004', '2013', '90', 'Crime,Drama,Mystery')),
+                           T.join(('tt0421478', 'tvSeries', 'Verschollen', 'Verschollen', '0', '2004', '2005', '45', 'Adventure,Drama')),
+                           T.join(('tt7', 'tvSeries', "Mankell's Wallander", "Mankell's Wallander", '0', '2005', N, '90', 'Crime')),
+                           T.join(('tt8', 'tvSeries', "Mankell's Wallander", "Mankell's Wallander", '0', '2015', N, '90', 'Crime')),
+                           T.join(('tt90', 'tvEpisode', 'Eins', 'Eins', '0', '2005', N, '90', 'Crime'))],
+                'ratings': [T.join(('tt7', '7.0', '100'))], 'episode': [T.join(('tt90', 'tt7', '1', '1'))],
+                'akas': [T.join(('tt90', '1', 'Eins', 'DE', 'de', N, N, '0'))], 'crew': [T.join(('tt90', N, N))],
+                'principals': [T.join(('tt90', '1', 'nm1', 'actor', N, '["X"]'))],
+                'people': [T.join(('nm1', 'Eine Person', N, N, 'actor', 'tt7'))]}
+        files = {}
+        for kind, lines in rows.items():
+            path = root / (kind + '.gz')
+            path.write_bytes(gzip.compress(('\t'.join(imdb_archive.HEADERS[kind]) + '\n' + ''.join(x + '\n' for x in lines)).encode()))
+            files[kind] = path
+        imdb_archive.build(imdb_archive.Archive(root, threading.Event()).path, files)
+        cls.archive = imdb_archive.Archive(root, threading.Event())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def ask(self, title, duration=5400):
+        import metadata
+        pick = metadata.sender_series_identity({'title': 'Folge', 'topic': title, 'duration': duration}, {'title': title, 'kind': 'series'}, self.archive)
+        return pick and pick['reference_id']
+
+    def test_genitive_form_finds_the_one_series(self):
+        import metadata
+        self.assertEqual(metadata.genitive_variants('Agatha Christies Marple'), ["Agatha Christie's Marple"])
+        self.assertEqual(metadata.genitive_variants('Das Haus am See'), [])
+        self.assertEqual(self.ask('Agatha Christies Marple'), 'tt1734537')
+        self.assertIsNone(self.ask('Mankells Wallander'))                    # zwei Reihen dieses Namens: bleibt offen
+
+    def test_one_word_name_needs_matching_runtime(self):
+        self.assertIsNone(self.ask('Verschollen', duration=5400))            # 90 min gegen 45 min der IMDb-Reihe
+        self.assertIsNone(self.ask('Verschollen', duration=None))
+        self.assertEqual(self.ask('Verschollen', duration=2640), 'tt0421478')
+
+
+class QuotaSharper(unittest.TestCase):
+    def test_series_with_nonfiction_genre_and_historie_do_not_count(self):
+        c = cat()
+        work(c, 'n', 'series', 'identified', ['Krimi', 'Dokumentation'], title='Nano', show='nano')
+        work(c, 'h', 'series', 'identified', ['Historie'], title='Terra X', show='terra x')
+        work(c, 'k', 'series', 'identified', ['Krimi'], title='Krimireihe', show='krimireihe')
+        work(c, 'f', 'movie', 'review', ['Krimi', 'Dokumentation'], title='Dokudrama')
+        q = catalog.assignable_quota(c)
+        self.assertEqual((q['kinds']['series']['assignable'], q['kinds']['movie']['assignable']), (1, 1))
+        self.assertEqual([r['title'] for r in q['worklist']['episode_open']], ['Krimireihe'])
+
+
 if __name__ == '__main__':
     unittest.main()

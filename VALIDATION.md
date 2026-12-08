@@ -3,6 +3,7 @@
 ## 0.6.319 – Film-Teile, Namens-Vorschau, Wiederholen-Hinweis, Quote nach Folgenliste (8. Dezember 2026)
 - Cloud: test_v06319, volle Suite, Node-Tests, Klicktests Chromium.
 - Mac (Kopien): Neu-Lesen – die 8 Filme aus BEFUND-06317 H1 jetzt je eine Kachel mit Teilen, Titel ohne „CD2“/Kürzel; keine Datei, deren Titel zu Recht „Teil n“ trägt, verliert ihn; keine fremden Dateien als Teile verbunden. Namens-Vorschau: die 12 Fälle aus H2 nicht mehr übergangen, „Peter Pan und Wendy“ weiter übergangen. Quote: Zahl „Einzelbeiträge ohne Folgenliste“ je Sender plausibel?
+- Mac, Serien über Senderseite: „Agatha Christies Marple“ jetzt mit Genre? Liste der Treffer erneut (vor allem Ein-Wort-Namen: welche fallen weg, sind die vier fraglichen dabei?). Die vier fraglichen aus 0.6.318 tragen ihr Genre im Bestand noch – Liste der Werke mit sender_series_ref, deren Reihe jetzt nicht mehr bestätigt würde, für eine Rücknahme.
 - Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echter 403-Fall.
 
 ## 0.6.318 – Erkennungsquote nur für zuordenbare Titel (8. Dezember 2026)

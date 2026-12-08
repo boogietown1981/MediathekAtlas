@@ -43,7 +43,9 @@ class CatalogQuota(unittest.TestCase):
         work(c, 'f5', 'movie', 'matched', ['Krimi'], active=0)                 # abgelaufen: nicht gezählt
         for i in range(3):
             work(c, 's%d' % i, 'series', 'pending', ['Krimi'], title='Offene Serie', show='offene serie')
-        work(c, 's3', 'series', 'identified', ['Komödie', 'Talk'], title='Halbe Serie', show='halbe serie', channel='ZDF')
+        work(c, 's3', 'series', 'identified', ['Komödie'], title='Halbe Serie', show='halbe serie', channel='ZDF')
+        # 0.6.319 (BEFUND-06318 Hinweis 2): Serienfolge mit Erzähl- UND Sachgenre zählt nicht mehr (Nano, Terra X)
+        work(c, 's5', 'series', 'identified', ['Komödie', 'Talk'], title='Gemischte Sendung', show='gemischt', channel='ZDF')
         work(c, 's4', 'series', 'matched', ['Seifenoper'], title='Ganze Serie', show='ganze serie', channel='ZDF')
         work(c, 'n1', 'series', 'format', ['Nachrichten'], title='Tagesschau', show='tagesschau')
         work(c, 'n2', 'series', 'pending', [], title='Ohne Genre', show='ohne genre')
@@ -56,7 +58,7 @@ class CatalogQuota(unittest.TestCase):
         self.assertEqual(q['kinds']['movie'], {'assignable': 3, 'full': 2, 'partial': 0, 'single': 0, 'review': 1, 'open': 0})
         self.assertEqual(q['kinds']['series'], {'assignable': 5, 'full': 1, 'partial': 1, 'single': 0, 'review': 0, 'open': 3})
         self.assertEqual(q['total'], {'assignable': 8, 'full': 3, 'partial': 1, 'single': 0, 'review': 1, 'open': 3})
-        self.assertEqual(q['excluded'], {'nonfiction': 2, 'series_without_genre': 1})
+        self.assertEqual(q['excluded'], {'nonfiction': 3, 'series_without_genre': 1})
         self.assertIn('Nachrichten', q['rules'])
         self.assertIn('Folge offen', q['rules'])
 

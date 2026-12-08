@@ -685,6 +685,16 @@ def film_part_candidates(row,meta,year):
             if not (h.get('runtime_agrees') and int(h['year'])==int(year)):h.update(similarity=.9,confidence='possible')
             found.setdefault(h['reference_id'],h)
     return list(found.values())
+SENDER_SERIES_FILLER=frozenset({'der','die','das','ein','eine','the','a','an','und','and'})
+GENITIVE_WORD=re.compile(r"(?<![\w'’])([A-ZÄÖÜ][a-zäöüß]{4,})s(?![\w'’])")
+def genitive_variants(title,limit=3):
+    """„Agatha Christies Marple“ → [„Agatha Christie's Marple“]; je großgeschriebenem Wort auf -s eine Variante."""
+    out=[]
+    for m in GENITIVE_WORD.finditer(title):
+        out.append(title[:m.start()]+m.group(1)+"'s"+title[m.end():])
+        if len(out)>=limit:break
+    return out
+
 def sender_series_identity(row,meta,archive=None):
     """0.6.318 (Björn 8.12.: „Agatha Christies Marple“ – Folgen über die ARD-Seite zugeordnet, Serie ohne Genre/Beschreibung):
     die eine IMDb-Reihe dieses Namens im lokalen Archiv, oder None. Streng: genau eine Reihe mit diesem Namen, keine
@@ -694,11 +704,31 @@ def sender_series_identity(row,meta,archive=None):
     archive=archive or imdb_archive.ACTIVE
     title=query_title(str(meta.get('title') or ''))
     if not archive or not getattr(archive,'updated',None) or not title or generic_topic(title):return None
-    probe={k:v for k,v in meta.items() if k in ('title','year')};probe.update(kind='series',title=title)
-    try:local=archive.candidates(row,probe)
-    except Exception:return None
-    good=[c for c in local if c.get('kind')=='series' and not matching.issues(probe,c,work_only=True)]
-    return good[0] if len(good)==1 else None
+    import title_norm
+    def ask(name):
+        probe={k:v for k,v in meta.items() if k in ('title','year')};probe.update(kind='series',title=name)
+        try:local=archive.candidates(row,probe)
+        except Exception:return []
+        return [c for c in local if c.get('kind')=='series' and not matching.issues(probe,c,work_only=True)]
+    good=ask(title)
+    if not good:
+        # 0.6.319 (BEFUND-06318 Hinweis 1: „Agatha Christies Marple“ – IMDb schreibt „Agatha Christie's Marple“): deutsche
+        # Genitivform ohne Apostroph; je Wort eine Variante mit „'s“, alle Antworten zusammen müssen dieselbe eine Reihe sein
+        found={}
+        for name in genitive_variants(title):
+            for c in ask(name):found[c['reference_id']]=c
+        good=list(found.values())
+    if len(good)!=1:return None
+    pick=good[0]
+    # 0.6.319 (BEFUND-06318: „Verschollen“ → RTL-Serie 2004, „Das Phantom“ → US-Miniserie, „ANGST“, „Hookline“ fraglich): ein Name
+    # aus nur einem tragenden Wort ist kein Beleg – dann muss die Länge der Folge zur IMDb-Laufzeit der Reihe passen (±25 %)
+    words=[w for w in title_norm.loose(title).split() if w not in SENDER_SERIES_FILLER]
+    if len(words)<2:
+        want=pick.get('reference_runtime_seconds') or 0;have=row.get('duration') or 0
+        try:want=float(want);have=float(have)
+        except (TypeError,ValueError):return None
+        if not want or not have or abs(have-want)/want>.25:return None
+    return pick
 
 def sender_series_supplement(row,meta,candidate):
     """Genre, Mitwirkende und Reihen-Nummer der IMDb-Reihe an den Sender-Kandidaten hängen (nur leere Felder)."""
