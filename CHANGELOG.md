@@ -1,3 +1,9 @@
+## 0.6.294 – BEFUND-06293 H1–H3; auf 0.6.293
+- H1: catalog._holder_offers_differ (in _fs_episode_conflict): der Halter einer Nummer gilt nur als dieselbe Folge, wenn auch jeder eigene Folgentitel seiner aktiven Angebote dieselbe Folge ergibt (Schreibweise wie _same_episode_title oder Listentreffer derselben Staffel/Folge); Angebote ohne eigenen Titel zählen nicht. Anlass: 11 Zusammenführungen zweier Folgen (Schwarzwaldklinik „Die Heimkehr“ + „Udos Konflikt“, Inga Lindström, Checkpoint …) – Halter über Sendernummer bei IMDb bestätigt, episode_title = IMDb-Titel, Angebot andere Folge. Schon bestehende Werke bleiben unverändert.
+- H2: catalog_service.backfill_db_episodes – „nicht gefunden“ (HTTP 404, _not_found) einer Kennung beendet den Lauf nicht mehr, die Sendung wird als „keine Folgenliste“ vermerkt (30 Tage). Netz-/Kontingentfehler beenden den Lauf weiter. Betraf alle Fassungen seit 0.6.282 (TVDB 464299).
+- H3: Prüfung „IMDb führt unter dieser Nummer eine andere Folge“ nutzt _same_episode_title (Platzhalter „Episode #S.E“, Klammerzusatz ohne Ziffern, Fassungszusätze). Probe: Checkpoint 53, Zoom 44, Pirate Academy 26, Robin Hood 21.
+- Tests: tests/test_v06294.py.
+
 ## 0.6.293 – Probe 06293 (IMDb „unresolved“ über TMDB); auf 0.6.292
 - DB_EPISODE_OUTCOMES: „IMDb Offline“ nimmt zusätzlich Ruhegrund 'unresolved' (IMDb-Archiv hat Folgen, aber keine passende) in die Nachprüfung über die TMDB-Liste der IMDb-Kennung. Mac-Probe: +2.380 aus 'unresolved' in 102 Sendungen (Pfefferkörner, unter den linden, Tiere bis unters Dach …), alles Titeltreffer.
 - Neue Sperre in _fs_episode_conflict (IMDB_OTHER_NUMBER_REASON „IMDb führt diese Folge unter anderer Nummer“): IMDb führt denselben Folgentitel nur unter einer anderen Staffel/Folge (nicht zusätzlich unter dieser). Probe: 86 Widersprüche (Kinder vom Alstertal 34, WaPo Bodensee 21, Wunderschön! 9, Heiter bis tödlich 7 …). Gilt auch für fernsehserien.de bei IMDb-Werken.

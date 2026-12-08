@@ -44,6 +44,13 @@ METADATA_PAUSE=.1
 MAX_RECOGNITION_WORKERS=8
 MAX_EPISODE_WORKERS=4
 
+def _not_found(exc):
+    """0.6.294: Anbieter meldet „nicht gefunden“ (HTTP 404) – betrifft nur diese Kennung, keine Störung des Dienstes."""
+    import urllib.error
+    if isinstance(exc,urllib.error.HTTPError):return exc.code==404
+    if getattr(exc,'status',None)==404:return True
+    return bool(re.search(r'\bHTTP 404\b',str(exc)))
+
 def sqlite_busy(exc):
     return isinstance(exc,sqlite3.OperationalError) and any(
         x in str(exc).lower() for x in ('database is locked','database table is locked','database is busy','database snapshot is busy'))
@@ -2421,8 +2428,13 @@ class Service:
                 else:
                     list_ref=cand['ref'];episodes,complete=fetch(provider,list_ref)
             except Exception as e:
-                # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
-                stopped=core.safe_error(e)[:120];break
+                # 0.6.294 (BEFUND-06293 H2): „nicht gefunden“ (HTTP 404) betrifft nur diese Kennung – als „keine Folgenliste“
+                # vermerken und weitermachen; sonst hielt jeder Tageslauf an derselben Sendung an
+                if _not_found(e):
+                    list_ref,episodes,complete=(list_ref if provider!='IMDb Offline' else ''),[],False
+                else:
+                    # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
+                    stopped=core.safe_error(e)[:120];break
             with self.db() as c:
                 counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive)
                 day=catalog.get_state(c,'db_episode_day',{}) or {}

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.293
+# MediathekAtlas · 0.6.294
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.294: Keine falschen Zusammenführungen, Lauf hält nicht mehr an
+Eine Folge wird nicht mehr mit einem Eintrag zusammengelegt, dessen Angebot eine andere Folge zeigt. Findet TVDB oder TMDB eine Sendung nicht mehr, vermerkt die Nachprüfung das und macht mit der nächsten Sendung weiter, statt den Lauf zu beenden.
 
 ## Neu in 0.6.293: Mehr Folgen bei IMDb-erkannten Sendungen
 Folgen, die über IMDb erkannt sind, deren Folge das IMDb-Archiv aber nicht zuordnen konnte, prüft die Nachprüfung jetzt zusätzlich über die TMDB-Folgenliste. Führt IMDb denselben Folgentitel unter einer anderen Nummer, bleibt die Folge offen, damit keine fremde Zählung hineinkommt.

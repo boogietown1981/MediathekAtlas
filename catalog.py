@@ -6456,7 +6456,7 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
         e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day,
                                     aligned=aligned.get((m.get('provider'),str(m.get('reference_id'))),()))
         if e is not None:
-            reason=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or ''))) or reason
+            reason=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')),episodes=episodes) or reason
             if reason not in fs.CONFIRM_REASONS:e=None
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,reason=None,MIXED_OFFERS_REASON
@@ -6631,7 +6631,7 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
                and abs(runtime*60-duration)>max(300,runtime*6):
                 e,why=None,'Laufzeit passt nicht'
         if e is not None:
-            why=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or ''))) or ''
+            why=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')),episodes=episodes) or ''
             if why:e=None
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,why=None,MIXED_OFFERS_REASON
@@ -6754,7 +6754,28 @@ def _same_episode_title(held,key,e,own=None):
         if bare(held) and bare(held)==bare(own):return True
     return False
 
-def _fs_episode_conflict(c,wid,m,e,archive=None,own=None):
+def _holder_offers_differ(c,holder,om,key,e,own,episodes):
+    """0.6.294 (BEFUND-06293 H1: 11 falsch zusammengeführte Werke, Schwarzwaldklinik „Die Heimkehr“ + „Udos Konflikt“): ein Halter, der
+    über die Sendernummer „(SxxEyy)“ bei IMDb bestätigt wurde, trägt IMDbs Titel dieser Nummer als episode_title, obwohl sein Angebot
+    eine andere Folge ist. Deshalb zählen auch die eigenen Folgentitel seiner aktiven Angebote: jeder muss dieselbe Folge ergeben
+    (Schreibweise wie _same_episode_title oder Treffer derselben Staffel/Folge in der Liste); Angebote ohne eigenen Titel zählen nicht."""
+    import metadata
+    import fernsehserien as fs
+    show=str(om.get('title') or '')
+    want=(int(e['season']),int(e['episode']))
+    for (payload,) in c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1',(holder,)):
+        try:title=str(json.loads(payload or '{}').get('title') or '')
+        except ValueError:continue
+        mine=metadata.episode_title(title,show)
+        if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine):continue
+        if _same_episode_title(mine,key,e,own):continue
+        if episodes:
+            hit,why=fs.title_hit(episodes,title,show)
+            if hit is not None and hit.get('season') is not None and hit.get('episode') and (int(hit['season']),int(hit['episode']))==want:continue
+        return True
+    return False
+
+def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
     import fernsehserien as fs
     key=fs.episode_key(e.get('title'))
@@ -6765,6 +6786,7 @@ def _fs_episode_conflict(c,wid,m,e,archive=None,own=None):
             try:om=json.loads(row[0] or '{}')
             except ValueError:om={}
             if not _same_episode_title(om.get('episode_title'),key,e,own):return 'andere Folge unter dieser Nummer'
+            if _holder_offers_differ(c,other,om,key,e,own,episodes):return 'andere Folge unter dieser Nummer'
     if archive is not None and m.get('provider')=='IMDb Offline' and str(m.get('reference_id') or '').startswith('tt'):
         try:listing=archive._episode_list(str(m['reference_id']))
         except Exception:listing=[]
@@ -6772,7 +6794,8 @@ def _fs_episode_conflict(c,wid,m,e,archive=None,own=None):
         for r in listing or []:
             try:same=int(r['seasonNumber'] or -1)==int(e['season']) and int(r['episodeNumber'] or -1)==int(e['episode'])
             except (TypeError,ValueError,KeyError,IndexError):same=False
-            if same and fs.episode_key(r['primaryTitle'])!=key:return 'IMDb führt unter dieser Nummer eine andere Folge'
+            # 0.6.294 (BEFUND-06293 H3): IMDb-Platzhalter „Episode #S.E“ und Titel mit Klammerzusatz gelten wie beim Halter als dieselbe Folge
+            if same and not _same_episode_title(r['primaryTitle'],key,e):return 'IMDb führt unter dieser Nummer eine andere Folge'
             # 0.6.293 (Probe 06293: 86 Fälle, Kinder vom Alstertal, WaPo Bodensee …): IMDb führt denselben Titel unter einer ANDEREN
             # Staffel/Folge – das Werk ist über die IMDb-Kennung geschlüsselt, die fremde Zählung käme sonst hinein.
             try:numbered=int(r['seasonNumber'])>=0 and int(r['episodeNumber'])>0

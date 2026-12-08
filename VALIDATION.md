@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.294 – BEFUND-06293 H1–H3 (8. Dezember 2026)
+- Cloud: test_v06294 (fremder Halter sperrt, gleicher/ohne Titel nicht; 404 läuft weiter, 429 beendet; Platzhalter/Klammerzusatz sperrt nicht; gegen 0.6.293 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter, --sendungen 800) und probe_06293_imdb_unresolved.py mit Checkout 0.6.294 an frischer Kopie (--imdb) plus Gegenlesen: 0 gemischte Werke neu, kein Abbruch bei TVDB 464299, Checkpoint/Zoom/Pirate Academy/Robin Hood Zugewinn, Zugewinn sonst wie 0.6.293.
+
 ## 0.6.293 – IMDb „unresolved“ über TMDB (8. Dezember 2026)
 - Cloud: test_v06293 (unresolved bestätigt, IMDb andere Nummer sperrt, gleiche Nummer zusätzlich/ohne Nummer sperrt nicht, Halter-Fälle; gegen 0.6.292 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter) bzw. probe_06293_imdb_unresolved.py mit Checkout 0.6.293 an frischer Kopie (--imdb) – Zugewinn ~2.300, 0 Widersprüche zur IMDb-Zählung, „andere Folge unter dieser Nummer“ kleiner (Tiere bis unters Dach/ECHT/Pfefferkörner/Checkpoint/Zoom), Inga Lindström S15E4 nachsehen.
