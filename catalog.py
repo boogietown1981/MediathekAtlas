@@ -6779,7 +6779,12 @@ def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
     import fernsehserien as fs
     key=fs.episode_key(e.get('title'))
-    other=canonical(dict(m,kind='series',season=int(e['season']),episode=int(e['episode']),episode_verified=True))
+    # 0.6.296 (Mac 8.12., Werkel-Ferkel): Zustand neutral wie beim Speichern (state='auto_matched') – mit 'work_identified' gab
+    # canonical() None, die Halter-Prüfung entfiel, und save_metadata führte mit dem Werk einer anderen Folge zusammen
+    other=canonical(dict(m,kind='series',season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched'))
+    if other:   # wie save_metadata: einem Umzug des Ziels folgen
+        alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(other,)).fetchone()
+        if alias:other=alias[0]
     if other and other!=wid:
         row=c.execute('SELECT meta FROM works WHERE id=?',(other,)).fetchone()
         if row:

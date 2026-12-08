@@ -1,3 +1,7 @@
+## 0.6.296 – Mac 8.12. (Werkel-Ferkel); auf 0.6.295
+- catalog._fs_episode_conflict: Schlüssel des Halters mit neutralem Zustand (state='auto_matched', wie beim Speichern) und über work_aliases wie save_metadata. Vorher gab canonical() bei state 'work_identified' None, die Halter-Prüfung entfiel, und save_metadata führte mit dem Werk einer anderen Folge zusammen (Halter über Sendernummer „(S01/E51)“ geschlüsselt, abweichende TVDB-Zählung). Mac-Lauf 800 Sendungen: 16 gemischte Werke (Werkel-Ferkel 14, Rudis Rasselbande 1, Watzmann ermittelt 1); vorhanden seit db_episodes 0.6.282, betrifft auch fernsehserien.de. Bestehende Werke bleiben unverändert.
+- Tests: tests/test_v06296.py.
+
 ## 0.6.295 – Air-Diagnose 8.12. (FS1, D1); auf 0.6.294
 - FS1: fernsehserien.subtitle_name in judge – Seitenname = unser Sendungsname + „ – Untertitel“ (Gedankenstrich/Bindestrich mit Leerzeichen) gilt als gleicher Name; Sender und Jahre weiter Pflicht, nur in dieser Richtung. Gilt für Genres und Folgen. Air: 13 von 80 Sendungen „anderer Name“ (NANO, euromaxx, Die Sendung mit der Maus, Science Busters).
 - D1: Ereignis catalog_genres_fernsehserien trägt die Summe der Runde als eigenes Feld „replaced“ statt „ersetzt_gesamt“ am ersten Beispiel.

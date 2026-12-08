@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.295
+# MediathekAtlas · 0.6.296
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.296: Keine gemischten Einträge bei Sendernummern
+Die Folgen-Nachprüfung prüft jetzt in jedem Fall, ob unter der Staffel/Folge schon ein Eintrag einer anderen Folge liegt, auch bei Einträgen, die bisher nur als Sendung erkannt waren. Vorher konnten dabei zwei verschiedene Folgen in einem Eintrag landen (z. B. Werkel-Ferkel).
 
 ## Neu in 0.6.295: fernsehserien.de findet Sendungen mit Untertitel
 Heißt eine Sendung bei fernsehserien.de wie bei uns, nur mit Untertitel nach Gedankenstrich („NANO – Die Welt von morgen“ für „nano“), gilt sie als dieselbe Sendung, solange Sender und Jahre passen.
