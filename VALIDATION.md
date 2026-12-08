@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.299 – Netzfreigaben-Pause, Diagnose-Export (8. Dezember 2026)
+- Cloud: test_v06298 (AuthPause, Redaction, OldLogLines; gegen 0.6.298 rot), test_v06214/06239/06240, test_diagnostics/06260/06279_privacy, volle Suite, Node-Tests, Klicktests.
+- Mac: Diagnose-Export ansehen (by_provider lesbar, keine Dateinamen); Netzfreigabe-Pause nur mit Björns echtem NAS prüfbar – nicht ohne sein Ja.
+
 ## 0.6.298 – Sperre gemischter Folgen in der Erkennung, fernsehserien.de-Auswahl (8. Dezember 2026)
 - Cloud: test_v06298 (Titelpaare, Sperre in save_metadata und store_outcome, gleiche Folge/Halter ohne Titel/manuell weiter zusammen, „&“, Auswahl „ohne Treffer“, Sendernummer bei IMDb; gegen 0.6.297 rot), volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): Erkennungslauf an frischer Kopie (--imdb) und Ereignisse catalog_episode_merge_blocked zählen/gegenlesen (blockt sie echte gleiche Folgen?); probe_06296_gemischte_werke.py Stand 3 mit Checkout 0.6.298 (Fehlalarme weg?); probe_06295_fs_auswahl.py ohne --mit-unresolved (neue Auswahl, Ertrag je Sendung, Grund „Sendernummer weicht ab“).

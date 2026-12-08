@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.298
+# MediathekAtlas · 0.6.299
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.299: Netzfreigaben schonen das NAS
+Lehnt der Server die Anmeldung ab, versucht MediathekAtlas es nicht mehr alle 10 Minuten für jede Freigabe, sondern pausiert (erst 30 Minuten, dann länger, höchstens einen Tag). Neu anmelden oder „Jetzt einlesen“ hebt die Pause sofort auf. Der Diagnose-Export zeigt die Folgen-Zähler je Quelle wieder und entfernt Dateinamen aus alten Protokollzeilen.
 
 ## Neu in 0.6.298: Keine gemischten Folgen auf allen Wegen
 Wird eine Folge erkannt und unter ihrer Staffel/Folge liegt schon ein Eintrag mit einem anderen Folgentitel, bleiben beide getrennt; die Folge bleibt offen statt falsch verbunden (vorher nur in der Folgen-Nachprüfung, nicht in der normalen Erkennung). fernsehserien.de: „&“ und „und“ gelten als gleicher Name; Folgen werden dort jetzt auch für episodische Serien ohne Datenbank-Treffer gesucht, nicht für Dokus, Magazine und Nachrichten.

@@ -6,6 +6,7 @@ _os.environ.setdefault('MEDIATHEKATLAS_HOME', _tempfile.mkdtemp(prefix='mediathe
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]));sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -136,6 +137,85 @@ class SenderNumber(test_v06279_fs.Flow):
     def test_imdb_sender_number_agrees(self):
         self.imdb('Der Unfall (S27/E05)')
         self.assertEqual(self.svc.fs_episodes_hourly(force=True, opener=self.opener())['confirmed'], 1)
+
+
+import diagnostics  # noqa: E402
+import netshares  # noqa: E402
+import test_v06214  # noqa: E402
+
+
+class Redaction(unittest.TestCase):
+    def test_counts_kept_keys_hidden(self):
+        out = diagnostics.clean({'by_provider': {'tvdb': [10, 3], 'tmdb_find': [2, 0], 'tmdb': 7}, 'tmdb': 'abc123geheim',
+                                 'omdb': {'key': 'x'}, 'api_key': 5})
+        self.assertEqual(out['by_provider'], {'tvdb': [10, 3], 'tmdb_find': [2, 0], 'tmdb': 7})
+        self.assertEqual((out['tmdb'], out['omdb']), ('[REDACTED]', '[REDACTED]'))
+
+
+class OldLogLines(unittest.TestCase):
+    def test_export_blanks_file_names(self):
+        rows = [{'event': 'lokal_tracks_checked', 'last_error': 'ffprobe: Ostwind (2017).mp4: Invalid data', 'errors': 1},
+                {'event': 'lokal_tracks_checked', 'last_error': 'ffprobe fehlt'},
+                {'event': 'anderes', 'text': 'bleibt'}]
+        out = diagnostics._export_log('\n'.join(json.dumps(r, ensure_ascii=False) for r in rows).encode()).decode()
+        self.assertNotIn('Ostwind', out)
+        lines = [json.loads(x) for x in out.split('\n')]
+        self.assertEqual(lines[0]['errors'], 1)
+        self.assertEqual(lines[1]['last_error'], 'ffprobe fehlt')
+        self.assertEqual(lines[2], rows[2])
+
+
+class AuthPause(test_v06214.Mounting):
+    def setUp(self):
+        p = mock.patch('netshares.PLATFORM', 'darwin');p.start();self.addCleanup(p.stop)
+        super().setUp()
+        netshares._AUTH_PAUSE.clear();self.addCleanup(netshares._AUTH_PAUSE.clear)
+
+    def test_rejected_login_pauses_server(self):
+        run = test_v06214.Runner({'mount_smbfs': self.mount_ok})
+        for share in ('Movie', 'Serien', 'Doku'):
+            netshares.mount(self.root, 'nas', share, 'b', runner=run)
+        self.mounted.clear()
+        bad = test_v06214.Runner({'mount_smbfs': (77, '', 'mount_smbfs: server rejected the connection: Authentication error')})
+        out = netshares.ensure(self.root, runner=bad, now=1000)
+        self.assertEqual(len(bad.calls), 1)                              # eine Fehlanmeldung je Runde, nicht drei
+        self.assertTrue(all(v.startswith(netshares.AUTH_REASON) for v in out.values()))
+        netshares.ensure(self.root, runner=bad, now=1000 + 600)         # 10 min später: Pause (30 min)
+        self.assertEqual(len(bad.calls), 1)
+        netshares.ensure(self.root, runner=bad, now=1000 + 1801)        # nach 30 min ein Versuch, dann 60 min Pause
+        self.assertEqual(len(bad.calls), 2)
+        netshares.ensure(self.root, runner=bad, now=1000 + 1801 + 3000)
+        self.assertEqual(len(bad.calls), 2)
+        netshares.ensure(self.root, runner=bad, now=1000 + 1801 + 3601)
+        self.assertEqual(len(bad.calls), 3)
+        # neu anmelden hebt die Pause auf
+        netshares.mount(self.root, 'nas', 'Movie', 'b', runner=run)
+        self.mounted.clear()
+        good = test_v06214.Runner({'mount_smbfs': self.mount_ok})
+        out = netshares.ensure(self.root, runner=good, now=1000 + 1801 + 3700)
+        self.assertEqual(set(out.values()), {'wieder eingebunden'})
+
+    def test_manual_scan_resumes(self):
+        run = test_v06214.Runner({'mount_smbfs': self.mount_ok})
+        netshares.mount(self.root, 'nas', 'Movie', 'b', runner=run)
+        self.mounted.clear()
+        bad = test_v06214.Runner({'mount_smbfs': (77, '', 'Authentication error')})
+        netshares.ensure(self.root, runner=bad, now=1000)
+        netshares.resume()                                              # „Jetzt einlesen“
+        good = test_v06214.Runner({'mount_smbfs': self.mount_ok})
+        self.assertEqual(set(netshares.ensure(self.root, runner=good, now=1100).values()), {'wieder eingebunden'})
+        src = (Path(__file__).resolve().parents[1] / 'server.py').read_text(encoding='utf-8')
+        route = src[src.index("@ROUTES.post('/api/lokal-scan')"):][:400]
+        self.assertIn('netshares.resume()', route)
+
+    def test_unreachable_not_paused(self):
+        run = test_v06214.Runner({'mount_smbfs': self.mount_ok})
+        netshares.mount(self.root, 'nas', 'Movie', 'b', runner=run)
+        self.mounted.clear()
+        down = test_v06214.Runner({'mount_smbfs': (64, '', 'Host is down')})
+        netshares.ensure(self.root, runner=down, now=1000)
+        netshares.ensure(self.root, runner=down, now=1600)
+        self.assertEqual(len(down.calls), 2)
 
 
 if __name__ == '__main__':

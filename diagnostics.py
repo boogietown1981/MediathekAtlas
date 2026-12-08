@@ -13,8 +13,13 @@ def register_private(*paths):
     ausgeschlossener Ordner erscheinen in Protokoll und Export nur als „[ausgeschlossener Ordner]“. Ersetzt die Liste."""
     with _lock:
         _private.clear();_private.update(str(p).rstrip('/\\') for p in paths if p and len(str(p).rstrip('/\\'))>=4)
+def _count_only(v):
+    """0.6.298 (Pro-Diagnose 8.12. D1: db_episode_stats.by_provider tvdb/tmdb = „[REDACTED]“): Zahlen oder Zahlenlisten unter einem
+    Schlüsselnamen wie „tmdb“ sind Zähler, kein Geheimnis – Schlüssel und Kennwörter sind Text."""
+    if v is None or isinstance(v,(bool,int,float)):return True
+    return isinstance(v,(list,tuple)) and all(x is None or isinstance(x,(bool,int,float)) for x in v)
 def clean(value):
-    if isinstance(value,dict):return {k:('[REDACTED]' if re.search(r'(?i)token|password|secret|api.?key|authorization|tmdb|omdb|tvdb',k) else clean(v)) for k,v in value.items()}
+    if isinstance(value,dict):return {k:('[REDACTED]' if re.search(r'(?i)token|password|secret|api.?key|authorization|tmdb|omdb|tvdb',k) and not _count_only(v) else clean(v)) for k,v in value.items()}
     if isinstance(value,(list,tuple)):return [clean(v) for v in value]
     if not isinstance(value,str):return value
     with _lock:
@@ -85,6 +90,20 @@ def tail():
         with p.open('rb') as f:
             f.seek(max(0,p.stat().st_size-128*1024));data=f.read()
         return '\n'.join(data.decode('utf-8',errors='replace').splitlines()[-400:])
+# 0.6.298 (Pro-Diagnose 8.12. N1b): Zeilen älterer Fassungen (lokal_tracks_checked bis 0.6.266) trugen Dateinamen in last_error;
+# beim Export werden sie nachträglich geschwärzt, die Protokolldatei selbst bleibt unverändert.
+_OLD_FILE_FIELD=re.compile(r'[^\s\'"]*[/\\][^/\\]*\.[A-Za-z0-9]{2,4}\b|[^\s/\\]+\.(?:mkv|mp4|m4v|avi|mov|ts|wmv|mpg|mpeg|webm|nfo)\b',re.I)
+def _export_log(data):
+    out=[]
+    for line in data.split(b'\n'):
+        if b'"lokal_tracks_checked"' in line:
+            try:row=json.loads(line.decode('utf-8'))
+            except ValueError:row=None
+            if isinstance(row,dict) and isinstance(row.get('last_error'),str) and _OLD_FILE_FIELD.search(row['last_error']):
+                row['last_error']='[Meldung mit Dateiname entfernt]'
+                line=json.dumps(row,ensure_ascii=False).encode('utf-8')
+        out.append(line)
+    return b'\n'.join(out)
 def export(snapshot):
     # Read-only platform snapshots for both UI export and offline diagnostics CLI.
     # Never initialize a DB, query a website or attach catalogue/stream files.
@@ -104,7 +123,7 @@ def export(snapshot):
     with _lock,zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
         z.writestr('status.json',json.dumps(clean({'version':VERSION,'system':platform.system(),'machine':platform.machine(),'python':platform.python_version(),**snapshot}),ensure_ascii=False,indent=2))
         if _root:
-            for p in sorted(_root.glob('diagnostic.jsonl*')):z.writestr(p.name,p.read_bytes())
+            for p in sorted(_root.glob('diagnostic.jsonl*')):z.writestr(p.name,_export_log(p.read_bytes()))
             startup=next((p for p in ((_home or _root)/'startup.log',_root/'startup.log') if p.exists()),None)
             if startup:
                 with startup.open('rb') as f:
