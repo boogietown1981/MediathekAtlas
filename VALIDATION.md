@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.297 – Fassungszusatz nach Sendernummer (8. Dezember 2026)
+- Cloud: test_v06297 (leere Klammern, Strich-Zusatz, Halter gleich, Titeltreffer; gegen 0.6.296 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): wie 0.6.296 (probe_06292_position.py alle Anbieter + Gegenlesen gemischter Werke) – Tiere bis unters Dach/Pfefferkörner wieder wie 0.6.293, 0 neu gemischt.
+
 ## 0.6.296 – Halter-Prüfung auch bei „work_identified“ (8. Dezember 2026)
 - Cloud: test_v06296 (andere Folge nicht zusammengeführt, Umzug des Ziels gefolgt, gleiche Folge weiter zusammen; gegen 0.6.295 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter, --sendungen 800) mit Checkout 0.6.296 an frischer Kopie (--imdb) und Gegenlesen gemischter Werke: 0 neu gemischte Werke (Werkel-Ferkel, Rudis Rasselbande, Watzmann ermittelt), Panda-Zusammenführungen derselben Folge bleiben; Rest wie 0.6.294; danach probe_06295_fs_auswahl.py.

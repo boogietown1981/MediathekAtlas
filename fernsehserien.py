@@ -365,7 +365,7 @@ CONFIRM_REASONS = (FIRST_REASON, REPEAT_REASON, PREVIEW_REASON)
 # Nummer muss dann zur Folgennummer passen.
 LEAD_NUMBER = re.compile(r'^\s*(\d{1,3})\.\s+(?=\S)')
 DOT_SUFFIX = re.compile(r'\s+·\s+[^·]+$')
-VERSION_SUFFIX = re.compile(r'(?i)\s*[\(\[](?:hörfassung|audiodeskription|mit audiodeskription|gebärdensprache|mit gebärdensprache|'
+VERSION_SUFFIX = re.compile(r'(?i)(?:\s*[\(\[]|\s+[-–]\s*)(?:hörfassung|audiodeskription|mit audiodeskription|gebärdensprache|mit gebärdensprache|'
                             r'in gebärdensprache|originalfassung|original mit untertiteln|omu|ov|untertitel\w*|mit untertiteln|'
                             r'klare sprache|einfache sprache)[\)\]]?\s*$')   # metadata.episode_title kürzt die schließende Klammer
 

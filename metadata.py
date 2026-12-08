@@ -113,6 +113,9 @@ def norm(s):
     return title_norm.strict(str(s),compose=False)   # 0.6.273: eine Normalisierung (title_norm), Fassung ohne NFKC
 def episode_title(title,show):
     title=re.sub(r'(?i)\bS\d+[ /._-]*E\d+\b|\b\d+x\d+\b|\b(?:Staffel\s*\d+\W*)?Folge\s*\d+\b','',title)
+    # 0.6.297 (BEFUND-06294 H-A): „Bären sammeln (S04/E02) - Audiodeskription“ ließ „()“ mitten im Titel stehen
+    title=re.sub(r'\s*[\(\[]\s*[/._-]*\s*[\)\]]',' ',title)
+    title=re.sub(r'\s{2,}',' ',title)
     if norm(title).startswith(norm(show)):
         title=re.sub(re.escape(show)+r'\s*[:\-–]?\s*','',title,count=1,flags=re.I)
     return title.strip(' ()-:')

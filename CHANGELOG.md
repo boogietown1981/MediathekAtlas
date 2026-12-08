@@ -1,3 +1,8 @@
+## 0.6.297 – BEFUND-06294 H-A; auf 0.6.296
+- metadata.episode_title: leere Klammern nach Entfernen der Sendernummer fallen weg („Bären sammeln (S04/E02) - Audiodeskription“ → „Bären sammeln - Audiodeskription“ statt „Bären sammeln () - …“).
+- fernsehserien.VERSION_SUFFIX: Fassungszusatz auch nach Gedankenstrich/Bindestrich mit Leerzeichen („ - Audiodeskription“, „ – Hörfassung“); Bindestrich im Wort zählt nicht. Mac 0.6.294: Tiere bis unters Dach −38, Pfefferkörner −5 durch _holder_offers_differ.
+- Tests: tests/test_v06297.py.
+
 ## 0.6.296 – Mac 8.12. (Werkel-Ferkel); auf 0.6.295
 - catalog._fs_episode_conflict: Schlüssel des Halters mit neutralem Zustand (state='auto_matched', wie beim Speichern) und über work_aliases wie save_metadata. Vorher gab canonical() bei state 'work_identified' None, die Halter-Prüfung entfiel, und save_metadata führte mit dem Werk einer anderen Folge zusammen (Halter über Sendernummer „(S01/E51)“ geschlüsselt, abweichende TVDB-Zählung). Mac-Lauf 800 Sendungen: 16 gemischte Werke (Werkel-Ferkel 14, Rudis Rasselbande 1, Watzmann ermittelt 1); vorhanden seit db_episodes 0.6.282, betrifft auch fernsehserien.de. Bestehende Werke bleiben unverändert.
 - Tests: tests/test_v06296.py.
