@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.306
+# MediathekAtlas · 0.6.307
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.307: Genauere Titelprüfung
+Sendungen mit Datum im Titel („vom 21.1.2024“ und „vom 2.11.2024“) und ähnlich geschriebene, aber verschiedene Titel gelten nicht mehr als dieselbe Folge. Die Apostroph-Schreibweisen aus 0.6.305 bleiben gleich.
 
 ## Neu in 0.6.306: Gemischte Folgen getrennt
 Einmal nach dem Update trennt die App Folgen-Werke, in denen eindeutig zwei verschiedene Folgen unter einer Nummer stecken (z. B. Ding Dong, Meine Freundin Conni, Mona mittendrin). Die falsche Folge bekommt ein eigenes Werk und wird neu gesucht. Unklare Fälle bleiben unverändert.

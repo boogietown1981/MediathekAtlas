@@ -6883,8 +6883,11 @@ def _offer_title_keys(title,show=''):
             if not k or len(k)<fs.MIN_KEY or k.replace(' ','').isdigit() or set(k.split())<=_VERSION_WORDS:continue
             out.add(k)
             out.add('~'+' '.join(sorted(k.split())))   # gleiche Wörter in anderer Reihenfolge
-            # 0.6.305 (BEFUND-06304 H1): ohne Leerzeichen – „hab`alles“/„hab' alles“, „Rock’n’Roll“/„Rock n Roll“
-            out.add('='+k.replace(' ',''))
+    # 0.6.305 (BEFUND-06304 H1): ohne Leerzeichen – „hab`alles“/„hab' alles“, „Rock’n’Roll“/„Rock n Roll“.
+    # 0.6.307 (Mac zu 0.6.305): nur für den ganzen Titel (nicht den Teil vor „·“ oder ohne Klammerzusatz – „Ukrainekrieg · X“ =
+    # „Ukraine-Krieg · Y“, „Room-Tour (Baby Edition)“ = „Roomtour (Mücken Edition)“) und nie mit Ziffern („vom 21.1.2024“ = „vom 2.11.2024“)
+    k=fs.episode_key(own(text))
+    if out and k and not any(ch.isdigit() for ch in k) and len(k.replace(' ',''))>=fs.MIN_KEY:out.add('='+k.replace(' ',''))
     return out
 
 def _offer_titles_same(a,b,show=''):
