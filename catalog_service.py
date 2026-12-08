@@ -2289,6 +2289,13 @@ class Service:
                 if pairs:diagnostics.event('catalog_film_episode_twins',pairs=pairs,works=twins,samples=tw_samples)
             except Exception as e:diagnostics.error('film_episode_twins_failed',e)
             tmdb=self.backfill_tmdb_genres()
+            try:twins+=self.backfill_sender_series(archive) or 0
+            except Exception as e:diagnostics.error('sender_series_genres_failed',e)
+            # 0.6.318: erkannter Film einer Filmreihe ohne Genre – nach TMDB, damit eine eigene Angabe vorgeht
+            try:
+                with self.db() as c:reihe,reihe_samples=catalog.film_series_genres(c)
+                if reihe:diagnostics.event('catalog_film_series_genres',works=reihe,samples=reihe_samples);twins+=reihe
+            except Exception as e:diagnostics.error('film_series_genres_failed',e)
             # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
             wiki=ard=0
             try:wiki=self.backfill_wikidata_genres()
@@ -2308,6 +2315,25 @@ class Service:
             return done
         finally:
             self.genre_status['running']=False
+    def backfill_sender_series(self,archive=None,work_shows=None):
+        """0.6.318: Genre der eindeutigen IMDb-Reihe für Reihen, deren Folgen über die ARD-/ZDF-Seite zugeordnet sind
+        (catalog.sender_series_candidates, metadata.sender_series_identity). Nur lokales Archiv, kein Netz."""
+        import imdb_archive,metadata
+        archive=archive or imdb_archive.ACTIVE
+        stamp=str(getattr(archive,'updated','') or '') if archive is not None else ''
+        if not stamp:return 0
+        if work_shows is not None and not work_shows:return 0
+        with self.db() as c:todo=catalog.sender_series_candidates(c,stamp,shows=work_shows)
+        if not todo:return 0
+        answers={};started=time.monotonic()
+        for show,_,m,row in todo:
+            if self.stop.is_set():break
+            try:answers[show]=metadata.sender_series_identity(row,m,archive)
+            except Exception:answers[show]=None
+        with self.db() as c:n,samples=catalog.apply_sender_series(c,answers,stamp)
+        diagnostics.event('catalog_sender_series_genres',works=n,asked=len(answers),found=sum(1 for v in answers.values() if v),
+                          samples=samples,seconds=round(time.monotonic()-started,1))
+        return n
     # 0.6.260 (BEFUND-06259: 143 offene Kennungen hätten ~4 Läufe à 6 h gebraucht): 200 je Lauf, 0,3 s Abstand (~1 min)
     TMDB_GENRE_BATCH=200
     def backfill_tmdb_genres(self,fetch=None,pause=0.3):
@@ -2597,6 +2623,11 @@ class Service:
         try:
             with self.db() as c:out['episode']=catalog.film_episode_genres(c,targets)[1]
         except Exception as e:errors.append('Folge');diagnostics.error('genre_now_episode_failed',e)
+        try:out['imdb']+=self.backfill_sender_series(archive,work_shows={k for k in found.values() if k}) or 0
+        except Exception as e:errors.append('IMDb');diagnostics.error('genre_now_sender_series_failed',e)
+        try:
+            with self.db() as c:out['episode']+=catalog.film_series_genres(c,targets)[0]
+        except Exception as e:errors.append('Filmreihe');diagnostics.error('genre_now_film_series_failed',e)
         def still():
             with self.db() as c:
                 return [r[0] for r in c.execute('SELECT w.id FROM works w WHERE w.id IN (%s) %s'%(','.join('?'*len(targets)),missing),targets)]

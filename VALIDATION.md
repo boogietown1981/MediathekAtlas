@@ -1,5 +1,12 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.318 – Erkennungsquote nur für zuordenbare Titel (8. Dezember 2026)
+- Cloud: test_v06318, quota.cjs (Chromium), Laufzeit an synthetischem Katalog mit 686.000 Werken (8 s), volle Suite, Node-Tests.
+- Mac (Kopie von catalog.db und lokal.sqlite3): Zahlen der Quote an Björns Bestand (lokal, Mediatheken, je Sender), Dauer der Zählung, Stichprobe „nicht gezählt“ (stehen dort Spielfilme/Serien, die zuordenbar wären?) und der Arbeitsliste (sind das wirklich fiktionale Reihen?).
+- Mac, Filmreihen-Genre: wie viele Filme bekommen ein Genre, Liste der Reihen mit Genre zur Sichtprüfung (stimmt jedes?), „Die Toten am Meer – Tod an der Klippe“ danach mit Genre? Vorher prüfen, ob TMDB 1384484 selbst ein Genre nennt.
+- Mac, Serien über Senderseite: wie viele Reihen/Folgen sind betroffen (Anbieter ARD/ZDF Mediathek, ohne Genre), wie viele bekommen ein Genre; Liste Reihe → IMDb-Reihe zur Sichtprüfung (jede richtig?); „Agatha Christies Marple“ danach mit Genre und Beschreibung? Dauer des Laufs.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.317 – Film-Teile mit Folgen-NFO, Hinweise 1–4 zur Namens-Vorschau (8. Dezember 2026)
 - Cloud: test_v06317, test_v06316, test_v06315, lokal_tidy.cjs, volle Suite, Node-Tests.
 - Mac (Kopien, NAS nur lesend, Björns Ja): Neu-Lesen – wechseln genau die Teil-1-Dateien der Sammelserien (erwartet um 15) von Folge zu Film, keine anderen; Teile als eine Kachel. Vorschau am echten Bestand: Zahl der Vorschläge (vorher 2.086), Zahl „nur Schreibweise“, neue Übergangen-Gründe mit Stichprobe (trifft „Dateiname passt nicht sicher zur NFO-Kennung“ zu viele richtige?), Dauer. Anpassen/Rücknahme an Kopien wie bei 0.6.316, dazu „NFO berichtigen“ → Zuordnung bleibt.

@@ -455,6 +455,45 @@ def metrics(root):
             'stored': stored, 'listed': int(listed or 0)}
 
 
+QUOTA_RULES = ('Gezählt werden lokale Filme und Serien, die eindeutig Film oder Serie sind. Nicht gezählt: „Nicht zugeordnet“ '
+               '(Privatvideos, Kamera- und Datumsnamen, nicht eindeutige Namen). „Erkannt“ = genau eine sichere Kennung '
+               '(IMDb/TMDB/TVDB). Folgen zählen über ihre Serie.')
+
+
+def quota(root):
+    """0.6.318: Erkennungsquote der lokalen Medien nur für zuordenbare Titel (Björn 8.12.: „99,9 % für bekannte Dateien“).
+    Zahlen ohne Titel; ein Abgleich zählt nur, wenn er zur heutigen Zeile gehört."""
+    import json
+    import portal_reference
+    db = engine._conn(SPEC, root)
+    try:
+        rows = [dict(r) for r in db.execute("SELECT i.*, r.identity ident, r.payload FROM lokal_items i LEFT JOIN lokal_reference_checks r "
+                                            "ON r.item_id=i.id WHERE i.kind IN ('movie','series') AND i.state IN ('ok','offline')")]
+        episodes = dict(db.execute("SELECT series_id, COUNT(*) FROM lokal_items WHERE kind='episode' AND state IN ('ok','offline') "
+                                   "GROUP BY series_id").fetchall())
+    finally:
+        db.close()
+    empty = lambda: {'listed': 0, 'not_assignable': 0, 'assignable': 0, 'recognised': 0, 'review': 0, 'open': 0}
+    out = {'movie': empty(), 'series': empty(), 'episode': empty()}
+    for r in rows:
+        report = None
+        if r.get('payload') and r.get('ident') == engine._key(engine.identity(r)):
+            try:
+                report = json.loads(r['payload'])
+            except ValueError:
+                report = None
+        status = (report or {}).get('status')
+        bucket = ('not_assignable' if status == UNASSIGNED else 'recognised' if portal_reference.selected(report)
+                  else 'review' if status in ('review', 'candidate') else 'open')
+        for kind, n in ((r['kind'], 1),) + ((('episode', episodes.get(r['id'], 0)),) if r['kind'] == 'series' else ()):
+            d = out[kind]
+            d['listed'] += n
+            d[bucket] += n
+            if bucket != 'not_assignable':
+                d['assignable'] += n
+    return {'rules': QUOTA_RULES, **out}
+
+
 def diagnosis(root):
     """0.6.193 (L4): Abschnitt „lokal“ der Diagnose – Stand, Abgleich nach Art und NFO, Namensmuster (ohne Dateinamen)."""
     import json

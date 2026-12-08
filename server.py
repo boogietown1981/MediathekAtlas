@@ -610,7 +610,7 @@ def refresh_tree():
         with _TREE_LOCK:_TREE_ERROR=core.safe_error(e);_TREE_CACHE=(time.monotonic(),_TREE_CACHE[1],_TREE_CACHE[2])
     finally:
         with _TREE_LOCK:_TREE_BUSY=False
-_RECOGNITION={'at':float('-inf'),'rows':[],'busy':False,'error':'','computed':0.0,'restored':False}
+_RECOGNITION={'at':float('-inf'),'rows':[],'busy':False,'error':'','computed':0.0,'restored':False,'quota':{}}
 def _unknown_summary():
     """0.6.49: why works still have no kind, per channel and Sendung (from the last background sweep)."""
     try:
@@ -628,13 +628,14 @@ def recognition():
         try:
             with db() as c:last=catalog.get_state(c,'recognition_last',{}) or {}
             if last.get('rows') and not _RECOGNITION['rows']:
-                _RECOGNITION.update(rows=last['rows'],computed=float(last.get('at') or 0))
+                _RECOGNITION.update(rows=last['rows'],computed=float(last.get('at') or 0),quota=last.get('quota') or {})
         except Exception as e:diagnostics.error('catalog_recognition_restore_failed',e)
     with _TREE_LOCK:
         if not _RECOGNITION['busy'] and time.monotonic()-_RECOGNITION['at']>600:
             _RECOGNITION['busy']=True;threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
         return {'channels':_RECOGNITION['rows'],'kinds':catalog.recognition_totals(_RECOGNITION['rows']),'loading':_RECOGNITION['busy'],
-                'error':_RECOGNITION['error'],'computed_at':_RECOGNITION['computed'] or None,'unknown':_unknown_summary()}
+                'error':_RECOGNITION['error'],'computed_at':_RECOGNITION['computed'] or None,'unknown':_unknown_summary(),
+                'quota':_RECOGNITION['quota']}
 def recount_recognition():
     """0.6.181 (Diagnose Pro 29.11.2026 mittags, S1: Senderzahlen nach dem Import 2,7 h alt): nach einem Filmlisten-Import
     die Senderstatistik im Hintergrund neu zählen, nicht erst beim nächsten Aufruf der Ansicht oder des Exports."""
@@ -651,10 +652,18 @@ catalog_service.AFTER_GENRES.append(_tree_stale)   # 0.6.261: neue Genres sofort
 def refresh_recognition():
     try:
         with db() as c:rows=catalog.recognition(c)
-        now=time.time()
-        with _TREE_LOCK:_RECOGNITION.update(at=time.monotonic(),rows=rows,error='',computed=now)
+        # 0.6.318: Erkennungsquote nur für zuordenbare Titel (Mediathek aus dem Katalog, lokal aus dem Abgleich); ein Fehler
+        # hier kostet die Senderstatistik nicht
+        quota=dict(_RECOGNITION['quota'] or {})
         try:
-            with db() as c:catalog.set_state(c,'recognition_last',{'at':now,'rows':rows})
+            with db() as c:quota['catalog']=catalog.assignable_quota(c)
+        except Exception as e:diagnostics.error('catalog_quota_failed',e)
+        try:quota['lokal']=lokal_enrichment.quota(ROOT)
+        except Exception as e:diagnostics.error('lokal_quota_failed',e)
+        now=time.time()
+        with _TREE_LOCK:_RECOGNITION.update(at=time.monotonic(),rows=rows,error='',computed=now,quota=quota)
+        try:
+            with db() as c:catalog.set_state(c,'recognition_last',{'at':now,'rows':rows,'quota':quota})
         except Exception as e:diagnostics.error('catalog_recognition_store_failed',e)
     except Exception as e:
         diagnostics.error('catalog_recognition_failed',e)
@@ -707,6 +716,15 @@ def catalog_status():
     rpm=scan.get('first_pass_per_minute',0)
     return {**snapshot[1],**scan,'first_pass_eta_hours':round(left/rpm/60,1) if rpm>0 else None,
             'sync':SERVICE.current or snapshot[1].get('sync',{})}
+def quota_summary():
+    """0.6.318: Erkennungsquote in Kurzform für Status und Dashboard (aus der letzten Hintergrund-Zählung; leer davor)."""
+    q=_RECOGNITION['quota'] or {};out={}
+    t=(q.get('catalog') or {}).get('total') or {}
+    if t.get('assignable'):out['catalog']={'assignable':t['assignable'],'recognised':t.get('full',0),'partial':t.get('partial',0)}
+    lk=q.get('lokal') or {}
+    a=sum((lk.get(k) or {}).get('assignable',0) for k in ('movie','series'));r=sum((lk.get(k) or {}).get('recognised',0) for k in ('movie','series'))
+    if a:out['lokal']={'assignable':a,'recognised':r}
+    return out
 
 def downloads_range(header,size):
     """Single byte range from a Range header: None for the whole file, 'invalid' when unsatisfiable."""
@@ -2307,7 +2325,7 @@ def get_state(self,path):
     s=_timed(parts,'settings',settings)
     imdb=_timed(parts,'imdb',IMDB.status);job_list=_timed(parts,'jobs',jobs)
     tools=_timed(parts,'tools',runtime_tools.cached_report)
-    catalog_part=_timed(parts,'catalog',catalog_status)
+    catalog_part={**_timed(parts,'catalog',catalog_status),'quota':quota_summary()}     # 0.6.318: Kurzform der Erkennungsquote
     pauses=_timed(parts,'provider_pauses',lambda:{'omdb':metadata.omdb_status(s.get('omdb','')),
             'tmdb':metadata.network_provider_status('TMDB'),
             'wikidata':metadata.network_provider_status('Wikidata')})

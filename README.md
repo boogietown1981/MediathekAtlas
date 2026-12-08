@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.317
+# MediathekAtlas · 0.6.318
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.318: Erkennungsquote nur für zuordenbare Titel
+Unter Verwaltung → „Zuordnung“ steht jetzt die Erkennungsquote für das, was sich überhaupt zuordnen lässt: lokale Filme, Serien und Folgen sowie Filme und Serienfolgen der Mediatheken mit Erzählgenre – ohne Nachrichten, Magazine, Dokumentationen, Clips und Livestreams. Die Regeln stehen wörtlich dabei. Dazu die Quote je Sender und eine Arbeitsliste: Serien mit den meisten offenen Folgen, Serien, bei denen nur Staffel und Folge fehlen, und offene Filme. Die Kurzform steht im Status („Erkennungsquote (zuordenbare Titel): lokal … · Mediatheken …“) und in der Diagnose.
 
 ## Neu in 0.6.317: Filme in mehreren Dateien statt Folgen, ruhigere Vorschau für Namen und NFO
 Liegt neben „CD1“ eines Films eine Folgen-NFO ohne Staffel und Folge und tragen die anderen Teile eine Film-NFO, gilt jetzt auch Teil 1 als Film; die Teile erscheinen als eine Kachel. Die Vorschau „Namen, Ordner und NFO erkannter Filme prüfen“ schlägt Namen nicht mehr vor, die sich nur in der Schreibweise unterscheiden („Titel - (Jahr) - 1080p“ bleibt), behält alles, was hinter dem Jahr im alten Namen steht, und lässt Filme unberührt, deren Dateiname oder Laufzeit nicht sicher zur Kennung aus der NFO passt. Nach „NFO berichtigen“ bleibt die Zuordnung erhalten. Die Vorschau rechnet bei großen Archiven deutlich schneller.

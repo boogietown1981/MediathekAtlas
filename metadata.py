@@ -685,6 +685,32 @@ def film_part_candidates(row,meta,year):
             if not (h.get('runtime_agrees') and int(h['year'])==int(year)):h.update(similarity=.9,confidence='possible')
             found.setdefault(h['reference_id'],h)
     return list(found.values())
+def sender_series_identity(row,meta,archive=None):
+    """0.6.318 (Björn 8.12.: „Agatha Christies Marple“ – Folgen über die ARD-Seite zugeordnet, Serie ohne Genre/Beschreibung):
+    die eine IMDb-Reihe dieses Namens im lokalen Archiv, oder None. Streng: genau eine Reihe mit diesem Namen, keine
+    Einwände (Jahr, Kurzname, alte Miniserie). Dient nur der Ergänzung von Genre/Mitwirkenden – die Zuordnung der Folge
+    über die Senderseite bleibt, es wird nichts zusammengeführt."""
+    import imdb_archive,matching
+    archive=archive or imdb_archive.ACTIVE
+    title=query_title(str(meta.get('title') or ''))
+    if not archive or not getattr(archive,'updated',None) or not title or generic_topic(title):return None
+    probe={k:v for k,v in meta.items() if k in ('title','year')};probe.update(kind='series',title=title)
+    try:local=archive.candidates(row,probe)
+    except Exception:return None
+    good=[c for c in local if c.get('kind')=='series' and not matching.issues(probe,c,work_only=True)]
+    return good[0] if len(good)==1 else None
+
+def sender_series_supplement(row,meta,candidate):
+    """Genre, Mitwirkende und Reihen-Nummer der IMDb-Reihe an den Sender-Kandidaten hängen (nur leere Felder)."""
+    if candidate.get('kind')!='series' or candidate.get('sender_series_ref'):return False
+    pick=sender_series_identity(row,{**meta,'title':candidate.get('title') or meta.get('title')})
+    if not pick:return False
+    candidate['sender_series_ref']=pick['reference_id']
+    if pick.get('genres') and not candidate.get('genres'):
+        candidate['genres']=list(pick['genres']);candidate['genre_source']='IMDb Offline (Reihe)'
+    if pick.get('show_credits') and not candidate.get('show_credits'):candidate['show_credits']=pick['show_credits']
+    return True
+
 def candidates(row,meta,settings):
     meta={k:v for k,v in meta.items() if k not in ('suggestions','metadata_warnings','deferred_providers')};kind=meta['kind'];topic=row.get('topic','');queries=[]
     suffix_year=film_suffix_year(meta['title']) or film_suffix_year(row.get('title'))
@@ -736,7 +762,12 @@ def candidates(row,meta,settings):
     sender_first=bool(settings.get('sender_direct_lookup',False) and kind!='movie' and broadcaster.reference(row))
     if sender_first:
         direct=from_broadcaster()
-        if direct and direct['candidates']:return direct
+        if direct and direct['candidates']:
+            # 0.6.318: die Senderseite nennt Staffel/Folge, aber kein Genre – die eindeutige IMDb-Reihe ergänzt es
+            for c in direct['candidates']:
+                try:sender_series_supplement(row,meta,c)
+                except Exception as e:diagnostics.error('sender_series_supplement_failed',e)
+            return direct
     if imdb_archive.ACTIVE and imdb_archive.ACTIVE.updated:
         try:
             local=imdb_archive.ACTIVE.candidates(row,meta)

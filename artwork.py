@@ -46,6 +46,10 @@ def lookup(m,s):
                 source='tvdb_id' if m['provider']=='TVDB' else 'imdb_id'
                 hits=core.tmdb('find/'+str(m['reference_id']),s['tmdb'],{'external_source':source}).get(kind+'_results',[])
                 if len(hits)==1:sid=hits[0]['id']
+            if not sid and kind=='tv' and str(m.get('sender_series_ref') or '').startswith('tt'):
+                # 0.6.318: Folge über die Senderseite zugeordnet, Reihe eindeutig im IMDb-Archiv – Beschreibung/Bilder über die Nummer
+                hits=core.tmdb('find/'+str(m['sender_series_ref']),s['tmdb'],{'external_source':'imdb_id'}).get('tv_results',[])
+                if len(hits)==1:sid=hits[0]['id']
             if not sid:
                 hits=core.tmdb('search/'+kind,s['tmdb'],{'query':m['title']}).get('results',[])
                 hits=[h for h in hits if compatible(m,h)]
