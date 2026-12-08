@@ -2315,6 +2315,28 @@ class Service:
             return done
         finally:
             self.genre_status['running']=False
+    SENDER_SERIES_RULES='6320'
+    def recheck_sender_series(self,archive):
+        """0.6.320, einmal (Mac-Befund zu 0.6.318/0.6.319: „Verschollen“, „Das Phantom“, „ANGST“, „Hookline“ bekamen das Genre
+        einer gleichnamigen fremden Reihe): jede aus sender_series_ref gefüllte Reihe mit der heutigen, engeren Regel neu
+        prüfen; bestätigt sie die Nummer nicht mehr, wird nur dieses nachgetragene Genre wieder genommen."""
+        import metadata
+        with self.db() as c:
+            if catalog.get_state(c,catalog.SENDER_SERIES_RECHECK,False):return 0
+            filled=catalog.sender_series_filled(c)
+        drops=[]
+        for show,_,m,row,ref in filled:
+            if self.stop.is_set():return 0
+            probe={k:v for k,v in m.items() if k not in ('genres','genre_source','sender_series_ref')}
+            try:pick=metadata.sender_series_identity(row,probe,archive)
+            except Exception:continue                       # im Zweifel bleibt der Stand
+            if not pick or str(pick.get('reference_id') or '')!=ref:drops.append((show,ref))
+        with self.db() as c:
+            n,samples=catalog.sender_series_retract(c,drops)
+            catalog.set_state(c,catalog.SENDER_SERIES_RECHECK,{'checked':len(filled),'retracted':len(drops),'works':n,'at':time.time()})
+        diagnostics.event('catalog_sender_series_recheck',checked=len(filled),retracted=len(drops),works=n,samples=samples)
+        if n:catalog.invalidate_listings();catalog.drop_genre_listings()
+        return n
     def backfill_sender_series(self,archive=None,work_shows=None):
         """0.6.318: Genre der eindeutigen IMDb-Reihe für Reihen, deren Folgen über die ARD-/ZDF-Seite zugeordnet sind
         (catalog.sender_series_candidates, metadata.sender_series_identity). Nur lokales Archiv, kein Netz."""
@@ -2322,7 +2344,11 @@ class Service:
         archive=archive or imdb_archive.ACTIVE
         stamp=str(getattr(archive,'updated','') or '') if archive is not None else ''
         if not stamp:return 0
+        stamp+='|'+self.SENDER_SERIES_RULES        # 0.6.320: nach einer Regeländerung fragt derselbe Archivstand noch einmal
         if work_shows is not None and not work_shows:return 0
+        if work_shows is None:
+            try:self.recheck_sender_series(archive)
+            except Exception as e:diagnostics.error('sender_series_recheck_failed',e)
         with self.db() as c:todo=catalog.sender_series_candidates(c,stamp,shows=work_shows)
         if not todo:return 0
         answers={};started=time.monotonic()

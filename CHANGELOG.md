@@ -1,3 +1,10 @@
+## 0.6.320 – Björns Nachtauftrag 8.12. (Erkennung, Fehlzuordnungen); Mac-Zwischenstand zu 0.6.319; auf 0.6.319 + PR #116
+- metadata.sender_series_identity: Ein-Wort-Reihenname ohne Laufzeitbeleg gilt, wenn die IMDb-Reihe nur Sachgenres trägt (_only_nonfiction; Kontrovers, Umschau, Nordseereport). Erzählgenres brauchen weiter die passende Laufzeit.
+- catalog_service.recheck_sender_series (einmal, Merker sender_series_recheck_v06320): jede über sender_series_ref gefüllte Reihe mit der heutigen Regel prüfen; nicht mehr bestätigt → nur dieses Genre und sender_series_ref zurücknehmen (catalog.sender_series_retract). Am Mac vorab gezählt: 9 Reihen/683 Werke mit der Regel aus 0.6.319, mit der Sachgenre-Ausnahme weniger.
+- Merker sender_series_tried trägt jetzt Archivstand + Regelstand (SENDER_SERIES_RULES), damit eine Regeländerung beim selben Archiv noch einmal fragt.
+- PR #116 eingemischt: vendor/archivemedia und vendor/archive_portals → archive_core, kein ArchiveMedia-Begleitmodus.
+- Tests: tests/test_v06320.py.
+
 ## 0.6.319 – BEFUND-06317 (Mac 8.12.) H1–H3, Quote nach Folgenliste; auf 0.6.318
 - H1 lokal.group_parts: Teile ohne Kennung mit ausdrücklicher Teilnummer zählen über den Dateinamen ohne Teilangabe (_part_key) im selben Ordner – auch ohne Jahr (Steamboy, Devil Man, Porco Rosso …). Geänderte Regel gegenüber 0.6.279 („ohne Jahr kein Schlüssel“); Test test_v06279_lokal angepasst.
 - H1b/H1c lokal.clean_part_title: Titel eines Films in Teilen ohne Gruppenkürzel und ohne Datenträger-Angabe (CD/Disc/Disk/DVD n) am Ende; „Teil 1“/„Part 2“ bleibt (kann zum Titel gehören), außer der Titel stammt aus der NFO eines anderen Teils. DESCRIBE_VERSION 6319 (NFO einmal neu lesen).
