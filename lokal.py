@@ -2065,6 +2065,21 @@ def state(root):
         seen = {e.get('folder') for e in summary if isinstance(e, dict)}
         summary = [e for e in summary if isinstance(e, dict) and e.get('folder') in configured]
         summary += [{'folder': f, 'reachable': True, 'pending': True} for f in configured if f not in seen]
+        # 0.6.308 (Pro-Diagnose M4 8.12. L4): „erreichbar“ stammte vom letzten Einlesen, obwohl die Netzfreigabe seit Stunden fehlte –
+        # Ordner in einer Freigabe, die die letzte Prüfung (alle 10 min) nicht eingebunden fand, gelten als nicht erreichbar
+        shares_down = 0
+        try:
+            import netshares
+            down = netshares.down_points(root)
+        except Exception:
+            down = {}
+        if down:
+            for e in summary:
+                why = next((v for p, v in down.items() if netshares.inside(e.get('folder'), p)), None)
+                if why:
+                    e['reachable'] = False
+                    e['share_down'] = str(why)[:120]
+                    shares_down += 1
         hours = _int(_get(db, 'rhythm_hours', str(RESCAN // 3600)), RESCAN // 3600)
         hours = hours if hours in RHYTHMS else RESCAN // 3600
         if _ACTIVE:
@@ -2078,7 +2093,7 @@ def state(root):
                 'next_attempt': float(_get(db, 'next_attempt', '0') or 0), 'last_result': _get(db, 'last_result', 'never'),
                 'last_error': _get(db, 'last_error'), 'folders': summary,
                 'movies': counts.get('movie', 0), 'series': counts.get('series', 0), 'episodes': counts.get('episode', 0),
-                'with_nfo': nfo, 'offline': offline, 'tracks': _tracks_state()}
+                'with_nfo': nfo, 'offline': offline, 'shares_down': shares_down, 'tracks': _tracks_state()}
     finally:
         db.close()
 

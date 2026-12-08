@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.307
+# MediathekAtlas · 0.6.308
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.308: Netzfreigaben nach Netzwechsel schneller zurück
+Lehnt das NAS die Anmeldung direkt nach einer Netzunterbrechung ab, versucht die App es gleich noch einmal und danach alle 10 Minuten statt erst nach 30 Minuten oder mehr. Das Protokoll nennt die genaue Meldung und ob der Schlüsselbund gesperrt war. Eine hängende Freigabe blockiert die Oberfläche nicht mehr (Platzabfrage mit Zeitlimit), und „Lokale Medien“ zeigt Ordner einer fehlenden Freigabe sofort als nicht erreichbar.
 
 ## Neu in 0.6.307: Genauere Titelprüfung
 Sendungen mit Datum im Titel („vom 21.1.2024“ und „vom 2.11.2024“) und ähnlich geschriebene, aber verschiedene Titel gelten nicht mehr als dieselbe Folge. Die Apostroph-Schreibweisen aus 0.6.305 bleiben gleich.

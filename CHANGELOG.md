@@ -1,3 +1,10 @@
+## 0.6.308 – Pro-Diagnose M4 8.12. (0.6.297): NS1b, NS2, S2, L4; auf 0.6.307
+- NS1b netshares.ensure: Ablehnung innerhalb einer Stunde nach „hängt“/„nicht erreichbar“ (OUTAGE_WINDOW) gilt als Übergang – sofort ein zweiter Versuch nach 15 s (AUTH_RETRY_SECONDS), danach Pause nur bis zur nächsten Runde (9 min, höchstens 6-mal, AUTH_OUTAGE_TRIES), dann wie bisher 30 min doppelt bis 24 h. Ursache der Ablehnung offen: der 10-Minuten-Lauf und „Jetzt einlesen“ rufen denselben Weg (ensure → mount_smbfs -N); Vermutung gesperrter Schlüsselbund nach Ruhezustand – dazu neu im Protokoll keychain = vorhanden/fehlt/gesperrt (security find-internet-password ohne Kennwort, fragt nie).
+- NS2: netshare_ensure schreibt die Meldung von mount_smbfs mit (messages, ohne Kennwort); _explain: „Permission denied“ ohne Anmeldewörter = „Zugriff verweigert (Einhängeordner oder Rechte der Freigabe) – kein Passwortfehler“, ohne Anmelde-Pause.
+- S2 system_monitor: disk_usage, os.stat und osascript-Platzabfrage in eigenem Faden mit hartem Zeitlimit (USAGE_SECONDS 5 s); hängt ein Pfad noch, antwortet die nächste Abfrage sofort (kein neuer Faden). Vorher konnte /api/state bzw. /api/youtube-abos an einer hängenden SMB-Freigabe bis 600 s hängen.
+- L4 lokal.state: Ordner in einer Freigabe, die die letzte Prüfung (netshares.LAST, alle 10 min) nicht eingebunden fand, gelten als nicht erreichbar (share_down, shares_down) – ohne Zugriff auf die Freigabe.
+- Tests: tests/test_v06308.py; test_v06298 AuthPause zählt mount_smbfs-Aufrufe (die Schlüsselbund-Abfrage ist keine Anmeldung).
+
 ## 0.6.307 – Mac zu 0.6.305 (Schlüssel ohne Leerzeichen zu weit); auf 0.6.306
 - catalog._offer_title_keys: der Schlüssel ohne Leerzeichen („=“, 0.6.305) nur noch für den ganzen Titel (nicht den Teil vor „·“, nicht ohne Klammerzusatz) und nie, wenn er Ziffern enthält. Vorher gleich: „vom 21.1.2024“/„vom 2.11.2024“ (SWR Aktuell, Landesschau, 19 Paare), „30.6.2025“/„3.06.2025“, tagesschau24 „Ukrainekrieg · X“/„Ukraine-Krieg · Y“ (16 Paare), Studio 404 „Room-Tour (Baby Edition)“/„Roomtour (Mücken Edition)“. Wirkt auf Sperre und Trennlauf (dieselbe Funktion).
 - Tests: tests/test_v06307.py.

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.308 – Netzfreigaben nach Netzwechsel, Platzabfrage mit Zeitlimit (8. Dezember 2026)
+- Cloud: test_v06308 (Übergang nach Ausfall, normale Pause ohne Ausfall, Begrenzung, Meldung/Schlüsselbund im Protokoll, Permission denied, Lokal-Status, hängende Platzabfrage), test_v06298, test_v06214, volle Suite, Node-Tests, Klicktests.
+- Mac/M4 (nur mit Björns Netz): nach Netzunterbrechung Verlauf netshare_ensure (messages, keychain); /api/state antwortet bei hängender Freigabe in < 6 s; „Lokale Medien“ zeigt Ordner der fehlenden Freigabe als nicht erreichbar.
+
 ## 0.6.307 – Schlüssel ohne Leerzeichen enger (8. Dezember 2026)
 - Cloud: test_v06307, test_v06303–06306, test_v06298, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06306_trennlauf.py mit Checkout 0.6.307 an Kopie (8 trennbar); Sperre/Ertrag mit probe_06292 gegen 0.6.304 (Datums-/Ukrainekrieg-Paare nicht mehr gleich).

@@ -186,16 +186,16 @@ class AuthPause(test_v06214.Mounting):
         self.mounted.clear()
         bad = test_v06214.Runner({'mount_smbfs': (77, '', 'mount_smbfs: server rejected the connection: Authentication error')})
         out = netshares.ensure(self.root, runner=bad, now=1000)
-        self.assertEqual(len(bad.calls), 1)                              # eine Fehlanmeldung je Runde, nicht drei
+        self.assertEqual(len([c for c in bad.calls if c[0][0] == 'mount_smbfs']), 1)                              # eine Fehlanmeldung je Runde, nicht drei
         self.assertTrue(all(v.startswith(netshares.AUTH_REASON) for v in out.values()))
         netshares.ensure(self.root, runner=bad, now=1000 + 600)         # 10 min später: Pause (30 min)
-        self.assertEqual(len(bad.calls), 1)
+        self.assertEqual(len([c for c in bad.calls if c[0][0] == 'mount_smbfs']), 1)
         netshares.ensure(self.root, runner=bad, now=1000 + 1801)        # nach 30 min ein Versuch, dann 60 min Pause
-        self.assertEqual(len(bad.calls), 2)
+        self.assertEqual(len([c for c in bad.calls if c[0][0] == 'mount_smbfs']), 2)
         netshares.ensure(self.root, runner=bad, now=1000 + 1801 + 3000)
-        self.assertEqual(len(bad.calls), 2)
+        self.assertEqual(len([c for c in bad.calls if c[0][0] == 'mount_smbfs']), 2)
         netshares.ensure(self.root, runner=bad, now=1000 + 1801 + 3601)
-        self.assertEqual(len(bad.calls), 3)
+        self.assertEqual(len([c for c in bad.calls if c[0][0] == 'mount_smbfs']), 3)
         # neu anmelden hebt die Pause auf
         netshares.mount(self.root, 'nas', 'Movie', 'b', runner=run)
         self.mounted.clear()
