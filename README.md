@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.289
+# MediathekAtlas · 0.6.290
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.290: Mehrere Fassungszusätze
+Folgentitel mit mehreren Zusätzen wie „(Hörfassung) (Audiodeskription)“ gelten als Fassung derselben Folge.
 
 ## Neu in 0.6.289: Keine Bestätigung bei gemischten Angeboten
 Steckt in einem Eintrag mehr als eine Folge (verschiedene Folgentitel in den Angeboten), bestätigt die Nachprüfung über TVDB/TMDB oder fernsehserien.de keine Folgennummer mehr, sondern lässt den Eintrag offen.

@@ -368,7 +368,14 @@ def title_variants(text):
     m = LEAD_NUMBER.match(text)
     if m:
         number = int(m.group(1))
-    for t in (text, VERSION_SUFFIX.sub('', text)):
+    # 0.6.290 (BEFUND-06289 H1: „… (Hörfassung) (Audiodeskription)“): mehrere Fassungszusätze nacheinander abziehen
+    stripped = text
+    while True:
+        shorter = VERSION_SUFFIX.sub('', stripped)
+        if shorter == stripped or not shorter.strip():
+            break
+        stripped = shorter
+    for t in (text, stripped):
         for u in (t, DOT_SUFFIX.sub('', t)):
             v = LEAD_NUMBER.sub('', u) if number is not None else u
             for w in (u, v):

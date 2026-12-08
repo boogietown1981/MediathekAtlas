@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.290 – mehrere Fassungszusätze (8. Dezember 2026)
+- Cloud: test_v06290, test_v0628x/06290, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06288_konflikte.py mit Checkout 0.6.290 – „Angebote im Werk mit verschiedenen Folgentiteln“ nur noch ZDF.reportage, Unter unserem Himmel 2022/36 bestätigt.
+
 ## 0.6.289 – gemischte Angebote (8. Dezember 2026)
 - Cloud: test_v06289 (fremder Titel/andere Folge blockt, Fassung und Angebot ohne Folgentitel nicht), test_v0628x, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06288_konflikte.py mit Checkout 0.6.289 an Kopie (--imdb) – bestätigt gegen 5.772 (0.6.288), Zahl „Angebote im Werk mit verschiedenen Folgentiteln“ und Beispiele (ZDF.reportage, Terra X Lesch & Co sollen dazugehören, keine echten Fassungen).
