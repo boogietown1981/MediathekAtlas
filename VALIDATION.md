@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.306 – Trennlauf gemischter Folgen-Werke (8. Dezember 2026)
+- Cloud: test_v06306 (Plan trennbar/unklar, Trennung einmalig, neue Werke in der Folgensuche, Sperre gegen Rückkehr, Sicherung, Rücknahme, Lauf in der Nachstart-Wartung), volle Suite, Node-Tests, Klicktests; probe_06306 an synthetischer DB.
+- Mac: probe_06306_trennlauf.py mit Checkout 0.6.306 an Kopie – genau die 8 sicheren Werke getrennt, neue Werke offen und fällig, Sperre hält sie auseinander, Rücknahme stellt den Stand her.
+
 ## 0.6.305 – Apostroph-Schreibweisen (8. Dezember 2026)
 - Cloud: test_v06305, test_v06304, test_v06303, test_v06298, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06292 mit 0.6.305 an Kopie (Die Borger S1E3, SommerLacher S2E1 nicht mehr gesperrt, sonst gleich 0.6.304); probe_06302 (weiter 8 trennbar).

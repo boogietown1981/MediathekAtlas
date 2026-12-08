@@ -1,3 +1,9 @@
+## 0.6.306 – Björn 8.12. („für die 8 ja bitte bauen“): Trennlauf gemischter Folgen-Werke; auf 0.6.305
+- catalog.mixed_work_split_plan (nur lesend): Regel der Vorschau probe_06302 Stand 2/3 in der App – gemischt = bestätigtes Folgen-Werk mit ≥2 Schreibweisen-Gruppen eigener Titel (Reihen-Etiketten in ≥3 Werken zählen nicht); „trennbar“ nur, wenn genau eine Gruppe zum Folgentitel des Werks passt und keine Sendernummer widerspricht.
+- catalog.split_mixed_works_v06306: einmal in build_deferred_indexes (nach dem Serverstart) – je umziehende Gruppe ein neues Werk derselben Sendung (Kennung, Genres, Thema), Folge offen (episode_verified False, Zustand identified, split_from), sofort in der Folgensuche fällig; das Ursprungswerk bleibt bestätigt. Sicherung SPLIT_MAX_WORKS=40 (mehr „trennbar“ → nichts trennen, Ereignis catalog_split_mixed_skipped). Rücknahme-Daten in catalog_state split_mixed_v06306, catalog.split_mixed_works_undo. Ereignis catalog_split_mixed (Zahlen, Sendungsnamen).
+- werkzeuge/probe_06306_trennlauf.py: Trennlauf an einer Kopie mit Prüfung (Sperre gegen Rückkehr, Plan danach, Rücknahme).
+- Tests: tests/test_v06306.py.
+
 ## 0.6.305 – BEFUND-06304 H1 (Apostroph, 2 Fehlsperren); auf 0.6.304
 - catalog._offer_title_keys: ‘ (U+2018) zählt als Apostroph; zusätzlicher Schlüssel ohne Leerzeichen („=“), damit „hab`alles“/„hab' alles“ und „Rock’n’Roll“/„Rock n Roll“ gleich sind (Die Borger S1E3, SommerLacher S2E1). Teilnummern-Regel aus 0.6.304 unverändert.
 - Tests: tests/test_v06305.py.

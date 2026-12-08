@@ -6922,6 +6922,108 @@ def episode_holder_conflict(c,wid,dest,m):
     theirs=_own_offer_titles(c,dest,show)
     return any(not _offer_titles_same(a,b,show) for a in mine for b in theirs)
 
+# 0.6.306 (Björn 8.12. 14:21 „für die 8 ja bitte bauen“): Trennung gemischter Folgen-Werke – dieselbe Regel wie die Vorschau
+# werkzeuge/probe_06302_trennung_vorschau.py (Stand 2/3, Mac BEFUND-06304: 138 gemischt, 8 trennbar, alle 8 richtig). Nur „trennbar“
+# wird getrennt, „unklar“ bleibt unverändert; die umziehenden Angebote bekommen je Schreibweisen-Gruppe ein neues Werk derselben Sendung
+# mit offener Folge, die Folgensuche prüft sie neu.
+SPLIT_SENDER_NUMBER=re.compile(r'\(\s*S\s*(\d{1,4})\s*/\s*E\s*(\d{1,4})\s*\)',re.I)
+SPLIT_LABEL_WORKS=3        # eigener Titel in ≥3 Werken derselben Sendung = Reihen-Etikett, zählt nicht
+SPLIT_MAX_WORKS=40         # Sicherung: mehr „trennbar“ als erwartet → nichts trennen, nur melden (Vorschau erneut ansehen)
+SPLIT_REASON='Aus einem gemischten Werk getrennt (andere Folge unter derselben Nummer); Folge wird neu gesucht'
+
+def mixed_work_split_plan(c):
+    """Nur lesen: gemischte bestätigte Folgen-Werke und ihr Urteil. Liste von dicts {work_id, meta, show, verdict ('trennbar'|'unklar'),
+    groups: [[(offer_id, offer_title, own_title), …], …], keep: Index der bleibenden Gruppe oder None}."""
+    import metadata
+    import fernsehserien as fs
+    works,label=[],{}
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='series' AND json_valid(meta)
+            AND COALESCE(json_extract(meta,'$.episode_verified'),0)!=0""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        show=str(m.get('title') or '')
+        own=[]
+        for oid,payload in c.execute('SELECT id,payload FROM offers WHERE work_id=? AND active=1',(wid,)).fetchall():
+            try:t=str(json.loads(payload or '{}').get('title') or '')
+            except ValueError:continue
+            mine=metadata.episode_title(t,show)
+            if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine) or not _offer_title_keys(mine,show):continue
+            own.append((oid,t,mine))
+        if len(own)<2:continue
+        works.append((wid,m,show,own))
+        for _,_,mine in own:
+            for k in _offer_title_keys(mine,show):label.setdefault((show,k),set()).add(wid)
+    out=[]
+    for wid,m,show,own in works:
+        own=[x for x in own if not all(len(label.get((show,k),()))>=SPLIT_LABEL_WORKS for k in _offer_title_keys(x[2],show))]
+        if len(own)<2:continue
+        groups=[]
+        for item in own:
+            hits=[g for g in groups if any(_offer_titles_same(item[2],x[2],show) for x in g)]
+            merged=[item]
+            for g in hits:
+                merged+=g;groups.remove(g)
+            groups.append(merged)
+        if len(groups)<2:continue
+        e={'season':m.get('season'),'episode':m.get('episode'),'title':m.get('episode_title')}
+        key=fs.episode_key(m.get('episode_title'))
+        keep=[i for i,g in enumerate(groups) if any(_same_episode_title(x[2],key,e) or _offer_titles_same(x[2],m.get('episode_title') or '',show)
+                                                  for x in g)] if key else []
+        verdict='trennbar' if len(keep)==1 else 'unklar'
+        if verdict=='trennbar':
+            want=(m.get('season'),m.get('episode'))
+            def numbers(g):
+                return {(int(n.group(1)),int(n.group(2))) for x in g for n in [SPLIT_SENDER_NUMBER.search(x[1])] if n}
+            if numbers(groups[keep[0]])-{want} or any(want in numbers(g) for i,g in enumerate(groups) if i!=keep[0]):verdict='unklar'
+        out.append({'work_id':wid,'meta':m,'show':show,'verdict':verdict,'groups':groups,'keep':keep[0] if verdict=='trennbar' else None})
+    return out
+
+def split_mixed_works_v06306(c,event=None,now=None):
+    """Einmal (Björn 8.12.): „trennbar“ eingestufte gemischte Werke trennen. Rücknahme-Daten in catalog_state 'split_mixed_v06306'.
+    Returns die Zahl neuer Werke."""
+    if get_state(c,'split_mixed_v06306_done',False):return 0
+    now=time.time() if now is None else now
+    plans=[p for p in mixed_work_split_plan(c) if p['verdict']=='trennbar']
+    if len(plans)>SPLIT_MAX_WORKS:
+        set_state(c,'split_mixed_v06306_done',{'skipped':len(plans),'at':now})
+        if event:event('catalog_split_mixed_skipped',works=len(plans),limit=SPLIT_MAX_WORKS)
+        return 0
+    undo=[];created=0
+    for p in plans:
+        wid,m=p['work_id'],p['meta']
+        row=c.execute('SELECT topic FROM works WHERE id=?',(wid,)).fetchone()
+        for i,g in enumerate(p['groups']):
+            if i==p['keep']:continue
+            oids=sorted(x[0] for x in g)
+            new=digest('split-v06306|'+wid+'|'+'|'.join(oids))
+            nm={k:v for k,v in m.items() if k not in ('season','episode','episode_verified','episode_reference_id','episode_match','episode_conflict',
+                                                       'fs_before','episode_title','reason','state','overview','episode_overview','runtime')}
+            nm.update(kind='series',episode_verified=False,state='work_identified',episode_title=sorted(x[2] for x in g)[0],
+                      reason=SPLIT_REASON,split_from=wid)
+            c.execute("""INSERT OR IGNORE INTO works(id,title,kind,year,show_key,meta,state,updated,attempts,next_try,topic)
+                VALUES(?,?,?,?,?,?,'identified',?,0,0,?)""",(new,nm['title'],'series',nm.get('year'),showkey(nm),json.dumps(nm),now,row[0] if row else ''))
+            for genre in normalized_genres(nm.get('genres')):c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(new,genre))
+            c.executemany('UPDATE offers SET work_id=? WHERE id=? AND work_id=?',[(new,oid,wid) for oid in oids])
+            c.execute("INSERT OR IGNORE INTO episode_queue(work_id,next_try) VALUES(?,?)",(new,now))
+            undo.append({'work':new,'from':wid,'offers':oids});created+=1
+    set_state(c,'split_mixed_v06306',undo)
+    set_state(c,'split_mixed_v06306_done',{'works':len(plans),'new':created,'at':now})
+    if event and plans:event('catalog_split_mixed',works=len(plans),new_works=created,offers=sum(len(u['offers']) for u in undo),
+                   shows=sorted({p['show'][:40] for p in plans})[:20])
+    return created
+
+def split_mixed_works_undo(c):
+    """Rücknahme der Trennung: Angebote zurück ins Ursprungswerk, neue Werke entfernen (nur solange sie noch so heißen)."""
+    undo=get_state(c,'split_mixed_v06306',[]) or [];n=0
+    for u in undo:
+        if not c.execute('SELECT 1 FROM works WHERE id=?',(u['from'],)).fetchone():continue
+        c.executemany('UPDATE offers SET work_id=? WHERE id=? AND work_id=?',[(u['from'],oid,u['work']) for oid in u['offers']])
+        if not c.execute('SELECT 1 FROM offers WHERE work_id=?',(u['work'],)).fetchone():
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(u['work'],));c.execute('DELETE FROM works WHERE id=?',(u['work'],))
+        n+=1
+    set_state(c,'split_mixed_v06306',[])
+    return n
+
 def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
     import fernsehserien as fs
@@ -7260,6 +7362,12 @@ def build_deferred_indexes(connect,event=None,error=None):
     with connect() as c:
         recheck_episode_queue_v0641(c,event)
         heal_sendung_only_v06280(c,event)
+    try:
+        with connect() as c:
+            if split_mixed_works_v06306(c,event):
+                import kids_catalog,unified_index;invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate()
+    except Exception as e:
+        if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
             if heal_derived_kids_v0696(c,event) | heal_derived_kids_v06106(c,event):

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.305
+# MediathekAtlas · 0.6.306
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.306: Gemischte Folgen getrennt
+Einmal nach dem Update trennt die App Folgen-Werke, in denen eindeutig zwei verschiedene Folgen unter einer Nummer stecken (z. B. Ding Dong, Meine Freundin Conni, Mona mittendrin). Die falsche Folge bekommt ein eigenes Werk und wird neu gesucht. Unklare Fälle bleiben unverändert.
 
 ## Neu in 0.6.305: Apostroph-Schreibweisen
 „Ich hab`alles gesehen!“ und „Ich hab' alles gesehen!“, „Schmirinski‘s“ und „Schmirinski's“ oder „Rock’n’Roll“ und „Rock n Roll“ gelten als derselbe Folgentitel – solche Folgen bleiben nicht mehr unnötig offen.
