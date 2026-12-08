@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.319
+# MediathekAtlas · 0.6.320
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.320: Serien-Genres über die Senderseite genauer
+- Serien mit nur einem Wort im Namen, die über eine gleichnamige fremde Reihe ein falsches Genre bekommen hatten („Verschollen“, „Das Phantom“ …), verlieren es wieder; reine Sachsendungen (Talk, Magazin) behalten ihres.
+- „Agatha Christies Marple“ und ähnliche Schreibweisen werden ohne Warten auf das nächste IMDb-Archiv nachgeholt.
+- Archive-Media-Funktionen sind als archive_core eingebunden (kein Begleitmodus mehr).
 
 ## Neu in 0.6.319: Film-Teile, Namens-Vorschau, ehrlicher Wiederholen-Hinweis
 - Filme in mehreren Dateien ohne Kennung (CD1/CD2 …) erscheinen als eine Kachel; der Titel trägt kein „CD2“ und kein Gruppenkürzel mehr.

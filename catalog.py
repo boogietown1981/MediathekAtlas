@@ -6280,6 +6280,39 @@ def apply_sender_series(c,answers,stamp):
     set_state(c,'sender_series_tried',tried)
     return changed,samples
 
+SENDER_SERIES_RECHECK='sender_series_recheck_v06320'
+def sender_series_filled(c):
+    """Reihen, deren Genre aus sender_series_ref stammt (0.6.318/0.6.319): [(show_key, work id, meta, row, ref)] – je Reihe und
+    Nummer ein Werk als Probe."""
+    out=[];seen=set()
+    for wid,show,meta in c.execute("""SELECT w.id,w.show_key,w.meta FROM works w WHERE w.kind='series' AND json_valid(w.meta)
+            AND COALESCE(json_extract(w.meta,'$.sender_series_ref'),'')!='' AND json_extract(w.meta,'$.genre_source')=?
+            ORDER BY w.show_key,w.id""",(SERIES_REF_SOURCE,)):
+        m=json.loads(meta);ref=str(m.get('sender_series_ref') or '')
+        if (show,ref) in seen:continue
+        seen.add((show,ref))
+        offer=c.execute('SELECT payload FROM offers WHERE work_id=? ORDER BY active DESC,rank LIMIT 1',(wid,)).fetchone()
+        try:row=json.loads(offer[0]) if offer else {}
+        except (TypeError,ValueError):row={}
+        out.append((show,wid,m,row,ref))
+    return out
+
+def sender_series_retract(c,drops):
+    """drops: [(show_key, ref)] – das aus dieser Reihen-Nummer nachgetragene Genre wieder nehmen (Werke sind danach ohne Genre
+    und ohne sender_series_ref; Zuordnung der Folge, Zustand und alles andere bleiben). Returns (works, samples)."""
+    changed=0;samples=[]
+    for show,ref in drops:
+        n=0
+        for wid,meta in c.execute("""SELECT w.id,w.meta FROM works w WHERE w.kind='series' AND w.show_key=? AND json_valid(w.meta)
+                AND json_extract(w.meta,'$.sender_series_ref')=? AND json_extract(w.meta,'$.genre_source')=?""",(show,ref,SERIES_REF_SOURCE)).fetchall():
+            m=json.loads(meta)
+            for k in ('genres','genre_source','sender_series_ref'):m.pop(k,None)
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,));n+=1
+        changed+=n
+        if n and len(samples)<20:samples.append({'show':str(show)[:80],'ref':ref,'works':n})
+    return changed,samples
+
 FILM_SERIES_SOURCE='Filmreihe (einhellig, nachgetragen)'
 FILM_SERIES_MIN=2
 def _film_series_key(title):

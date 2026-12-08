@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.320 – Serien-Genres über die Senderseite genauer, archive_core (8./9. Dezember 2026)
+- Cloud: test_v06320, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopie mit Stand 0.6.318 bzw. 0.6.319): Ereignis catalog_sender_series_recheck – welche Reihen verlieren das Genre (Liste; erwartet Verschollen, Das Phantom, ANGST, Hookline, evtl. vince/Die Pilgerin), Kontrovers/Umschau/Nordseereport behalten es; Marple/Poirot bekommen es im selben Lauf; zweiter Start: kein weiterer Lauf. Archive.org-Reiter und „Fassungen prüfen“ (PR #116).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.319 – Film-Teile, Namens-Vorschau, Wiederholen-Hinweis, Quote nach Folgenliste (8. Dezember 2026)
 - Cloud: test_v06319, volle Suite, Node-Tests, Klicktests Chromium.
 - Mac (Kopien): Neu-Lesen – die 8 Filme aus BEFUND-06317 H1 jetzt je eine Kachel mit Teilen, Titel ohne „CD2“/Kürzel; keine Datei, deren Titel zu Recht „Teil n“ trägt, verliert ihn; keine fremden Dateien als Teile verbunden. Namens-Vorschau: die 12 Fälle aus H2 nicht mehr übergangen, „Peter Pan und Wendy“ weiter übergangen. Quote: Zahl „Einzelbeiträge ohne Folgenliste“ je Sender plausibel?

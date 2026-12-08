@@ -695,6 +695,12 @@ def genitive_variants(title,limit=3):
         if len(out)>=limit:break
     return out
 
+def _only_nonfiction(raw):
+    import catalog,categories
+    labels=genres(raw or [])
+    cats=[set(categories.of_label(g)) for g in labels]
+    return bool(labels) and all(c&catalog.QUOTA_NONFICTION and not c&catalog.QUOTA_FICTION for c in cats)
+
 def sender_series_identity(row,meta,archive=None):
     """0.6.318 (Björn 8.12.: „Agatha Christies Marple“ – Folgen über die ARD-Seite zugeordnet, Serie ohne Genre/Beschreibung):
     die eine IMDb-Reihe dieses Namens im lokalen Archiv, oder None. Streng: genau eine Reihe mit diesem Namen, keine
@@ -723,7 +729,9 @@ def sender_series_identity(row,meta,archive=None):
     # 0.6.319 (BEFUND-06318: „Verschollen“ → RTL-Serie 2004, „Das Phantom“ → US-Miniserie, „ANGST“, „Hookline“ fraglich): ein Name
     # aus nur einem tragenden Wort ist kein Beleg – dann muss die Länge der Folge zur IMDb-Laufzeit der Reihe passen (±25 %)
     words=[w for w in title_norm.loose(title).split() if w not in SENDER_SERIES_FILLER]
-    if len(words)<2:
+    if len(words)<2 and not _only_nonfiction(pick.get('genres')):
+        # 0.6.320 (Mac zu 0.6.319: Kontrovers/Umschau/Nordseereport fielen mit weg): trägt die IMDb-Reihe nur Sachgenres
+        # (Talk, Nachrichten, Doku …), genügt der Name – ein falsches Erzählgenre kann so nicht entstehen
         want=pick.get('reference_runtime_seconds') or 0;have=row.get('duration') or 0
         try:want=float(want);have=float(have)
         except (TypeError,ValueError):return None
