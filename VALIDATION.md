@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.312 – SRF-Alias fernsehserien.de, Netzkino-Sitemap-Gründe (8. Dezember 2026)
+- Cloud: test_v06312, test_v0532_netzkino_sitemap, test_netzkino_kit_catalog_sync, volle Suite, Node-Tests, Klicktests, lokal_twin.cjs.
+- Mac: probe_06313_fs_sendungen.py mit Checkout 0.6.312 (Urteil jetzt), Netzkino-Abgleich in der App (Status zeigt html_statt_sitemap/sitemap_ohne_filme, Titelzahl unverändert).
+
 ## 0.6.311 – Zwillings-Hinweis über alle Fassungen (8. Dezember 2026)
 - Cloud: test_v06311 (2012 mit Fassungen 151,4/158 min markiert, Remakes mit Fassungen nicht, Stützung über zweite Fassung), test_v06310, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06310_zwillinge.py mit Checkout 0.6.311 an Kopie (erwartet 7 Paare, nur „2012“ tmdb:124082 markiert).

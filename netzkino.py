@@ -996,7 +996,14 @@ def _collect_sitemaps(fetcher):
                 url=pending.pop(0)
                 if url in visited:continue
                 visited.add(url)
-                items,children,_kind=parse_sitemap(fetcher(url))
+                data=fetcher(url)
+                # 0.6.312 (Probe 06313, Mac 8.12.): sitemap.xml/sitemap-index.xml liefern die HTML-Rückfallseite der Web-App,
+                # /api/sitemap ein urlset nur mit statischen Seiten – ehrliche Gründe statt „invalid_payload“
+                if data[:300].lstrip().lower().startswith((b'<!doctype html',b'<html')):
+                    errors.append('html_statt_sitemap');break
+                items,children,_kind=parse_sitemap(data)
+                if url==start and not items and not children:
+                    errors.append('sitemap_ohne_filme');break
                 found.update((x['id'],x) for x in items)
                 if len(found)>_MAX_ITEMS:raise ValueError('Zu viele Katalogeinträge.')
                 pending.extend(c for c in children if c not in visited and c not in pending)

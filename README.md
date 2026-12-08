@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.311
+# MediathekAtlas · 0.6.312
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.312: Schweizer Sendungen und ehrliche Netzkino-Meldung
+fernsehserien.de-Seiten mit den älteren Sendernamen „SF 1“, „SF zwei“ oder „SF DRS“ gelten für SRF-Sendungen als passend. Netzkino meldet statt „invalid_payload“, dass die Website keine Sitemap mit Filmen veröffentlicht; der Katalog kommt wie bisher über die Kategorien.
 
 ## Neu in 0.6.311: Hinweis berücksichtigt alle Fassungen
 Der Hinweis auf doppelte lokale Filme mit falscher NFO vergleicht jetzt die Laufzeiten aller Fassungen einer Kachel. So wird auch „2012“ erkannt, wenn die richtige Kachel zwei unterschiedlich lange Fassungen hat.

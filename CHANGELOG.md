@@ -1,3 +1,10 @@
+## 0.6.312 – Probe 06313 (fernsehserien.de-Sendungen, Netzkino-Sitemap); auf 0.6.311
+- fernsehserien.CHANNELS: SRF auch als „SF 1“, „SF zwei“, „SF DRS“ (M4-Zwischenspeicher: 7/2/1 Seiten). KIKA groß und DW-TV nicht (nicht belegt).
+- netzkino._collect_sitemaps: HTML-Rückfallseite → „html_statt_sitemap“, urlset ohne Filmadressen → „sitemap_ohne_filme“ statt „invalid_payload“ (Mac 8.12.: sitemap.xml/sitemap-index.xml text/html, /api/sitemap nur 4 statische Seiten). Katalog unverändert über GraphQL-Kategorien.
+- tests/browser/lokal_twin.cjs: Zwillings-Hinweis im Browser (⚠ am Cover, „NFO prüfen“, Titelseite).
+- Mac-Proben: werkzeuge/probe_06312_pruefen.py, probe_06312_unklar.py, probe_06313_fs_sendungen.py, probe_06313_plex_netzkino.py (Plex-Teil offen).
+- Tests: tests/test_v06312.py.
+
 ## 0.6.311 – BEFUND-06310 H1; auf 0.6.310
 - lokal.twin_tile_hints: Laufzeitvergleich über alle Fassungen einer Kachel (Kachel-Laufzeit und versions[].duration), auch für die IMDb-Stützung. „2012“ am M4: richtige Kachel mit Fassungen 151,4/158,0 min, Hauptfassung 151 → 4,4 % > 2 %, daher in 0.6.310 kein Hinweis. Hinweistext nennt die passende Laufzeit.
 - berichte/fall-2012-lokal-m4.md berichtigt: Jahr 2012 kann aus dem Dateinamen stammen (name_year 2012), nur die tmdb-Kennung stammt sicher aus der NFO.
