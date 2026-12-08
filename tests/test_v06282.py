@@ -66,6 +66,7 @@ class DbEpisodes(unittest.TestCase):
             for wid, title in (('i1', 'Eins'), ('i2', 'Zwei'), ('i3', 'Drei')):
                 self.work(c, wid, 'Die Doku', title, 'IMDb Offline', 'tt0000001', outcome='no_imdb_episodes')
         self.svc = catalog_service.Service(self.db, lambda: self.settings, threading.Event(), self.root)
+        self.svc.DB_RETRY_WAIT = 0     # 0.6.304: Wiederholung nach Netzfehler ohne Wartezeit im Test
         self.calls = []
 
     def db(self):

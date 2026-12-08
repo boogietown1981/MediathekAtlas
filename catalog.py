@@ -6830,11 +6830,20 @@ EPISODE_HOLDER_REASON='andere Folge unter dieser Nummer'
 # als Titel, „Lydia … & Jakob …“ vertauscht, „1. Folge“): dieselbe Titelgleichheit gilt für die Sperre in save_metadata und die Vorschau.
 _NUMBER_NOISE=re.compile(r'(?i)\(\s*s\s*\d{1,4}\s*/\s*e\s*\d{1,4}\s*\)|\(\s*\d{1,3}\s*/\s*\d{1,3}\s*\)?|^\s*\d{1,3}\s*/\s*\d{1,3}\s*\)|'
                         r'\(\s*\d{1,4}\s*\)|\b(?:staffel|stagione|saison|season|temporada)\s*\d{1,4}\b|\b(?:folge|episode|teil|part)\s*\d{1,4}\b|'
-                        r'^\s*\d{1,3}\.\s*(?:folge|episode|teil)\b')
+                        r'^\s*\d{1,3}\.\s*(?:folge|episode|teil)\b|^\s*\d{1,4}\s*\)')
 _VERSION_WORDS=frozenset(('audiodeskription','ad','hörfassung','hoerfassung','gebärdensprache','originalversion','originalfassung','original',
                           'omu','ov','untertitel','untertiteln','mit','in','klare','einfache','sprache','englisch','english'))
 _GENERIC_TITLE=re.compile(r'(?i)^\s*(?:\d{1,3}\.\s*)?(?:folge|episode|teil|part)?\s*\d{0,4}\s*$')
 _TITLE_SPLIT=re.compile(r'\s+[–—-]\s+|:\s+|\s+\|\s+|\s+·\s+')
+
+# 0.6.304 (BEFUND-06303 H1): Teilnummern („Teil 2“, „(2/2)“, „(2)“ bis 9) trennen – sind beide Seiten nummeriert und verschieden, sind es
+# verschiedene Teile (Mord am See (1/2)/(2/2), Wer wir sind (1)/(2)); größere „(n)“ sind Zähler des Senders (Canasta (19)/(20)).
+_PART_NUMBER=re.compile(r'(?i)\b(?:teil|part)\s*(\d{1,3})\b|\(\s*(\d{1,3})\s*/\s*\d{1,3}\s*(?:\)|$)|^\s*(\d{1,3})\s*/\s*\d{1,3}\s*\)|'
+                        r'\(\s*([1-9])\s*(?:\)|$)')
+_APOSTROPHE=re.compile(r"[’'`´ʼ]")
+
+def _part_numbers(title):
+    return {int(next(g for g in m.groups() if g)) for m in _PART_NUMBER.finditer(str(title or ''))}
 
 def _offer_title_keys(title,show=''):
     """0.6.298: Schlüssel eines eigenen Folgentitels aus der Mediathek – mit Schreibweisen ohne Fassungs-/Sprachzusatz in Klammern
@@ -6847,6 +6856,8 @@ def _offer_title_keys(title,show=''):
     if _GENERIC_TITLE.match(text):return set()
     show_key=fs.episode_key(show).replace(' ','') if show else ''
     def own(t):
+        # 0.6.304 (BEFUND-06303): „&“ = „und“ (Eisenbahn-Romantik), Apostroph weg („Mach's“ = „Machs“, Fertig lustig)
+        t=_APOSTROPHE.sub('',re.sub(r'\s*&\s*',' und ',t))
         t=_NUMBER_NOISE.sub(' ',t)
         if t.count('(')>t.count(')'):t+=')'
         # Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“, „(Audiodeskription)“) fällt weg
@@ -6875,6 +6886,8 @@ def _offer_title_keys(title,show=''):
     return out
 
 def _offer_titles_same(a,b,show=''):
+    pa,pb=_part_numbers(a),_part_numbers(b)
+    if pa and pb and pa!=pb:return False   # 0.6.304 (BEFUND-06303 H1): verschiedene Teile
     ka,kb=_offer_title_keys(a,show),_offer_title_keys(b,show)
     if not ka or not kb or ka&kb:return True
     for x in ka:

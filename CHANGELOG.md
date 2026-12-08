@@ -1,3 +1,9 @@
+## 0.6.304 – BEFUND-06303 (H1 Teilnummern, Trenn-Vorschau 4 Fehltrennungen, H2 Netzfehler); auf 0.6.303
+- catalog._offer_titles_same: tragen beide Titel Teilnummern („Teil n“/„Part n“, „(n/m)“ auch abgeschnitten, „(n)“ bis 9) und sind sie verschieden, sind es verschiedene Titel (_part_numbers) – die Sperre hält Teil 1/Teil 2 wieder auseinander; eine Seite ohne Nummer oder Senderzähler „(19)“/„(20)“ bleiben gleich.
+- _offer_title_keys: „&“ = „und“, Apostroph weg („Mach's“ = „Machs“), abgeschnittene Nummer vorn „7) – “ fällt weg („Daheim in den Bergen (7) – Brüder“ = „Daheim in den Bergen: Brüder“).
+- backfill_db_episodes: Netzfehler (Verbindung geschlossen/zurückgesetzt, Zeitüberschreitung, HTTP 500/502/503/504; _transient) – die Sendung wird nach 5 s einmal wiederholt (DB_TRIES/DB_RETRY_WAIT); scheitert sie wieder, bleibt sie ungeprüft für den nächsten Lauf (Zähler network_skipped) und der Lauf geht weiter; erst nach 3 Sendungen in Folge (DB_NET_FAILS) endet er. Kontingent/Schlüssel (429/401/403) beendet den Lauf wie bisher sofort.
+- Tests: tests/test_v06304.py.
+
 ## 0.6.303 – BEFUND-06302 (Trennungs-Vorschau ~45 von 116 „trennbar“ falsch, H1 BesserEsser, H2 fs-Pause); auf 0.6.302
 - catalog._offer_title_keys/_offer_titles_same (Sperre in save_metadata und Vorschau nutzen dieselbe Funktion): ohne Nummern-Schreibweisen („(n/m)“ auch abgeschnitten „5/5):“, „(n)“, „(Sxx/Eyy)“, „Staffel/Stagione/Saison/Season n“, „Folge/Teil n“, „N. Folge“), ohne Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“), ohne Teile gleich dem Sendungsnamen, zusätzlich Wortmenge ohne Reihenfolge; nur Nummer/Fassung/Sendungsname = kein eigener Titel. Neuer Parameter show (Sendungsname) in _own_offer_titles und episode_holder_conflict.
 - fs_episode_apply: Sender-Staffel ≥ 1900 (Jahres-Staffel, BesserEsser „(S2024/E22)“) ist kein Widerspruch zur Zählung von fernsehserien.de.

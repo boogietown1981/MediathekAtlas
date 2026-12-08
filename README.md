@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.303
+# MediathekAtlas · 0.6.304
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.304: Teil 1 und Teil 2 bleiben verschieden
+„Teil 1“/„Teil 2“, „(1/2)“/„(2/2)“ und „(1)“/„(2)“ gelten wieder als verschiedene Folgen, die Sperre gegen gemischte Folgen hält sie auseinander. „&“ und „und“, „Mach's“ und „Machs“ sowie „Sendung: Titel“ und „Sendung (7) – Titel“ gelten als gleicher Titel. Bricht beim Folgenabgleich mit TMDB/TVDB kurz die Verbindung ab, wiederholt die App die Sendung, statt den ganzen Lauf zu beenden.
 
 ## Neu in 0.6.303: Gleicher Folgentitel trotz anderer Schreibweise
 Die Prüfung, ob zwei Mediathek-Angebote dieselbe Folge sind, übersieht Nummern-Schreibweisen („(12/12)“, „(S02/E12)“, „Staffel 2“), den Sendungsnamen im Titel, vertauschte Namen („Lydia & Jakob“/„Jakob & Lydia“) und reine Fassungsangaben („Audiodeskription“, „1. Folge“) nicht mehr. Davon profitieren die Sperre gegen gemischte Folgen und die Vorschau zur Trennung. Eine Jahres-Staffel des Senders („S2024/E22“) gilt nicht mehr als Widerspruch zu fernsehserien.de.

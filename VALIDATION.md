@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.304 – Teilnummern, Schreibweisen, Netzfehler (8. Dezember 2026)
+- Cloud: test_v06304 (Teil 1/2, &/und, Apostroph, Daheim in den Bergen, Wiederholung/Überspringen/Abbruch bei Netzfehlern), test_v06303, test_v06298, test_v06294, test_v06282, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06302_trennung_vorschau.py mit Checkout 0.6.304 an Kopie (Eisenbahn-Romantik ×2, Fertig lustig, Daheim in den Bergen nicht mehr „trennbar“, Bergdoktor S16E4 „unklar“); Sperre mit probe_06292 (Lauf sollte bei einzelnen Netzfehlern durchlaufen).
+
 ## 0.6.303 – Titelgleichheit Sperre/Vorschau (8. Dezember 2026)
 - Cloud: test_v06303 (Paare aus BEFUND-06302, Jahres-Staffel, Pausengrund), test_v06298, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06302_trennung_vorschau.py Stand 2 mit Checkout 0.6.303 an Kopie (Stichprobe „trennbar“ auf Fehltrennungen prüfen); Sperre: probe_06296/probe_06292 mit 0.6.303 (keine neuen Fehlsperren, keine neuen Zusammenführungen verschiedener Folgen).

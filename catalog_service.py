@@ -44,6 +44,16 @@ METADATA_PAUSE=.1
 MAX_RECOGNITION_WORKERS=8
 MAX_EPISODE_WORKERS=4
 
+def _transient(exc):
+    """0.6.304 (BEFUND-06303 H2): einzelner Netzfehler (Verbindung geschlossen, Zeitüberschreitung, HTTP 5xx) – kein Kontingent-
+    oder Schlüsselproblem; die Sendung wird wiederholt bzw. übersprungen, der Lauf endet nicht."""
+    import http.client
+    import urllib.error
+    if isinstance(exc,urllib.error.HTTPError):return 500<=exc.code<=504
+    if isinstance(exc,(TimeoutError,ConnectionError,http.client.HTTPException,urllib.error.URLError)):return True
+    return bool(re.search(r'\bHTTP 50[0234]\b|timed out|Zeitüberschreitung|Verbindung (?:geschlossen|getrennt|zurückgesetzt)|'
+                          r'closed connection|Connection reset|Remote end closed',str(exc),re.I))
+
 def _not_found(exc):
     """0.6.294: Anbieter meldet „nicht gefunden“ (HTTP 404) – betrifft nur diese Kennung, keine Störung des Dienstes."""
     import urllib.error
@@ -2402,6 +2412,7 @@ class Service:
     # 0.6.282: Folgenlisten von TVDB/TMDB über die Kennung für ruhende Folgen (catalog.db_episode_*). Einstellung „db_episodes“
     # (Standard an), nur mit hinterlegtem Schlüssel und automatischem Abgleich; höchstens DB_SHOWS Sendungen je Stunde.
     DB_SHOWS=12
+    DB_TRIES=2;DB_RETRY_WAIT=5;DB_NET_FAILS=3   # 0.6.304: Netzfehler – Sendung einmal wiederholen, nach 3 Sendungen in Folge Lauf beenden
     def db_episodes_hourly(self,force=False,fetch=None,find=None,archive=None,now=None):
         if not force and time.monotonic()-getattr(self,'db_ep_at',-1e9)<self.FS_EVERY:return None
         self.db_ep_at=time.monotonic()
@@ -2425,24 +2436,36 @@ class Service:
             todo=catalog.db_episode_candidates(c,min(left,self.DB_SHOWS),providers,now) if left>0 else []
         if not todo:return None
         archive=archive if archive is not None else imdb_archive.ACTIVE
-        out={'shows':0,'confirmed':0,'checked':0};stopped='';started=time.monotonic()
+        out={'shows':0,'confirmed':0,'checked':0};stopped='';started=time.monotonic();failed_in_row=0
         for cand in todo:
             if self.stop.is_set():break
             provider=cand['provider']
-            try:
-                if provider=='IMDb Offline':
-                    list_ref=find(cand['ref'])
-                    episodes,complete=fetch('TMDB',list_ref) if list_ref else ([],False)
-                else:
-                    list_ref=cand['ref'];episodes,complete=fetch(provider,list_ref)
-            except Exception as e:
+            for attempt in range(self.DB_TRIES):
+                try:
+                    list_ref=''
+                    if provider=='IMDb Offline':
+                        list_ref=find(cand['ref'])
+                        episodes,complete=fetch('TMDB',list_ref) if list_ref else ([],False)
+                    else:
+                        list_ref=cand['ref'];episodes,complete=fetch(provider,list_ref)
+                    error=None;break
+                except Exception as e:
+                    error=e
+                    # 0.6.304 (BEFUND-06303 H2): einzelner Netzfehler – dieselbe Sendung nach kurzer Pause noch einmal
+                    if not _transient(e) or attempt+1>=self.DB_TRIES or self.stop.wait(self.DB_RETRY_WAIT):break
+            if error is not None:
+                e=error
                 # 0.6.294 (BEFUND-06293 H2): „nicht gefunden“ (HTTP 404) betrifft nur diese Kennung – als „keine Folgenliste“
                 # vermerken und weitermachen; sonst hielt jeder Tageslauf an derselben Sendung an
                 if _not_found(e):
                     list_ref,episodes,complete=(list_ref if provider!='IMDb Offline' else ''),[],False
+                elif _transient(e) and failed_in_row+1<self.DB_NET_FAILS:
+                    # 0.6.304: Netzfehler auch nach Wiederholung – Sendung bleibt ungeprüft (nächster Lauf), der Lauf geht weiter
+                    failed_in_row+=1;out['network_skipped']=out.get('network_skipped',0)+1;continue
                 else:
-                    # Anbieter gestört oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
+                    # Anbieter gestört, Netz mehrfach hintereinander weg oder Kontingent erschöpft: Sendung bleibt ungeprüft, der Lauf endet
                     stopped=core.safe_error(e)[:120];break
+            failed_in_row=0
             with self.db() as c:
                 counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive)
                 day=catalog.get_state(c,'db_episode_day',{}) or {}
