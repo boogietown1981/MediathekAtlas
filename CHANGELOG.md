@@ -4,6 +4,7 @@
 - Nicht gebaut (bewusst): Ordnerart Filme/Serien – die Probe zeigt fast nur Teil-2-Dateien; fremde NFO (LS2) nur Einzelfälle; Dune (2000) Part 1–3 als drei Filme bleibt offen.
 - netshares (NS3): meldet der Schlüsselbund nach einer Ablehnung „gesperrt“, keine Anmelde-Pause und keine weiteren Anmeldungen, bis er lesbar ist (Status „wartet auf entsperrten Mac“); AUTH_PAUSE_MAX 24 h → 1 h. Ob macOS „gesperrt“ so meldet, zeigt erst das Protokoll (keychain-Feld seit 0.6.308).
 - lokal.state (L4b): Ordner einer Freigabe, die die Prüfung nach dem letzten Einlesen wieder eingebunden fand, gelten sofort als erreichbar (netshares.up_points).
+- catalog.backfill_genres: ein TMDB-Film ohne Genre bei TMDB, der die IMDb-Nummer desselben Films trägt (meta.imdb_id), bekommt die Genres aus dem IMDb-Archiv (Quelle „IMDb Offline (über IMDb-Nummer des TMDB-Films)“). PROBE-06314-OHNE-GENRE am M4: 538 Filme ohne Genre – 344 ohne Kennung, 110 TMDB ohne Genre in der Quelle, 39 Wikidata, 25 ARD/ZDF, 20 IMDb ohne Genre im Archiv; 34 der TMDB-Filme lösbar über diesen Weg.
 - Tests: tests/test_v06315.py.
 
 ## 0.6.314 – Hotfix Folgensuche-Endlosschleife (Kurzdiagnose M4 0.6.313), Björn 8.12.: Sendermetadaten an, Live-TV-Untertitel aus; auf 0.6.313

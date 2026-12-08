@@ -6154,6 +6154,7 @@ def film_episode_formats_undo(c,work_ids=None):
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
     return fixed
 
+TMDB_IMDB_SOURCE='IMDb Offline (über IMDb-Nummer des TMDB-Films)'
 def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das
     sind Werke ganz ohne Rohgenre, z. B. verknüpfte „50 Jahre Roland Kaiser“, „Accept – Hellfest“): Werke mit aktivem
@@ -6195,6 +6196,14 @@ def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,
                     found=[]
                     if stats is not None:stats['kurzbeitrag_ohne_fiktion']=stats.get('kurzbeitrag_ohne_fiktion',0)+1
             if found and row['kind']=='series' and stats is not None:stats['reihenkennung']=stats.get('reihenkennung',0)+1
+        if not found and imdb_genres and row['kind']=='movie' and m.get('provider')=='TMDB' and str(m.get('imdb_id') or '').startswith('tt'):
+            # 0.6.315 (PROBE-06314-OHNE-GENRE am M4: 110 TMDB-Filme ohne Genre bei TMDB, 34 davon tragen die IMDb-Nummer desselben
+            # Films und das Archiv führt für alle 34 Genres): gleiche Identität, andere Quelle – kein Raten
+            try:found=normalized_genres(imdb_genres(str(m['imdb_id'])))
+            except Exception:found=[]
+            if found:
+                source=TMDB_IMDB_SOURCE
+                if stats is not None:stats['tmdb_film_imdb_nummer']=stats.get('tmdb_film_imdb_nummer',0)+1
         if not found and row['kind']=='series' and row['show_key']:
             # 0.6.138 (Mac-Prüfung 0.6.136: hessenschau 3.442 ohne Genre): a regional news name is Nachrichten itself
             import broadcaster

@@ -144,3 +144,41 @@ class ShareBack(test_v06308.Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ---------------------------------------------------------------- Genre über die IMDb-Nummer eines TMDB-Films (PROBE-06314-OHNE-GENRE)
+import json  # noqa: E402
+import catalog  # noqa: E402
+import test_v06127  # noqa: E402
+
+
+class TmdbFilmImdbGenres(test_v06127.GenreBackfill):
+    def retag(self, **meta):
+        w = self.c.execute("SELECT id,meta FROM works WHERE kind='movie'").fetchone()
+        m = json.loads(w['meta']);m.update(provider='TMDB', reference_id='4711', **meta)
+        self.c.execute('UPDATE works SET meta=? WHERE id=?', (json.dumps(m), w['id']))
+        return w['id']
+
+    def film(self, wid):
+        m = json.loads(self.c.execute('SELECT meta FROM works WHERE id=?', (wid,)).fetchone()[0])
+        return m.get('genres'), m.get('genre_source'), [r[0] for r in self.c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY 1', (wid,))]
+
+    def test_tmdb_film_with_imdb_number_gets_archive_genres(self):
+        wid = self.retag(imdb_id='tt42')
+        stats = {}
+        catalog.backfill_genres(self.c, lambda ref: ['Music', 'Documentary'] if ref == 'tt42' else [], stats=stats)
+        genres, source, rows = self.film(wid)
+        self.assertEqual(source, catalog.TMDB_IMDB_SOURCE)
+        self.assertEqual(sorted(genres), rows)
+        self.assertTrue(rows)
+        self.assertEqual(stats.get('tmdb_film_imdb_nummer'), 1)
+
+    def test_without_imdb_number(self):
+        wid = self.retag()                       # ohne IMDb-Nummer: der neue Weg greift nicht (andere Regeln wie bisher)
+        catalog.backfill_genres(self.c, lambda ref: ['Music'])
+        self.assertNotEqual(self.film(wid)[1], catalog.TMDB_IMDB_SOURCE)
+
+    def test_archive_without_genre(self):
+        wid = self.retag(imdb_id='tt42')
+        catalog.backfill_genres(self.c, lambda ref: [])
+        self.assertNotEqual(self.film(wid)[1], catalog.TMDB_IMDB_SOURCE)
