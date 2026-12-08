@@ -58,6 +58,23 @@ class AbInDenKnast(unittest.TestCase):
             self.assertEqual(len(lokal.group_versions([whole] + f())), 3)
 
 
+class TitlePage(unittest.TestCase):
+    """0.6.301 (BEFUND-06300 H1): die Titelseite verlor die Teile der geteilten Fassung – es spielte nur CD1."""
+    def test_split_version_keeps_parts(self):
+        from unittest import mock
+        import portal_title
+        tile = lokal.group_versions(AbInDenKnast().files())[0]
+        tile.update(kind='movie', poster='')
+        with mock.patch.object(lokal, 'item', return_value={'item': tile}):
+            m = portal_title.model('/r', 'lokal', tile['id'])
+        self.assertEqual(len(m['versions']), 2)
+        self.assertEqual(m['versions'][0]['parts'], [])
+        self.assertEqual([(p['number'], p['id']) for p in m['versions'][1]['parts']], [(1, 'f%020d' % 2), (2, 'f%020d' % 3)])
+        js = (Path(__file__).resolve().parents[1] / 'web' / 'portal_title.js').read_text(encoding='utf-8')
+        self.assertIn('window.playLokalParts(v.parts, 0', js)
+        self.assertIn('(v.parts || []).length), 0) +', js)                 # Dateien zählen die Teile
+
+
 class MadMax(unittest.TestCase):
     def mad(self, i, name, gb=1.61, seconds=5591):
         r = row(i, '/Volumes/Movie/Mad Max/' + name, ref='tt0079501', ref_title='Mad Max', ref_year=1979, gb=gb)

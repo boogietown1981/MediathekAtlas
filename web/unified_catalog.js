@@ -558,9 +558,11 @@
     } else if (files.length>1) {
       // 0.6.274: eine Fassung mit deutlich anderer Laufzeit – vielleicht falsche NFO-Kennung (nur Hinweis, nichts geändert)
       const hint=(offers.find(o=>o.source==='lokal')?.raw?.runtime_hint)||'';
-      const chip=el('span','⧉ '+files.length+' Dateien'+(hint?' ⚠':''),'atlas-uc-files'+(hint?' atlas-uc-files-check':''));
-      chip.title=files.length+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')+(v.runtime_off?' ⚠':'')).join('\n')+(hint?'\n⚠ '+hint:'')+'\nFassung auf der Titelseite wählen.';
-      chip.setAttribute('aria-label',files.length+' Dateien dieses Films');
+      // 0.6.301 (BEFUND-06300): eine geteilte Fassung (CD1+CD2) zählt mit allen Dateien
+      const nfiles=files.reduce((n,v)=>n+Math.max(1,(v.parts||[]).length),0);
+      const chip=el('span','⧉ '+nfiles+' Dateien'+(hint?' ⚠':''),'atlas-uc-files'+(hint?' atlas-uc-files-check':''));
+      chip.title=nfiles+' Dateien dieses Films:\n'+files.map(v=>'• '+(v.label||v.file||'Datei')+((v.parts||[]).length>1?' ('+v.parts.length+' Dateien)':'')+(v.runtime_off?' ⚠':'')).join('\n')+(hint?'\n⚠ '+hint:'')+'\nFassung auf der Titelseite wählen.';
+      chip.setAttribute('aria-label',nfiles+' Dateien dieses Films');
       art.append(chip);
     } else if (offers.find(o=>o.source==='lokal')?.raw?.runtime_hint) {
       // 0.6.280 (Mac-Befund 0.6.279 H1): auch eine einzelne Datei, deren Laufzeit nicht zur Kennung passt, zeigt ⚠ am Cover

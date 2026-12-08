@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.300
+# MediathekAtlas · 0.6.301
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.301: Geteilte Fassung spielt vollständig
+Auf der Titelseite startet „Diese Fassung (Teil 1 von 2)“ die geteilte Fassung (CD1+CD2) Teil für Teil; vorher spielte nur CD1. Abzeichen und Titelseite zählen alle Dateien (z. B. 3 Dateien in 2 Fassungen).
 
 ## Neu in 0.6.300: Weniger doppelte lokale Filme
 Liegt ein Film als ganze Datei und zusätzlich geteilt (CD1/CD2) vor, auch in verschiedenen Ordnern, zeigt die App eine Kachel mit zwei Fassungen; die geteilte Fassung spielt Teil für Teil. Eine Kopie mit Nummer am Ende („Mad Max 1“ neben „Mad Max“, gleiche Größe und Länge) und eine Datei ohne Jahr neben derselben mit Jahr landen ebenfalls in einer Kachel.

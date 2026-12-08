@@ -1,3 +1,8 @@
+## 0.6.301 – BEFUND-06300 H1; auf 0.6.300
+- portal_title.model: Fassungen behalten ``parts`` (geteilte Fassung) – vorher fielen sie weg, die Titelseite zeigte „Diese Fassung“ und spielte nur CD1.
+- web/portal_title.js, web/unified_catalog.js: Dateien zählen die Teile einer geteilten Fassung („3 Dateien in 2 Fassungen“, Abzeichen „⧉ 3 Dateien“).
+- Tests: tests/test_v06300.py TitlePage.
+
 ## 0.6.300 – Björn 8.12. (Foto M4, „Ab in den Knast“ ×3), BEFUND-06299-lokal-doppel, BEFUND-06299; auf 0.6.299
 - lokal._cross_folder_parts + _split_as_version: Teile derselben Kennung über Ordner hinweg (ausdrückliche Teilnummer 1..n, gleiche Endung, Größe ±15 %), nur wenn derselbe Film auch als ganze Datei vorliegt; die ganze Datei führt die Kachel, die geteilte Fassung steht unter „Fassungen“ mit ihren Teilen (Abspielen Teil für Teil, web/portal_title.js). Ohne ganze Datei bleiben Teile verschiedener Ordner getrennt (wie 0.6.261).
 - lokal._same_copy: Endnummer nur auf einer Seite trennt nicht, wenn Größe und Laufzeit ±2 % gleich sind und keine andere Endnummer in der Kennungsgruppe vorkommt (Mad Max 1979/1981/1985).
