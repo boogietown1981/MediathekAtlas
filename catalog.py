@@ -6623,6 +6623,7 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
           AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
           AND q.last_outcome IN (%s)"""%','.join('?'*len(outcomes)),(cand['show_key'],cand['provider'],cand['ref'],*outcomes)).fetchall()
     match=DB_EPISODE_MATCH[cand['provider']]
+    position_ok=_bare_number_is_position(c,cand,episodes)
     for wid,meta,payload in rows:
         if not payload:continue
         try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
@@ -6630,6 +6631,11 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
         if m.get('episode_verified'):continue
         counts['checked']+=1
         e,why=fs.title_hit(episodes,p.get('title'),cand['title'])
+        if e is None and why=='kein eigener Folgentitel' and position_ok:
+            bare=fs.BARE_NUMBER.match(str(metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or ''))
+            if bare:
+                e=fs.position_entry(episodes,int(bare.group(1)))
+                why='' if e is not None else why
         if e is not None and (e.get('season') is None or not e.get('episode')):e,why=None,'ohne Staffel/Folgennummer'
         if e is not None:
             runtime,duration=e.get('runtime'),p.get('duration')
@@ -6673,6 +6679,26 @@ def fs_episode_aligned(c,cand,episodes):
     return {k:fs.aligned_seasons(fs.season_alignment(episodes,v,cand['title'])) for k,v in confirmed.items()}
 
 MIXED_OFFERS_REASON='Angebote im Werk mit verschiedenen Folgentiteln'
+
+BARE_POSITION_MIN=3
+
+def _bare_number_is_position(c,cand,episodes):
+    """0.6.291 (Probe 06291): eine reine Nummer im Angebotstitel gilt als fortlaufende Position in der Liste nur für eine Reihe, bei der
+    schon mindestens BARE_POSITION_MIN bestätigte Werke mit reiner Nummer genau an dieser Position stehen und keines abweicht."""
+    import metadata
+    import fernsehserien as fs
+    agree=0
+    for meta,payload in c.execute("""SELECT w.meta,(SELECT o.payload FROM offers o WHERE o.work_id=w.id AND o.active=1 ORDER BY o.rank DESC LIMIT 1)
+            FROM works w WHERE w.kind='series' AND json_extract(w.meta,'$.provider')=? AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?
+              AND COALESCE(json_extract(w.meta,'$.episode_verified'),0)!=0""",(cand['provider'],cand['ref'])):
+        try:m=json.loads(meta or '{}');p=json.loads(payload or '{}')
+        except ValueError:continue
+        bare=fs.BARE_NUMBER.match(str(metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or ''))
+        if not bare:continue
+        e=fs.position_entry(episodes,int(bare.group(1)))
+        if e is None or (e.get('season'),e.get('episode'))!=(m.get('season'),m.get('episode')):return False
+        agree+=1
+    return agree>=BARE_POSITION_MIN
 
 def _offers_disagree(c,wid,episodes,show_title,e):
     """0.6.289 (BEFUND-06288 H1: ZDF.reportage – ein Werk mit vier Reportagen wurde über das beste Angebot als S17E12 bestätigt und

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.291 – fortlaufende Position (8. Dezember 2026)
+- Cloud: test_v06291 (Position, Staffel 51/0 ausgenommen, ≥ 3 passende nötig, eine Abweichung sperrt, Laufzeit), test_v0628x/0629x, test_v06279*, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06282_db_folgen.py oder probe_06291_laufnummer.py mit Checkout 0.6.291 an Kopie (--imdb) – Panda ~216 neu bestätigt, Stichprobe Staffel/Folge („(#N)“ im Listentitel, Erstausstrahlung steigend), keine andere Reihe betroffen.
+
 ## 0.6.290 – mehrere Fassungszusätze (8. Dezember 2026)
 - Cloud: test_v06290, test_v0628x/06290, test_v06279*, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06288_konflikte.py mit Checkout 0.6.290 – „Angebote im Werk mit verschiedenen Folgentiteln“ nur noch ZDF.reportage, Unter unserem Himmel 2022/36 bestätigt.

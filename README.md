@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.290
+# MediathekAtlas · 0.6.291
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.291: Folgennummer als fortlaufende Position
+Bei Reihen wie „Panda, Gorilla & Co.“, deren Angebote nur „(136)“ heißen, ordnet die Nachprüfung die Folge über ihre fortlaufende Position in der TVDB/TMDB-Liste zu – aber nur, wenn schon mindestens drei bestätigte Folgen der Reihe genau so passen und keine abweicht, und nur mit passender Laufzeit.
 
 ## Neu in 0.6.290: Mehrere Fassungszusätze
 Folgentitel mit mehreren Zusätzen wie „(Hörfassung) (Audiodeskription)“ gelten als Fassung derselben Folge.

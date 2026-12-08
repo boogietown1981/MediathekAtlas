@@ -1,3 +1,8 @@
+## 0.6.291 – Probe 06291 (fortlaufende Position); auf 0.6.290
+- fernsehserien.position_entry: Listeneintrag an fortlaufender Position (Staffeln ≥ 1 nach Staffel/Folge), nur aus lückenlosen Staffeln ab 1 (abgesetzte Staffel 51 zählt nicht).
+- catalog._bare_number_is_position (Gegenprobe je Reihe): ≥ BARE_POSITION_MIN = 3 bestätigte Werke mit reiner Nummer stehen genau an ihrer Position, keines weicht ab. Nur dann ordnet db_episode_apply ein Angebot mit reiner Nummer ohne „Folge N“-Eintrag über die Position zu; Laufzeit, Konflikt, Nummer mehrfach und gemischte Angebote wie bisher. Nur TVDB/TMDB-Nachprüfung, nicht fernsehserien.de. Mac-Probe: Gegenprobe Schloss Einstein 67/67, Panda 58/58; Zugewinn Panda 216 von 218.
+- Tests: tests/test_v06291.py.
+
 ## 0.6.290 – BEFUND-06289 H1; auf 0.6.289
 - fernsehserien.title_variants zieht mehrere Fassungszusätze nacheinander ab („(Hörfassung) (Audiodeskription)“); Unter unserem Himmel 2022/36 wurde sonst als „Angebote im Werk mit verschiedenen Folgentiteln“ blockiert. Ein Titel nur aus Zusätzen bleibt offen.
 - Tests: tests/test_v06290.py.

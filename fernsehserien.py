@@ -433,6 +433,33 @@ def _numbered_entry(episodes, number):
     return _unique_number(episodes, found[0])
 
 
+def position_entry(episodes, number):
+    """0.6.291 (Probe 06291: Panda, Gorilla & Co. „(136)“ – die Nummer ist die fortlaufende Position in der Liste, Gegenprobe 58/58 und
+    Schloss Einstein 67/67): Listeneintrag an fortlaufender Position ``number`` (Zählweise wie running_number), nur aus den lückenlosen
+    Staffeln ab 1 (eine abgesetzte Staffel wie 51 hinten zählt nicht). None, wenn es ihn nicht gibt."""
+    numbers = set()
+    for x in episodes or []:
+        try:
+            s, n = int(x.get('season')), int(x.get('episode'))
+        except (TypeError, ValueError):
+            continue
+        if s >= 1 and n >= 1:
+            numbers.add((s, n))
+    ordered = sorted(numbers)
+    if not 1 <= number <= len(ordered):
+        return None
+    seasons, run = sorted({s for s, _ in ordered}), 0
+    for s in seasons:
+        if s != run + 1:
+            break
+        run = s
+    season, episode = ordered[number - 1]
+    if season > run:
+        return None
+    found = [x for x in episodes if (x.get('season'), x.get('episode')) == (season, episode)]
+    return found[0] if len(found) == 1 else None
+
+
 def running_number(episodes, e):
     """Fortlaufende Nummer der Folge im Führer (Staffel ≥ 1, nach Staffel und Folge, jede Nummer einmal), sonst None."""
     try:
