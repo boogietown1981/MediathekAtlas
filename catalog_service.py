@@ -1386,7 +1386,7 @@ class Service:
                 'episode_queue_waiting':info.get('waiting') or {},'episode_queue_next_due':info.get('next_due'),
                 'episode_archive_recheck':info.get('archive_recheck'),
                 'fs_episode_trial':info.get('fs_trial'),
-                'db_episode_stats':{k:v for k,v in (info.get('db_episodes') or {}).items() if k in ('since','shows','checked','confirmed','by_provider','undone','works_now')} or None,
+                'db_episode_stats':{k:v for k,v in (info.get('db_episodes') or {}).items() if k in ('since','shows','checked','confirmed','by_provider','undone','works_now','identity_suspects')} or None,
                 # 0.6.65: without the IMDb offline archive every episode claim can only be postponed (1 h)
                 'episode_imdb_ready':bool(archive and getattr(archive,'updated',None)),
                 'episode_workers_active':self.episode_active,

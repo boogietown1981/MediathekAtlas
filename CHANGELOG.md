@@ -1,3 +1,10 @@
+## 0.6.321 – Björns Nachtauftrag 8.12. (Erkennung, Fehlzuordnungen); Mac-Stichproben PROBE-06320; auf 0.6.320
+- metadata.candidates ist jetzt Hülle um _candidates mit Magazin-Schutz: ist Titel/Thema ein bekanntes Magazin des eigenen Senders (broadcaster.MAGAZINE_GENRES), bekommt eine Datenbank-Serie mit Erzählgenre oder ohne Genre magazine_contradicted, solange keine Folge bestätigt ist; matching.issues lehnt sie ab. Reihen mit reinem Sachgenre bleiben (die echte Reihe des Magazins). Anlass: 4.256 Ausgaben „nano“ (3sat) an TMDB 205001, argentinische Telenovela 1994. Der Bestand wird NICHT von selbst zurückgenommen (Vorschau + Björns Ja).
+- metadata.film_suffix_year: Jahr auch hinter Sprach-/Fassungsvermerk („… - Spielfilm, Frankreich 2022 (Französisch)“). VERSION_NOTE („(Langfassung)“, „(Türkische Fassung)“, „(Kinofassung)“ …) in QUERY_NOISE.
+- metadata.tvdb_series_genres: einziges TVDB-Genre „Musical“ → Musik (Rockpalast, TVDB-Typ „Live Event“); neben einem Erzählgenre bleibt Musical. Bestand unverändert.
+- catalog._note_identity_suspect (in db_episode_apply): vollständige Folgenliste, ≥ 50 Werke, mehr als das Dreifache der Folgen, keine bestätigte Folge → catalog_state identity_suspects, Ereignis identity_suspect, Zahl in db_episode_stats der Diagnose. Nur merken.
+- Tests: tests/test_v06321.py.
+
 ## 0.6.320 – Björns Nachtauftrag 8.12. (Erkennung, Fehlzuordnungen); Mac-Zwischenstand zu 0.6.319; auf 0.6.319 + PR #116
 - metadata.sender_series_identity: Ein-Wort-Reihenname ohne Laufzeitbeleg gilt, wenn die IMDb-Reihe nur Sachgenres trägt (_only_nonfiction; Kontrovers, Umschau, Nordseereport). Erzählgenres brauchen weiter die passende Laufzeit.
 - catalog_service.recheck_sender_series (einmal, Merker sender_series_recheck_v06320): jede über sender_series_ref gefüllte Reihe mit der heutigen Regel prüfen; nicht mehr bestätigt → nur dieses Genre und sender_series_ref zurücknehmen (catalog.sender_series_retract). Am Mac vorab gezählt: 9 Reihen/683 Werke mit der Regel aus 0.6.319, mit der Sachgenre-Ausnahme weniger.

@@ -6813,6 +6813,7 @@ def db_episode_overview(c):
     stats=get_state(c,'db_episode_stats',None)
     if not stats:return None
     out=dict(stats)
+    out['identity_suspects']=len(get_state(c,'identity_suspects',{}) or {})
     out['works_now']=c.execute("""SELECT COUNT(*) FROM works WHERE kind='series' AND json_valid(meta)
         AND json_extract(meta,'$.episode_match') IN (%s) AND json_type(meta,'$.db_before') IS NOT NULL"""%','.join('?'*len(DB_EPISODE_SOURCE)),
         tuple(DB_EPISODE_SOURCE)).fetchone()[0]
@@ -6949,7 +6950,34 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
     bp=stats['by_provider'].setdefault(match,[0,0]);bp[0]+=counts['checked'];bp[1]+=counts['confirmed']
     stats['updated']=now
     set_state(c,'db_episode_stats',stats)
+    _note_identity_suspect(c,cand,episodes,counts,now)
     return counts
+
+IDENTITY_SUSPECT_MIN=50
+IDENTITY_SUSPECT_FACTOR=3
+
+def _note_identity_suspect(c,cand,episodes,counts,now):
+    """0.6.321 (Mac-Handprüfung: 4.256 Ausgaben „nano“ an einer Telenovela mit 40 Folgen, keine einzige bestätigt): nur
+    MERKEN, nichts ändern. Verdächtig ist eine Kennung, deren vollständige Folgenliste viel kürzer ist als die Zahl der Werke
+    (mindestens IDENTITY_SUSPECT_MIN Werke, mehr als das IDENTITY_SUSPECT_FACTOR-Fache der Folgen) und an der keine einzige
+    Folge bestätigt ist. catalog_state identity_suspects {Anbieter:Kennung: [Zeit, Titel, Werke, Folgen der Liste]} – Grundlage
+    für eine Vorschau; zurückgenommen wird nur nach Björns Ja."""
+    key=cand['provider']+':'+cand['ref']
+    suspects=get_state(c,'identity_suspects',{}) or {}
+    total,verified=c.execute("""SELECT COUNT(*),COALESCE(SUM(json_extract(w.meta,'$.episode_verified') IS 1),0) FROM works w
+        WHERE w.show_key=? AND w.kind='series' AND json_extract(w.meta,'$.provider')=?
+          AND CAST(json_extract(w.meta,'$.reference_id') AS TEXT)=?""",(cand['show_key'],cand['provider'],cand['ref'])).fetchone()
+    suspect=total>=IDENTITY_SUSPECT_MIN and total>IDENTITY_SUSPECT_FACTOR*len(episodes) and not verified and not counts.get('confirmed')
+    if suspect:
+        new=key not in suspects
+        suspects[key]=[now,str(cand.get('title') or '')[:80],int(total),len(episodes)]
+        if len(suspects)>500:suspects=dict(sorted(suspects.items(),key=lambda kv:-float(kv[1][0]))[:500])
+        set_state(c,'identity_suspects',suspects)
+        if new:
+            import diagnostics
+            diagnostics.event('identity_suspect',provider=cand['provider'],ref=str(cand['ref'])[:16],works=int(total),episodes=len(episodes))
+    elif key in suspects:
+        suspects.pop(key);set_state(c,'identity_suspects',suspects)
 
 def fs_episode_aligned(c,cand,episodes):
     """{(Anbieter, Kennung): Staffeln}, deren Zählung im Episodenführer mit mindestens fs.ALIGN_MIN schon auf ANDEREM Weg

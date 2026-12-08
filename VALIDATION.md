@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.321 – Magazin-Schutz, Filmjahr hinter Vermerk, TVDB „Musical“, Verdachtsliste (9. Dezember 2026)
+- Cloud: test_v06321, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopie): neue „nano“-Ausgabe bleibt ohne TMDB 205001; Quarks/Einstein mit ihrer echten Reihe (Sachgenre) weiter erkannt – Gegenprobe, ob eine richtige Magazin-Kennung verloren geht; „prüfen“-Filme mit Jahr hinter Sprachvermerk vorher/nachher zählen; nach einem db_episodes-Lauf Liste identity_suspects von Hand prüfen (wie viele sind wirklich fremde Reihen?).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.320 – Serien-Genres über die Senderseite genauer, archive_core (8./9. Dezember 2026)
 - Cloud: test_v06320, volle Suite, Node-Tests, Klicktests Chromium.
 - Mac (Kopie mit Stand 0.6.318 bzw. 0.6.319): Ereignis catalog_sender_series_recheck – welche Reihen verlieren das Genre (Liste; erwartet Verschollen, Das Phantom, ANGST, Hookline, evtl. vince/Die Pilgerin), Kontrovers/Umschau/Nordseereport behalten es; Marple/Poirot bekommen es im selben Lauf; zweiter Start: kein weiterer Lauf. Archive.org-Reiter und „Fassungen prüfen“ (PR #116).

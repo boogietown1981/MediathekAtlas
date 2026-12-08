@@ -1,6 +1,12 @@
-# MediathekAtlas · 0.6.320
+# MediathekAtlas · 0.6.321
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.321: weniger Fehlzuordnungen, mehr erkannte Filme
+- Ein bekanntes Magazin eines Senders („nano“ bei 3sat) wird nicht mehr einer gleichnamigen fremden Spielserie zugeordnet. Bereits falsch zugeordnete Ausgaben werden erst nach einer Vorschau zurückgenommen.
+- Filme mit Zusatz wie „Spielfilm, Frankreich 2022 (Französisch)“ werden mit ihrem Jahr gesucht; Vermerke wie „(Langfassung)“ stören die Suche nicht mehr.
+- Musiksendungen, die TheTVDB als „Musical“ führt (Rockpalast), gelten als Musik.
+- Die App merkt sich Kennungen, an denen sehr viele Ausgaben hängen, aber keine einzige Folge passt (nur Hinweis in der Diagnose, keine Änderung).
 
 ## Neu in 0.6.320: Serien-Genres über die Senderseite genauer
 - Serien mit nur einem Wort im Namen, die über eine gleichnamige fremde Reihe ein falsches Genre bekommen hatten („Verschollen“, „Das Phantom“ …), verlieren es wieder; reine Sachsendungen (Talk, Magazin) behalten ihres.
