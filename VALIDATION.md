@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.293 – IMDb „unresolved“ über TMDB (8. Dezember 2026)
+- Cloud: test_v06293 (unresolved bestätigt, IMDb andere Nummer sperrt, gleiche Nummer zusätzlich/ohne Nummer sperrt nicht, Halter-Fälle; gegen 0.6.292 rot), test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
+- Mac (Vorschau vor Ausgabe): probe_06292_position.py (alle Anbieter) bzw. probe_06293_imdb_unresolved.py mit Checkout 0.6.293 an frischer Kopie (--imdb) – Zugewinn ~2.300, 0 Widersprüche zur IMDb-Zählung, „andere Folge unter dieser Nummer“ kleiner (Tiere bis unters Dach/ECHT/Pfefferkörner/Checkpoint/Zoom), Inga Lindström S15E4 nachsehen.
+
 ## 0.6.292 – Position im ersten Lauf (8. Dezember 2026)
 - Cloud: test_v06292 (ein Lauf bestätigt „Folge N“ und Position, zwei „Folge N“-Treffer reichen nicht; gegen 0.6.291 rot), test_v06291, test_v0628x/0629x, volle Suite, Node-Tests, Klicktests.
 - Mac (Vorschau vor Ausgabe): probe_06292_position.py mit Checkout 0.6.292 an frischer Kopie ohne frühere db_episodes-Bestätigungen (--imdb) – Panda ~212 über Position im ERSTEN Lauf, keine andere Sendung in „sendungen_mit_position“.

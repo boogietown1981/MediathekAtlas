@@ -1,3 +1,10 @@
+## 0.6.293 – Probe 06293 (IMDb „unresolved“ über TMDB); auf 0.6.292
+- DB_EPISODE_OUTCOMES: „IMDb Offline“ nimmt zusätzlich Ruhegrund 'unresolved' (IMDb-Archiv hat Folgen, aber keine passende) in die Nachprüfung über die TMDB-Liste der IMDb-Kennung. Mac-Probe: +2.380 aus 'unresolved' in 102 Sendungen (Pfefferkörner, unter den linden, Tiere bis unters Dach …), alles Titeltreffer.
+- Neue Sperre in _fs_episode_conflict (IMDB_OTHER_NUMBER_REASON „IMDb führt diese Folge unter anderer Nummer“): IMDb führt denselben Folgentitel nur unter einer anderen Staffel/Folge (nicht zusätzlich unter dieser). Probe: 86 Widersprüche (Kinder vom Alstertal 34, WaPo Bodensee 21, Wunderschön! 9, Heiter bis tödlich 7 …). Gilt auch für fernsehserien.de bei IMDb-Werken.
+- _same_episode_title (Halter „andere Folge unter dieser Nummer“): IMDb-Platzhalter „Episode #S.E“ genau dieser Nummer, Zusatz in Klammern ohne Ziffern und ohne Teil/Folge/Staffel („Abgeschnitten (Coupés du monde)“), gleicher Angebotstitel bis auf Fassungszusatz („65. Lawinenhunde“ / „65. Lawinenhunde (Hörfassung“, Laufnummer ≠ Folgennummer). Probe: Checkpoint, Zoom, Tiere bis unters Dach 85, ECHT 20, Pfefferkörner 14.
+- Offen: Inga Lindström „Entscheidung für die Liebe“ als S15E4 (Einzelfall, Mac sieht nach).
+- Tests: tests/test_v06293.py.
+
 ## 0.6.292 – BEFUND-06291 H1; auf 0.6.291
 - catalog.db_episode_apply in zwei Gängen: erst Titelgang (inkl. „Folge N“), Angebote mit reiner Nummer ohne Treffer werden gesammelt; danach _bare_number_is_position (Gegenprobe stützt sich auf die eben bestätigten Werke) und zweiter Gang über fs.position_entry mit denselben Prüfungen (Laufzeit, Konflikt, gemischte Angebote). Vorher lief die Gegenprobe vor der Schleife, ergab am echten Stand 0 und die Reihe ruhte danach 30 Tage (DB_EPISODE_RECHECK_DAYS). Zählung: jedes Werk einmal geprüft, Gründe nur für offen bleibende.
 - Mac-Vorschau: werkzeuge/probe_06292_position.py (wie probe_06282, plus „sendungen_mit_position“).

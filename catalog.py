@@ -6456,7 +6456,7 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
         e,reason=fs.confirm_episode(episodes,p.get('title'),cand['title'],day,
                                     aligned=aligned.get((m.get('provider'),str(m.get('reference_id'))),()))
         if e is not None:
-            reason=_fs_episode_conflict(c,wid,m,e,archive) or reason
+            reason=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or ''))) or reason
             if reason not in fs.CONFIRM_REASONS:e=None
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,reason=None,MIXED_OFFERS_REASON
@@ -6573,7 +6573,7 @@ def episode_source_undo(c,matches,before_key,extra=(),now=None):
 # (fs.title_hit), bekannter Staffel/Nummer, passender Laufzeit und ohne andere Folge unter derselben Nummer.
 DB_EPISODE_OUTCOMES={'TVDB':('unresolved','episodes_mismatch','no_imdb_episodes'),
                      'TMDB':('unresolved','episodes_mismatch','no_imdb_episodes'),
-                     'IMDb Offline':('sendung_only','no_imdb_episodes')}
+                     'IMDb Offline':('sendung_only','no_imdb_episodes','unresolved')}   # 'unresolved' seit 0.6.293 (Probe 06293)
 DB_EPISODE_MIN=3            # ruhende Folgen je Sendung
 DB_EPISODE_SHOWS_PER_DAY=200
 DB_EPISODE_RECHECK_DAYS=30
@@ -6631,7 +6631,7 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
                and abs(runtime*60-duration)>max(300,runtime*6):
                 e,why=None,'Laufzeit passt nicht'
         if e is not None:
-            why=_fs_episode_conflict(c,wid,m,e,archive) or ''
+            why=_fs_episode_conflict(c,wid,m,e,archive,own=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or ''))) or ''
             if why:e=None
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,why=None,MIXED_OFFERS_REASON
@@ -6723,7 +6723,11 @@ def _offers_disagree(c,wid,episodes,show_title,e):
             return True
     return False
 
-def _same_episode_title(held,key,e):
+IMDB_GENERIC_EPISODE=re.compile(r'(?i)^\s*episode\s*#\s*(\d+)\.(\d+)\s*$')
+TRAILING_NOTE=re.compile(r'(?i)\s*\((?!\s*(?:teil|part|folge|episode|kapitel|staffel)\b)([^()\d]*[^\W\d_][^()\d]*)\)\s*$')
+IMDB_OTHER_NUMBER_REASON='IMDb führt diese Folge unter anderer Nummer'
+
+def _same_episode_title(held,key,e,own=None):
     """0.6.288 (Probe 06288: 168 von 179 „andere Folge unter dieser Nummer“ waren dieselbe Folge – PUR+/SingAlarm/Y-Kollektiv als
     Fassung „(Gebärdensprache)“/„(Audiodeskription)“, Arthur „32. Das Feuer der Anderen Welt“): der Folgentitel des Werks, das die
     Nummer schon hält, gilt als dieselbe Folge, wenn er oder eine seiner Schreibweisen ohne Fassungszusatz/„N. “-Vorsatz/„ · Reihe“
@@ -6733,9 +6737,24 @@ def _same_episode_title(held,key,e):
     for variant,number in fs.title_variants(str(held or '')):
         if fs.episode_key(variant)!=key:continue
         if number is None or number==int(e.get('episode') or -1):return True
+    # 0.6.293 (Probe 06293 Abschnitt 4): (a) IMDb-Platzhalter „Episode #S.E“ genau dieser Nummer, (b) Zusatz in Klammern ohne Ziffern
+    # („Abgeschnitten (Coupés du monde)“), (c) Halter und neues Angebot tragen denselben Titel bis auf Fassungszusätze
+    # („65. Lawinenhunde“ / „65. Lawinenhunde (Hörfassung“ – die 65 ist eine Laufnummer, nicht die Folgennummer).
+    generic=IMDB_GENERIC_EPISODE.match(str(held or ''))
+    if generic:return (int(generic.group(1)),int(generic.group(2)))==(int(e.get('season') or -1),int(e.get('episode') or -1))
+    note=TRAILING_NOTE.search(str(held or ''))
+    if note and fs.episode_key(str(held)[:note.start()])==key:return True
+    if own and held:
+        def bare(t):
+            t=str(t).strip()
+            while True:
+                u=fs.VERSION_SUFFIX.sub('',t).strip()
+                if u==t or not u:return fs.episode_key(t)
+                t=u
+        if bare(held) and bare(held)==bare(own):return True
     return False
 
-def _fs_episode_conflict(c,wid,m,e,archive=None):
+def _fs_episode_conflict(c,wid,m,e,archive=None,own=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""
     import fernsehserien as fs
     key=fs.episode_key(e.get('title'))
@@ -6745,14 +6764,23 @@ def _fs_episode_conflict(c,wid,m,e,archive=None):
         if row:
             try:om=json.loads(row[0] or '{}')
             except ValueError:om={}
-            if not _same_episode_title(om.get('episode_title'),key,e):return 'andere Folge unter dieser Nummer'
+            if not _same_episode_title(om.get('episode_title'),key,e,own):return 'andere Folge unter dieser Nummer'
     if archive is not None and m.get('provider')=='IMDb Offline' and str(m.get('reference_id') or '').startswith('tt'):
         try:listing=archive._episode_list(str(m['reference_id']))
         except Exception:listing=[]
+        elsewhere=here=False
         for r in listing or []:
             try:same=int(r['seasonNumber'] or -1)==int(e['season']) and int(r['episodeNumber'] or -1)==int(e['episode'])
             except (TypeError,ValueError,KeyError,IndexError):same=False
             if same and fs.episode_key(r['primaryTitle'])!=key:return 'IMDb führt unter dieser Nummer eine andere Folge'
+            # 0.6.293 (Probe 06293: 86 Fälle, Kinder vom Alstertal, WaPo Bodensee …): IMDb führt denselben Titel unter einer ANDEREN
+            # Staffel/Folge – das Werk ist über die IMDb-Kennung geschlüsselt, die fremde Zählung käme sonst hinein.
+            try:numbered=int(r['seasonNumber'])>=0 and int(r['episodeNumber'])>0
+            except (TypeError,ValueError,KeyError,IndexError):numbered=False
+            if numbered and key and fs.episode_key(r['primaryTitle'])==key:
+                if same:here=True
+                else:elsewhere=True
+        if elsewhere and not here:return IMDB_OTHER_NUMBER_REASON
     return None
 
 def fs_apply(c,results,source,now=None):

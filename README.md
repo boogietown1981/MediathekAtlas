@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.292
+# MediathekAtlas · 0.6.293
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.293: Mehr Folgen bei IMDb-erkannten Sendungen
+Folgen, die über IMDb erkannt sind, deren Folge das IMDb-Archiv aber nicht zuordnen konnte, prüft die Nachprüfung jetzt zusätzlich über die TMDB-Folgenliste. Führt IMDb denselben Folgentitel unter einer anderen Nummer, bleibt die Folge offen, damit keine fremde Zählung hineinkommt.
 
 ## Neu in 0.6.292: Fortlaufende Position schon im ersten Lauf
 Die Zuordnung reiner Folgennummern über die Position prüft die Reihe jetzt erst, nachdem die „Folge N“-Treffer desselben Durchgangs bestätigt sind. So greift sie schon beim ersten Abgleich einer Reihe und nicht erst nach der 30-tägigen Ruhezeit.
