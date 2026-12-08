@@ -820,6 +820,11 @@ dialog.atlas-offline-choice::backdrop{background:#000a}
 .livetv-toolbar{max-width:460px}
 .livetv-group{margin:18px 0 8px}
 .livetv-group-title{font-size:15px;color:#b9d6da;margin:0 0 10px;letter-spacing:-.2px}
+/* 0.6.313: zwei Zeilen je Gruppe, „Alle anzeigen“ rechts in der Überschrift (wie Kinderecke 0.6.267) */
+.livetv-group-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+.livetv-group-head .livetv-group-title{margin:0}
+.livetv-all{margin-left:auto;padding:6px 14px;font-size:13px}
+.livetv-preview>[hidden]{display:none!important}
 .livetv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .livetv-station{border:1px solid #2b3948;border-radius:12px;background:#131d2a;padding:14px;display:flex;flex-direction:column;gap:8px}
 .livetv-head{display:flex;align-items:center;gap:12px}

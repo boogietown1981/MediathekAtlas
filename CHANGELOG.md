@@ -1,3 +1,8 @@
+## 0.6.313 – Live-TV ohne langes Scrollen (Plan 1.12.), BEFUND-06312 H1; auf 0.6.312
+- web/live_tv.js: je Gruppe höchstens zwei Zeilen (Spaltenzahl aus dem Raster, ResizeObserver), „Alle anzeigen (N)“ in der Gruppenüberschrift klappt auf und bleibt beim Neuzeichnen offen; Suche, gewählte Gruppe und Favoriten zeigen alles. Ist-Foto mit 581 Sendern (Björns Größenordnung): Seite 27.938 → 8.200 px. Muster wie Kinderecke 0.6.267.
+- web/netzkino.js: Abdeckungszeile nennt „Netzkino veröffentlicht keine Sitemap mit Filmen, der Katalog kommt aus den Kategorien“ bei html_statt_sitemap/sitemap_ohne_filme.
+- Tests: tests/test_v06313.py, tests/browser/live_tv_rows.cjs, tests/browser/netzkino_sitemap_note.cjs (beide mit 0.6.312 rot).
+
 ## 0.6.312 – Probe 06313 (fernsehserien.de-Sendungen, Netzkino-Sitemap); auf 0.6.311
 - fernsehserien.CHANNELS: SRF auch als „SF 1“, „SF zwei“, „SF DRS“ (M4-Zwischenspeicher: 7/2/1 Seiten). KIKA groß und DW-TV nicht (nicht belegt).
 - netzkino._collect_sitemaps: HTML-Rückfallseite → „html_statt_sitemap“, urlset ohne Filmadressen → „sitemap_ohne_filme“ statt „invalid_payload“ (Mac 8.12.: sitemap.xml/sitemap-index.xml text/html, /api/sitemap nur 4 statische Seiten). Katalog unverändert über GraphQL-Kategorien.

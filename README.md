@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.312
+# MediathekAtlas · 0.6.313
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.313: Live-TV ohne langes Scrollen
+Jede Sendergruppe im Live-TV zeigt zunächst zwei Zeilen; „Alle anzeigen“ klappt die Gruppe auf. Bei einer Suche, einer gewählten Gruppe und bei den Favoriten stehen alle Sender da. Die Netzkino-Seite nennt, dass Netzkino keine Sitemap mit Filmen veröffentlicht.
 
 ## Neu in 0.6.312: Schweizer Sendungen und ehrliche Netzkino-Meldung
 fernsehserien.de-Seiten mit den älteren Sendernamen „SF 1“, „SF zwei“ oder „SF DRS“ gelten für SRF-Sendungen als passend. Netzkino meldet statt „invalid_payload“, dass die Website keine Sitemap mit Filmen veröffentlicht; der Katalog kommt wie bisher über die Kategorien.

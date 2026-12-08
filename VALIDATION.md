@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.313 – Live-TV zwei Zeilen je Gruppe, Netzkino-Hinweis (8. Dezember 2026)
+- Cloud: live_tv_rows.cjs, netzkino_sitemap_note.cjs, epg_live.cjs, test_v06313, volle Suite, Node-Tests, Klicktests.
+- Mac: Live-TV mit echter Senderliste ansehen (Gruppen zwei Zeilen, Alle anzeigen, Suche/Gruppe/Favoriten vollständig, Fenster schmal/breit); Netzkino-Seite zeigt den Sitemap-Hinweis.
+
 ## 0.6.312 – SRF-Alias fernsehserien.de, Netzkino-Sitemap-Gründe (8. Dezember 2026)
 - Cloud: test_v06312, test_v0532_netzkino_sitemap, test_netzkino_kit_catalog_sync, volle Suite, Node-Tests, Klicktests, lokal_twin.cjs.
 - Mac: probe_06313_fs_sendungen.py mit Checkout 0.6.312 (Urteil jetzt), Netzkino-Abgleich in der App (Status zeigt html_statt_sitemap/sitemap_ohne_filme, Titelzahl unverändert).

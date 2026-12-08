@@ -65,7 +65,10 @@
       const coverage = status.coverage === 'unknown' ? 'Abdeckung unbekannt (Netzkino nennt keine Gesamtzahl): ' +
         `${status.catalog_count || 0} Titel gefunden · Kategorien ${status.categories_checked || 0}/${status.categories_total || 0}` +
         (status.sitemap_entries ? ` · Sitemap ${status.sitemap_entries}` : '') +
-        ` · über Filmdetails ergänzt ${status.related_new || 0}` : '';
+        ` · über Filmdetails ergänzt ${status.related_new || 0}` +
+        // 0.6.313 (BEFUND-06312 H1): warum die Sitemap nichts beiträgt, auch auf der Netzkino-Seite
+        (!status.sitemap_entries && (status.sitemap_errors || []).some(e => e === 'html_statt_sitemap' || e === 'sitemap_ohne_filme') ?
+          ' · Netzkino veröffentlicht keine Sitemap mit Filmen, der Katalog kommt aus den Kategorien' : '') : '';
       $('netzkino-coverage').textContent = coverage; $('netzkino-coverage').hidden = !coverage;
       $('netzkino-sync-summary').textContent =
         `${status.catalog_count || 0} Katalogtitel · ${status.manual_count || 0} gemerkt · ` +
