@@ -1,3 +1,7 @@
+## 0.6.305 – BEFUND-06304 H1 (Apostroph, 2 Fehlsperren); auf 0.6.304
+- catalog._offer_title_keys: ‘ (U+2018) zählt als Apostroph; zusätzlicher Schlüssel ohne Leerzeichen („=“), damit „hab`alles“/„hab' alles“ und „Rock’n’Roll“/„Rock n Roll“ gleich sind (Die Borger S1E3, SommerLacher S2E1). Teilnummern-Regel aus 0.6.304 unverändert.
+- Tests: tests/test_v06305.py.
+
 ## 0.6.304 – BEFUND-06303 (H1 Teilnummern, Trenn-Vorschau 4 Fehltrennungen, H2 Netzfehler); auf 0.6.303
 - catalog._offer_titles_same: tragen beide Titel Teilnummern („Teil n“/„Part n“, „(n/m)“ auch abgeschnitten, „(n)“ bis 9) und sind sie verschieden, sind es verschiedene Titel (_part_numbers) – die Sperre hält Teil 1/Teil 2 wieder auseinander; eine Seite ohne Nummer oder Senderzähler „(19)“/„(20)“ bleiben gleich.
 - _offer_title_keys: „&“ = „und“, Apostroph weg („Mach's“ = „Machs“), abgeschnittene Nummer vorn „7) – “ fällt weg („Daheim in den Bergen (7) – Brüder“ = „Daheim in den Bergen: Brüder“).

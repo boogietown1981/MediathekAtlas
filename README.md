@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.304
+# MediathekAtlas · 0.6.305
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.305: Apostroph-Schreibweisen
+„Ich hab`alles gesehen!“ und „Ich hab' alles gesehen!“, „Schmirinski‘s“ und „Schmirinski's“ oder „Rock’n’Roll“ und „Rock n Roll“ gelten als derselbe Folgentitel – solche Folgen bleiben nicht mehr unnötig offen.
 
 ## Neu in 0.6.304: Teil 1 und Teil 2 bleiben verschieden
 „Teil 1“/„Teil 2“, „(1/2)“/„(2/2)“ und „(1)“/„(2)“ gelten wieder als verschiedene Folgen, die Sperre gegen gemischte Folgen hält sie auseinander. „&“ und „und“, „Mach's“ und „Machs“ sowie „Sendung: Titel“ und „Sendung (7) – Titel“ gelten als gleicher Titel. Bricht beim Folgenabgleich mit TMDB/TVDB kurz die Verbindung ab, wiederholt die App die Sendung, statt den ganzen Lauf zu beenden.

@@ -6840,7 +6840,7 @@ _TITLE_SPLIT=re.compile(r'\s+[–—-]\s+|:\s+|\s+\|\s+|\s+·\s+')
 # verschiedene Teile (Mord am See (1/2)/(2/2), Wer wir sind (1)/(2)); größere „(n)“ sind Zähler des Senders (Canasta (19)/(20)).
 _PART_NUMBER=re.compile(r'(?i)\b(?:teil|part)\s*(\d{1,3})\b|\(\s*(\d{1,3})\s*/\s*\d{1,3}\s*(?:\)|$)|^\s*(\d{1,3})\s*/\s*\d{1,3}\s*\)|'
                         r'\(\s*([1-9])\s*(?:\)|$)')
-_APOSTROPHE=re.compile(r"[’'`´ʼ]")
+_APOSTROPHE=re.compile(r"[’‘'`´ʼ]")
 
 def _part_numbers(title):
     return {int(next(g for g in m.groups() if g)) for m in _PART_NUMBER.finditer(str(title or ''))}
@@ -6883,6 +6883,8 @@ def _offer_title_keys(title,show=''):
             if not k or len(k)<fs.MIN_KEY or k.replace(' ','').isdigit() or set(k.split())<=_VERSION_WORDS:continue
             out.add(k)
             out.add('~'+' '.join(sorted(k.split())))   # gleiche Wörter in anderer Reihenfolge
+            # 0.6.305 (BEFUND-06304 H1): ohne Leerzeichen – „hab`alles“/„hab' alles“, „Rock’n’Roll“/„Rock n Roll“
+            out.add('='+k.replace(' ',''))
     return out
 
 def _offer_titles_same(a,b,show=''):
@@ -6892,7 +6894,7 @@ def _offer_titles_same(a,b,show=''):
     if not ka or not kb or ka&kb:return True
     for x in ka:
         for y in kb:
-            if x.startswith('~') or y.startswith('~'):continue
+            if x[:1] in '~=' or y[:1] in '~=':continue
             short,long_=(x,y) if len(x)<=len(y) else (y,x)
             # „Willy Brandt“ / „Bundeskanzler Willy Brandt“: ein ganzer Titel als Anfang oder Ende des anderen
             if len(short)>=8 and (long_.startswith(short+' ') or long_.endswith(' '+short)):return True
