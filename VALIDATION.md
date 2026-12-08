@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.316 – Namen, Ordner und NFO erkannter Filme nach Vorschau und Klick (8. Dezember 2026)
+- Cloud: test_v06316 (Vorschau ändert nichts, nur sichere Kennung, Teile/Fassungen/Folgen übergangen, Anpassen + Rücknahme stellen den Dateibaum Byte für Byte wieder her, Verlauf zieht um, Rückrollen bei Fehler), tests/browser/lokal_tidy.cjs (Chromium), volle Suite, Node-Tests.
+- Mac (nur an einer Kopie: eigener Datenordner, Kopie von lokal.sqlite3, Testordner mit Kopien weniger Dateien – nicht am Archiv; Björns Ja): Vorschau am echten Bestand lesen (Zahl der Vorschläge, Stichprobe der Zielnamen, Dauer auf der Netzfreigabe), Anpassen und Rücknahme an den Kopien auf APFS und auf einer SMB-Freigabe (Umlaute NFD/NFC, Groß-/Kleinschreibung).
+- Nicht ausgeführt: Windows, Linux-Desktop, NAS-Pakete im Betrieb.
+
 ## 0.6.315 – Teile lokaler Folgen, Gruppenkürzel, NS3/L4b (8. Dezember 2026)
 - Cloud: test_v06315, test_v06298/06308/06309 (Netzfreigaben), volle Suite, Node-Tests, Klicktests.
 - Mac (Kopie von lokal.sqlite3 + Archiv lesend, Björns Ja): Vorschau – welche Dateien wechseln von Film zu Folge (erwartet die 15 aus der Probe, keine weiteren), Dauer des einmaligen Neu-Lesens (DESCRIBE_VERSION), Chinese Ghost Story; Netzfreigabe: Protokoll netshare_ensure mit keychain-Feld bei gesperrtem Mac.

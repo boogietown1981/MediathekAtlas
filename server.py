@@ -1671,6 +1671,37 @@ def post_lokal_online(self,path,d):
     unified_index.invalidate(soft=True)
     return self.send({'allowed':len(allowed)})
 
+# 0.6.316 (Björn 8.12.2026 20:12/20:13: bei erkannten eingebundenen Filmen Name, Struktur und NFO prüfen und anpassen – „nach
+# Vorschau und Klick“): GET rechnet nur die Vorschau, POST führt allein die angekreuzten Kennungen aus (der Server rechnet sie
+# selbst neu, Pfade kommen nie aus dem Browser), lokal-tidy-undo nimmt die letzte Anpassung zurück. Protokoll ohne Dateinamen.
+TIDY_SHOWN=300
+@ROUTES.get('/api/lokal-tidy')
+def get_lokal_tidy(self,path):
+    import lokal_tidy
+    plan=lokal_tidy.plan(ROOT)
+    diagnostics.event('lokal_tidy_preview',checked=plan['checked'],proposals=len(plan['items']),ok=plan['ok'],skipped=sum(plan['skipped'].values()))
+    return self.send({'items':[lokal_tidy.public(p) for p in plan['items'][:TIDY_SHOWN]],'total':len(plan['items']),'skipped':plan['skipped'],
+                      'ok':plan['ok'],'checked':plan['checked'],'last':lokal_tidy.last(ROOT),'running':lokal.state(ROOT).get('running',False)})
+
+@ROUTES.post('/api/lokal-tidy')
+def post_lokal_tidy(self,path,d):
+    import lokal_tidy
+    try:result=lokal_tidy.apply(ROOT,d.get('ids') if isinstance(d.get('ids'),list) else [],catalog_db=db)
+    except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.event('lokal_tidy_applied',done=result['done'],renamed=result['renamed'],folders=result['folders'],nfo=result['nfo'],
+                      failed=len(result['failed']),skipped=result['skipped'])
+    unified_index.invalidate(soft=True)
+    return self.send({**result,'failed':[{'title':f.get('title',''),'reason':f['reason']} for f in result['failed']],'last':lokal_tidy.last(ROOT)})
+
+@ROUTES.post('/api/lokal-tidy-undo')
+def post_lokal_tidy_undo(self,path,d):
+    import lokal_tidy
+    try:result=lokal_tidy.undo(ROOT,catalog_db=db)
+    except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.event('lokal_tidy_undone',undone=result['undone'],failed=len(result['failed']))
+    unified_index.invalidate(soft=True)
+    return self.send({'undone':result['undone'],'failed':[{'reason':f['reason']} for f in result['failed']],'last':lokal_tidy.last(ROOT)})
+
 # 0.6.271 (Björn 2.12.2026 00:02, Billy Kuckuck ohne Genre): „Genre jetzt nachschlagen“ auf der Titelseite (Werk oder ganze
 # Reihe) und in den Einstellungen (Titel); Titelseiten ohne Genre merken die Reihe für die Warteschlange vor
 @ROUTES.post('/api/genre-now')

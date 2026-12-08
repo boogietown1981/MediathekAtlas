@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.315
+# MediathekAtlas · 0.6.316
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.316: Namen, Ordner und NFO erkannter Filme – nach Vorschau und Klick
+Unter Plattformen → „Lokale Medien“ → „Namen, Ordner und NFO erkannter Filme prüfen“ zeigt die App für Filme mit sicherer Kennung, was sie anpassen würde: Dateiname „Titel (Jahr)“ (Fassung, Auflösung, Codec und Ton bleiben im Namen), Begleitdateien wie Untertitel und Cover, den Namen eines eigenen Filmordners und eine fehlende oder falsche NFO (die alte bleibt als Sicherung daneben). Die Vorschau ändert nichts und nichts ist vorangekreuzt; angepasst wird nur, was angekreuzt und bestätigt ist. „Letzte Anpassung zurücknehmen“ stellt Namen und NFO wieder her. Teile (CD1/CD2), mehrere Fassungen mit gleichem Zielnamen, Folgen und Filme ohne sichere Kennung bleiben unberührt; nichts wird gelöscht oder verschoben. Verlauf und Merkliste ziehen mit.
 
 ## Neu in 0.6.315: Teile lokaler Folgen, Netzfreigaben ohne lange Pause
 Liegt neben einer lokalen Folge ein zweiter Teil ohne eigene NFO („CD2“, „Part B“), gehört er jetzt zur selben Folge statt als Film zu erscheinen; eine weitere „DVD 2“ wird derselben Serie zugeordnet. Kürzel wie „[a4e]“ am Anfang eines Namens stehen nicht mehr im Titel. Ist der Schlüsselbund des Macs gesperrt, wartet die App mit der Anmeldung an der Netzfreigabe, statt stundenlang zu pausieren; eine Anmelde-Pause dauert höchstens eine Stunde. Nach dem Wiedereinbinden gelten die Ordner sofort als erreichbar.
