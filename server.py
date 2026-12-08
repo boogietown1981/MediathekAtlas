@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import download_retry,metadata,provider_stats,imdb_archive,artwork,negative_cache,http_timing,portal_title,job_queue,netcheck,task_control,ui_prefs,unified_index,portal_snapshot,download_quality,categories
 import core, downloads, runtime_tools, catalog, catalog_service, diagnostics, series_download, access, meshjournal, meshpeer, streaming, local_library, subscriptions, netzkino, video_backfill, portal_sources, portal_control, portal_metadata_policy, netzkino_details, yt_dlp_probe, netzkino_enrichment, netzkino_downloads, ytdl_bridge, pluto, pluto_downloads, pluto_enrichment, justwatch, justwatch_downloads, justwatch_enrichment, rakuten, rakuten_downloads, rakuten_enrichment, youtube, youtube_downloads, youtube_enrichment, live_tv, db_backup, archive_downloads, joyn, joyn_enrichment, toggo, toggo_enrichment,crunchyroll,crunchyroll_enrichment,samsung_tvplus, plex, plex_downloads, plex_enrichment, servustv, servustv_enrichment, servustv_downloads, redbulltv, redbulltv_enrichment, redbulltv_downloads, dmax, dmax_enrichment, filmfriend, filmfriend_enrichment, dailyme, dailyme_enrichment, sender_live, rtlplus, rtlplus_enrichment, youtube_abos, youtube_discover, epg
-import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_purge,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
+import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_purge,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,archive_probe_queue,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
 from version import VERSION
 from contextlib import contextmanager
 import storage_locations
@@ -97,6 +97,7 @@ with db() as c:
     series_autoload.initialize(c)
     portal_sources.initialize(c)
     portal_control.initialize(c)
+    archive_probe_queue.initialize(c)   # L4: Spurprüfung im Hintergrund (Standard aus)
     kids_rules.ensure(c);kids_rules.apply_limit(c)   # 0.6.99: Altersgrenze und Eltern-Freigaben der Kinderecke
     if not catalog.get_state(c,'legacy_imported',False):
         catalog.ingest(c,[json.loads(r[0]) for r in c.execute('SELECT payload FROM records').fetchall()])
@@ -2642,6 +2643,20 @@ def post_netzkino_download_add(self,path,d):
     diagnostics.event('netzkino_download_enqueued',created=result['created'],licensed_file=bool(d.get('file_url')))
     return self.send(result)
 
+@ROUTES.get('/api/archive-probe-auto')
+def get_archive_probe_auto(self,path):
+    # L4 (Bestandsaufnahme Archive Media): Spurprüfung im Hintergrund – Stand und Tagesbudget
+    with db() as c:return self.send(archive_probe_queue.status(c))
+
+@ROUTES.post('/api/archive-probe-auto')
+def post_archive_probe_auto(self,path,d):
+    # Einschalten ist die Bestätigung, die „Spuren prüfen“ sonst je Datei verlangt (nur Teilabruf, kein Download)
+    enabled=d.get('enabled')
+    if enabled is not None and not isinstance(enabled,bool):raise ValueError('enabled muss wahr oder falsch sein')
+    with db() as c:state=archive_probe_queue.configure(c,enabled=enabled,daily_mb=d.get('daily_mb'))
+    diagnostics.event('archive_probe_auto',enabled=state['enabled'],daily_mb=state['daily_mb'])
+    return self.send(state)
+
 @ROUTES.get('/api/archive-assign')
 def get_archive_assign(self,path):
     # L1/L2 (Bestandsaufnahme Archive Media): was die App aus einem Upload gemacht hat und was von Hand gilt
@@ -3391,7 +3406,8 @@ if __name__=='__main__':
         PLANNER[0]=platform_registry.start_background(platform_context(),STOP,
             extra_catalog=[planner.CatalogJob('samsung',samsung_tvplus),planner.CatalogJob('youtube_abos',youtube_abos),planner.CatalogJob('epg',epg),planner.CatalogJob('lokal',lokal)],
             extra_enrichment=[planner.EnrichJob('archive',archive_recognition.background_pending(db),archive_recognition.enrich),
-                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich,gap=2.0)])   # 0.6.151
+                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich,gap=2.0),   # 0.6.151
+                              planner.EnrichJob('archive_probe',*archive_probe_queue.background(db,archive_recognition.sorted_out_ids),gap=10.0)])   # L4
     if not os.environ.get('MEDIATHEKATLAS_DISABLE_BACKGROUND'):
         portal_control.Scheduler(db,STOP).start()
         # 0.6.35: Die Erkennung (viele Schreibzugriffe) startet erst, wenn der einmalige Index steht.

@@ -47,8 +47,11 @@ CREATE TABLE IF NOT EXISTS portal_scopes(
 CREATE INDEX IF NOT EXISTS ix_portal_scopes_due
  ON portal_scopes(source,state,enabled,priority,next_try,id);
 """
-KINDS={'item','collection','uploader'}
-PRIORITY={'item':0,'uploader':10,'collection':20}
+KINDS={'item','collection','uploader','anime'}
+PRIORITY={'item':0,'uploader':10,'anime':15,'collection':20}
+# L3 (Bestandsaufnahme Archive Media, aus ArchiveMedia engine ANIME_DISCOVERY_QUERY): Anime über Themenangaben statt
+# nur über die Sammlung „anime“ (die bleibt eine normale Collection). Wird wie jede Quelle pausiert angelegt.
+ANIME_QUERIES={'discovery':'mediatype:movies AND (subject:anime OR subject:animation OR subject:"Japanese Animation" OR title:anime)'}
 DEFAULT_MAX_ACTIVE=3
 MAX_ACTIVE=5
 MAX_WORKERS=5
@@ -116,6 +119,9 @@ def set_controls(c,source=None,enabled=None,workers=None,locale=None,max_active=
 def normalize_scope(kind,value):
     if kind not in KINDS:raise ValueError('Ungültiger ArchiveMedia-Scanmodus')
     value=str(value or '').strip()
+    if kind=='anime':
+        if (value or 'discovery') not in ANIME_QUERIES:raise ValueError('Anime-Suche: nur „discovery“ zulässig')
+        return value or 'discovery'
     if kind=='item':
         # The UI may accept either an Archive.org item URL or an identifier.
         if value.startswith('https://'):
@@ -206,6 +212,7 @@ def archive_scope_query(scope):
     kind=scope['kind']
     if kind=='collection':return 'mediatype:movies AND collection:"'+scope['scope']+'"'
     if kind=='uploader':return 'mediatype:movies AND _uploader_useritem:"'+scope['scope']+'"'
+    if kind=='anime':return ANIME_QUERIES[scope['scope']]
     raise ValueError('Keine allgemeine unbeschränkte Suchanfrage erlaubt')
 
 

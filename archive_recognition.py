@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS archive_triage(
 # bei jeder Neuberechnung vor der Automatik und werden nie automatisch geändert. archive_triage ist das Ergebnis der
 # letzten Neuberechnung: Uploads, die kein Film und keine Serie sind (Trailer, Clips, Podcasts, Predigten), werden nicht
 # als Werk bei IMDb/TVDB/TMDB nachgeschlagen – sonst wird ein Trailer „Titel (1984) Trailer“ als der Film erkannt.
-PARSE_VERSION = 'p3'
+PARSE_VERSION = 'p4'
 CATEGORIES = ('main', 'clip', 'podcast', 'religious')
 CATEGORY_LABELS = {'main': 'Film oder Serie', 'clip': 'Trailer, Clip oder Kurzvideo', 'podcast': 'Podcast oder Videocast',
                    'religious': 'Predigt, Gottesdienst oder Rezitation'}
@@ -149,6 +149,15 @@ TAG_GROUP = re.compile(r'(?i)\s*[\[(](?:\s*' + _ANY + r'\b[\s,&/+.-]*(?:and|und|
 TAG_TAIL = re.compile(r'(?i)(?:\s+[-–]\s+(?:' + _ANY + r')\b(?:[\s,&/+.-]+' + _ANY + r'\b)*|'
                       r'[\s.]+(?:' + STRONG_TAGS + r')\b(?:[\s,&/+.-]+' + _ANY + r'\b)*)[\s.]*$')
 BARE_YEAR = re.compile(r'[\s.]+((?:18|19|20)\d{2})[\s.]*$')
+# Runde 3 (Probe 9.12.): „Driller Killer-Uncut“, „Last Man on Earth-hd“ (Anhang ohne Leerzeichen), „Adı Vasfiye, Turkish
+# Movie“, „The Ten Commandments / Blu-ray / x264 / MKV / 720p“, „Home Movie: 003321“ (171 Privataufnahmen ohne Titel)
+JOINED_TAG = re.compile(r'(?i)(?<=[A-Za-z0-9])[-_](?:uncut|hd|sd|uncensored|remastered|colou?rized|restored|dvd|vhs)$')
+LANG_MOVIE = re.compile(r'(?i),?\s+(?:turkish|hindi|telugu|tamil|malayalam|bengali|punjabi|kannada|marathi|urdu|arabic|egyptian|'
+                        r'korean|chinese|iranian|persian|russian|nigerian|nollywood|bollywood|filipino|tagalog|thai|indonesian|'
+                        r'greek|polish|yugoslav|soviet)\s+(?:full\s+)?(?:feature\s+)?(?:movie|film)s?$')
+SLASH_TECH = re.compile(r'(?i)^(?:blu-?ray|dvd|dvdrip|bdrip|webrip|web-dl|vhs|x26[45]|h\.?26[45]|hevc|xvid|divx|avi|mkv|mp4|'
+                        r'\d{3,4}[pi]|4k|uhd|hd|sd|ac3|dts|aac|commentary|subs?|subtitles|dual audio|multi)$')
+HOME_MOVIE = re.compile(r'(?i)^\s*home[ -]?movies?\s*[:#-]?\s*\d{2,}\s*$')
 LEAD_GROUP = re.compile(r'^\s*\[[A-Za-z0-9 ._-]{1,20}\]\s*')
 WHOLE_SERIES = re.compile(r'(?i)\s*[\[(]?\s*\b(?:the\s+)?(?:complete|full|entire|whole)\s+(?:tv\s+)?series\b(?:\s+\d{1,2})?[\])]?|'
                           r'\s*[\[(]?\s*\ball\s+episodes\b(?:\s+collection)?[\])]?|\s*[\[(]?\s*\bkomplette\s+serie\b[\])]?')
@@ -282,6 +291,15 @@ def parse(raw_title, year=None):
             title, tagged = title[:group.start()].strip(' -._:,'), True
             continue
         break
+    if ' / ' in title:
+        parts = [x.strip() for x in title.split(' / ')]
+        cut = next((n for n, x in enumerate(parts) if n and SLASH_TECH.match(x)), None)
+        if cut and identity_rules.meaning_title(' / '.join(parts[:cut])):
+            title = ' / '.join(parts[:cut])
+    for pattern in (JOINED_TAG, LANG_MOVIE):
+        found = pattern.search(title)
+        if found and identity_rules.meaning_title(title[:found.start()].strip(' -._:,')):
+            title = title[:found.start()].strip(' -._:,')
     if title.count('(') > title.count(')'):
         cut = title.rfind('(')
         if identity_rules.meaning_title(title[:cut].strip(' -._:,')):
@@ -367,6 +385,8 @@ def triage(raw_title):
     title = ' '.join(str(raw_title or '').split())[:250]
     cleaned = WITH_TRAILERS.sub(' ', title)
     category, reason = video_triage.classify(cleaned)
+    if category == 'main' and HOME_MOVIE.match(cleaned):
+        return 'clip', 'Private Aufnahme ohne Titel (Home Movie mit Nummer)'
     if category == 'main' and (TRIAGE_EXTRA.search(cleaned) and not video_triage.FEATURE.search(cleaned)
                                or TRAILER_END.search(cleaned)):
         category, reason = 'clip', 'Trailer, TV-Spot oder Teaser im Titel'
@@ -730,6 +750,15 @@ def pending(root, limit=10, now=None):
 
 def metrics(root):
     return engine.metrics(SPEC, root)
+
+
+def sorted_out_ids(root):
+    """Uploads that are no film or series (Trailer, Clips, Podcasts; archive_triage) – the track probe skips them."""
+    db = connect(root)
+    try:
+        return {r[0] for r in db.execute('SELECT item_id FROM archive_triage')}
+    finally:
+        db.close()
 
 
 def background_pending(main_db):

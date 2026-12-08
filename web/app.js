@@ -1239,7 +1239,7 @@ function portalScopeState(state){
   return ({queued:'wartet',running:'läuft',paused:'pausiert',complete:'fertig',retry:'neuer Versuch geplant',error:'angehalten nach Fehler',stalled:'angehalten, kein Fortschritt'})[state]||state;
 }
 function portalScopeTitle(kind){
-  return ({item:'Einzelne Archive.org-URL',collection:'Sammlung',uploader:'Öffentlicher Uploader'})[kind]||kind;
+  return ({item:'Einzelne Archive.org-URL',collection:'Sammlung',uploader:'Öffentlicher Uploader',anime:'Anime-Themensuche'})[kind]||kind;
 }
 function displayPortalControls(data){
   const control=data.platform_control||{max_active_platforms:3,active_platforms:0,platforms:[]};
@@ -1276,6 +1276,7 @@ function displayPortalControls(data){
     $('archive-scanner-enabled').checked=archive.enabled;
     $('archive-scanner-workers').value=String(Math.min(2,archive.workers));
     $('archive-scanner-locale').value=archive.locale;
+    archiveProbeAuto().catch(()=>{});
   }
   const host=$('archive-scope-results');host.replaceChildren();
   if(!data.archive_scopes?.length)host.append(el('p','Noch keine einzelnen URLs, Sammlungen oder Uploader für diesen begrenzten Scanner hinterlegt.','muted'));
@@ -1377,18 +1378,35 @@ $('platform-archive-settings').onsubmit=e=>{
     notice('Internet-Archive-Scansteuerung gespeichert.');
   });
 };
+// L4 (Bestandsaufnahme Archive Media): Spurprüfung im Hintergrund mit Tagesbudget, Standard aus
+function archiveProbeAutoShow(st){
+  $('archive-probe-auto-enabled').checked=!!st.enabled;$('archive-probe-auto-mb').value=String(st.daily_mb);
+  $('archive-probe-auto-status').textContent=(st.enabled?'Eingeschaltet':'Ausgeschaltet')+' · heute '+String(st.used_mb).replace('.',',')+' von '+st.daily_mb+' MB'+
+    (st.enabled&&!st.budget_left?' (Budget für heute verbraucht)':'')+' · '+countLabel(st.checked)+' geprüft'+(st.skipped?' · '+countLabel(st.skipped)+' ohne prüfbare Datei':'')+(st.failed?' · '+countLabel(st.failed)+' nicht erreichbar (neuer Versuch nach 7 Tagen)':'');
+}
+async function archiveProbeAuto(){archiveProbeAutoShow(await api('archive-probe-auto'));}
+$('archive-probe-auto').onsubmit=e=>{
+  e.preventDefault();
+  busy($('archive-probe-auto').querySelector('button'),async()=>{
+    archiveProbeAutoShow(await api('archive-probe-auto',{enabled:$('archive-probe-auto-enabled').checked,daily_mb:Number($('archive-probe-auto-mb').value)}));
+    notice('Spurprüfung gespeichert.');
+  });
+};
 $('archive-scope-kind').onchange=()=>{
   const kind=$('archive-scope-kind').value;
   $('archive-scope-value').placeholder=kind==='item'?'https://archive.org/details/...':
-     kind==='collection'?'Collection-ID':'@OeffentlicherName';
-  $('archive-scope-priority').value=kind==='item'?'0':kind==='uploader'?'10':'20';
+     kind==='collection'?'Collection-ID, z. B. anime':kind==='anime'?'feste Themensuche, kein Eintrag nötig':'@OeffentlicherName';
+  // L3: die Anime-Themensuche ist eine feste Abfrage (aus Archive Media); die Sammlung „anime“ geht über Collection-ID
+  $('archive-scope-value').required=kind!=='anime';$('archive-scope-value').disabled=kind==='anime';
+  if(kind==='anime')$('archive-scope-value').value='';
+  $('archive-scope-priority').value=kind==='item'?'0':kind==='uploader'?'10':kind==='anime'?'15':'20';
 };
 $('archive-scope-add').onsubmit=e=>{
   e.preventDefault();
   const button=$('archive-scope-add').querySelector('button');
   busy(button,async()=>{
     await api('portal-scope-add',{kind:$('archive-scope-kind').value,
-      value:$('archive-scope-value').value.trim(),
+      value:$('archive-scope-kind').value==='anime'?'discovery':$('archive-scope-value').value.trim(),
       priority:Number($('archive-scope-priority').value),
       page_budget:Number($('archive-scope-budget').value)});
     $('archive-scope-value').value='';

@@ -204,6 +204,55 @@ class Round2(unittest.TestCase):
         self.assertIn(('movie', 'Harry Potter (Part 2)', None, 1), works)
 
 
+class Round3(unittest.TestCase):
+    """Nachtlauf Runde 3: Anhänge ohne Leerzeichen, „<Sprache> Movie“, Technik nach „ / “, Home Movies ohne Titel."""
+
+    def test_cleanup(self):
+        for raw, title in (('Driller Killer-Uncut', 'Driller Killer'), ('Last Man on Earth-hd', 'Last Man on Earth'),
+                           ('Adı Vasfiye, Turkish Movie', 'Adı Vasfiye'),
+                           ('The Ten Commandments / Blu-ray / x264 / MKV / 720p / Commentary', 'The Ten Commandments')):
+            self.assertEqual(ar.parse(raw)['title'], title, raw)
+        for title in ('Spider-Man', 'X-Men', 'Face/Off', 'AC/DC / Live', 'Hindi Movie', 'Zeitgeist - The Movie'):
+            self.assertEqual(ar.parse(title)['title'], title, title)
+
+    def test_home_movies_without_title(self):
+        self.assertEqual(ar.triage('Home Movie: 003321')[0], 'clip')
+        for title in ('Home Movie (2008)', 'Home Movies Cartoon Series', 'Home Movies 3-5 "Fours Company'):
+            self.assertEqual(ar.triage(title)[0], 'main', title)
+
+
+class AnimeScope(unittest.TestCase):
+    """L3: Anime-Themensuche aus Archive Media als Scanquelle – pausiert angelegt, feste Abfrage, keine freie Suche."""
+
+    def test_anime_scope(self):
+        import catalog
+        import portal_control as control
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        c = sqlite3.connect(str(Path(tmp.name) / 'x.sqlite'))
+        self.addCleanup(c.close)
+        c.row_factory = sqlite3.Row
+        catalog.initialize(c)
+        portal_sources.initialize(c)
+        control.initialize(c)
+        with c:
+            ident = control.add_scope(c, 'anime', '')
+        row = next(r for r in control.list_scopes(c) if r['id'] == ident)
+        self.assertEqual((row['kind'], row['scope'], row['state'], row['priority']), ('anime', 'discovery', 'paused', 15))
+        self.assertIn('subject:anime', control.archive_scope_query(row))
+        self.assertTrue(control.archive_scope_query(row).startswith('mediatype:movies AND ('))
+        with self.assertRaises(ValueError):
+            control.normalize_scope('anime', 'mediatype:texts')
+        # the collection „anime“ stays an ordinary collection (no second scan of the same uploads)
+        self.assertEqual(control.normalize_scope('collection', 'anime'), 'anime')
+
+    def test_ui_offers_anime_search(self):
+        html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        app = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn('<option value="anime">Anime-Themensuche', html)
+        self.assertIn("anime:'Anime-Themensuche'", app)
+
+
 class Wiring(unittest.TestCase):
     def test_routes_and_ui(self):
         s = (ROOT / 'server.py').read_text(encoding='utf-8')
