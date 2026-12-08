@@ -6220,6 +6220,53 @@ def film_episode_formats_undo(c,work_ids=None):
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
     return fixed
 
+FILM_SERIES_SOURCE='Filmreihe (einhellig, nachgetragen)'
+FILM_SERIES_MIN=2
+def _film_series_key(title):
+    """„Die Toten am Meer – Tod an der Klippe“ → Schlüssel der Reihe (Teil vor dem ersten Trenner); '' ohne Trenner."""
+    pieces=_FILM_EPISODE_SPLIT.split(cleaned(str(title or '')),1)
+    if len(pieces)<2 or not pieces[1].strip():return ''
+    k=key(pieces[0])
+    return k if len(k)>=5 else ''
+def film_series_genres(c,work_ids=None):
+    """0.6.318 (Björn 8.12.: „Die Toten am Meer – Tod an der Klippe“ – erkannt über TMDB, dort ohne Genre): ein erkannter
+    Film „<Reihe> – <Titel>“ ohne Genre übernimmt die Erzählgenres, die ALLE anderen erkannten Filme derselben Filmreihe
+    tragen (mindestens FILM_SERIES_MIN Filme mit eigenem Genre aus einer Kennung; nachgetragene Reihen-Genres zählen nicht).
+    Kein Raten aus der Beschreibung, keine Sach-Genres, nichts bei Uneinigkeit. Returns (Filme mit neuem Genre, Beispiele)."""
+    only='';args=[]
+    if work_ids is not None:
+        args=[str(x) for x in list(work_ids)[:900]]
+        if not args:return 0,[]
+        only='AND w.id IN (%s)'%','.join('?'*len(args))
+    todo={}
+    for wid,title,meta in c.execute("""SELECT w.id,w.title,w.meta FROM works w WHERE w.kind='movie' AND w.state!='manual' AND json_valid(w.meta)
+            AND COALESCE(json_extract(w.meta,'$.reference_id'),'')!='' %s
+            AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)"""%only,args).fetchall():
+        k=_film_series_key(title)
+        if k:todo.setdefault(k,[]).append((wid,title,meta))
+    if not todo:return 0,[]
+    seen={}
+    for title,genres in c.execute("""SELECT w.title,group_concat(g.genre,'\x1f') FROM works w JOIN work_genres g ON g.work_id=w.id
+            WHERE w.kind='movie' AND json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.reference_id'),'')!=''
+            AND COALESCE(json_extract(w.meta,'$.genre_source'),'') NOT IN (?,?,?) GROUP BY w.id""",(FILM_SERIES_SOURCE,BACKFILL_SOURCE,FEW_SOURCE)):
+        k=_film_series_key(title) or key(cleaned(str(title or '')))
+        if k in todo:seen.setdefault(k,[]).append(set(str(genres or '').split('\x1f')))
+    changed=0;samples=[]
+    for k,works in todo.items():
+        sets=seen.get(k) or []
+        if len(sets)<FILM_SERIES_MIN:continue
+        found=sorted(set.intersection(*sets)&QUOTA_FICTION)[:3]
+        if not found:continue
+        for wid,title,meta in works:
+            m=json.loads(meta or '{}')
+            m.update(genres=found,genre_source=FILM_SERIES_SOURCE)
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            changed+=1
+            if len(samples)<10:samples.append({'title':str(title or '')[:80],'genres':found,'films':len(sets)})
+    return changed,samples
+
 TMDB_IMDB_SOURCE='IMDb Offline (über IMDb-Nummer des TMDB-Films)'
 def backfill_genres(c,imdb_genres=None,after='',limit=500,cache=None,stats=None,work_ids=None):
     """0.6.127 (Björn 23.11.2026: Werkkatalog „Unbekannt“ 2.008 Filme / 4.052 Reihen; Diagnose Air 0.6.120 N-E – das

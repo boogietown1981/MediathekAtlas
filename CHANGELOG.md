@@ -1,7 +1,9 @@
 ## 0.6.318 – Björn 8.12. 21:46 („99,9 % Erkennungsrate für bekannte Dateien“); auf 0.6.317
 - catalog.assignable_quota: Quote nur für zuordenbare Mediathek-Titel mit aktivem Angebot (Erzählgenre laut categories, oder Film ohne Sachgenre); gesamt, je Medienart, je Sender; nicht gezählt werden Titel nur mit Sachgenre und Serienfolgen ohne Genre (als Zahl ausgewiesen). Film mit „Werk erkannt“ = erkannt, Serienfolge mit „Werk erkannt“ = „Serie erkannt, Folge offen“ (zählt nicht). Arbeitsliste: Serien mit den meisten offenen Folgen, Serien mit offenen Folgennummern, offene Filme (je 30). 8 s bei 686.000 Werken, läuft mit der Senderstatistik im Hintergrund, Ergebnis in recognition_last.
 - lokal_enrichment.quota: lokale Filme/Serien/Folgen – zuordenbar = nicht „Nicht zugeordnet“, erkannt = genau eine sichere Kennung, Bericht passt zur heutigen Zeile; nur Zahlen.
-- server: /api/recognition trägt quota (damit auch die Diagnose), catalog_status trägt quota (Kurzform). web/app.js: renderQuota in Verwaltung → Zuordnung, Status-Chip.
+- server: /api/recognition trägt quota (damit auch die Diagnose), die Statusroute trägt quota (Kurzform). web/app.js: renderQuota in Verwaltung → Zuordnung, Status-Chip.
+- Genre (Björn 8.12. 22:16, „Die Toten am Meer – Tod an der Klippe“, TMDB-Kennung, dort ohne Genre): catalog.film_series_genres – erkannter Film „<Reihe> – <Titel>“ ohne Genre übernimmt die Erzählgenres, die alle anderen erkannten Filme derselben Filmreihe tragen (mindestens 2 mit eigenem Genre, nachgetragene zählen nicht, nichts bei Uneinigkeit, keine Sachgenres); im Genre-Nachtrag nach TMDB und beim Knopf „Genre jetzt nachschlagen“. Quelle „Filmreihe (einhellig, nachgetragen)“.
+- tests/browser/kids_corner.cjs wartet nach dem Zurücknehmen auf den neu aufgebauten Katalog (CI einmal rot).
 - Tests: tests/test_v06318.py, tests/browser/quota.cjs.
 
 ## 0.6.317 – BEFUND-06315 und BEFUND-06316 (Mac M4, 8.12.); auf 0.6.316

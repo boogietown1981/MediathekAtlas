@@ -108,5 +108,63 @@ class Wiring(unittest.TestCase):
             self.assertIn(needle, app)
 
 
+class FilmSeriesGenres(unittest.TestCase):
+    """Björn 8.12.: „Die Toten am Meer – Tod an der Klippe“ (TMDB ohne Genre) – Genre der Filmreihe, nur einhellig."""
+    def film(self, c, wid, title, genres, ref='1', source=None, state='identified'):
+        work(c, wid, 'movie', state, genres, title=title)
+        meta = {'provider': 'TMDB', 'reference_id': ref} if ref else {}
+        if source: meta['genre_source'] = source
+        c.execute('UPDATE works SET meta=? WHERE id=?', (json.dumps(meta), wid))
+
+    def genres(self, c, wid):
+        return sorted(r[0] for r in c.execute('SELECT genre FROM work_genres WHERE work_id=?', (wid,)))
+
+    def test_unanimous_series_genre(self):
+        c = cat()
+        self.film(c, 'a', 'Die Toten am Meer', ['Krimi', 'Drama'], '11')
+        self.film(c, 'b', 'Die Toten am Meer – Der Wikinger', ['Krimi', 'Dokumentation'], '12')
+        self.film(c, 'x', 'Die Toten am Meer – Tod an der Klippe', [], '1384484')
+        n, samples = catalog.film_series_genres(c)
+        self.assertEqual((n, self.genres(c, 'x')), (1, ['Krimi']))
+        meta = json.loads(c.execute("SELECT meta FROM works WHERE id='x'").fetchone()[0])
+        self.assertEqual(meta['genre_source'], catalog.FILM_SERIES_SOURCE)
+        self.assertEqual(catalog.film_series_genres(c), (0, []))            # zweiter Lauf: nichts mehr
+
+    def test_stays_open_when_unsure(self):
+        c = cat()
+        self.film(c, 'a', 'Reihe Eins – Teil A', ['Krimi'], '11')            # nur ein Film mit Genre
+        self.film(c, 'x1', 'Reihe Eins – Teil B', [], '12')
+        self.film(c, 'b', 'Reihe Zwei – A', ['Krimi'], '21')                 # uneinig
+        self.film(c, 'd', 'Reihe Zwei – B', ['Komödie'], '22')
+        self.film(c, 'x2', 'Reihe Zwei – C', [], '23')
+        self.film(c, 'e', 'Reihe Drei – A', ['Dokumentation'], '31')         # nur Sachgenre
+        self.film(c, 'f', 'Reihe Drei – B', ['Dokumentation'], '32')
+        self.film(c, 'x3', 'Reihe Drei – C', [], '33')
+        self.film(c, 'g', 'Reihe Vier – A', ['Krimi'], '41')
+        self.film(c, 'h', 'Reihe Vier – B', ['Krimi'], '42')
+        self.film(c, 'x4', 'Reihe Vier – C', [], '')                         # nicht erkannt
+        self.film(c, 'x5', 'Reihe Vier', [], '45')                           # kein Trenner im eigenen Titel
+        self.film(c, 'x6', 'Reihe Vier – D', [], '46', state='manual')       # von Hand: unberührt
+        self.film(c, 'i', 'Reihe Fünf – A', ['Krimi'], '51', source=catalog.FILM_SERIES_SOURCE)   # nachgetragen zählt nicht
+        self.film(c, 'j', 'Reihe Fünf – B', ['Krimi'], '52')
+        self.film(c, 'x7', 'Reihe Fünf – C', [], '53')
+        self.assertEqual(catalog.film_series_genres(c)[0], 0)
+        for wid in ('x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7'):
+            self.assertEqual(self.genres(c, wid), [], wid)
+
+    def test_only_selected_works(self):
+        c = cat()
+        self.film(c, 'a', 'Nord Nord Mord – A', ['Krimi'], '11')
+        self.film(c, 'b', 'Nord Nord Mord: B', ['Krimi', 'Komödie'], '12')
+        self.film(c, 'x', 'Nord Nord Mord - C', [], '13')
+        self.film(c, 'y', 'Nord Nord Mord – D', [], '14')
+        self.assertEqual(catalog.film_series_genres(c, ['y'])[0], 1)
+        self.assertEqual((self.genres(c, 'x'), self.genres(c, 'y')), ([], ['Krimi']))
+
+    def test_wired_into_both_passes(self):
+        src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
+        self.assertEqual(src.count('catalog.film_series_genres('), 2)
+
+
 if __name__ == '__main__':
     unittest.main()

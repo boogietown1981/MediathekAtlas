@@ -2289,6 +2289,11 @@ class Service:
                 if pairs:diagnostics.event('catalog_film_episode_twins',pairs=pairs,works=twins,samples=tw_samples)
             except Exception as e:diagnostics.error('film_episode_twins_failed',e)
             tmdb=self.backfill_tmdb_genres()
+            # 0.6.318: erkannter Film einer Filmreihe ohne Genre – nach TMDB, damit eine eigene Angabe vorgeht
+            try:
+                with self.db() as c:reihe,reihe_samples=catalog.film_series_genres(c)
+                if reihe:diagnostics.event('catalog_film_series_genres',works=reihe,samples=reihe_samples);twins+=reihe
+            except Exception as e:diagnostics.error('film_series_genres_failed',e)
             # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
             wiki=ard=0
             try:wiki=self.backfill_wikidata_genres()
@@ -2597,6 +2602,9 @@ class Service:
         try:
             with self.db() as c:out['episode']=catalog.film_episode_genres(c,targets)[1]
         except Exception as e:errors.append('Folge');diagnostics.error('genre_now_episode_failed',e)
+        try:
+            with self.db() as c:out['episode']+=catalog.film_series_genres(c,targets)[0]
+        except Exception as e:errors.append('Filmreihe');diagnostics.error('genre_now_film_series_failed',e)
         def still():
             with self.db() as c:
                 return [r[0] for r in c.execute('SELECT w.id FROM works w WHERE w.id IN (%s) %s'%(','.join('?'*len(targets)),missing),targets)]
