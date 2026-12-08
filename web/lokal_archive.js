@@ -102,7 +102,7 @@ async function unassigned(){
   body.replaceChildren();
   body.append(el('p','Für Filme mit sicherer Kennung schlägt die App den Namen „Titel (Jahr)“ vor, für Filme im eigenen Unterordner auch den Ordnernamen, und legt eine fehlende NFO an oder berichtigt eine falsche (die alte bleibt als Sicherung daneben). Geändert wird nur, was Sie ankreuzen und bestätigen. Es wird nichts gelöscht oder verschoben.','muted'));
   const status=el('p');status.id='lokal-tidy-status';status.setAttribute('role','status');
-  status.textContent=num(d.checked)+' Filme geprüft: '+num(d.total)+(d.total===1?' Vorschlag':' Vorschläge')+', '+num(d.ok)+' passen schon.';body.append(status);
+  status.textContent=num(d.checked)+' Filme geprüft: '+num(d.total)+(d.total===1?' Vorschlag':' Vorschläge')+', '+num(d.ok)+' passen schon'+(d.cosmetic?' (davon '+num(d.cosmetic)+' nur in der Schreibweise anders, sie bleiben wie sie sind)':'')+'.';body.append(status);
   const reasons=Object.entries(d.skipped||{});
   if(reasons.length)body.append(el('p','Nicht angefasst: '+reasons.map(([k,v])=>num(v)+' × '+k).join(' · '),'muted'));
   if(d.items.length){
@@ -131,7 +131,9 @@ async function unassigned(){
    undo.onclick=()=>busy(undo,async()=>{const r=await api('lokal-tidy-undo',{});notice(num(r.undone)+(r.undone===1?' Film':' Filme')+' wieder wie vorher'+(r.failed.length?' · '+num(r.failed.length)+' mit Hinweis: '+r.failed[0].reason:'')+'.');await refresh();load();window.AtlasUnified?.refresh?.();});
    body.append(undo);}
   const again=el('button','Vorschau neu berechnen');again.type='button';again.id='lokal-tidy-refresh';again.onclick=()=>busy(again,refresh);body.append(again);}
- async function refresh(){body.replaceChildren(el('p','Vorschau wird berechnet …','muted'));try{show(await api('lokal-tidy'));}catch(e){body.replaceChildren(el('p',e.message,'muted'));}}
+ // große Archive auf Netzfreigaben: die Vorschau listet jeden Filmordner einmal – bis zu 4 min warten (BEFUND-06316: 130 s)
+ const apiTidy=async()=>{const r=await request('lokal-tidy',undefined,240000);const d=await r.json();if(!r.ok)throw Error(d.error||'Anfrage fehlgeschlagen');return d;};
+ async function refresh(){body.replaceChildren(el('p','Vorschau wird berechnet – bei großen Archiven auf Netzfreigaben kann das ein paar Minuten dauern …','muted'));try{show(await apiTidy());}catch(e){body.replaceChildren(el('p',e.message,'muted'));}}
  box.addEventListener('toggle',()=>{if(box.open)refresh();});
 })();
 $('lokal-archive-dirs')?.addEventListener('input',e=>{e.target.dataset.dirty='1';});

@@ -52,7 +52,7 @@ const tree = dir => { const out = []; (function walk(d, rel) { for (const n of f
   const problems = [];
   let server, browser;
   try {
-    const film = path.join(share, 'heat.1995.bdrip', 'heat.1995.bdrip.mkv');
+    const film = path.join(share, 'heat.1995', 'heat.1995.mkv');
     video(film); fs.writeFileSync(film.replace(/\.mkv$/, '.de.srt'), '1\n');
     video(path.join(share, 'sonstiges 2001.mkv'));                       // ohne Kennung: kein Vorschlag
     const before = tree(share);
@@ -83,7 +83,7 @@ const tree = dir => { const out = []; (function walk(d, rel) { for (const n of f
       text: document.querySelector('.lokal-tidy-list li').textContent, status: document.getElementById('lokal-tidy-status').textContent,
       undo: !!document.getElementById('lokal-tidy-undo') }));
     if (first.rows !== 1 || first.checked !== 0 || !first.disabled || first.undo) problems.push('Vorschau: ' + JSON.stringify(first));
-    for (const needle of ['Heat (1995)', 'heat.1995.bdrip.mkv', '→ Heat (1995).mkv', '1 Begleitdatei', 'Ordner: heat.1995.bdrip', 'NFO: wird angelegt'])
+    for (const needle of ['Heat (1995)', 'heat.1995.mkv', '→ Heat (1995).mkv', '1 Begleitdatei', 'Ordner: heat.1995', 'NFO: wird angelegt'])
       if (!first.text.includes(needle)) problems.push('Vorschau ohne „' + needle + '“: ' + first.text);
     if (!/2 Filme geprüft: 1 Vorschlag/.test(first.status)) problems.push('Statuszeile: ' + first.status);
     if (JSON.stringify(tree(share)) !== JSON.stringify(before)) problems.push('Vorschau hat Dateien verändert');

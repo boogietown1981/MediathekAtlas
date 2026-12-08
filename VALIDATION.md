@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.317 – Film-Teile mit Folgen-NFO, Hinweise 1–4 zur Namens-Vorschau (8. Dezember 2026)
+- Cloud: test_v06317, test_v06316, test_v06315, lokal_tidy.cjs, volle Suite, Node-Tests.
+- Mac (Kopien, NAS nur lesend, Björns Ja): Neu-Lesen – wechseln genau die Teil-1-Dateien der Sammelserien (erwartet um 15) von Folge zu Film, keine anderen; Teile als eine Kachel. Vorschau am echten Bestand: Zahl der Vorschläge (vorher 2.086), Zahl „nur Schreibweise“, neue Übergangen-Gründe mit Stichprobe (trifft „Dateiname passt nicht sicher zur NFO-Kennung“ zu viele richtige?), Dauer. Anpassen/Rücknahme an Kopien wie bei 0.6.316, dazu „NFO berichtigen“ → Zuordnung bleibt.
+- Nicht ausgeführt: SMB-Schreiben, Windows, Linux-Desktop, NAS im Betrieb.
+
 ## 0.6.316 – Namen, Ordner und NFO erkannter Filme nach Vorschau und Klick (8. Dezember 2026)
 - Cloud: test_v06316 (Vorschau ändert nichts, nur sichere Kennung, Teile/Fassungen/Folgen übergangen, Anpassen + Rücknahme stellen den Dateibaum Byte für Byte wieder her, Verlauf zieht um, Rückrollen bei Fehler), tests/browser/lokal_tidy.cjs (Chromium), volle Suite, Node-Tests.
 - Mac (nur an einer Kopie: eigener Datenordner, Kopie von lokal.sqlite3, Testordner mit Kopien weniger Dateien – nicht am Archiv; Björns Ja): Vorschau am echten Bestand lesen (Zahl der Vorschläge, Stichprobe der Zielnamen, Dauer auf der Netzfreigabe), Anpassen und Rücknahme an den Kopien auf APFS und auf einer SMB-Freigabe (Umlaute NFD/NFC, Groß-/Kleinschreibung).

@@ -85,7 +85,7 @@ class Names(unittest.TestCase):
         self.assertEqual(lokal_tidy.safe_name('Wall·E'), 'Wall·E')
 
     def test_target_keeps_version_facts(self):
-        self.assertEqual(lokal_tidy.target_stem('Heat', 1995, 'heat.1995.German.Extended.1080p.x265.DTS-GRP'), 'Heat (1995) - Extended 1080p x265 DTS')
+        self.assertEqual(lokal_tidy.target_stem('Heat', 1995, 'heat.1995.German.Extended.1080p.x265.DTS-GRP'), 'Heat (1995) - German.Extended.1080p.x265.DTS-GRP')      # 0.6.317: Rest wörtlich
         self.assertEqual(lokal_tidy.target_stem('Heat', 1995, 'heat'), 'Heat (1995)')
 
 
@@ -101,7 +101,7 @@ class Plan(Base):
         self.assertEqual(plan['skipped'], {'keine sichere Kennung': 1})
         (p,) = plan['items']
         self.assertEqual((p['new_file'], p['sidecars'], p['nfo'], p['new_dir']),
-                         ('Ostwind – Aufbruch nach Ora (2017) - 720p.mp4', 2, 'anlegen', ''))
+                         ('Ostwind – Aufbruch nach Ora (2017) - german 720p.mp4', 2, 'anlegen', ''))
         self.assertEqual(set(lokal_tidy.public(p)), {'id', 'title', 'year', 'new_title', 'new_year', 'file', 'new_file', 'dir', 'new_dir',
                                                      'sidecars', 'nfo', 'other_title'})
         self.assertTrue(b.exists())
@@ -150,7 +150,7 @@ class Plan(Base):
         self.assertEqual(lokal_tidy.plan(str(self.root))['skipped'].get('Zielname ist schon vergeben'), 1)
 
     def test_folder_only_for_own_subfolder(self):
-        own = self.film('heat.1995.bdrip/heat.1995.bdrip.mkv')
+        own = self.film('heat.1995/heat.1995.mkv')
         flat1 = self.film('sammlung/alien 1979.mkv'); self.film('sammlung/blade 1998.mkv')
         self.scan()
         self.match(own, report('Heat', 1995, 'tt0113277'))
@@ -171,9 +171,9 @@ class Plan(Base):
         self.scan()
         item = self.match(a, report('The Godfather', 1972, 'tt0068646'))
         (p,) = lokal_tidy.plan(str(self.root))['items']
-        self.assertEqual((p['new_file'], lokal_tidy.public(p)['other_title']), ('der pate (1972).mkv', 'The Godfather'))
+        self.assertEqual((p['new_file'], lokal_tidy.public(p)['other_title']), ('der pate (1972) - german.mkv', 'The Godfather'))
         lokal_tidy.apply(str(self.root), [item])
-        nfo = lokal.read_nfo(str(self.share / 'der pate (1972).nfo'))
+        nfo = lokal.read_nfo(str(self.share / 'der pate (1972) - german.nfo'))
         self.assertEqual((nfo['title'], nfo.get('originaltitle'), nfo['imdb_id']), ('der pate', 'The Godfather', 'tt0068646'))
         self.assertEqual(lokal_tidy.plan(str(self.root))['items'], [])       # kein Hin und Her
 

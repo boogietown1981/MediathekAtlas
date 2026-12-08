@@ -1681,7 +1681,7 @@ def get_lokal_tidy(self,path):
     plan=lokal_tidy.plan(ROOT)
     diagnostics.event('lokal_tidy_preview',checked=plan['checked'],proposals=len(plan['items']),ok=plan['ok'],skipped=sum(plan['skipped'].values()))
     return self.send({'items':[lokal_tidy.public(p) for p in plan['items'][:TIDY_SHOWN]],'total':len(plan['items']),'skipped':plan['skipped'],
-                      'ok':plan['ok'],'checked':plan['checked'],'last':lokal_tidy.last(ROOT),'running':lokal.state(ROOT).get('running',False)})
+                      'ok':plan['ok'],'cosmetic':plan['cosmetic'],'checked':plan['checked'],'last':lokal_tidy.last(ROOT),'running':lokal.state(ROOT).get('running',False)})
 
 @ROUTES.post('/api/lokal-tidy')
 def post_lokal_tidy(self,path,d):

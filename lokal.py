@@ -106,8 +106,9 @@ EXTRA_COLUMNS = (('age', 'INTEGER'), ('age_source', "TEXT NOT NULL DEFAULT ''"),
                  ('nfo_note', "TEXT NOT NULL DEFAULT ''"), ('nfo_people', "TEXT NOT NULL DEFAULT ''"))   # 0.6.212: NFO eines anderen Films
 _MIGRATED = set()
 _MIGRATE_LOCK = threading.Lock()
-DESCRIBE_VERSION = '6315'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
-                                   # 0.6.212 NFO eines anderen Films; 0.6.250 Bewertungen und Filmreihe; 0.6.315 Teil 2 ff. wie Teil 1, Gruppenkürzel)
+DESCRIBE_VERSION = '6317'          # einmal alle NFO neu lesen (0.6.184 Altersfeld, http-Bilder; 0.6.185 Cover-Datei; 0.6.193 Folgen ohne SxxEyy;
+                                   # 0.6.212 NFO eines anderen Films; 0.6.250 Bewertungen und Filmreihe; 0.6.315 Teil 2 ff. wie Teil 1, Gruppenkürzel;
+                                   # 0.6.317 Teil 1 mit Folgen-NFO ohne Staffel/Folge neben Film-Teilen = Film)
 MULTI_FILE_COLLECTION = 'mehrfach'    # 0.6.199: Auswahl „Mehrere Dateien“ (nur Lokales Archiv)
 NFO_COLLECTION = 'nfo'               # 0.6.212: Auswahl „NFO prüfen“ (nur Lokales Archiv)
 AGAIN_SECONDS = 600                # nicht fertig eingelesen (Zeitgrenze): Fortsetzung nach 10 min statt nach dem Rhythmus
@@ -324,7 +325,7 @@ def _words(text):
 # 0.6.315 (Björn 8.12., Foto „[a4e]Chinese Ghost Story“): ein Gruppen- bzw. Veröffentlichungskürzel in eckigen Klammern am
 # Anfang („[a4e]Titel“, „[SubGroup] Titel - 01“) ist kein Teil des Titels. Nur kurze Kürzel ohne Leerzeichen; „[Rec]“ als
 # ganzer Name bleibt (danach muss noch Text folgen).
-GROUP_TAG = re.compile(r'^\s*\[[A-Za-z0-9][A-Za-z0-9._&+-]{0,19}\]\s*(?=\S)')
+GROUP_TAG = re.compile(r'^\s*\[[A-Za-z0-9][A-Za-z0-9._&+-]{0,19}\][\s_]*(?=[^\s_])')     # 0.6.317: „[A-Flux]_Titel“ ohne führenden Unterstrich
 
 
 def strip_group_tag(text):
@@ -369,6 +370,30 @@ def first_part_sibling(path):
         if key and key[0] == own[0] and key[1] < own[1] and (best is None or key[1] < best[0]):
             best = (key[1], q)
     return best[1] if best else None
+
+
+def movie_part_sibling(path):
+    """0.6.317 (BEFUND-06315: Steamboy CD1, Porco Rosso CD1, Hogfather CD1 … lagen als Folgen von Sammelserien, weil ihre NFO
+    <episodedetails> ohne Staffel und Folge ist; CD2 daneben trägt eine <movie>-NFO): die gelesene <movie>-NFO eines anderen Teils
+    derselben Aufnahme im selben Ordner, oder None. Nur für Dateien mit Teilangabe."""
+    p = Path(path)
+    own = _part_key(p.stem)
+    if not own:
+        return None
+    try:
+        names = sorted(os.listdir(p.parent))
+    except OSError:
+        return None
+    for name in names:
+        q = p.parent / name
+        if name == p.name or q.suffix.lower() not in VIDEO or name.startswith('._'):
+            continue
+        key = _part_key(q.stem)
+        if key and key[0] == own[0] and key[1] != own[1] and (q.with_suffix('.nfo').name in names):
+            other = read_nfo(q.with_suffix('.nfo'))
+            if other.get('tag') == 'movie':
+                return other
+    return None
 
 
 def loose_episode(path, season=None):
@@ -703,6 +728,12 @@ def describe(path, single_in_folder=True, siblings=True):
                     # eine weitere Scheibe derselben Serie kann eine andere Folge sein: Serie und Staffel von Teil 1, Folge offen
                     out.update(episode=None, title='%s %d' % ('DVD' if own[2] == 'dvd' else 'Disc', own[1]), summary='')
                 return out
+    if siblings and guess['kind'] == 'movie' and nfo.get('tag') == 'episodedetails' and 'season' not in nfo and 'episode' not in nfo:
+        twin = movie_part_sibling(path)
+        if twin:
+            # ein Film in mehreren Dateien: Titel, Jahr und Kennungen wie beim anderen Teil (group_parts fasst sie zusammen),
+            # die gemessene Laufzeit bleibt die dieser Datei; die NFO-Datei wird nicht angefasst
+            nfo = {**twin, 'seconds': nfo.get('seconds'), 'runtime': nfo.get('runtime', 0)}
     if guess['kind'] == 'movie' and nfo.get('tag') not in ('movie', 'episodedetails') and _show_nfo(path):
         guess = loose_episode(path)          # 0.6.193: Ordner mit tvshow.nfo enthält Folgen
     # 0.6.182 (Mac-Probe 29.11.: 19 Dateien „Die Schurken von nebenan - S01E01 …“ mit <movie>-NFO und Serien-TMDB-Kennung

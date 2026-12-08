@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.316
+# MediathekAtlas · 0.6.317
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.317: Filme in mehreren Dateien statt Folgen, ruhigere Vorschau für Namen und NFO
+Liegt neben „CD1“ eines Films eine Folgen-NFO ohne Staffel und Folge und tragen die anderen Teile eine Film-NFO, gilt jetzt auch Teil 1 als Film; die Teile erscheinen als eine Kachel. Die Vorschau „Namen, Ordner und NFO erkannter Filme prüfen“ schlägt Namen nicht mehr vor, die sich nur in der Schreibweise unterscheiden („Titel - (Jahr) - 1080p“ bleibt), behält alles, was hinter dem Jahr im alten Namen steht, und lässt Filme unberührt, deren Dateiname oder Laufzeit nicht sicher zur Kennung aus der NFO passt. Nach „NFO berichtigen“ bleibt die Zuordnung erhalten. Die Vorschau rechnet bei großen Archiven deutlich schneller.
 
 ## Neu in 0.6.316: Namen, Ordner und NFO erkannter Filme – nach Vorschau und Klick
 Unter Plattformen → „Lokale Medien“ → „Namen, Ordner und NFO erkannter Filme prüfen“ zeigt die App für Filme mit sicherer Kennung, was sie anpassen würde: Dateiname „Titel (Jahr)“ (Fassung, Auflösung, Codec und Ton bleiben im Namen), Begleitdateien wie Untertitel und Cover, den Namen eines eigenen Filmordners und eine fehlende oder falsche NFO (die alte bleibt als Sicherung daneben). Die Vorschau ändert nichts und nichts ist vorangekreuzt; angepasst wird nur, was angekreuzt und bestätigt ist. „Letzte Anpassung zurücknehmen“ stellt Namen und NFO wieder her. Teile (CD1/CD2), mehrere Fassungen mit gleichem Zielnamen, Folgen und Filme ohne sichere Kennung bleiben unberührt; nichts wird gelöscht oder verschoben. Verlauf und Merkliste ziehen mit.

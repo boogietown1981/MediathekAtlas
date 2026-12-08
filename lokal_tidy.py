@@ -72,10 +72,30 @@ def _tokens(stem):
     return out
 
 
+def _tail(stem, year):
+    """0.6.317 (BEFUND-06316 H3: „… - 1080p - MPEG Video DTS-HD“ verlor „MPEG Video“): alles, was im alten Namen hinter dem Jahr
+    steht, bleibt wörtlich erhalten. Steht kein Jahr im Namen, lässt sich der Rest nicht sicher vom Titel trennen – dann bleiben
+    die erkannten Merkmale (Fassung, Auflösung, Codec, Ton)."""
+    last = None
+    for m in lokal.YEAR.finditer(stem):
+        if int(m.group(1)) in (year - 1, year, year + 1):
+            last = m
+    if last is None or last.start() == 0:
+        return ' '.join(_tokens(stem))
+    return _BAD.sub('', stem[last.end():]).strip(' .-_()[]')
+
+
 def target_stem(title, year, old_stem=''):
     base = '%s (%s)' % (safe_name(title), int(year))
-    extra = ' '.join(_tokens(old_stem))
-    return base + (' - ' + extra if extra else '')
+    extra = _tail(old_stem, int(year))
+    return (base + (' - ' + extra if extra else ''))[:NAME_MAX + 60].rstrip(' .')
+
+
+def _spelling_only(a, b):
+    """0.6.317 (BEFUND-06316 H1: 2.086 Vorschläge, fast nur „Titel - (Jahr) - …“ statt „Titel (Jahr) - …“): dieselben Wörter in
+    derselben Reihenfolge, das Jahr steht schon in Klammern, nur Trennzeichen oder Groß-/Kleinschreibung sind anders – kein Grund,
+    eine Datei oder einen Ordner umzubenennen. Namen ohne „(Jahr)“ („heat.1995.bdrip“) werden weiter vorgeschlagen."""
+    return bool(re.search(r'\((?:19|20)\d\d\)', a)) and lokal._norm_words(a) == lokal._norm_words(b)
 
 
 def _sure(report):
@@ -172,7 +192,7 @@ def _exists_other(target, source):
         return True
 
 
-def _proposal(root, row, report, folders, cache, others):
+def _proposal(root, row, report, folders, cache, others, minutes=None):
     """Vorschlag für eine Zeile: {'id', …, 'moves': [[von, nach], …]} oder {'id', 'skip': Grund}."""
     base = {'id': row['id'], 'title': row.get('title') or '', 'year': row.get('year')}
     sure = _sure(report)
@@ -184,9 +204,22 @@ def _proposal(root, row, report, folders, cache, others):
         return {**base, 'skip': 'keine sichere Kennung'}
     path = row.get('path') or ''
     p = Path(path)
-    file_year = lokal.parse_name(path).get('year')
+    guess = lokal.parse_name(path)
+    file_year = guess.get('year')
     if file_year and abs(int(file_year) - year) > 1:
         return {**base, 'skip': 'Jahr im Dateinamen passt nicht zur Kennung'}
+    if row.get('nfo') and not row.get('nfo_note'):
+        # 0.6.317 (BEFUND-06316 H4: „Peter Pan und Wendy“ mit NFO-Kennung von „Peter & Wendy“ 2015): stammt die Kennung aus der
+        # NFO, darf der Dateiname kein Wort tragen, das weder im gezeigten noch im Titel der Kennung steht – sonst kann die NFO
+        # einen anderen Film meinen; ebenso, wenn die Datei deutlich anders lang ist als der Film der Kennung
+        words = set(lokal._norm_words(guess.get('title'))) - lokal._STOP
+        known = [set(lokal._norm_words(t)) - lokal._STOP for t in (row.get('title'), ref_title)]
+        if words and not any(words <= k for k in known if k):
+            return {**base, 'skip': 'Dateiname passt nicht sicher zur NFO-Kennung'}
+        want = minutes.get(ids.get('imdb') or '', 0) if minutes else 0
+        have = (row.get('duration') or 0) / 60.0
+        if want >= 20 and have >= 20 and not lokal._EDITION.search(p.stem) and abs(have - want) / want > lokal.REFERENCE_RUNTIME_SPREAD:
+            return {**base, 'skip': 'Laufzeit passt nicht zur NFO-Kennung'}
     if lokal._part_key(p.stem) or lokal._PART.search(p.stem):
         return {**base, 'skip': 'Teil eines mehrteiligen Titels'}
     if lokal.parse_name(path).get('kind') == 'episode':
@@ -198,7 +231,12 @@ def _proposal(root, row, report, folders, cache, others):
         return {**base, 'skip': 'Datei nicht erreichbar'}
     stem = target_stem(title, year, p.stem)
     moves, folder = [], str(p.parent)
-    if not _same(p.stem, stem):
+    cosmetic = False
+    if _same(p.stem, stem):
+        pass
+    elif _spelling_only(p.stem, stem):
+        cosmetic, stem = True, p.stem
+    else:
         for n in [p.name] + _sidecars(folder, names, p.stem):
             moves.append([os.path.join(folder, n), os.path.join(folder, stem + n[len(p.stem):])])
     # Filmordner: nur ein eigener Unterordner mit genau diesem einen Video, nie ein eingetragener Archivordner
@@ -206,13 +244,13 @@ def _proposal(root, row, report, folders, cache, others):
     new_dir = folder
     wanted = '%s (%s)' % (safe_name(title), year)
     is_root = any(_same(os.path.normpath(folder), os.path.normpath(f)) for f in folders)
-    if (len(videos) == 1 and not is_root and not others(folder, row['id']) and not _same(p.parent.name, wanted)
+    if (len(videos) == 1 and not is_root and not others(folder, row['id']) and not _spelling_only(p.parent.name, wanted)
             and lokal.allowed(str(p.parent.parent), folders)):
         new_dir = str(p.parent.parent / wanted)
     new_path = os.path.join(new_dir, (stem + p.suffix) if moves else p.name)
     nfo = _nfo_action(row, ids)
     if not moves and new_dir == folder and not nfo:
-        return {**base, 'ok': True}
+        return {**base, 'ok': True, 'cosmetic': cosmetic}
     for src, dst in moves:
         if _exists_other(dst, src):
             return {**base, 'skip': 'Zielname ist schon vergeben'}
@@ -259,25 +297,30 @@ def plan(root, ids=None):
     finally:
         db.close()
 
+    # 0.6.317 (BEFUND-06316: 27 s allein für diese Frage, jede Zeile gegen alle Pfade): einmal je Pfad alle Ordner darüber zählen
+    under = {}
+    for q in paths:
+        d = os.path.dirname(q)
+        while d and d != os.path.dirname(d):
+            under[d] = under.get(d, 0) + 1
+            d = os.path.dirname(d)
+
     def others(folder, item_id):
         """Liegt in der Datenbank noch etwas anderes in oder unter diesem Ordner?"""
-        mine = 0
-        for q in paths:
-            if lokal._inside(q, folder):
-                mine += 1
-                if mine > 1:
-                    return True
-        return False
-    cache, items, skipped, ok = {}, [], {}, 0
+        return under.get(str(folder).rstrip('/\\') or str(folder), 0) > 1
+    tconsts = sorted({str(r.get('imdb_id')) for r in rows if str(r.get('imdb_id') or '').startswith('tt')})
+    minutes = lokal._reference_minutes(tconsts) if tconsts else {}
+    cache, items, skipped, ok, cosmetic = {}, [], {}, 0, 0
     for row in rows:
         try:
-            p = _proposal(root, row, reports.get(row['id']), folders, cache, others)
+            p = _proposal(root, row, reports.get(row['id']), folders, cache, others, minutes)
         except (OSError, ValueError):
             p = {'id': row['id'], 'skip': 'Datei nicht erreichbar'}
         if p.get('skip'):
             skipped[p['skip']] = skipped.get(p['skip'], 0) + 1
         elif p.get('ok'):
             ok += 1
+            cosmetic += 1 if p.get('cosmetic') else 0
         else:
             items.append(p)
     # zwei Dateien mit demselben Ziel (zwei Fassungen ohne unterscheidbare Angabe): keine von beiden
@@ -288,7 +331,7 @@ def plan(root, ids=None):
     if clash:
         skipped['mehrere Dateien mit demselben Zielnamen'] = len(clash)
         items = [p for p in items if id(p) not in clash]
-    return {'items': items, 'skipped': skipped, 'ok': ok, 'checked': len(rows)}
+    return {'items': items, 'skipped': skipped, 'ok': ok, 'cosmetic': cosmetic, 'checked': len(rows)}
 
 
 def public(p):
@@ -403,6 +446,27 @@ def _put_check(root, item_id, check):
         db.close()
 
 
+def _keep_check(root, item_id, check):
+    """0.6.317 (BEFUND-06316 H2: nach „NFO berichtigen“ war der Abgleich weg – die neue NFO ändert Titel/Jahr der Zeile, damit galt
+    der Bericht nicht mehr, bis zum nächsten Abgleich „keine sichere Kennung“): der Bericht gehört weiter zu diesem Film (die NFO
+    wurde gerade aus ihm geschrieben) und wird unter der neuen Identität der Zeile abgelegt."""
+    if not check:
+        return
+    import portal_enrichment as engine
+    db = _connect(root)
+    try:
+        db.row_factory = sqlite3.Row
+        row = db.execute('SELECT * FROM lokal_items WHERE id=?', (item_id,)).fetchone()
+        if row:
+            with db:
+                db.execute('INSERT OR REPLACE INTO lokal_reference_checks(item_id,checked,identity,payload) VALUES(?,?,?,?)',
+                           (item_id, check[0], engine._key(engine.identity(dict(row))), check[2]))
+    except sqlite3.OperationalError:
+        pass
+    finally:
+        db.close()
+
+
 def _digest(path):
     try:
         return hashlib.sha1(Path(path).read_bytes()).hexdigest()
@@ -447,6 +511,7 @@ def apply(root, ids, now=None, catalog_db=None, runner=None):
                 out['nfo'] += 1
             else:
                 _restore(root, p['new_path'], p['folder'])
+            _keep_check(root, new_id, check)
         except (ValueError, OSError, sqlite3.Error) as e:
             # die Umbenennung steht und bleibt rücknehmbar; nur die NFO kam nicht zustande
             out['failed'].append({'id': new_id, 'title': p['title'], 'reason': 'umbenannt, NFO nicht geschrieben: %s' % str(e)[:160]})
