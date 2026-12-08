@@ -1,3 +1,9 @@
+## 0.6.302 – BEFUND-06298 H1; auf 0.6.301
+- fs_episode_apply: Sendernummer „(SxxEyy)“, die der Zählung von fernsehserien.de widerspricht, hält die Folge offen – für jede Datenbankkennung (vorher nur IMDb Offline). Grund „Sendernummer weicht von fernsehserien.de ab“. Mac 0.6.298: Simon/Vegesaurier/Ritter Rost/Zoom haben Sendernummer = fs (nicht betroffen), Siebenstein S16/S17 gegen S31/S32 bleibt offen.
+- H2 (0 Ertrag bei Schloss Einstein, H2O …): keine Änderung – nach dem Abruf ruhen diese Sendungen 90 Tage (fs_episode_checked „ok“).
+- Vorschau werkzeuge/probe_06302_trennung_vorschau.py (nur lesend): wie sähe die Trennung der gemischten Werke aus – Ausführung nur nach Björns Ja.
+- Tests: tests/test_v06298.py SenderNumber.
+
 ## 0.6.301 – BEFUND-06300 H1; auf 0.6.300
 - portal_title.model: Fassungen behalten ``parts`` (geteilte Fassung) – vorher fielen sie weg, die Titelseite zeigte „Diese Fassung“ und spielte nur CD1.
 - web/portal_title.js, web/unified_catalog.js: Dateien zählen die Teile einer geteilten Fassung („3 Dateien in 2 Fassungen“, Abzeichen „⧉ 3 Dateien“).

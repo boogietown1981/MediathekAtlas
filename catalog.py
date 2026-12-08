@@ -6417,7 +6417,7 @@ FS_EPISODE_STRICT_GENRES=frozenset({'Nachrichten','Magazin','Talk','Talkshow','P
                                     'Dokudrama','Reportage','Reportagen'})
 FS_EPISODE_MIN_SECONDS=300
 FS_SENDER_NUMBER=re.compile(r'\(\s*S\s*(\d{1,4})\s*/\s*E\s*(\d{1,4})\s*\)',re.I)
-FS_SENDER_NUMBER_REASON='Sendernummer weicht von fernsehserien.de ab (IMDb-Kennung)'
+FS_SENDER_NUMBER_REASON='Sendernummer weicht von fernsehserien.de ab'
 FS_EPISODE_NUMBER_SHARE=0.3
 FS_EPISODE_NUMBER=re.compile(r'\(\s*\d{1,5}\s*\)|\(\s*\d{1,3}\s*/\s*\d{1,3}\s*\)|\b(?:Folge|Episode|Teil)\s+\d+|\b[Ss]\d{1,2}\s*/?\s*[Ee]\d{1,3}\b|^\s*\d{1,3}\.\s')
 
@@ -6498,7 +6498,8 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
             if reason not in fs.CONFIRM_REASONS:e=None
         if e is not None and _offers_disagree(c,wid,episodes,cand['title'],e):
             e,reason=None,MIXED_OFFERS_REASON
-        if e is not None and m.get('provider')=='IMDb Offline':
+        # 0.6.302 (BEFUND-06298 H1: Siebenstein, TMDB-Werk – fs S32E7, Sender „(S17/E08)“): gilt für jede Datenbankkennung, nicht nur IMDb
+        if e is not None:
             # 0.6.298 (Mac-Probe 06295: Momente der Geschichte – fernsehserien.de S3E3, Sender „(S09/E01)“, Werk unter IMDb-Kennung):
             # widerspricht die Sendernummer der Zählung des Führers, ist offen, welche Zählung IMDb hat – die IMDb-Nummer könnte
             # später mit einer anderen Folge zusammenstoßen; offen lassen

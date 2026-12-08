@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.301
+# MediathekAtlas · 0.6.302
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.302: Eine Zählweise je Sendung
+Nennt der Sender eine andere Staffel/Folge als fernsehserien.de (Siebenstein: Sender „S17/E08“, fernsehserien.de S32E7), bleibt die Folge offen – jetzt für alle Datenbanken, nicht nur IMDb. So mischen sich keine zwei Zählweisen in einer Sendung.
 
 ## Neu in 0.6.301: Geteilte Fassung spielt vollständig
 Auf der Titelseite startet „Diese Fassung (Teil 1 von 2)“ die geteilte Fassung (CD1+CD2) Teil für Teil; vorher spielte nur CD1. Abzeichen und Titelseite zählen alle Dateien (z. B. 3 Dateien in 2 Fassungen).

@@ -134,6 +134,14 @@ class SenderNumber(test_v06279_fs.Flow):
         self.assertEqual(out['confirmed'], 0)
         self.assertEqual(out.get(catalog.FS_SENDER_NUMBER_REASON), 1)
 
+    def test_tvdb_sender_number_differs(self):
+        # 0.6.302 (BEFUND-06298 H1, Siebenstein): auch unter TVDB/TMDB-Kennung bleibt die Folge offen
+        with self.db() as c:
+            c.execute("UPDATE offers SET payload=json_set(payload,'$.title',?) WHERE id='o-iaf1'", ('Der Unfall (S17/E08)',))
+        out = self.svc.fs_episodes_hourly(force=True, opener=self.opener())
+        self.assertEqual(out['confirmed'], 0)
+        self.assertEqual(out.get(catalog.FS_SENDER_NUMBER_REASON), 1)
+
     def test_imdb_sender_number_agrees(self):
         self.imdb('Der Unfall (S27/E05)')
         self.assertEqual(self.svc.fs_episodes_hourly(force=True, opener=self.opener())['confirmed'], 1)

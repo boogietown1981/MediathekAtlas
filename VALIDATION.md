@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.302 – Sendernummer für alle Kennungen (8. Dezember 2026)
+- Cloud: test_v06298 SenderNumber (TVDB-Fall gegen 0.6.301 rot), test_v06279_fs, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06295_fs_auswahl.py mit Checkout 0.6.302 (Ertrag wie 0.6.298 außer Siebenstein; Zahl „Sendernummer weicht ab“); probe_06302_trennung_vorschau.py an Kopie (nur Vorschau für Björn).
+
 ## 0.6.301 – Titelseite geteilte Fassung (8. Dezember 2026)
 - Cloud: test_v06300 (TitlePage gegen 0.6.300 rot), volle Suite, Node-Tests, Klicktests.
 - Mac: Titelseite „Ab in den Knast“ im Browser (Knopf „Diese Fassung (Teil 1 von 2)“, „3 Dateien in 2 Fassungen“, Abzeichen „⧉ 3 Dateien“); Abspielen nur mit Björns Ja.
