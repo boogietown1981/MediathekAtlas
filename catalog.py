@@ -5790,6 +5790,72 @@ def recognition(c):
         d['works']+=r['n'];d[key_]+=r['n']
     return sorted((d for d in out.values() if d['works'] or d['clips']),key=lambda d:-d['works'])
 
+# 0.6.318 (Björn 8.12.2026 21:46: „kommen wir wirklich auch mal an eine 99,9 % Erkennungsrate für bekannte Dateien“): die Quote
+# je Sender oben zählt alles, was nicht Clip ist – auch Nachrichten, Magazine und Reportagen, die in keiner Film-/Seriendatenbank
+# stehen. Die Erkennungsquote hier zählt nur, was sich überhaupt zuordnen lässt. Regeln (QUOTA_RULES steht wörtlich in der
+# Oberfläche und in der Diagnose):
+QUOTA_FICTION=frozenset({'Action','Abenteuer','Animation','Drama','Erotik','Fantasy','Historie','Horror','Komödie','Krieg','Krimi',
+                         'Musical','Mystery','Romantik','Science-Fiction','Thriller','Western'})
+QUOTA_NONFICTION=frozenset({'Dokumentation','Natur & Tiere','Wissen & Technik','Politik & Gesellschaft','Nachrichten & Magazine',
+                            'Kultur','Musik','Sport','Reise','Ratgeber & Lifestyle','Talk','Show & Unterhaltung','Reality-TV'})
+QUOTA_RULES=('Gezählt werden nur Titel mit aktivem Angebot, die sich einer Film- oder Seriendatenbank zuordnen lassen: '
+             'Filme und Serienfolgen mit einem Erzählgenre (z. B. Krimi, Drama, Komödie, Animation) sowie als Film eingestufte '
+             'Titel ohne Sachgenre. Nicht gezählt: Nachrichten, Magazine, Dokumentationen, Reportagen, Talk, Show, Sport, Kultur '
+             '(Titel nur mit Sachgenre), Sendungsbeiträge, Clips, Trailer, Livestreams, Titel mit offener Art und Serienfolgen '
+             'ohne Genre. „Erkannt“ = Titel sicher zugeordnet, bei Serien samt Staffel und Folge; „Serie erkannt, Folge offen“ '
+             'zählt nicht als erkannt.')
+QUOTA_STATES={'matched':'full','manual':'full','identified':'partial','review':'review'}
+def _quota_assignable(kind,fict,nonf):
+    return bool(fict) or (kind=='movie' and not nonf)
+def assignable_quota(c,limit=30):
+    """Erkennungsquote nur für zuordenbare Titel: gesamt, je Medienart und je Sender, dazu die Arbeitsliste der häufigsten
+    offenen Titel. Ein Lauf über den Katalog (Sekunden bei 700.000 Werken) – nur im Hintergrund aufrufen."""
+    import categories
+    fict,nonf=[],[]
+    for (genre,) in c.execute('SELECT DISTINCT genre FROM work_genres').fetchall():
+        cats=set(categories.of_label(genre))
+        if cats&QUOTA_FICTION:fict.append(genre)
+        elif cats&QUOTA_NONFICTION:nonf.append(genre)
+    c.executescript('CREATE TEMP TABLE IF NOT EXISTS q_genre(genre TEXT PRIMARY KEY,f INTEGER);DELETE FROM q_genre;'
+                    'CREATE TEMP TABLE IF NOT EXISTS q_work(work_id TEXT PRIMARY KEY,f INTEGER,n INTEGER);DELETE FROM q_work;')
+    c.executemany('INSERT OR IGNORE INTO q_genre VALUES(?,?)',[(g,1) for g in fict]+[(g,0) for g in nonf])
+    c.execute('INSERT INTO q_work SELECT g.work_id,MAX(q.f),MAX(1-q.f) FROM work_genres g JOIN q_genre q ON q.genre=g.genre GROUP BY g.work_id')
+    empty=lambda:{'assignable':0,'full':0,'partial':0,'review':0,'open':0}
+    def add(d,state,n,kind=''):
+        # ein Film mit „Werk erkannt“ ist erkannt; bei einer Serienfolge fehlt dann noch Staffel/Folge
+        d['assignable']+=n;d['full' if kind=='movie' and state=='identified' else QUOTA_STATES.get(state,'open')]+=n
+    total={'movie':empty(),'series':empty()};excluded={'nonfiction':0,'series_without_genre':0}
+    for kind,state,f,nf,n in c.execute("""SELECT w.kind,w.state,COALESCE(q.f,0),COALESCE(q.n,0),COUNT(*) FROM works w
+            LEFT JOIN q_work q ON q.work_id=w.id WHERE w.kind IN ('movie','series')
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) GROUP BY 1,2,3,4""").fetchall():
+        if _quota_assignable(kind,f,nf):add(total[kind],state,n,kind)
+        elif nf:excluded['nonfiction']+=n
+        else:excluded['series_without_genre']+=n
+    channels={}
+    for channel,kind,state,f,nf,n in c.execute("""SELECT COALESCE(json_extract(o.payload,'$.channel'),''),w.kind,w.state,COALESCE(q.f,0),
+            COALESCE(q.n,0),COUNT(DISTINCT w.id) FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1
+            LEFT JOIN q_work q ON q.work_id=w.id WHERE w.kind IN ('movie','series') GROUP BY 1,2,3,4,5""").fetchall():
+        if not _quota_assignable(kind,f,nf):continue
+        d=channels.setdefault(channel or 'Unbekannt',{'channel':channel or 'Unbekannt',**empty(),'movie':empty(),'series':empty()})
+        add(d,state,n,kind);add(d[kind],state,n,kind)
+    active="EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)"
+    open_series=[{'title':r[0],'works':r[1],'review':r[2] or 0} for r in c.execute("""SELECT w.title,COUNT(*) n,SUM(w.state='review')
+        FROM works w JOIN q_work q ON q.work_id=w.id AND q.f=1 WHERE w.kind='series' AND w.state IN ('pending','retry','review')
+        AND """+active+""" GROUP BY w.show_key ORDER BY n DESC,w.title LIMIT ?""",(limit,)).fetchall()]
+    episode_open=[{'title':r[0],'works':r[1]} for r in c.execute("""SELECT w.title,COUNT(*) n FROM works w
+        JOIN q_work q ON q.work_id=w.id AND q.f=1 WHERE w.kind='series' AND w.state='identified' AND """+active+"""
+        GROUP BY w.show_key ORDER BY n DESC,w.title LIMIT ?""",(limit,)).fetchall()]
+    open_movies=[{'title':r[0],'year':r[1],'state':r[2]} for r in c.execute("""SELECT w.title,w.year,w.state FROM works w
+        LEFT JOIN q_work q ON q.work_id=w.id WHERE w.kind='movie' AND w.state IN ('pending','retry','review')
+        AND (COALESCE(q.f,0)=1 OR COALESCE(q.n,0)=0) AND """+active+""" ORDER BY (w.state='review') DESC,w.title LIMIT ?""",(limit,)).fetchall()]
+    c.executescript('DROP TABLE IF EXISTS q_genre;DROP TABLE IF EXISTS q_work;')
+    all_=empty()
+    for k in total.values():
+        for f in all_:all_[f]+=k[f]
+    return {'rules':QUOTA_RULES,'total':all_,'kinds':total,'excluded':excluded,
+            'channels':sorted(channels.values(),key=lambda d:-d['assignable']),
+            'worklist':{'series_open':open_series,'episode_open':episode_open,'movies_open':open_movies}}
+
 def recognition_totals(rows):
     """Sum of the channel rows per media type (table "Nach Medienart")."""
     total={k:{'works':0,'matched':0,'identified':0,'format':0,'open':0,'review':0} for k in KIND_KEYS}
