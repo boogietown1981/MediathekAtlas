@@ -1,3 +1,10 @@
+## 0.6.303 – BEFUND-06302 (Trennungs-Vorschau ~45 von 116 „trennbar“ falsch, H1 BesserEsser, H2 fs-Pause); auf 0.6.302
+- catalog._offer_title_keys/_offer_titles_same (Sperre in save_metadata und Vorschau nutzen dieselbe Funktion): ohne Nummern-Schreibweisen („(n/m)“ auch abgeschnitten „5/5):“, „(n)“, „(Sxx/Eyy)“, „Staffel/Stagione/Saison/Season n“, „Folge/Teil n“, „N. Folge“), ohne Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“), ohne Teile gleich dem Sendungsnamen, zusätzlich Wortmenge ohne Reihenfolge; nur Nummer/Fassung/Sendungsname = kein eigener Titel. Neuer Parameter show (Sendungsname) in _own_offer_titles und episode_holder_conflict.
+- fs_episode_apply: Sender-Staffel ≥ 1900 (Jahres-Staffel, BesserEsser „(S2024/E22)“) ist kein Widerspruch zur Zählung von fernsehserien.de.
+- backfill_fs_episodes: Ergebnis nennt den Grund einer Pause (out['paused'], z. B. HTTP 429), ohne ihn als Grund-Zähler zu führen.
+- werkzeuge/probe_06302_trennung_vorschau.py Stand 2: braucht Checkout ab 0.6.303; „unklar“, wenn Sendernummern der bleibenden Gruppe der Nummer des Werks widersprechen oder eine umziehende Gruppe genau diese Nummer trägt.
+- Tests: tests/test_v06303.py.
+
 ## 0.6.302 – BEFUND-06298 H1; auf 0.6.301
 - fs_episode_apply: Sendernummer „(SxxEyy)“, die der Zählung von fernsehserien.de widerspricht, hält die Folge offen – für jede Datenbankkennung (vorher nur IMDb Offline). Grund „Sendernummer weicht von fernsehserien.de ab“. Mac 0.6.298: Simon/Vegesaurier/Ritter Rost/Zoom haben Sendernummer = fs (nicht betroffen), Siebenstein S16/S17 gegen S31/S32 bleibt offen.
 - H2 (0 Ertrag bei Schloss Einstein, H2O …): keine Änderung – nach dem Abruf ruhen diese Sendungen 90 Tage (fs_episode_checked „ok“).

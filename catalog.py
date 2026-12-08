@@ -6504,7 +6504,8 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
             # widerspricht die Sendernummer der Zählung des Führers, ist offen, welche Zählung IMDb hat – die IMDb-Nummer könnte
             # später mit einer anderen Folge zusammenstoßen; offen lassen
             sn=FS_SENDER_NUMBER.search(str(p.get('title') or ''))
-            if sn and (int(sn.group(1)),int(sn.group(2)))!=(int(e['season']),int(e['episode'])):
+            # 0.6.303 (BEFUND-06302 H1: BesserEsser „(S2024/E22)“ = Jahres-Staffel, nur andere Zählweise): Staffel ≥ 1900 zählt nicht
+            if sn and int(sn.group(1))<1900 and (int(sn.group(1)),int(sn.group(2)))!=(int(e['season']),int(e['episode'])):
                 e,reason=None,FS_SENDER_NUMBER_REASON
         counts[reason]=counts.get(reason,0)+1
         if e is None:continue
@@ -6824,28 +6825,61 @@ def _holder_offers_differ(c,holder,om,key,e,own,episodes):
 LEADING_ARTICLE=re.compile(r'(?i)^(?:der|die|das|ein|eine|the|a|an|le|la|les|il|lo)\s+')
 EPISODE_HOLDER_REASON='andere Folge unter dieser Nummer'
 
-def _offer_title_keys(title):
+# 0.6.303 (BEFUND-06302: Trennungs-Vorschau zerlegte ~45 von 116 „trennbar“ – BLOCKBUSTAZ „Sperma (12/12) - Staffel 2“/„Sperma - Staffel 2
+# (S02/E12)“, Sheep „(5/5): Schafe“/„Schafe“, Canasta (19)/(20), Hungry „Stagione 1 (2/6) - Trigger (Originalversion …“, Sendungsname
+# als Titel, „Lydia … & Jakob …“ vertauscht, „1. Folge“): dieselbe Titelgleichheit gilt für die Sperre in save_metadata und die Vorschau.
+_NUMBER_NOISE=re.compile(r'(?i)\(\s*s\s*\d{1,4}\s*/\s*e\s*\d{1,4}\s*\)|\(\s*\d{1,3}\s*/\s*\d{1,3}\s*\)?|^\s*\d{1,3}\s*/\s*\d{1,3}\s*\)|'
+                        r'\(\s*\d{1,4}\s*\)|\b(?:staffel|stagione|saison|season|temporada)\s*\d{1,4}\b|\b(?:folge|episode|teil|part)\s*\d{1,4}\b|'
+                        r'^\s*\d{1,3}\.\s*(?:folge|episode|teil)\b')
+_VERSION_WORDS=frozenset(('audiodeskription','ad','hörfassung','hoerfassung','gebärdensprache','originalversion','originalfassung','original',
+                          'omu','ov','untertitel','untertiteln','mit','in','klare','einfache','sprache','englisch','english'))
+_GENERIC_TITLE=re.compile(r'(?i)^\s*(?:\d{1,3}\.\s*)?(?:folge|episode|teil|part)?\s*\d{0,4}\s*$')
+_TITLE_SPLIT=re.compile(r'\s+[–—-]\s+|:\s+|\s+\|\s+|\s+·\s+')
+
+def _offer_title_keys(title,show=''):
     """0.6.298: Schlüssel eines eigenen Folgentitels aus der Mediathek – mit Schreibweisen ohne Fassungs-/Sprachzusatz in Klammern
-    („(swe)“, „(Französisch)“, „(mit Originalton)“), ohne Artikel vorn, ohne Nummer-Vorsatz und „ · Reihe“."""
+    („(swe)“, „(Französisch)“, „(mit Originalton)“), ohne Artikel vorn, ohne Nummer-Vorsatz und „ · Reihe“.
+    0.6.303: ohne Nummern-Schreibweisen („(n/m)“, „(n)“, „(Sxx/Eyy)“, „Staffel/Stagione/Saison n“, „Folge n“), ohne Teile gleich dem
+    Sendungsnamen, plus Wortmenge ohne Reihenfolge; nur Sendungsname/Fassung/Nummer („Audiodeskription“, „1. Folge“) = kein Titel."""
     import fernsehserien as fs
     text=str(title or '').strip()
     if text.count('(')>text.count(')'):text+=')'   # metadata.episode_title kürzt die schließende Klammer
+    if _GENERIC_TITLE.match(text):return set()
+    show_key=fs.episode_key(show).replace(' ','') if show else ''
+    def own(t):
+        t=_NUMBER_NOISE.sub(' ',t)
+        if t.count('(')>t.count(')'):t+=')'
+        # Klammerzusatz nur aus Fassungswörtern („(Originalversion mit Untertiteln)“, „(Audiodeskription)“) fällt weg
+        t=re.sub(r'\(([^()]*)\)',lambda mm:' ' if set(fs.episode_key(mm.group(1)).split())<=_VERSION_WORDS else mm.group(0),t)
+        parts=[x.strip(' -–—:|·') for x in _TITLE_SPLIT.split(t)]
+        kept=[]
+        for x in parts:
+            if x.count(')')>x.count('('):x=x.replace(')','',x.count(')')-x.count('('))   # Rest von „5/5): Schafe“
+            k=fs.episode_key(x)
+            words=k.split()
+            if not words or (show_key and k.replace(' ','')==show_key) or set(words)<=_VERSION_WORDS:continue
+            kept.append(x)
+        return ' – '.join(kept)
     out=set()
     for t in [text]+[v for v,_ in fs.title_variants(text)]:
+        t=own(t)
         while True:
             note=TRAILING_NOTE.search(t)
             if not note or not t[:note.start()].strip():break
             t=t[:note.start()]
         for u in (t,LEADING_ARTICLE.sub('',t.strip())):
             k=fs.episode_key(u)
-            if k and len(k)>=fs.MIN_KEY and not k.replace(' ','').isdigit():out.add(k)
+            if not k or len(k)<fs.MIN_KEY or k.replace(' ','').isdigit() or set(k.split())<=_VERSION_WORDS:continue
+            out.add(k)
+            out.add('~'+' '.join(sorted(k.split())))   # gleiche Wörter in anderer Reihenfolge
     return out
 
-def _offer_titles_same(a,b):
-    ka,kb=_offer_title_keys(a),_offer_title_keys(b)
+def _offer_titles_same(a,b,show=''):
+    ka,kb=_offer_title_keys(a,show),_offer_title_keys(b,show)
     if not ka or not kb or ka&kb:return True
     for x in ka:
         for y in kb:
+            if x.startswith('~') or y.startswith('~'):continue
             short,long_=(x,y) if len(x)<=len(y) else (y,x)
             # „Willy Brandt“ / „Bundeskanzler Willy Brandt“: ein ganzer Titel als Anfang oder Ende des anderen
             if len(short)>=8 and (long_.startswith(short+' ') or long_.endswith(' '+short)):return True
@@ -6859,7 +6893,7 @@ def _own_offer_titles(c,wid,show):
         try:title=str(json.loads(payload or '{}').get('title') or '')
         except ValueError:continue
         mine=metadata.episode_title(title,show)
-        if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine) or not _offer_title_keys(mine):continue
+        if not mine or fs.BARE_NUMBER.match(mine) or fs.NUMBER_TITLE.match(mine) or not _offer_title_keys(mine,show):continue
         out.append(mine)
     return out
 
@@ -6871,7 +6905,7 @@ def episode_holder_conflict(c,wid,dest,m):
     mine=_own_offer_titles(c,wid,show)
     if not mine:return False
     theirs=_own_offer_titles(c,dest,show)
-    return any(not _offer_titles_same(a,b) for a in mine for b in theirs)
+    return any(not _offer_titles_same(a,b,show) for a in mine for b in theirs)
 
 def _fs_episode_conflict(c,wid,m,e,archive=None,own=None,episodes=None):
     """Grund, warum die Folge trotz Treffer nicht bestätigt wird, sonst None."""

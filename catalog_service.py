@@ -2505,8 +2505,9 @@ class Service:
                 catalog.fs_episode_trial_add(c,dict(counts,shows=1,**missing),now)
             out['shows']+=1
             for k,v in counts.items():out[k]=out.get(k,0)+v
+        if paused:out['paused']=paused[:120]   # 0.6.303 (BEFUND-06302 H2): Grund der Pause (HTTP 429/403, Netz, Stundenlimit) sichtbar
         diagnostics.event('fs_episodes',shows=out['shows'],confirmed=out['confirmed'],checked=out['checked'],paused=paused[:120],
-                          reasons={k:v for k,v in out.items() if k not in ('shows','confirmed','checked')},
+                          reasons={k:v for k,v in out.items() if k not in ('shows','confirmed','checked','paused')},
                           seconds=round(time.monotonic()-started,1))
         return out
 

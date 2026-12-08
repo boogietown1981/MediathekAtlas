@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.302
+# MediathekAtlas · 0.6.303
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.303: Gleicher Folgentitel trotz anderer Schreibweise
+Die Prüfung, ob zwei Mediathek-Angebote dieselbe Folge sind, übersieht Nummern-Schreibweisen („(12/12)“, „(S02/E12)“, „Staffel 2“), den Sendungsnamen im Titel, vertauschte Namen („Lydia & Jakob“/„Jakob & Lydia“) und reine Fassungsangaben („Audiodeskription“, „1. Folge“) nicht mehr. Davon profitieren die Sperre gegen gemischte Folgen und die Vorschau zur Trennung. Eine Jahres-Staffel des Senders („S2024/E22“) gilt nicht mehr als Widerspruch zu fernsehserien.de.
 
 ## Neu in 0.6.302: Eine Zählweise je Sendung
 Nennt der Sender eine andere Staffel/Folge als fernsehserien.de (Siebenstein: Sender „S17/E08“, fernsehserien.de S32E7), bleibt die Folge offen – jetzt für alle Datenbanken, nicht nur IMDb. So mischen sich keine zwei Zählweisen in einer Sendung.

@@ -1,5 +1,9 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.303 – Titelgleichheit Sperre/Vorschau (8. Dezember 2026)
+- Cloud: test_v06303 (Paare aus BEFUND-06302, Jahres-Staffel, Pausengrund), test_v06298, volle Suite, Node-Tests, Klicktests.
+- Mac: probe_06302_trennung_vorschau.py Stand 2 mit Checkout 0.6.303 an Kopie (Stichprobe „trennbar“ auf Fehltrennungen prüfen); Sperre: probe_06296/probe_06292 mit 0.6.303 (keine neuen Fehlsperren, keine neuen Zusammenführungen verschiedener Folgen).
+
 ## 0.6.302 – Sendernummer für alle Kennungen (8. Dezember 2026)
 - Cloud: test_v06298 SenderNumber (TVDB-Fall gegen 0.6.301 rot), test_v06279_fs, volle Suite, Node-Tests, Klicktests.
 - Mac: probe_06295_fs_auswahl.py mit Checkout 0.6.302 (Ertrag wie 0.6.298 außer Siebenstein; Zahl „Sendernummer weicht ab“); probe_06302_trennung_vorschau.py an Kopie (nur Vorschau für Björn).
