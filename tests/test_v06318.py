@@ -166,5 +166,80 @@ class FilmSeriesGenres(unittest.TestCase):
         self.assertEqual(src.count('catalog.film_series_genres('), 2)
 
 
+class SenderSeries(unittest.TestCase):
+    """Björn 8.12.: „Agatha Christies Marple“ – Folgen über die ARD-Seite zugeordnet, Serie ohne Genre."""
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        import test_v06177
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.archive = test_v06177.build_archive(Path(cls.tmp.name))      # echtes imdb_archive.Archive
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    ROW = {'title': 'Kommen und Gehen', 'topic': 'Hotel Heidelberg', 'duration': 5340, 'channel': 'ARD'}
+
+    def test_identity_only_when_unique(self):
+        import metadata
+        pick = metadata.sender_series_identity(self.ROW, {'title': 'Hotel Heidelberg', 'kind': 'series'}, self.archive)
+        self.assertEqual((pick['reference_id'], pick['genres']), ('tt10', ['Drama']))
+        for title in ('Doppelt', 'Gibt es nicht', ''):                    # zwei Reihen gleichen Namens / unbekannt
+            self.assertIsNone(metadata.sender_series_identity(dict(self.ROW, topic=title), {'title': title, 'kind': 'series'}, self.archive), title)
+        self.assertIsNone(metadata.sender_series_identity(self.ROW, {'title': 'Hotel Heidelberg', 'kind': 'series', 'year': 1990}, self.archive))
+
+    def test_supplement_keeps_sender_match(self):
+        import imdb_archive
+        import metadata
+        before = imdb_archive.ACTIVE
+        imdb_archive.ACTIVE = self.archive
+        try:
+            cand = {'kind': 'series', 'title': 'Hotel Heidelberg', 'provider': 'ARD Mediathek', 'reference_id': 'Y3JpZDovL2FiYw',
+                    'season': 1, 'episode': 2, 'genres': [], 'genre_source': 'Unbekannt'}
+            self.assertTrue(metadata.sender_series_supplement(self.ROW, {'title': 'Hotel Heidelberg', 'kind': 'series'}, cand))
+            own = {'kind': 'series', 'title': 'Hotel Heidelberg', 'provider': 'ARD Mediathek', 'genres': ['Kinder'], 'genre_source': 'Sender (abgeleitet)'}
+            metadata.sender_series_supplement(self.ROW, {'title': 'Hotel Heidelberg', 'kind': 'series'}, own)
+        finally:
+            imdb_archive.ACTIVE = before
+        self.assertEqual((cand['provider'], cand['reference_id'], cand['season'], cand['episode']), ('ARD Mediathek', 'Y3JpZDovL2FiYw', 1, 2))
+        self.assertEqual((cand['genres'], cand['genre_source'], cand['sender_series_ref']), (['Drama'], 'IMDb Offline (Reihe)', 'tt10'))
+        self.assertEqual((own['genres'], own['sender_series_ref']), (['Kinder'], 'tt10'))   # eigenes Genre bleibt
+
+    def sender_work(self, c, wid, show, title, provider='ARD Mediathek', episode=2, duration=5340, state='matched', genres=()):
+        work(c, wid, 'series', state, genres, title=title, show=show)
+        c.execute('UPDATE works SET meta=? WHERE id=?', (json.dumps({'title': title, 'kind': 'series', 'provider': provider,
+                  'reference_id': 'x' + wid, 'season': 1, 'episode': episode}), wid))
+        c.execute('UPDATE offers SET payload=? WHERE work_id=?', (json.dumps({'channel': 'ARD', 'title': 'Folge ' + wid, 'topic': title, 'duration': duration}), wid))
+
+    def test_backfill_existing_works(self):
+        import metadata
+        c = cat()
+        self.sender_work(c, 'a', 'hotel heidelberg', 'Hotel Heidelberg')
+        self.sender_work(c, 'b', 'hotel heidelberg', 'Hotel Heidelberg', episode=3)
+        self.sender_work(c, 'k', 'hotel heidelberg', 'Hotel Heidelberg', episode=None, duration=120)    # Kurzbeitrag
+        self.sender_work(c, 'h', 'hotel heidelberg', 'Hotel Heidelberg', state='manual')                 # von Hand
+        self.sender_work(c, 'i', 'hotel heidelberg', 'Hotel Heidelberg', provider='IMDb Offline')        # eigener Weg
+        self.sender_work(c, 'd', 'doppelt', 'Doppelt')
+        todo = catalog.sender_series_candidates(c, 'stand1')
+        self.assertEqual(sorted(t[0] for t in todo), ['doppelt', 'hotel heidelberg'])
+        answers = {show: metadata.sender_series_identity(row, m, self.archive) for show, _, m, row in todo}
+        n, samples = catalog.apply_sender_series(c, answers, 'stand1')
+        got = {wid: sorted(r[0] for r in c.execute('SELECT genre FROM work_genres WHERE work_id=?', (wid,))) for wid in 'abkhid'}
+        self.assertEqual((n, got), (2, {'a': ['Drama'], 'b': ['Drama'], 'k': [], 'h': [], 'i': [], 'd': []}))
+        meta = json.loads(c.execute("SELECT meta FROM works WHERE id='a'").fetchone()[0])
+        self.assertEqual((meta['provider'], meta['reference_id'], meta['episode'], meta['sender_series_ref'], meta['genre_source']),
+                         ('ARD Mediathek', 'xa', 2, 'tt10', catalog.SERIES_REF_SOURCE))
+        self.assertEqual(catalog.sender_series_candidates(c, 'stand1'), [])          # gleicher Archivstand: nicht noch einmal
+        self.assertEqual([t[0] for t in catalog.sender_series_candidates(c, 'stand2')], ['doppelt', 'hotel heidelberg'])   # Kurzbeitrag offen
+        self.assertEqual([t[0] for t in catalog.sender_series_candidates(c, 'stand1', shows={'doppelt'})], ['doppelt'])    # Knopf fragt trotzdem
+
+    def test_wiring(self):
+        service = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
+        self.assertEqual(service.count('self.backfill_sender_series('), 2)
+        self.assertIn('sender_series_supplement(row,meta,c)', (ROOT / 'metadata.py').read_text(encoding='utf-8'))
+        self.assertIn("m.get('sender_series_ref')", (ROOT / 'artwork.py').read_text(encoding='utf-8'))
+
+
 if __name__ == '__main__':
     unittest.main()

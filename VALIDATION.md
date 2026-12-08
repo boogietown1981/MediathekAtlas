@@ -4,6 +4,7 @@
 - Cloud: test_v06318, quota.cjs (Chromium), Laufzeit an synthetischem Katalog mit 686.000 Werken (8 s), volle Suite, Node-Tests.
 - Mac (Kopie von catalog.db und lokal.sqlite3): Zahlen der Quote an Björns Bestand (lokal, Mediatheken, je Sender), Dauer der Zählung, Stichprobe „nicht gezählt“ (stehen dort Spielfilme/Serien, die zuordenbar wären?) und der Arbeitsliste (sind das wirklich fiktionale Reihen?).
 - Mac, Filmreihen-Genre: wie viele Filme bekommen ein Genre, Liste der Reihen mit Genre zur Sichtprüfung (stimmt jedes?), „Die Toten am Meer – Tod an der Klippe“ danach mit Genre? Vorher prüfen, ob TMDB 1384484 selbst ein Genre nennt.
+- Mac, Serien über Senderseite: wie viele Reihen/Folgen sind betroffen (Anbieter ARD/ZDF Mediathek, ohne Genre), wie viele bekommen ein Genre; Liste Reihe → IMDb-Reihe zur Sichtprüfung (jede richtig?); „Agatha Christies Marple“ danach mit Genre und Beschreibung? Dauer des Laufs.
 - Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
 
 ## 0.6.317 – Film-Teile mit Folgen-NFO, Hinweise 1–4 zur Namens-Vorschau (8. Dezember 2026)

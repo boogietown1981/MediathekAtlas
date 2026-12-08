@@ -6220,6 +6220,57 @@ def film_episode_formats_undo(c,work_ids=None):
         c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));fixed+=1
     return fixed
 
+SENDER_SERIES_BATCH=300
+def sender_series_candidates(c,stamp,limit=SENDER_SERIES_BATCH,shows=None):
+    """0.6.318: Reihen, deren Folgen über die ARD-/ZDF-Seite zugeordnet sind und kein Genre tragen – je Reihe ein Werk mit
+    Angebot als Probe; je Archivstand nur einmal gefragt. Returns [(show_key, work id, meta, row)]."""
+    import broadcaster
+    tried=get_state(c,'sender_series_tried',{}) or {}
+    out=[];seen=set()
+    for wid,show,meta in c.execute("""SELECT w.id,w.show_key,w.meta FROM works w WHERE w.kind='series' AND COALESCE(w.show_key,'')!=''
+            AND w.state!='manual' AND json_valid(w.meta) AND json_extract(w.meta,'$.provider') IN (%s)
+            AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1) ORDER BY w.show_key,w.id"""%','.join('?'*len(broadcaster.PROVIDERS)),
+            broadcaster.PROVIDERS):
+        if show in seen or (shows is None and tried.get(show)==stamp) or (shows is not None and show not in shows):continue
+        seen.add(show)
+        offer=c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY rank LIMIT 1',(wid,)).fetchone()
+        try:row=json.loads(offer[0]);m=json.loads(meta)
+        except (TypeError,ValueError):continue
+        out.append((show,wid,m,row))
+        if len(out)>=limit:break
+    return out
+
+def apply_sender_series(c,answers,stamp):
+    """answers: {show_key: Kandidat der IMDb-Reihe oder None}. Trägt Genre und Reihen-Nummer bei allen genrelosen, über die
+    Senderseite zugeordneten Folgen der Reihe ein; Kurzbeiträge ohne Folgennummer bekommen kein Erzählgenre (wie 0.6.261).
+    Returns (changed, samples)."""
+    import broadcaster
+    tried=get_state(c,'sender_series_tried',{}) or {}
+    changed=0;samples=[]
+    for show,pick in answers.items():
+        tried[show]=stamp
+        found=normalized_genres((pick or {}).get('genres') or [])
+        if not found:continue
+        n=0
+        for wid,meta in c.execute("""SELECT w.id,w.meta FROM works w WHERE w.kind='series' AND w.show_key=? AND w.state!='manual'
+                AND json_valid(w.meta) AND json_extract(w.meta,'$.provider') IN (%s)
+                AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)"""%','.join('?'*len(broadcaster.PROVIDERS)),
+                (show,*broadcaster.PROVIDERS)).fetchall():
+            m=json.loads(meta)
+            if m.get('episode') is None and set(found)<=BACKFILL_FICTION:
+                own_len=c.execute("SELECT MAX(COALESCE(json_extract(payload,'$.duration'),0)) FROM offers WHERE work_id=? AND active=1",(wid,)).fetchone()[0] or 0
+                if own_len and own_len<BACKFILL_SHORT_SECONDS:continue
+            m.update(genres=found,genre_source=SERIES_REF_SOURCE,sender_series_ref=str(pick.get('reference_id') or ''))
+            c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+            for g in found:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            n+=1
+        changed+=n
+        if n and len(samples)<10:samples.append({'show':str(show)[:80],'genres':found,'works':n})
+    if len(tried)>20000:tried={}
+    set_state(c,'sender_series_tried',tried)
+    return changed,samples
+
 FILM_SERIES_SOURCE='Filmreihe (einhellig, nachgetragen)'
 FILM_SERIES_MIN=2
 def _film_series_key(title):
