@@ -57,6 +57,32 @@ class Rule(unittest.TestCase):
         self.assertEqual(len(rivals([tmdb(2001, '2')], kind='movie')), 1)
 
 
+class RuntimeProof(unittest.TestCase):
+    """0.6.337 (BEFUND-06336 H1): mit Laufzeitbeleg stellt ein Anbieter, der den gewählten Film selbst nannte, keine Gegner."""
+
+    def rivals(self, chosen, suggestions):
+        return catalog.unanswered_rivals({'kind': 'unknown', 'title': 'Emily', 'suggestions': suggestions}, chosen, result([chosen]))
+
+    def test_provider_that_named_the_chosen_film_is_no_rival(self):
+        stored = [tmdb(2022, '1'), tmdb(1976, '2'), tmdb(2017, '3')]
+        self.assertEqual(self.rivals(imdb(2022, runtime_agrees=True), stored), [])
+        self.assertEqual(self.rivals(imdb(2022, runtime_mismatch=False, runtime_agrees=True, runtime_explained='doku_fassung'), stored), [])
+        self.assertEqual(self.rivals(imdb(1983, runtime_explained='doku_fassung', runtime_agrees=True), [tmdb(1985, '1')]), [])   # Abstand 2
+
+    def test_without_runtime_proof_the_strict_rule_stays(self):
+        stored = [tmdb(1940, '1'), tmdb(2001, '2'), tmdb(2024, '3')]                          # Alhambra: Doku gegen Spielfilm 1940
+        self.assertEqual(len(self.rivals(imdb(1940), stored)), 2)
+        self.assertEqual(len(self.rivals(imdb(1940, runtime_agrees=False), stored)), 2)
+        self.assertEqual(len(self.rivals(imdb(1940, runtime_agrees=True, runtime_mismatch=True), stored)), 2)
+        self.assertEqual(len(self.rivals(imdb(1983), [tmdb(1985, '1')])), 1)
+
+    def test_with_proof_other_films_of_other_providers_still_stand(self):
+        stored = [tmdb(1963, '1'), tmdb(2006, '2')]                                           # Dinner for One: TMDB kennt 2021 nicht
+        self.assertEqual(len(self.rivals(imdb(2021, runtime_agrees=True), stored)), 2)
+        mixed = [tmdb(2022, '1'), dict(tmdb(1976, '9'), provider='TVDB')]                     # ein anderer stummer Anbieter widerspricht
+        self.assertEqual([r['provider'] for r in self.rivals(imdb(2022, runtime_agrees=True), mixed)], ['TVDB'])
+
+
 class EndToEnd(Worker):
     """Der ganze Weg: mit gespeichertem Rivalen bleibt das Werk offen und behält ihn; ohne ihn wird es zugeordnet."""
 

@@ -1875,15 +1875,22 @@ def unanswered_rivals(meta,chosen,result):
     if not year:return []
     answered={str(x.get('provider')) for x in result.get('provider_checks') or [] if isinstance(x,dict) and x.get('status') in ('checked','negative_cache')}
     answered|={str(x.get('provider')) for x in result.get('candidates') or [] if isinstance(x,dict)}
-    out=[]
+    # 0.6.337 (BEFUND-06336 H1: „Emily“ 2022 und „Widerstandskämpfer im Ruhestand“ IMDb 1983/TMDB 1985 unnötig
+    # zurückgehalten): passt die Laufzeit des gewählten Films (auch als erklärte Fassung), ist ein Vorschlag im Abstand
+    # von zwei Jahren derselbe Film, und ein stummer Anbieter, der den gewählten Film selbst schon vorgeschlagen hatte,
+    # stellt keine Gegner. Ohne Laufzeitbeleg (Alhambra: Doku 43 min gegen Spielfilm 1940) bleibt es bei der strengen Regel.
+    proven=bool(chosen.get('runtime_agrees') or chosen.get('runtime_explained')) and not chosen.get('runtime_mismatch')
+    near=2 if proven else 1
+    out=[];agreeing=set()
     for s in (meta or {}).get('suggestions') or []:
         if not isinstance(s,dict) or s.get('kind')!='movie' or not s.get('reference_id'):continue
         provider=str(s.get('provider') or '')
         if not provider or provider in ('IMDb Offline','MediathekViewWeb') or provider==chosen.get('provider') or provider in answered:continue
         try:other=int(s.get('year') or 0)
         except (TypeError,ValueError):other=0
-        if other and abs(other-year)>1:out.append(dict(s,unanswered_rival=True))
-    return out
+        if other and abs(other-year)>near:out.append(dict(s,unanswered_rival=True))
+        elif other and proven:agreeing.add(provider)
+    return [s for s in out if s.get('provider') not in agreeing]
 
 def auto_choice(meta,rows):
     import matching

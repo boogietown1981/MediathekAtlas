@@ -1,9 +1,10 @@
-# MediathekAtlas · 0.6.336
+# MediathekAtlas · 0.6.337
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.336: Ohne Netz keine vorschnelle Zuordnung
+## Neu in 0.6.337 (mit 0.6.336): Ohne Netz keine vorschnelle Zuordnung
 - Hat ein Anbieter (etwa TMDB) bei einer Suche nicht geantwortet, entscheidet die App nicht gegen dessen frühere Vorschläge. Das Werk bleibt in „prüfen“ und behält die Vorschläge, bis der Anbieter wieder antwortet.
+- Passt die Laufzeit und hatte der Anbieter denselben Film selbst schon vorgeschlagen, wird trotzdem zugeordnet.
 - Anlass: eine Doku „Alhambra“ wäre ohne Netz dem gleichnamigen Spielfilm von 1940 zugeordnet worden.
 
 ## Neu in 0.6.335 (enthalten): Mehr Dokumentarfilme werden erkannt

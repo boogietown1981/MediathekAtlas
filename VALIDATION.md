@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.337 – Gegner-Regel mit Laufzeitbeleg (9. Dezember 2026)
+- Cloud: test_v06336 (neu RuntimeProof), test_v06333; volle Suite lief auf 0.6.336 und nicht erneut (Änderung nur in catalog.unanswered_rivals); Node-Tests; alle Pakete.
+- Mac (Kopie, ohne Netz): Emily und Widerstandskämpfer im Ruhestand werden wieder zugeordnet; Alhambra, Dinner for One, Alceste bleiben offen; Flaschendrehen von Hand ansehen; 98 Doku-Zuordnungen; nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: volle Suite, Klicktest (keine Oberflächenänderung), Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.336 – Unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge (9. Dezember 2026)
 - Cloud: test_v06336, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie, IMDb-Klon, ohne Netz): Alhambra, Dinner for One, Alceste bleiben offen und behalten ihre TMDB-Vorschläge; die 98 Dokumentarfilm-Zuordnungen aus 0.6.335 – wie viele bleiben, welche hält die neue Regel zurück (Zahl catalog_unanswered_rivals)? Nichts verlässt identified/matched; keine Schleife.
