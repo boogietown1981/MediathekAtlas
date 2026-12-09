@@ -1,3 +1,9 @@
+## 0.6.332 – BEFUND-06331 H1/H2; auf 0.6.331
+- H1: „Cinema Strikes Back“ (funk/ARD) fiel nur über „cinema“ im Filmplatz-Muster heraus. matching.SENDER_REIHE_OWN_SHOWS nennt eigene Sendungen, deren Name nur nach Filmplatz klingt (am Mac von Hand bestätigt; kein lockereres Muster). Geräte, die den Lauf von 0.6.331 hinter sich haben, suchen einmal nach (Merker sender_reihe_v06332; frische Geräte erledigen beides im Lauf v06331).
+- H2: broadcaster.series_name nimmt den Fassungsvermerk am Ende des Reihennamens weg („| restauriert in HD“, „– digital restauriert“, „| restaurierte Fassung in 4K“); nur dieser eine Vermerk, ein zu kurzer Rest bleibt unverändert. Wirkt bei neuer Suche; bestehende Werke werden nicht umbenannt.
+- Geänderter Test: test_v06331 nennt als Filmplatz-Gegenprobe „Cinema Night“ statt „Cinema Strikes Back“ (gewollte Verhaltensänderung).
+- Tests: tests/test_v06332.py. Probe für den Mac: werkzeuge/probe_06332_laufzeit.py (offene Filme, einziger Einwand Laufzeit; nur lesend).
+
 ## 0.6.331 – Björns Nachtauftrag 8.12.; Stichprobe PROBE-06320-OFFENE-TITEL; auf 0.6.330
 - 49 von 400 offenen Filmen der Stichprobe hatten als einzigen Vorschlag die Sendereihe von der Senderseite („Angaben zu genau diesem Angebot“) und blieben wegen „Medienart widerspricht der Quelle“ offen – das Werk war nur durch ein Wort der Beschreibung als Film vorbelegt. matching.sender_reihe_for_film: dieser Einwand entfällt für eine Sendereihe laut Senderseite (hohe Sicherheit), wenn das Werk keine eigene Kennung, keine Filmrubrik des Senders und kein Jahr des Senders im Titel hat und der Reihenname kein Filmplatz/keine Rubrik ist (SENDER_REIHE_FILM_SLOT, metadata.generic_topic). Stichprobe: 40 von 49 werden eingeordnet (alle 40 von Hand richtig), 9 bleiben offen (Filmplätze).
 - catalog.sender_reihe_film_works + catalog_service.requeue_sender_reihe_films (einmal, Merker sender_reihe_v06331, hinter requeue_query_noise_v06330): nur Neu-Suche.

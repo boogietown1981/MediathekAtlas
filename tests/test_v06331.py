@@ -33,7 +33,7 @@ class Rule(unittest.TestCase):
 
     def test_film_slots_and_rubrics_still_contradict(self):
         for title in ('FilmMittwoch im Ersten', 'Filme im Ersten', 'DoX - Der Dokumentarfilm im BR', 'junger dokumentarfilm',
-                      'ARD Debüt', 'Max Ophüls Preis', 'kinokino', 'Cinema Strikes Back', 'Spielfilm-Highlights', 'Dokumentationen'):
+                      'ARD Debüt', 'Max Ophüls Preis', 'kinokino', 'Cinema Night', 'Spielfilm-Highlights', 'Dokumentationen'):
             self.assertIn('Medienart widerspricht der Quelle', matching.issues(SEED, sender(title)), title)
 
     def test_stronger_film_evidence_still_contradicts(self):

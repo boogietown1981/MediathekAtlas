@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.332 – Sendereihe: eigene Sendung, Fassungsvermerk (9. Dezember 2026)
+- Cloud: test_v06332, test_v06331, test_broadcaster, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie): sender_reihe_v06332 zählt die drei Ausgaben von „Cinema Strikes Back“; kein anderer Filmplatz kommt durch; kein Werk verlässt identified/matched.
+- Nicht ausgeführt: echte Senderseiten (aus der Cloud gesperrt), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.331 – Sendereihe des Senders für als Film vorbelegte Werke (9. Dezember 2026)
 - Cloud: test_v06331 (Regel, Gegenproben, ganzer Weg), volle Suite, Node-Tests, Klicktest Chromium (click_all). Stichprobe: 40 von 49 Fällen, von Hand richtig.
 - Mac (Kopie, mit ARD-/ZDF-Seiten wie in der App üblich oder aus dem Zwischenspeicher): Zahl sender_reihe_v06331; wohin gehen die Werke (Reihe, Reihenfilm unter Filme, Magazin)? Jede neue Einordnung von Hand; kein echter Einzelfilm darf in einer Reihe landen.

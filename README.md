@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.331
+# MediathekAtlas · 0.6.332
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.332: Zwei Nachbesserungen zur Sendereihe
+- „Cinema Strikes Back“ ist eine eigene Sendung und kein Filmplatz; ihre Ausgaben werden dort eingeordnet und einmal neu gesucht.
+- Ein Vermerk zur Fassung gehört nicht zum Namen der Reihe: „Tatort Schimanski | restauriert in HD“ heißt „Tatort Schimanski“.
 
 ## Neu in 0.6.331: Reihenfilme und Magazinbeiträge raus aus „prüfen“
 - Nennt der Sender zu genau diesem Angebot die Sendereihe („Die Bestatterin“, „Der Ranger – Paradies Heimat“, „MDR um 4“), wird das Werk dort eingeordnet, auch wenn es wegen eines Wortes der Beschreibung als Film vorbelegt war. Reihenfilme bleiben wie bisher zusätzlich unter Filme.

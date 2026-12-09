@@ -443,6 +443,15 @@ def genres(*texts,names=None):
         out=['Kinder']+[g for g in out if g!='Kinder']
     return out[:2]
 
+SERIES_EDITION_TAIL=re.compile(r'(?i)\s*[|–-]\s*(?:digital\s+)?restauriert(?:e\s+fassung)?(?:\s+in\s+(?:hd|4k|uhd))?\s*$')
+def series_name(name):
+    """0.6.332 (BEFUND-06331 H2): the Sendereihe „Tatort Schimanski | restauriert in HD“ is the series „Tatort
+    Schimanski“ – a note about the restored edition is no part of the name. Only this one trailing note goes; an
+    empty rest keeps the name as it was."""
+    name=str(name or '')
+    short=SERIES_EDITION_TAIL.sub('',name).strip()
+    return short if len(short)>=3 else name
+
 def candidate(row,meta,info):
     """Turn programme data into a conservative catalogue candidate.
 
@@ -465,6 +474,7 @@ def candidate(row,meta,info):
     runtime_agrees=bool(duration and own and abs(duration-own)<=max(120,own*.05))
     if own_series:
         title=series if core.title_similarity(series,meta.get('title') or '')<.985 else meta.get('title') or series
+        title=series_name(title)
         c={**base,'title':title,'kind':'series','year':None,'reference_id':info.get('series_id') or 'reihe:'+core.hashlib.sha256(series.casefold().encode()).hexdigest()[:16],
            'episode_title':info.get('title') or meta.get('episode_title') or row.get('title',''),'similarity':max(core.title_similarity(meta.get('title') or '',series),core.title_similarity(topic,series)),
            'season':info.get('season') if info.get('season') is not None else meta.get('season'),'episode':info.get('episode') if info.get('episode') is not None else meta.get('episode'),

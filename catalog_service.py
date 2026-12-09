@@ -365,10 +365,14 @@ class Service:
         (catalog.sender_reihe_film_works), einmal neu suchen. Es wird nichts zugeordnet – die Suche entscheidet."""
         try:
             with self.db() as c:
-                if catalog.get_state(c,'sender_reihe_v06331',False):return 0
+                # 0.6.332 (BEFUND-06331 H1): die Regel lässt eine weitere Sendung zu (matching.SENDER_REIHE_OWN_SHOWS) –
+                # ein Gerät, das den Lauf von 0.6.331 schon hinter sich hat, sucht deren Werke einmal nach.
+                marker='sender_reihe_v06331' if not catalog.get_state(c,'sender_reihe_v06331',False) else 'sender_reihe_v06332'
+                if catalog.get_state(c,marker,False):return 0
                 ids=catalog.sender_reihe_film_works(c)
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
-                catalog.set_state(c,'sender_reihe_v06331',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,marker,{'requeued':len(ids),'at':time.time()})
+                if marker=='sender_reihe_v06331':catalog.set_state(c,'sender_reihe_v06332',{'requeued':0,'at':time.time(),'with':'v06331'})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('query_noise');return 0

@@ -24,6 +24,9 @@ def short_name_blocked(meta,c):
 # Nicht für Filmplätze („FilmMittwoch im Ersten“, „DoX – Der Dokumentarfilm im BR“, „ARD Debüt“, „Max Ophüls Preis“), Rubriken,
 # Werke mit eigener Kennung, mit Jahr des Senders im Titel oder mit Filmrubrik des Senders.
 SENDER_REIHE_FILM_SLOT=re.compile(r'(?i)film|kino|cinema|deb[üu]t|preis|festival|dokumentar|\bdoku\b|\bdox\b|premiere|highlights|klassiker')
+# 0.6.332 (BEFUND-06331 H1): programmes of their own whose name only sounds like a film slot. Confirmed by hand on
+# the Mac copy; a further name needs the same check, never a looser pattern.
+SENDER_REIHE_OWN_SHOWS=frozenset({'cinema strikes back'})
 def sender_reihe_for_film(meta,c):
     if meta.get('kind')!='movie' or c.get('kind')!='series':return False
     if c.get('evidence_type')!='broadcaster_page' or c.get('confidence')!='high':return False
@@ -32,7 +35,8 @@ def sender_reihe_for_film(meta,c):
     if str(meta.get('reason') or '').startswith('Film laut Sender'):return False
     import metadata
     title=str(c.get('title') or '')
-    if not title or metadata.generic_topic(title) or SENDER_REIHE_FILM_SLOT.search(title):return False
+    if not title or metadata.generic_topic(title):return False
+    if SENDER_REIHE_FILM_SLOT.search(title) and ' '.join(title.casefold().split()) not in SENDER_REIHE_OWN_SHOWS:return False
     if metadata.film_suffix_year(meta.get('title')):return False
     return True
 def issues(meta,c,work_only=False):
