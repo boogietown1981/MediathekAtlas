@@ -1,3 +1,10 @@
+## 0.6.346 – BEFUND-06345 H1–H3 (ganze Startkette an einer Kopie von Björns Stand 0.6.318); auf 0.6.345
+- H1 (SRF nachtwach „Bald“, 52 min → IMDb-Serie „Bald“, 8-Minuten-Comedy): catalog.series_guards setzt series_runtime_far – Werk nicht schon Serie, Video ab 40 min, Serie mit Folgen bis 15 min, Video mindestens viermal so lang, keine bestätigte Folge, nicht die Sendung des Senders (Thema = Serienname). matching.SERIES_RUNTIME_FAR_ISSUE. Nebenwirkung: Zusammenschnitte einer Kurzfolgen-Serie (Beutolomäus 59 min) bleiben offen.
+- H2 (ARD „Elizabeth Taylor“ 51 min → IMDb-Fernsehfilm 1996, 43 min über doku_langfassung): catalog.doc_long_recent – die Langfassung gilt nur mit Sendedatum und einem Film der letzten zehn Jahre davor. Die gekürzte Fassung (doku_fassung) bleibt unverändert.
+- H3 (zwei Dokumentarfilme → IMDb-Reihe „phoenix history“): catalog.SENDER_SLOT_SERIES („phoenix history“, „phoenix plus“) – ohne bestätigte Folge kein Treffer (matching.SENDER_SLOT_ISSUE). Die fünf Werke, die bei Björn schon so stehen, bleiben unberührt (Bestand).
+- Einmalige Neu-Suche exact_now_v06346 (catalog.exact_now_works): offene Filme ab 40 min ohne IMDb-Vorschlag, deren heutiger Suchtitel im IMDb-Archiv einen Film findet („Love around the World - Dokumentarfilm von …,“ erfasste keine frühere Neu-Suche).
+- Geänderter Test (gewollt): test_v06333 Langfassung nur mit Sendedatum. metadata.SEARCH_REV v06346. Tests: tests/test_v06346.py.
+
 ## 0.6.345 – BEFUND-06344 H1; auf 0.6.344
 - catalog.kept_suggestions: bleibt ein Werk nach einer Suche offen, behalten die gespeicherten Vorschläge eines Netz-Anbieters, der in dieser Runde nicht geantwortet hat (kein Schlüssel, Pause, Fehler, kein Netz), ihren Platz (Merkmal kept_from_earlier, höchstens 10). Hat der Anbieter geantwortet – auch ohne Treffer –, gilt seine Antwort. Vorher überschrieb store_outcome die Vorschläge mit den Kandidaten der Runde: nach einer Neu-Suche ohne Netz standen offene Kurzfilme ohne ihre TMDB-Vorschläge da.
 - Geänderter Test (gewollt): test_v06336 EndToEnd – auch der gleichjährige TMDB-Vorschlag bleibt gespeichert (vorher nur die Rivalen).

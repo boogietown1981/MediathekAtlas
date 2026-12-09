@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.346 – Schutzregeln Serie/Sendeplatz/Langfassung (9. Dezember 2026)
+- Cloud: test_v06346, test_v06333, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie von Björns Stand, IMDb-Klon, ganze Startkette): Bald, Elizabeth Taylor, Holocaust-Film und Geheimnisvolles Amerika bleiben offen; Love around the World wird zugeordnet; Zahl exact_now_v06346 und jede Zuordnung daraus von Hand; Vergleich der 149 Zuordnungen von 0.6.345 – welche fallen durch die Schutzregeln weg, zu Recht?
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.345 – Vorschläge stummer Anbieter bleiben (9. Dezember 2026)
 - Cloud: test_v06345, test_v06336, volle Suite, Node-Tests; click_all lief auf 0.6.344 und nicht erneut (keine Oberflächenänderung).
 - Mac (Kopie, ohne Netz): die eingereihten Kurzfilme behalten ihre TMDB-Vorschläge; nichts wird dadurch neu zugeordnet; die ganze Startkette (nicht nur einzelne Neu-Suchen) erfasst Moria Six, Wie die Liebe geht, Mein Körper mein Kunstwerk (runtime_doc) und Love around the World (query_noise).

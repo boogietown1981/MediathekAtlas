@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.345
+# MediathekAtlas · 0.6.346
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.346: Drei Schutzregeln gegen falsche Treffer
+- Ein langes Video wird nicht mehr einer gleichnamigen Serie mit Kurzfolgen zugeordnet.
+- Sendeplätze wie „phoenix history“ gelten nicht als Sendung; Dokumentarfilme darunter bleiben eigene Filme.
+- Eine alte gleichnamige Doku in „längerer Fassung“ gilt nicht mehr als derselbe Film.
 
 ## Neu in 0.6.345 (mit 0.6.344): Kurzfilme und Filme mit Untertitel im Sendertitel
 - Vorschläge einer Filmdatenbank bleiben erhalten, wenn sie bei einer späteren Suche gerade nicht erreichbar ist (kein Netz, Pause).

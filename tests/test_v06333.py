@@ -56,8 +56,21 @@ class DocumentaryCut(unittest.TestCase):
 
     def test_long_version_of_a_documentary(self):
         # 0.6.335: ARTE zeigt 52 min, IMDb führt 43–44 (22 von 22 mit Documentary derselbe Film)
-        chosen = run('Die Küste der Wale', 52, [doc('Die Küste der Wale', 2021, 44, 52)])[2]
+        # 0.6.346 (BEFUND-06345 H2): nur mit Sendedatum und einem Film der letzten zehn Jahre davor
+        def aired(title, own, cands, year):
+            import calendar
+            meta = catalog.match_meta({'kind': 'movie', 'title': title}, {'title': title})
+            source = {'title': title, 'duration': own * 60, 'timestamp': calendar.timegm((year, 6, 1, 0, 0, 0)) if year else None}
+            return matching.choose(meta, catalog.runtime_explained(meta, source, cands))
+        chosen = aired('Die Küste der Wale', 52, [doc('Die Küste der Wale', 2021, 44, 52)], 2026)
         self.assertEqual(chosen['runtime_explained'], 'doku_langfassung')
+        self.assertIsNone(aired('Die Küste der Wale', 52, [doc('Die Küste der Wale', 2021, 44, 52)], None))        # ohne Sendedatum
+        self.assertIsNone(aired('Elizabeth Taylor', 51, [doc('Elizabeth Taylor', 1996, 43, 51)], 2026))            # alte gleichnamige Doku
+        self.assertIsNotNone(aired('Elizabeth Taylor', 51, [doc('Elizabeth Taylor', 2016, 43, 51)], 2026))
+        self.assertIsNotNone(aired('Vorab', 51, [doc('Vorab', 2027, 43, 51)], 2026))                               # IMDb-Jahr = Folgejahr
+        self.assertIsNone(aired('Vorab', 51, [doc('Vorab', 2029, 43, 51)], 2026))
+        # die gekürzte Fassung braucht kein Sendedatum (unverändert)
+        self.assertIsNotNone(aired('Moria Six', 59, [doc('Moria Six', 2024, 82, 59)], None))
         self.assertIsNone(run('Befreiung', 52, [doc('Befreiung', 2019, 44, 52, genres=['Drama'])])[2])
         self.assertIsNone(run('Apocalypse Now - Final Cut', 170, [doc('Apocalypse Now - Final Cut', 1979, 147, 170, genres=['Drama', 'War'])])[2])
         self.assertIsNone(run('Höhenrausch', 29, [doc('Höhenrausch', 2023, 52, 29)])[2])   # unter 40 Minuten: nie

@@ -1813,6 +1813,15 @@ RUNTIME_DOC_CUT=(.5,.9)
 RUNTIME_DOC_LONG=(1.1,1.25)
 RUNTIME_DIRECTOR=(.4,1.8)
 RUNTIME_NOT_A_CUT=re.compile(r'(?i)\bkurzfilm\b|\bkurzfassung\b|\bausschnitt\b|\bteil\s*\d|\bfolge\s*\d')
+RUNTIME_DOC_LONG_YEARS=10
+def doc_long_recent(source,c):
+    """0.6.346 (BEFUND-06345 H2: ARD „Elizabeth Taylor“, 51 min, neue Doku → IMDb-Fernsehfilm „Elizabeth Taylor“ 1996, 43 min):
+    die Langfassung (Sender zeigt mehr als IMDb führt) gilt nur für einen Film der letzten zehn Jahre vor der Ausstrahlung –
+    eine alte gleichnamige Doku in längerer Fassung ist fast immer ein anderer Film. Ohne Sendedatum oder Jahr: nicht."""
+    try:
+        year=int(c.get('year') or 0);aired=time.gmtime(float(source.get('timestamp') or 0)).tm_year if source.get('timestamp') else 0
+    except (TypeError,ValueError,OverflowError,OSError):return False
+    return bool(year and aired and 0<=aired-year+1 and aired-year<=RUNTIME_DOC_LONG_YEARS)
 def runtime_explained(meta,source,rows):
     """``rows`` with the running-time contradiction of at most one IMDb film cleared when a Mehrteiler part or the
     broadcaster's own title and year explain it (marked ``runtime_explained``); otherwise ``rows`` unchanged."""
@@ -1852,7 +1861,8 @@ def runtime_explained(meta,source,rows):
             if lo<=duration/ref<=hi:found.append((i,'fassung',0))
         elif (not parts and not year and similarity>=.999 and not c.get('title_part') and not RUNTIME_NOT_A_CUT.search(title)
                 and 'documentary' in {str(g).casefold() for g in (c.get('imdb_genres') or [])}
-                and (RUNTIME_DOC_CUT[0]<=duration/ref<=RUNTIME_DOC_CUT[1] or RUNTIME_DOC_LONG[0]<=duration/ref<=RUNTIME_DOC_LONG[1])
+                and (RUNTIME_DOC_CUT[0]<=duration/ref<=RUNTIME_DOC_CUT[1]
+                     or RUNTIME_DOC_LONG[0]<=duration/ref<=RUNTIME_DOC_LONG[1] and doc_long_recent(source,c))
                 and sum(1 for o in rows if o.get('kind')=='movie' and o.get('provider')=='IMDb Offline'
                         and float(o.get('similarity') or 0)>=.999)==1):
             found.append((i,'doku_fassung' if duration<ref else 'doku_langfassung',0))
@@ -1936,6 +1946,57 @@ def director_part_works(c):
         except (TypeError,ValueError):continue
         if not metadata.film_title_parts(metadata.query_title(source.get('title') or m.get('title'))):continue
         if metadata.named_directors(' '.join(str(source.get(k) or '') for k in ('title','description'))):out.append(wid)
+    return out
+
+SENDER_SLOT_SERIES=frozenset({'phoenix history','phoenix plus'})
+SERIES_RUNTIME_FAR=(15*60,40*60,4)
+def series_guards(meta,source,rows):
+    """0.6.346 (BEFUND-06345 H1/H3): zwei Merkmale an Serien-Kandidaten ohne bestätigte Folge.
+    ``sender_slot``: die „Serie“ ist ein Sendeplatz (SENDER_SLOT_SERIES) – Dokumentarfilme darunter sind eigene Filme.
+    ``series_runtime_far``: das Werk ist nicht schon Serie, das Video läuft ab 40 min, die Serie hat Folgen bis 15 min und
+    das Video ist mindestens viermal so lang – außer der Sender führt das Video selbst unter dieser Sendung (Thema =
+    Serienname, Videotitel ein anderer)."""
+    source=source or {};meta=meta or {}
+    fold=lambda v:' '.join(re.sub(r'[\W_]+',' ',str(v or '').casefold()).split())
+    topic=fold(source.get('topic'));own=fold(source.get('title'))
+    try:duration=float(source.get('duration') or 0)
+    except (TypeError,ValueError):duration=0
+    short,long_,factor=SERIES_RUNTIME_FAR
+    out=[]
+    for r in rows:
+        if r.get('kind')=='series' and not r.get('episode_verified'):
+            name=fold(r.get('title'));extra={}
+            if name in SENDER_SLOT_SERIES:extra['sender_slot']=True
+            try:ref=float(r.get('reference_runtime_seconds') or 0)
+            except (TypeError,ValueError):ref=0
+            if (meta.get('kind')!='series' and 0<ref<=short and duration>=long_ and duration>=factor*ref
+                    and not (topic and topic==name and own!=topic)):extra['series_runtime_far']=True
+            if extra:r=dict(r,**extra)
+        out.append(r)
+    return out
+
+def exact_now_works(c,archive,limit=2000):
+    """0.6.346 (BEFUND-06345: „Love around the World - Dokumentarfilm von Davor und Andela Rostuha,“ blieb ohne Vorschlag in
+    „prüfen“, obwohl der heutige Suchtitel den IMDb-Film exakt trifft – keine einmalige Neu-Suche erfasste es): offene
+    Film-/unbekannte Werke ab 40 min OHNE IMDb-Vorschlag, deren heutiger Suchtitel im IMDb-Archiv mindestens einen Film
+    findet – einmal neu suchen. Nichts wird zugeordnet."""
+    import metadata
+    out=[]
+    for wid,kind,meta in c.execute("""SELECT id,kind,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta NOT LIKE '%IMDb Offline%'
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        source=best_source(c,wid) or {}
+        try:
+            if float(source.get('duration') or 0)<40*60:continue
+        except (TypeError,ValueError):continue
+        title=metadata.query_title(source.get('title') or m.get('title'))
+        if not title:continue
+        try:hits=archive.candidates(source,{'kind':'movie','title':title})
+        except Exception:continue
+        if any(h.get('kind')=='movie' for h in hits):out.append(wid)
+        if len(out)>=limit:break
     return out
 
 def film_named_series(meta,source,rows):

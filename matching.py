@@ -29,6 +29,10 @@ DIRECTOR_ISSUE='Regie widerspricht der Senderangabe'
 # eine gleichnamige Serie ohne bestätigte Folge ist dann kein Treffer (catalog.film_named_series setzt das Merkmal).
 FILM_UNPROVEN_ISSUE='Sender nennt einen Film mit Regie – gleichnamiger Film ohne Beleg (Regie, Jahr oder Laufzeit)'
 FILM_NOT_SERIES_ISSUE='Sender nennt einen Film mit Regie – gleichnamige Serie nur mit bestätigter Folge'
+# 0.6.346 (BEFUND-06345 H1: SRF nachtwach „Bald“, 52 min Publikumsgespräch → IMDb-Serie „Bald“, 8-Minuten-Comedy; H3: zwei
+# Dokumentarfilme → IMDb-Reihe „phoenix history“, der Sendeplatz): catalog.series_guards setzt die Merkmale.
+SERIES_RUNTIME_FAR_ISSUE='Langes Video, die gleichnamige Serie hat nur kurze Folgen – nur mit bestätigter Folge'
+SENDER_SLOT_ISSUE='Sendeplatz des Senders, keine Sendung – nur mit bestätigter Folge'
 SENDER_REIHE_FILM_SLOT=re.compile(r'(?i)film|kino|cinema|deb[üu]t|preis|festival|dokumentar|\bdoku\b|\bdox\b|premiere|highlights|klassiker')
 # 0.6.332 (BEFUND-06331 H1): programmes of their own whose name only sounds like a film slot. Confirmed by hand on
 # the Mac copy; a further name needs the same check, never a looser pattern.
@@ -72,6 +76,9 @@ def issues(meta,c,work_only=False):
     # Fällen waren ein anderer Film (Alhambra, Che Guevara, Pearl Harbor). Bleibt „prüfen“, wird nicht verworfen.
     if c.get('kind')=='movie' and c.get('director_agrees') is False:errors.append(DIRECTOR_ISSUE)
     if c.get('kind')=='movie' and c.get('film_unproven'):errors.append(FILM_UNPROVEN_ISSUE)
+    if c.get('kind')=='series' and not c.get('episode_verified'):
+        if c.get('series_runtime_far'):errors.append(SERIES_RUNTIME_FAR_ISSUE)
+        if c.get('sender_slot'):errors.append(SENDER_SLOT_ISSUE)
     if c.get('kind')=='series' and c.get('film_director_named') and not c.get('episode_verified') and meta.get('kind')!='series':
         errors.append(FILM_NOT_SERIES_ISSUE)
     if not (c.get('kind')=='movie' and c.get('director_agrees') is False) and clip_as_film(c):errors.append('Kurzer Ausschnitt, kein vollständiger Film')
