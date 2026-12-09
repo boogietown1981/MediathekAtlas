@@ -1,3 +1,9 @@
+## 0.6.333 – PROBE-06332-LAUFZEIT; auf 0.6.332
+- 25 offene Filme scheiterten nur an „Laufzeit widersprüchlich“; am Mac von Hand: 17 derselbe Film, 4 Teile, 2 fremd, 2 unklar. catalog.runtime_explained lässt jetzt gekürzte Dokumentarfilme zu („doku_fassung“): IMDb-Genre Documentary, exakter Titel, genau ein gleichnamiger IMDb-Film, Verhältnis Angebot/IMDb 0,5–0,9 (RUNTIME_DOC_CUT), Angebot ab 40 min, kein „Kurzfilm/Kurzfassung/Teil n/Folge n“ im Titel, Jahr am Werk darf nicht widersprechen. In der Probe 12 Werke, alle richtig.
+- Bewusst nicht gebaut: Spielfilme 0,6–0,9 ohne Jahr (2 von 2 richtig, aber gleichnamige Remakes sind ohne Jahr nicht trennbar – Björns Regel), Langfassungen über 1,1 (2 von 4 unklar), alles unter 0,5.
+- catalog.runtime_doc_works + catalog_service.requeue_runtime_doc (einmal mit bereitem IMDb-Archiv, Merker runtime_doc_v06333): nur Neu-Suche.
+- Tests: tests/test_v06333.py (echte Fälle der Probe mit Gegenproben, Neu-Suche).
+
 ## 0.6.332 – BEFUND-06331 H1/H2; auf 0.6.331
 - H1: „Cinema Strikes Back“ (funk/ARD) fiel nur über „cinema“ im Filmplatz-Muster heraus. matching.SENDER_REIHE_OWN_SHOWS nennt eigene Sendungen, deren Name nur nach Filmplatz klingt (am Mac von Hand bestätigt; kein lockereres Muster). Geräte, die den Lauf von 0.6.331 hinter sich haben, suchen einmal nach (Merker sender_reihe_v06332; frische Geräte erledigen beides im Lauf v06331).
 - H2: broadcaster.series_name nimmt den Fassungsvermerk am Ende des Reihennamens weg („| restauriert in HD“, „– digital restauriert“, „| restaurierte Fassung in 4K“); nur dieser eine Vermerk, ein zu kurzer Rest bleibt unverändert. Wirkt bei neuer Suche; bestehende Werke werden nicht umbenannt.

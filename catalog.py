@@ -1792,6 +1792,13 @@ RUNTIME_PART_TOLERANCE=.15
 RUNTIME_CUT=(.7,1.3)
 RUNTIME_CUT_DOC=(.45,1.3)
 RUNTIME_EXPLAIN_MIN=40*60
+# 0.6.333 (PROBE-06332-LAUFZEIT, 25 offene Filme mit einzigem Einwand Laufzeit, am Mac von Hand): Dokumentarfilme laufen
+# im Fernsehen gekürzt (52/90, 57/94, 60/95) – 12 von 12 mit Verhältnis 0,5–0,9 waren derselbe Film, auch ohne Jahr des
+# Senders. Nur mit IMDb-Genre Documentary, exaktem Titel und genau einem gleichnamigen IMDb-Film. Bewusst NICHT: Spielfilme
+# ohne Jahr (gleichnamige Remakes; Der Medicus 91/155 ist ein Teil), Langfassungen (2 von 4 unklar), unter 0,5 (fremd).
+RUNTIME_DOC_CUT=(.5,.9)
+RUNTIME_DOC_GENRES=frozenset({'documentary','dokumentation'})
+RUNTIME_NOT_A_CUT=re.compile(r'(?i)\bkurzfilm\b|\bkurzfassung\b|\bausschnitt\b|\bteil\s*\d|\bfolge\s*\d')
 def runtime_explained(meta,source,rows):
     """``rows`` with the running-time contradiction of at most one IMDb film cleared when a Mehrteiler part or the
     broadcaster's own title and year explain it (marked ``runtime_explained``); otherwise ``rows`` unchanged."""
@@ -1829,6 +1836,12 @@ def runtime_explained(meta,source,rows):
         elif not parts and year and str(c.get('year'))==str(year):
             lo,hi=RUNTIME_CUT_DOC if doc else RUNTIME_CUT
             if lo<=duration/ref<=hi:found.append((i,'fassung',0))
+        elif (not parts and not year and similarity>=.999 and not c.get('title_part') and not RUNTIME_NOT_A_CUT.search(title)
+                and RUNTIME_DOC_GENRES&{str(g).casefold() for g in (c.get('genres') or [])}
+                and RUNTIME_DOC_CUT[0]<=duration/ref<=RUNTIME_DOC_CUT[1]
+                and sum(1 for o in rows if o.get('kind')=='movie' and o.get('provider')=='IMDb Offline'
+                        and float(o.get('similarity') or 0)>=.999)==1):
+            found.append((i,'doku_fassung',0))
     if len(found)!=1:return rows
     # a second film of the same title and year without contradiction would make the choice ambiguous: leave it to matching
     i,why,parts=found[0]
@@ -5218,6 +5231,18 @@ def runtime_works(c):
     rows=c.execute("""SELECT id,title FROM works WHERE kind='movie' AND state IN ('review','retry')
         AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
     return [r[0] for r in rows if RUNTIME_PART.search(r[1] or '') or metadata.film_suffix_year(r[1])]
+
+def runtime_doc_works(c):
+    """0.6.333: offene Filme, deren gespeicherter IMDb-Film nur an „Laufzeit widersprüchlich“ scheiterte – einmal neu
+    suchen (catalog.runtime_explained lässt gekürzte Dokumentarfilme zu). Es wird nichts zugeordnet."""
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='movie' AND state IN ('review','retry') AND json_valid(meta)
+            AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%Laufzeit widerspr%'"""):
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if any(isinstance(s,dict) and s.get('plausibility_issues')==['Laufzeit widersprüchlich'] and s.get('kind')=='movie'
+               and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):out.append(wid)
+    return out
 
 def runtime_short_works(c):
     """0.6.183: ids of open films with the short part form „Titel (1)“ (searched again once, catalog_service)."""

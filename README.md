@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.332
+# MediathekAtlas · 0.6.333
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.333: Gekürzte Dokumentarfilme werden erkannt
+- Läuft ein Dokumentarfilm im Fernsehen in einer kürzeren Fassung (etwa 52 statt 90 Minuten), gilt er als derselbe Film, wenn Titel und Gattung eindeutig passen.
+- Spielfilme ohne Jahr, Teile eines Mehrteilers und Kurzfilme bleiben wie bisher in „prüfen“.
+- Betroffene offene Filme werden einmal neu gesucht.
 
 ## Neu in 0.6.332: Zwei Nachbesserungen zur Sendereihe
 - „Cinema Strikes Back“ ist eine eigene Sendung und kein Filmplatz; ihre Ausgaben werden dort eingeordnet und einmal neu gesucht.

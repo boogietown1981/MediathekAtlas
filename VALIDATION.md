@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.333 – Gekürzte Dokumentarfilme (9. Dezember 2026)
+- Cloud: test_v06333 und die älteren Laufzeit-Tests (test_v06181_runtime, test_v06183, test_v06184), volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl runtime_doc_v06333; jede neue Zuordnung von Hand (erwartet rund 12 Dokumentarfilme, kein Spielfilm, kein Teil); nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.332 – Sendereihe: eigene Sendung, Fassungsvermerk (9. Dezember 2026)
 - Cloud: test_v06332, test_v06331, test_broadcaster, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie): sender_reihe_v06332 zählt die drei Ausgaben von „Cinema Strikes Back“; kein anderer Filmplatz kommt durch; kein Werk verlässt identified/matched.
