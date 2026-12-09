@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.343
+# MediathekAtlas · 0.6.344
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.344: Kurzfilme und Filme mit Untertitel im Sendertitel
+- Kurzfilme, die der Sender mit dem Produktionsjahr nennt und die Filmdatenbank mit dem Folgejahr führt, werden erkannt.
+- Filme wie „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von …“ werden über den Titelteil gefunden, wenn die genannte Regie stimmt.
 
 ## Neu in 0.6.343 (mit 0.6.340 bis 0.6.342): Die vom Sender genannte Regie zählt mit
 - Nennt der Sender einen „Film von …“, wird das Video nicht mehr einer gleichnamigen Fernsehserie zugeordnet (eine Doku „Sydney“ ist nicht die Sitcom „Sydney“).

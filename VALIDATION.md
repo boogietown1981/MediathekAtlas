@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.344 – Kurzfilm-Folgejahr, Titelteil mit Regie (9. Dezember 2026)
+- Cloud: test_v06344, test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon; Kurzfilme brauchen TMDB – mit Netz nur nach Björns Ja, sonst nur die IMDb-Fälle): Zahlen short_film_v06344 und director_part_v06344; jede neue Zuordnung von Hand; Berlin Bouncer → tt9584906; Schabernack, Outside bleiben offen; nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.343 – Autor als „Film von“ (9. Dezember 2026)
 - Cloud: test_v06340, test_v06341, test_v06330, test_v06333, test_v06336; Node-Tests; alle Pakete. Volle Suite und click_all liefen auf 0.6.342 und nicht erneut (Änderung nur in imdb_archive.candidates).
 - Mac (Kopie, IMDb-Klon): Helden der Meere bleibt bei Neu-Suche zugeordnet; die „Regie widerspricht“-Fälle (Alhambra, Che Guevara, Pearl Harbor, Herbst, Route 66) bleiben zurückgehalten; Gegenprobe 259 „Film von“-Werke gegen 0.6.342.

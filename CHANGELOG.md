@@ -1,3 +1,10 @@
+## 0.6.344 – PROBE-06344-OFFENE-GRUENDE und PROBE-06344-DIAGNOSE; auf 0.6.343
+- Kurzfilm (Probe Film 5: 9 von 12 derselbe Film, Sender 2020, Datenbank 2021): catalog.short_film_year – Angebot „… - Kurzfilm, <Land> <Jahr>“, 10–45 min, genau ein Film mit Folgejahr, Titel stimmt, Laufzeit passt, kein Kandidat mit dem Senderjahr, keine widersprechende Regie → year_explained „kurzfilm“. Schabernack 2022/1936 und Outside 2024/1994 bleiben offen. Einmalige Neu-Suche short_film_v06344 nur für Werke, deren gespeicherter Vorschlag die Regel erfüllt.
+- Titelteil + Regie (Diagnose: „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von David Dietl, Deutschland 2021“, IMDb „Berlin Bouncer“ 2019 – der Titelteil-Weg von 0.6.124 verlangt Jahr ±1): metadata.film_part_director_candidates – ein Titelteil führt zu genau einem IMDb-Film, dessen Regie der Sender nennt; ab 40 min; ohne passende Laufzeit nur Vorschlag. catalog.director_explained gilt auch für diesen Treffer (Jahr des Senders weicht ab). Einmalige Neu-Suche director_part_v06344 (offene Filme ab 40 min ohne IMDb-Film-Vorschlag, mehrteiliger Titel, Regie genannt).
+- Bewusst nicht gebaut: „einziger gleichnamiger Film im Laufzeitfenster“ (Footloose 1984/2011, Casino Royale 1967/2006 liegen beide in der Toleranz – Remakes bleiben „prüfen“).
+- Diagnose-Ergebnis ohne Codeänderung: Moria Six, Wie die Liebe geht, Mein Körper mein Kunstwerk, Belarus u. a. löst der Code seit 0.6.335 (doku_fassung); sie standen auf der Kopie nur mit alten Vorschlägen.
+- metadata.SEARCH_REV v06344. Tests: tests/test_v06344.py.
+
 ## 0.6.343 – BEFUND-06342 H1; auf 0.6.342
 - H1 („Helden der Meere“: der Sender nennt mit „Film von“ den Autor, IMDb führt ihn als Buch, Regie ist jemand anderes – die richtige Zuordnung wäre bei einer Neu-Suche gelöst worden): imdb_archive.Archive.writers; steht ein Sendername beim Buch des Films, gibt es kein Regie-Urteil (weder Widerspruch noch Beleg). Folge für gleichnamige Remakes mit denselben Vorlage-Autoren: wie vor 0.6.340 kein Urteil.
 - Geänderter Test (gewollt): test_v06340 erwartet für „Film von <Autorin der Vorlage>“ kein Urteil statt Widerspruch. metadata.SEARCH_REV v06343.

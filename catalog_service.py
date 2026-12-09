@@ -445,6 +445,36 @@ class Service:
             self.busy('director');return 0
         if ids:diagnostics.event('catalog_director_requeued',works=len(ids))
         return len(ids)
+    def requeue_short_film(self):
+        """0.6.344, einmal: offene Kurzfilme, deren gespeicherter Vorschlag das Folgejahr trägt (catalog.short_film_works),
+        neu suchen. Nur Neu-Suche."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'short_film_v06344',False):return 0
+                ids=catalog.short_film_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'short_film_v06344',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('short_film');return 0
+        if ids:diagnostics.event('catalog_short_film_requeued',works=len(ids))
+        return len(ids)
+    def requeue_director_part(self):
+        """0.6.344, einmal mit bereitem IMDb-Archiv: offene Filme „Titel - Untertitel …“ mit Regieangabe des Senders neu
+        suchen (catalog.director_part_works). Nur Neu-Suche."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'director_part_v06344',False):return 0
+                ids=catalog.director_part_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'director_part_v06344',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('director_part');return 0
+        if ids:diagnostics.event('catalog_director_part_requeued',works=len(ids))
+        return len(ids)
     def requeue_runtime_short(self):
         """0.6.183, once with the IMDb archive ready: films with the short part form „Titel (1)“ in prüfen/erneut are
         searched again (catalog.runtime_explained derives the number of parts from the IMDb running time)."""
@@ -688,7 +718,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -765,7 +795,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
+        self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -2150,6 +2180,7 @@ class Service:
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             usable=catalog.director_explained(judged,entry['source'],usable)   # 0.6.341: Regie stimmt, Jahr des Senders weicht ab
             usable=catalog.film_named_series(judged,entry['source'],usable)   # 0.6.341: „Film von …“ ist keine gleichnamige Serie
+            usable=catalog.short_film_year(judged,entry['source'],usable)   # 0.6.344: Kurzfilm, Datenbank nennt das Folgejahr
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
             # 0.6.336 (BEFUND-06335 H1): eine unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge eines
             # Anbieters, der diesmal nicht geantwortet hat – das Werk bleibt offen, die Vorschläge bleiben stehen

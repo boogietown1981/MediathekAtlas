@@ -1876,6 +1876,68 @@ def runtime_explained(meta,source,rows):
     out[i]=fixed
     return out
 
+SHORT_FILM_LABEL=re.compile(r'(?i)\s[-–]\s+Kurzfilm\b')
+SHORT_FILM_YEAR_RANGE=(600,45*60)
+def short_film_year(meta,source,rows):
+    """0.6.344 (PROBE-06344-OFFENE-GRUENDE, Film 5: Affenmädchen, Käfigtiger, Kreuzende Linien, Genau wie früher, Mrs.
+    McCutcheon, Ba Ham – 3sat „… - Kurzfilm, Deutschland 2020“, Datenbank 2021): der Sender nennt das Produktionsjahr eines
+    Kurzfilms, die Datenbank das Jahr der Festivalpremiere. matching.year_close gilt erst ab 40 min; hier: der Sender nennt
+    das Video selbst „Kurzfilm“ mit Jahr, das Video läuft 10–45 min, genau ein Film-Kandidat trägt das Folgejahr, sein
+    Titel stimmt, seine Laufzeit passt, und kein Film-Kandidat trägt das Senderjahr. Gegenproben der Probe bleiben offen:
+    Schabernack 2022 → 1936, Outside 2024 → 1994."""
+    source=source or {};meta=meta or {}
+    if meta.get('kind') not in ('movie','unknown') or not SHORT_FILM_LABEL.search(str(source.get('title') or '')):return rows
+    try:year=int(meta.get('year'));duration=float(source.get('duration') or 0)
+    except (TypeError,ValueError):return rows
+    if not SHORT_FILM_YEAR_RANGE[0]<=duration<=SHORT_FILM_YEAR_RANGE[1]:return rows
+    films=[(i,c) for i,c in enumerate(rows) if c.get('kind')=='movie']
+    if any(str(c.get('year') or '')==str(year) for _,c in films):return rows
+    def fits(c):
+        try:similar=float(c.get('similarity') or 0)>=.985
+        except (TypeError,ValueError):similar=False
+        return (similar and str(c.get('year') or '')==str(year+1) and c.get('runtime_agrees') and not c.get('runtime_mismatch')
+                and not c.get('title_part') and c.get('director_agrees') is not False)
+    hits=[(i,c) for i,c in films if fits(c)]
+    # derselbe Film bei zwei Anbietern (TMDB und IMDb) zählt einmal
+    if not hits or len({str(c.get('title') or '').casefold() for _,c in hits})!=1 or len({c.get('provider') for _,c in hits})!=len(hits):return rows
+    out=list(rows)
+    for i,c in hits:out[i]=dict(c,year_mismatch=False,year_explained='kurzfilm')
+    return out
+
+def short_film_works(c):
+    """0.6.344: offene Werke mit aktivem Angebot „… - Kurzfilm, <Land> <Jahr>“, deren gespeicherte Vorschläge die Regel
+    short_film_year erfüllen würden – einmal neu suchen. Nichts wird zugeordnet."""
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1 AND o.payload LIKE '%Kurzfilm%')""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        source=best_source(c,wid) or {}
+        rows=[dict(x,source_duration_seconds=x.get('source_duration_seconds') or source.get('duration')) for x in m.get('suggestions') or [] if isinstance(x,dict)]
+        judged=match_meta({k:v for k,v in m.items() if k!='suggestions'},source)
+        if any(r.get('year_explained')=='kurzfilm' for r in short_film_year(judged,source,rows)):out.append(wid)
+    return out
+
+def director_part_works(c):
+    """0.6.344: offene Film-/unbekannte Werke ab 40 min ohne IMDb-Film als Vorschlag, deren Angebot die Regie nennt und
+    deren Titel aus mehreren Teilen besteht – einmal neu suchen (metadata.film_part_director_candidates)."""
+    import metadata
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue
+        source=best_source(c,wid) or {}
+        try:
+            if float(source.get('duration') or 0)<40*60:continue
+        except (TypeError,ValueError):continue
+        if not metadata.film_title_parts(metadata.query_title(source.get('title') or m.get('title'))):continue
+        if metadata.named_directors(' '.join(str(source.get(k) or '') for k in ('title','description'))):out.append(wid)
+    return out
+
 def film_named_series(meta,source,rows):
     """0.6.341 (BEFUND-06340 H1): nennt das Angebot „Film von <Name>“, bekommt jeder Serien-Kandidat ohne bestätigte Folge
     das Merkmal ``film_director_named`` (matching.FILM_NOT_SERIES_ISSUE) – das Einzelwerk bleibt offen, statt die
@@ -1925,7 +1987,7 @@ def director_explained(meta,source,rows):
     i=agreeing[0];c=rows[i]
     try:ref=float(c.get('imdb_runtime_seconds') or 0);similarity=float(c.get('similarity') or 0)
     except (TypeError,ValueError):return rows
-    if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or similarity<.999 or c.get('title_part'):return rows
+    if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or similarity<.999 or (c.get('title_part') and not c.get('director_part')):return rows
     year=meta.get('year')
     differs=bool(c.get('year_mismatch') or (year and c.get('year') and str(year)!=str(c['year'])))
     if ref:

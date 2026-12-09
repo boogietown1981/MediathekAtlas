@@ -649,7 +649,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06343'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06344'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -765,6 +765,25 @@ def film_part_candidates(row,meta,year):
             if not (h.get('runtime_agrees') and int(h['year'])==int(year)):h.update(similarity=.9,confidence='possible')
             found.setdefault(h['reference_id'],h)
     return list(found.values())
+DIRECTOR_PART_REASON='Titelteil „%s“ im lokalen IMDb-Archiv, Regie stimmt mit der Senderangabe überein'
+def film_part_director_candidates(row,meta):
+    """0.6.344 (PROBE-06344-DIAGNOSE: 3sat „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von David Dietl,
+    Deutschland 2021“ – IMDb „Berlin Bouncer“ 2019, 87 min, Regie David Dietl; der Titelteil-Weg von 0.6.124 verlangt
+    das Jahr ±1 und fand nichts): ein Titelteil führt zu genau EINEM IMDb-Film, dessen Regie der Sender nennt. Ein Teil
+    allein belegt nichts (PROBE-06321: jeder dritte Treffer fremd) – die Regie ist der Beleg. Nur ab 40 min; ohne passende
+    Laufzeit bleibt der Treffer ein Vorschlag."""
+    import imdb_archive
+    if (row.get('duration') or 0)<40*60:return []
+    if not named_directors(' '.join(str(row.get(k) or '') for k in ('title','description'))):return []
+    found={}
+    for part in film_title_parts(meta['title'])+film_number_variants(meta['title']):
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':part}):
+            if h.get('kind')!='movie' or h.get('director_agrees') is not True:continue
+            found.setdefault(h['reference_id'],dict(h,reason=DIRECTOR_PART_REASON%part,title_part=part,director_part=True))
+    if len(found)!=1:return []
+    h=next(iter(found.values()))
+    if not (h.get('runtime_agrees') and not h.get('runtime_mismatch')):h.update(similarity=.9,confidence='possible')
+    return [h]
 DOUBLE_TITLE_SPLIT=re.compile(r'\s+[-–]\s+')
 DOUBLE_TITLE_REASON='Originaltitel und zweiter Titel führen im lokalen IMDb-Archiv zum selben Film, Laufzeit passt'
 def double_title_shape(title):
@@ -1016,6 +1035,8 @@ def _candidates(row,meta,settings):
                 local.extend(film_part_candidates(row,meta,suffix_year))
             if not suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_double_title_candidates(row,meta))
+            if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_part_director_candidates(row,meta))   # 0.6.344: Titelteil + Regie des Senders
             if meta.get('kind') not in ('movie','series') and row.get('topic') and row['topic']!=meta.get('title'):
                 local.extend(imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'series','title':row['topic']}))
             out.extend(local)
