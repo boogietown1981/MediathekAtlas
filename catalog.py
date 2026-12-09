@@ -1876,6 +1876,53 @@ def runtime_explained(meta,source,rows):
     out[i]=fixed
     return out
 
+def film_named_series(meta,source,rows):
+    """0.6.341 (BEFUND-06340 H1): nennt das Angebot „Film von <Name>“, bekommt jeder Serien-Kandidat ohne bestätigte Folge
+    das Merkmal ``film_director_named`` (matching.FILM_NOT_SERIES_ISSUE) – das Einzelwerk bleibt offen, statt die
+    gleichnamige Serie zu werden. Nicht, wenn der Sender das Video selbst unter dieser Sendung führt (Thema = gesuchter
+    Name und der Videotitel ein anderer: „Terra X“ – „Film von …“ steht dort bei jeder Folge) oder das Werk schon Serie ist."""
+    import metadata
+    source=source or {};meta=meta or {}
+    if meta.get('kind') not in ('movie','unknown'):return rows
+    if not metadata.named_directors(' '.join(str(source.get(k) or '') for k in ('title','description')),film_only=True):return rows
+    fold=lambda v:' '.join(re.sub(r'[\W_]+',' ',str(v or '').casefold()).split())
+    topic=fold(source.get('topic'));own=fold(source.get('title'))
+    out=[]
+    for r in rows:
+        if r.get('kind')=='series' and not r.get('episode_verified') and not (topic and topic==fold(r.get('title')) and own!=topic):
+            r=dict(r,film_director_named=True)
+        out.append(r)
+    return out
+
+def director_explained(meta,source,rows):
+    """0.6.341 (BEFUND-06340 H2: „Hirschfeld – Unbekannter Bekannter“, „Der Wettbewerb“ – Regie stimmt, das Jahr des Senders
+    weicht ab): die Regie des Senders passt zu genau einem gleichnamigen IMDb-Film (exakter Titel, Video ab 40 min,
+    Längenverhältnis RUNTIME_DIRECTOR). Dann erklärt sie auch ein abweichendes Jahr (Sender nennt Produktions- oder
+    Sendejahr) und die Laufzeit. Nicht, wenn ein anderer gleichnamiger Film ohne Regie-Widerspruch genau das Senderjahr trägt."""
+    source=source or {};meta=meta or {}
+    if meta.get('kind') not in ('movie','unknown'):return rows
+    title=str(source.get('title') or meta.get('title') or '')
+    try:duration=int(float(source.get('duration') or 0))
+    except (TypeError,ValueError):return rows
+    if duration<RUNTIME_EXPLAIN_MIN or RUNTIME_NOT_A_CUT.search(title) or RUNTIME_PART.search(title):return rows
+    agreeing=[i for i,c in enumerate(rows) if c.get('director_agrees') is True]
+    if len(agreeing)!=1:return rows
+    i=agreeing[0];c=rows[i]
+    try:ref=float(c.get('imdb_runtime_seconds') or 0);similarity=float(c.get('similarity') or 0)
+    except (TypeError,ValueError):return rows
+    if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or similarity<.999 or c.get('title_part') or not ref:return rows
+    if not RUNTIME_DIRECTOR[0]<=duration/ref<=RUNTIME_DIRECTOR[1]:return rows
+    year=meta.get('year')
+    differs=bool(c.get('year_mismatch') or (year and c.get('year') and str(year)!=str(c['year'])))
+    if not differs and not c.get('runtime_mismatch'):return rows
+    if differs and any(j!=i and o.get('kind')=='movie' and o.get('director_agrees') is not False and year and str(o.get('year'))==str(year)
+                       for j,o in enumerate(rows)):return rows
+    fixed=dict(c)
+    if differs:fixed.update(year_mismatch=False,year_explained='regie')
+    if c.get('runtime_mismatch'):fixed.update(runtime_mismatch=False,runtime_agrees=True,runtime_explained='regie')
+    out=list(rows);out[i]=fixed
+    return out
+
 def unanswered_rivals(meta,chosen,result):
     """0.6.336 (BEFUND-06335 H1: PHOENIX-Doku „Alhambra“ → Spielfilm 1940, SRF „Dinner for One“ → Drama 2021, bei einer
     Suche ohne Netz): gespeicherte Film-Vorschläge einer früheren Runde, deren Anbieter in dieser Runde NICHT geantwortet
@@ -5300,7 +5347,8 @@ def director_works(c):
     import metadata
     out=[]
     for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
-            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%IMDb Offline%'""").fetchall():
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%IMDb Offline%'
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
         try:m=json.loads(meta or '{}')
         except ValueError:continue
         if not any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue

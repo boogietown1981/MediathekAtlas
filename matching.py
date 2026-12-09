@@ -24,6 +24,10 @@ def short_name_blocked(meta,c):
 # Nicht für Filmplätze („FilmMittwoch im Ersten“, „DoX – Der Dokumentarfilm im BR“, „ARD Debüt“, „Max Ophüls Preis“), Rubriken,
 # Werke mit eigener Kennung, mit Jahr des Senders im Titel oder mit Filmrubrik des Senders.
 DIRECTOR_ISSUE='Regie widerspricht der Senderangabe'
+# 0.6.341 (BEFUND-06340 H1: PHOENIX „Sydney“, 43 min, „Film von Cameron Bennett“ → US-Sitcom „Sydney“ 1990; „St. Tropez“ →
+# „Sous le soleil“; „Der Strafverteidiger“ → „Judd for the Defense“): der Sender nennt das Video einen Film mit Regie –
+# eine gleichnamige Serie ohne bestätigte Folge ist dann kein Treffer (catalog.film_named_series setzt das Merkmal).
+FILM_NOT_SERIES_ISSUE='Sender nennt einen Film mit Regie – gleichnamige Serie nur mit bestätigter Folge'
 SENDER_REIHE_FILM_SLOT=re.compile(r'(?i)film|kino|cinema|deb[üu]t|preis|festival|dokumentar|\bdoku\b|\bdox\b|premiere|highlights|klassiker')
 # 0.6.332 (BEFUND-06331 H1): programmes of their own whose name only sounds like a film slot. Confirmed by hand on
 # the Mac copy; a further name needs the same check, never a looser pattern.
@@ -45,7 +49,7 @@ def issues(meta,c,work_only=False):
     if meta.get('kind') in ('movie','series') and c.get('kind')!=meta['kind'] and not sender_reihe_for_film(meta,c):
         errors.append('Medienart widerspricht der Quelle')
     if c.get('similarity',0)<.985:errors.append('Titel nicht eindeutig genug')
-    if (c.get('year_mismatch') or (meta.get('year') and c.get('year') and meta['year']!=c['year'])) and not year_close(meta,c):
+    if (c.get('year_mismatch') or (meta.get('year') and c.get('year') and meta['year']!=c['year'])) and not year_close(meta,c) and not c.get('year_explained'):
         errors.append('Erscheinungsjahr widersprüchlich')
     # 0.6.263 (Mac-Befund 0.6.262: „The Four Seasons (2002)“ stand auf tt4009722 – IMDb-Eintrag ohne Jahr, ohne Laufzeit, ohne
     # Bewertung): ein Film mit bekanntem Jahr wird keinem IMDb-Archiv-Film zugeordnet, der weder Jahr noch Laufzeit kennt –
@@ -66,7 +70,9 @@ def issues(meta,c,work_only=False):
     # 0.6.340 (PROBE-06340-FILM-VON): der Sender nennt die Regie, IMDb führt für diesen Film eine andere – 28 von 30 offenen
     # Fällen waren ein anderer Film (Alhambra, Che Guevara, Pearl Harbor). Bleibt „prüfen“, wird nicht verworfen.
     if c.get('kind')=='movie' and c.get('director_agrees') is False:errors.append(DIRECTOR_ISSUE)
-    elif clip_as_film(c):errors.append('Kurzer Ausschnitt, kein vollständiger Film')
+    if c.get('kind')=='series' and c.get('film_director_named') and not c.get('episode_verified') and meta.get('kind')!='series':
+        errors.append(FILM_NOT_SERIES_ISSUE)
+    if not (c.get('kind')=='movie' and c.get('director_agrees') is False) and clip_as_film(c):errors.append('Kurzer Ausschnitt, kein vollständiger Film')
     if c.get('kind')=='series':
         for field in ('season','episode'):
             if meta.get(field) is not None and c.get(field) is not None and meta[field]!=c[field]:errors.append('Staffel/Folge widersprüchlich')

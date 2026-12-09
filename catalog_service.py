@@ -2148,6 +2148,8 @@ class Service:
             usable=[x for x in usable if not catalog.foreign_identity(x,entry['source'].get('channel'))]
             judged=catalog.match_meta(m,entry['source'])
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
+            usable=catalog.director_explained(judged,entry['source'],usable)   # 0.6.341: Regie stimmt, Jahr des Senders weicht ab
+            usable=catalog.film_named_series(judged,entry['source'],usable)   # 0.6.341: „Film von …“ ist keine gleichnamige Serie
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
             # 0.6.336 (BEFUND-06335 H1): eine unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge eines
             # Anbieters, der diesmal nicht geantwortet hat – das Werk bleibt offen, die Vorschläge bleiben stehen
