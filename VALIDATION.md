@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.329 – Hinweis sichtbar, heal_topics abgebaut (9. Dezember 2026)
+- Cloud: betroffene Module (test_v06328, test_erkennung_lernreihen, test_v0601_routing), volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac: Gegenprobe wie in BEFUND-06328 mit gesetztem Speicherhinweis (externes Downloadlaufwerk fehlt): Hinweis steht in der Statuszeile. Update-Kopie: kein Hinweis, Zahlen unverändert.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.328 – Einmal-Läufe abgebaut, erster Teil (9. Dezember 2026)
 - Cloud: test_v06328, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie Stand 0.6.207 oder neuer): Update startet ohne Hinweis, Ereignis legacy_database fehlt, Zahlen identified/review unverändert zum Start mit 0.6.327. Frische Installation: kein Hinweis, auch nicht beim zweiten Start mit Werken. Gegenprobe an einer Kopie, der die Merker episode_queue_recheck_v0641/truncated_notes_v06121 entfernt wurden: Hinweis erscheint, Werke unverändert.

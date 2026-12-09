@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.328
+# MediathekAtlas · 0.6.329
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.329: Hinweis für alte Datenbanken bleibt sichtbar
+- Der Hinweis für sehr alte Datenbanken steht jetzt dauerhaft in der Statuszeile der Erkennung und wird nicht mehr von einem Speicherhinweis verdeckt.
+- Eine weitere alte Einmal-Umstellung (0.6.92) ist entfernt.
 
 ## Neu in 0.6.328: Alte Einmal-Umstellungen abgebaut (erster Teil)
 - Vier einmalige Umstellungen aus sehr alten Versionen (0.6.41, 0.6.77, 0.6.79, 0.6.121) sind entfernt. Jedes Gerät ab 0.6.140 hat sie längst hinter sich.

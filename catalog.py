@@ -420,20 +420,6 @@ def origin_meta(c,row,families=None):
         m['genres']=normalized_genres(m.get('genres'))
     return m,template
 
-def heal_missing_topics(c,limit=2000):
-    """Once (merker topic_heal_v0692): works that lost their topic on a move to the canonical ID take it back
-    from their best offer. One batch per call, cursor in topic_heal_cursor. Returns (healed, done)."""
-    if get_state(c,'topic_heal_v0692',False):return 0,True
-    after=int(get_state(c,'topic_heal_cursor',0) or 0)
-    rows=c.execute("""SELECT w.rowid,w.id,(SELECT json_extract(o.payload,'$.topic') FROM offers o WHERE o.work_id=w.id
-          ORDER BY o.active DESC,o.rank DESC LIMIT 1) t FROM works w
-        WHERE w.rowid>? AND COALESCE(w.topic,'')='' ORDER BY w.rowid LIMIT ?""",(after,limit)).fetchall()
-    todo=[(r[2],r[1]) for r in rows if r[2]]
-    c.executemany('UPDATE works SET topic=? WHERE id=?',todo)
-    if len(rows)<limit:
-        set_state(c,'topic_heal_v0692',{'at':time.time()});return len(todo),True
-    set_state(c,'topic_heal_cursor',rows[-1][0])
-    return len(todo),False
 
 def defer_sender_siblings(c,topic,work_id,providers,until):
     """0.6.89: works of the same Reihe (topic) that wait only for the same broadcaster wait until its allowance

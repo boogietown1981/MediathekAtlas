@@ -620,7 +620,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -740,18 +740,6 @@ class Service:
         with self.db() as c:
             catalog.set_state(c,'film_rules_v0697',state);catalog.set_state(c,'film_rules_v06108',state)
             catalog.set_state(c,'film_rules_suffix_year',state);catalog.set_state(c,'film_rules_parts_v06124',state);catalog.set_state(c,'film_rules_v06128',state);catalog.set_state(c,'film_rules_v06132',state);catalog.set_state(c,'film_rules_v06135',state);catalog.set_state(c,'year_two_v06136',state);catalog.set_state(c,'film_rules_v06138',state)
-    def heal_topics(self):
-        """0.6.92, once: works that lost works.topic on a move to the canonical ID get it back (catalog.heal_missing_topics)."""
-        total=0
-        while not self.stop.is_set():
-            try:
-                with self.db() as c:n,done=catalog.heal_missing_topics(c)
-            except sqlite3.OperationalError as e:
-                if not sqlite_busy(e):raise
-                self.sqlite_busy_count+=1;return
-            total+=n
-            if done:break
-        if total:diagnostics.event('catalog_topics_healed',works=total)
     def supervise(self,fn):
         while not self.stop.is_set():
             try:

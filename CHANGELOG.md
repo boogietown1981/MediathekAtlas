@@ -1,3 +1,9 @@
+## 0.6.329 – BEFUND-06328 H1; Einmal-Läufe, zweiter kleiner Teil; auf 0.6.328
+- H1: web/app.js zeigt server.legacy_hint dauerhaft in der Statuszeile der Erkennung (metadata-status), unabhängig vom Speicherhinweis; die einmalige Meldung bleibt.
+- Abgebaut: catalog_service.heal_topics + catalog.heal_missing_topics (Merker topic_heal_v0692, Zeiger topic_heal_cursor). Test test_erkennung_lernreihen: der Teil „old losses heal“ entfällt, der Teil zur lebenden Regel (Thema bleibt beim Umzug) bleibt.
+- Neu: tests/browser/legacy_hint.cjs (echter HTTP-Weg: alte Datenbank zeigt den Hinweis in der Statuszeile, auch neben einem Speicherhinweis; neue Datenbank nicht).
+- Gelesen und NICHT abgebaut: undo_short_year_close (hängt in film_heals an den Merkern film_rules_v06135/v06138, die ab 0.6.140 noch gebraucht werden).
+
 ## 0.6.328 – Björn 8.12. (Grenzversion Einmal-Läufe 0.6.140, „Nur eigenständige Läufe abbauen“), erster Teil; auf 0.6.327
 - Abgebaut (eigenständig, ohne Bezug zu lebenden Regeln): catalog.recheck_episode_queue_v0641 (Merker episode_queue_recheck_v0641), catalog_service.requeue_truncated_notes + catalog.truncated_note_works (truncated_notes_v06121), catalog_service.restore_clip_episodes (clip_episodes_v0679), catalog_service.reset_old_miniseries (imdb_miniseries_v0677). Die lebenden Regeln bleiben: metadata.TRUNCATED_NOTE, catalog.clip_episodes/undo_segment, imdb_archive.old_miniseries.
 - catalog.note_app_version (beim Start nach catalog.initialize): catalog_state app_version; Datenbank mit Werken, ohne app_version und ohne einen der Merker LEGACY_SENTINELS → catalog_state legacy_start, Ereignis legacy_database, Hinweis catalog.LEGACY_HINT → /api/state server.legacy_hint → Meldung in der Oberfläche. Verschwindet von selbst, sobald eine Zwischenversion die Merker gesetzt hat. An Werken wird nichts geändert.

@@ -62,7 +62,8 @@ class RemovedRuns(unittest.TestCase):
     def test_runs_are_gone_and_not_called(self):
         for name in ('requeue_truncated_notes', 'restore_clip_episodes', 'reset_old_miniseries'):
             self.assertFalse(hasattr(catalog_service.Service, name), name)
-        for name in ('recheck_episode_queue_v0641', 'truncated_note_works'):
+        self.assertFalse(hasattr(catalog_service.Service, 'heal_topics'))   # 0.6.329
+        for name in ('recheck_episode_queue_v0641', 'truncated_note_works', 'heal_missing_topics'):
             self.assertFalse(hasattr(catalog, name), name)
         source = (ROOT / 'catalog_service.py').read_text(encoding='utf-8') + (ROOT / 'catalog.py').read_text(encoding='utf-8')
         for name in ('requeue_truncated_notes', 'restore_clip_episodes', 'reset_old_miniseries', 'recheck_episode_queue_v0641'):
@@ -70,7 +71,10 @@ class RemovedRuns(unittest.TestCase):
 
     def test_state_and_ui_carry_the_hint(self):
         self.assertIn("{'legacy_hint':catalog.LEGACY_HINT['text']} if catalog.LEGACY_HINT['text'] else {}", (ROOT / 'server.py').read_text(encoding='utf-8'))
-        self.assertIn('legacy_hint', (ROOT / 'web' / 'app.js').read_text(encoding='utf-8'))
+        app = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn('legacy_hint', app)
+        # 0.6.329 (BEFUND-06328 H1): dauerhaft in der Statuszeile, nicht nur als Meldung hinter dem Speicherhinweis
+        self.assertIn("if((d.server||{}).legacy_hint)$('metadata-status').append(el('small',d.server.legacy_hint,'atlas-current-warning atlas-legacy-hint'))", app)
 
 
 if __name__ == '__main__':
