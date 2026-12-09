@@ -111,7 +111,8 @@ class EndToEnd(Worker):
         self.assertEqual(state, 'review')
         self.assertNotEqual(meta.get('provider'), 'IMDb Offline')
         kept = {(s['provider'], str(s['reference_id'])) for s in meta['suggestions']}
-        self.assertEqual(kept, {('IMDb Offline', 'tt0032194'), ('TMDB', '2'), ('TMDB', '3')})
+        # 0.6.345: auch der gleichjährige TMDB-Vorschlag bleibt gespeichert (catalog.kept_suggestions), vorher nur die Rivalen
+        self.assertEqual(kept, {('IMDb Offline', 'tt0032194'), ('TMDB', '1'), ('TMDB', '2'), ('TMDB', '3')})
         state, meta = self.search(result([imdb()]))                                        # zweite Runde: bleibt offen
         self.assertEqual(state, 'review')
         self.assertIn(('TMDB', '2'), {(s['provider'], str(s['reference_id'])) for s in meta['suggestions']})

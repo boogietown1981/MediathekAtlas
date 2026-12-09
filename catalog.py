@@ -2007,6 +2007,27 @@ def director_explained(meta,source,rows):
     out=list(rows);out[i]=fixed
     return out
 
+KEPT_SUGGESTIONS_MAX=10
+def kept_suggestions(meta,result):
+    """0.6.345 (BEFUND-06344: Kurzfilme mit TMDB-Vorschlag – nach einer Neu-Suche ohne Netz waren die Vorschläge weg, das
+    Werk stand leer in „später erneut“): bleibt ein Werk offen, behalten die gespeicherten Vorschläge eines Netz-Anbieters,
+    der in dieser Runde NICHT geantwortet hat (kein Schlüssel, Pause, Fehler, kein Netz), ihren Platz – markiert mit
+    ``kept_from_earlier``. Hat der Anbieter geantwortet (auch ohne Treffer), gilt seine neue Antwort."""
+    result=result or {}
+    answered={str(x.get('provider')) for x in result.get('provider_checks') or [] if isinstance(x,dict) and x.get('status') in ('checked','negative_cache')}
+    answered|={str(x.get('provider')) for x in result.get('candidates') or [] if isinstance(x,dict) and not x.get('unanswered_rival') and not x.get('kept_from_earlier')}
+    have={(str(x.get('provider')),str(x.get('reference_id'))) for x in result.get('candidates') or [] if isinstance(x,dict)}
+    out=[]
+    for s in (meta or {}).get('suggestions') or []:
+        if not isinstance(s,dict) or not s.get('reference_id'):continue
+        provider=str(s.get('provider') or '')
+        if not provider or provider in ('IMDb Offline','MediathekViewWeb') or provider in answered:continue
+        if (provider,str(s.get('reference_id'))) in have:continue
+        have.add((provider,str(s.get('reference_id'))))
+        out.append(dict(s,kept_from_earlier=True))
+        if len(out)>=KEPT_SUGGESTIONS_MAX:break
+    return out
+
 def unanswered_rivals(meta,chosen,result):
     """0.6.336 (BEFUND-06335 H1: PHOENIX-Doku „Alhambra“ → Spielfilm 1940, SRF „Dinner for One“ → Drama 2021, bei einer
     Suche ohne Netz): gespeicherte Film-Vorschläge einer früheren Runde, deren Anbieter in dieser Runde NICHT geantwortet

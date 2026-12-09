@@ -1592,7 +1592,8 @@ class Service:
                        else identified_delay(recognized,entry['source']))
                 c.execute('UPDATE works SET next_try=? WHERE id=?',(time.time()+delay,dest))
         else:
-            m['suggestions']=result['candidates'];m['metadata_warnings']=result['warnings']
+            # 0.6.345: Vorschläge eines Anbieters, der diesmal nicht geantwortet hat, gehen nicht verloren
+            m['suggestions']=list(result['candidates'])+catalog.kept_suggestions(m,result);m['metadata_warnings']=result['warnings']
             if result.get('deferred_providers'):
                 m['deferred_providers']=list(dict.fromkeys(result['deferred_providers']))
             else:

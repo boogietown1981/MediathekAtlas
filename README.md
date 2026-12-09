@@ -1,8 +1,9 @@
-# MediathekAtlas · 0.6.344
+# MediathekAtlas · 0.6.345
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.344: Kurzfilme und Filme mit Untertitel im Sendertitel
+## Neu in 0.6.345 (mit 0.6.344): Kurzfilme und Filme mit Untertitel im Sendertitel
+- Vorschläge einer Filmdatenbank bleiben erhalten, wenn sie bei einer späteren Suche gerade nicht erreichbar ist (kein Netz, Pause).
 - Kurzfilme, die der Sender mit dem Produktionsjahr nennt und die Filmdatenbank mit dem Folgejahr führt, werden erkannt.
 - Filme wie „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von …“ werden über den Titelteil gefunden, wenn die genannte Regie stimmt.
 

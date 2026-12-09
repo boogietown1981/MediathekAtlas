@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.345 – Vorschläge stummer Anbieter bleiben (9. Dezember 2026)
+- Cloud: test_v06345, test_v06336, volle Suite, Node-Tests; click_all lief auf 0.6.344 und nicht erneut (keine Oberflächenänderung).
+- Mac (Kopie, ohne Netz): die eingereihten Kurzfilme behalten ihre TMDB-Vorschläge; nichts wird dadurch neu zugeordnet; die ganze Startkette (nicht nur einzelne Neu-Suchen) erfasst Moria Six, Wie die Liebe geht, Mein Körper mein Kunstwerk (runtime_doc) und Love around the World (query_noise).
+- Nicht ausgeführt: click_all, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.344 – Kurzfilm-Folgejahr, Titelteil mit Regie (9. Dezember 2026)
 - Cloud: test_v06344, test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie, IMDb-Klon; Kurzfilme brauchen TMDB – mit Netz nur nach Björns Ja, sonst nur die IMDb-Fälle): Zahlen short_film_v06344 und director_part_v06344; jede neue Zuordnung von Hand; Berlin Bouncer → tt9584906; Schabernack, Outside bleiben offen; nichts verlässt identified/matched; keine Schleife.
