@@ -23,6 +23,7 @@ def short_name_blocked(meta,c):
 # nicht. Dasselbe Angebot ohne das Wort wird seit jeher so eingeordnet; Reihenfilme bleiben über mark_series_films unter Filme.
 # Nicht für Filmplätze („FilmMittwoch im Ersten“, „DoX – Der Dokumentarfilm im BR“, „ARD Debüt“, „Max Ophüls Preis“), Rubriken,
 # Werke mit eigener Kennung, mit Jahr des Senders im Titel oder mit Filmrubrik des Senders.
+DIRECTOR_ISSUE='Regie widerspricht der Senderangabe'
 SENDER_REIHE_FILM_SLOT=re.compile(r'(?i)film|kino|cinema|deb[üu]t|preis|festival|dokumentar|\bdoku\b|\bdox\b|premiere|highlights|klassiker')
 # 0.6.332 (BEFUND-06331 H1): programmes of their own whose name only sounds like a film slot. Confirmed by hand on
 # the Mac copy; a further name needs the same check, never a looser pattern.
@@ -62,6 +63,9 @@ def issues(meta,c,work_only=False):
     if short_name_blocked(meta,c):errors.append('Dieselbe Reihe wie die widerlegte IMDb-Kennung (nur Kurzname, Laufzeit passt nicht)')
     if c.get('runtime_mismatch') and not (work_only and suspicious and c.get('kind')=='series'):
         errors.append('Laufzeit widersprüchlich')
+    # 0.6.340 (PROBE-06340-FILM-VON): der Sender nennt die Regie, IMDb führt für diesen Film eine andere – 28 von 30 offenen
+    # Fällen waren ein anderer Film (Alhambra, Che Guevara, Pearl Harbor). Bleibt „prüfen“, wird nicht verworfen.
+    if c.get('kind')=='movie' and c.get('director_agrees') is False:errors.append(DIRECTOR_ISSUE)
     elif clip_as_film(c):errors.append('Kurzer Ausschnitt, kein vollständiger Film')
     if c.get('kind')=='series':
         for field in ('season','episode'):

@@ -54,7 +54,7 @@ class Tails(unittest.TestCase):
             self.assertFalse(metadata.query_noise_v06330(raw), raw)
 
     def test_search_revision(self):
-        self.assertEqual(metadata.SEARCH_REV, 'v06330')
+        self.assertGreaterEqual(metadata.SEARCH_REV, 'v06330')   # 0.6.340: v06340 (Regie-Abgleich am Kandidaten)
 
 
 class Requeue(unittest.TestCase):

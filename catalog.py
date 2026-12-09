@@ -1811,6 +1811,7 @@ RUNTIME_DOC_CUT=(.5,.9)
 # (``imdb_genres``), nie aus Senderangaben oder der Rubrik „Dokumentationen“. Dazu die Langfassung 1,1–1,25 (ARTE zeigt
 # 52 min, IMDb führt 43–44): 22 derselbe, der eine Fremde ohne Documentary.
 RUNTIME_DOC_LONG=(1.1,1.25)
+RUNTIME_DIRECTOR=(.4,1.8)
 RUNTIME_NOT_A_CUT=re.compile(r'(?i)\bkurzfilm\b|\bkurzfassung\b|\bausschnitt\b|\bteil\s*\d|\bfolge\s*\d')
 def runtime_explained(meta,source,rows):
     """``rows`` with the running-time contradiction of at most one IMDb film cleared when a Mehrteiler part or the
@@ -1855,6 +1856,12 @@ def runtime_explained(meta,source,rows):
                 and sum(1 for o in rows if o.get('kind')=='movie' and o.get('provider')=='IMDb Offline'
                         and float(o.get('similarity') or 0)>=.999)==1):
             found.append((i,'doku_fassung' if duration<ref else 'doku_langfassung',0))
+        elif (not parts and c.get('director_agrees') is True and similarity>=.999 and not c.get('title_part')
+                and not RUNTIME_NOT_A_CUT.search(title) and RUNTIME_DIRECTOR[0]<=duration/ref<=RUNTIME_DIRECTOR[1]
+                and sum(1 for o in rows if o.get('director_agrees') is True)==1):
+            # 0.6.340 (PROBE-06340-FILM-VON: 5 von 6 sicher derselbe Film, der sechste ein 2-Minuten-Trailer): der Sender
+            # nennt die Regie dieses Films – eine andere Fassung (Hirschfeld 52/90, Lotte Tobisch 42/29)
+            found.append((i,'regie',0))
     if len(found)!=1:return rows
     # a second film of the same title and year without contradiction would make the choice ambiguous: leave it to matching
     i,why,parts=found[0]
@@ -5285,6 +5292,20 @@ def runtime_doc_works(c,kinds=('movie',)):
         except ValueError:continue
         if any(isinstance(s,dict) and s.get('plausibility_issues')==['Laufzeit widersprüchlich'] and s.get('kind')=='movie'
                and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):out.append(wid)
+    return out
+
+def director_works(c):
+    """0.6.340: offene Film-/unbekannte Werke mit einem IMDb-Film als gespeichertem Vorschlag, deren Angebot die Regie
+    nennt (metadata.named_directors) – einmal neu suchen; der Abgleich mit der IMDb-Regie entscheidet. Nichts wird zugeordnet."""
+    import metadata
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%IMDb Offline%'""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if not any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue
+        source=best_source(c,wid) or {}
+        if metadata.named_directors(' '.join(str(source.get(k) or '') for k in ('title','description'))):out.append(wid)
     return out
 
 def runtime_short_works(c):

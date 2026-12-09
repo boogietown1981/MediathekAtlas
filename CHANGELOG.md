@@ -1,3 +1,12 @@
+## 0.6.340 – PROBE-06340-FILM-VON (Nebenbefund BEFUND-06337); auf 0.6.339
+- metadata.named_directors liest die vom Sender genannte Regie aus Titel und Beschreibung („Film von A und B“, „Dokumentarfilm von …“, „Regie: …“, „Buch und Regie: …“; nicht „von und mit“ – das sind Darsteller). Lesen endet am Satzende, Zeilenumbruch oder einem Nicht-Namen („Buch“, „Bildquelle“, Artikel); ein angeklebtes Folgewort wird abgeschnitten; Namenszusätze („van“, „von“) werden gelesen.
+- metadata.director_agrees vergleicht nur Nachnamen und nur mit der IMDb-Regie (imdb_archive.Archive.directors, title_crew.directors) – nie mit dem Buch (Aschenbrödel-Remake 2021 führt die Autoren der Vorlage). ä=ae, ein Tippfehler ab sechs Buchstaben, Doppelnamen und mitgelesene Folgewörter schaden nicht. Ergebnis am IMDb-Film-Kandidaten: director_agrees True/False (fehlt, wenn eine Seite nichts nennt).
+- Dafür: catalog.runtime_explained „regie“ – exakter Titel, genau ein Kandidat mit passender Regie, Angebot ab 40 min, Verhältnis 0,4–1,8 (Probe: 5 von 6 offenen Fällen sicher, der sechste ein 2-Minuten-Trailer).
+- Dagegen: matching.issues „Regie widerspricht der Senderangabe“ – der Film bleibt „prüfen“, wird nicht verworfen (Probe: 28 von 30 offenen Fällen ein anderer Film; Gegenbeispiel „Servus, Schwiegermutter!“ bliebe offen). Der Bestand wird NICHT angefasst; die drei Fehlzuordnungen der Probe (Monument, Im Krieg, Sie sind unter uns …) brauchen Vorschau und Björns Ja.
+- catalog.director_works + requeue_director (einmal mit bereitem IMDb-Archiv, Merker director_v06340): nur Neu-Suche. metadata.SEARCH_REV v06340 (Zwischenspeicher der Suche trägt das neue Merkmal).
+- Geänderter Test (gewollt): test_v06330 prüft SEARCH_REV ≥ v06330 statt genau v06330.
+- Tests: tests/test_v06340.py (Lesen und Urteil mit den Fällen der Probe, echtes IMDb-Archiv, Neu-Suche).
+
 ## 0.6.339 – BEFUND-06338 H2/H3; auf 0.6.338
 - H2: ein Werk ohne aktives Angebot hatte keinen Sender und entging der senderbezogenen Sperre (1 „Starting Point“-Werk). catalog.any_channel nimmt den Sender dann aus allen Angeboten (Vorschau, Sperre in save_metadata); Nachlauf einmal (Merker foreign_identities_v06339, nicht nach einer Rücknahme von Hand).
 - H3: Meldung der Rücknahme mit Tausenderpunkt. Zusammengelegte Werke (2 am Mac, beide richtig) lassen sich nicht zurücksetzen – bleibt so.

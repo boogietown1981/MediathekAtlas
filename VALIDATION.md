@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.340 – Regie des Senders gegen IMDb-Regie (9. Dezember 2026)
+- Cloud: test_v06340, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl director_v06340; jede neue Zuordnung über „regie“ von Hand (erwartet Hirschfeld, Der Wettbewerb, Aschenbrödel 1973, Lotte Tobisch, Glückskind – soweit kein anderer Einwand bleibt); Vor der Morgenröte (2 min) bleibt offen; welche Werke hält „Regie widerspricht“ zurück und zu Recht? Die neun Fehlalarme der Probe (Grabe, Heberlein, Ko, ORF-Bildquelle, Dörholt) dürfen bei einer Neu-Suche nicht mehr widersprechen. Nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.339 – Nachlauf fremde Kennungen (9. Dezember 2026)
 - Cloud: test_v06338, test_v0635_deferred_index, test_nas_packages, Klicktest foreign_identities; volle Suite lief auf 0.6.338 und nicht erneut; Node-Tests; alle Pakete.
 - Mac (Kopie): frisch von Björns Stand – das eine Starting-Point-Werk ohne aktives Angebot wird mitgenommen (98 statt 97); von 0.6.338 kommend – Nachlauf zählt 1; Meldung mit Tausenderpunkt.

@@ -550,6 +550,17 @@ class Archive:
         self._reader_local.queries={}
         self._reader_local.credits={}
         return c
+    def directors(self,tconst):
+        """0.6.340: Namen der Regie eines Titels (title_crew.directors); leer, wenn das Archiv keine führt."""
+        try:
+            crew=self._lookup('SELECT directors FROM title_crew WHERE tconst=?',(tconst,),('directors',tconst))
+            ids=[x for x in str((crew[0][0] if crew else '') or '').split(',') if x.startswith('nm')][:8]
+            out=[]
+            for person in ids:
+                name=self._lookup('SELECT primaryName FROM name_basics WHERE nconst=?',(person,),('person',person))
+                if name and name[0][0]:out.append(name[0][0])
+            return out
+        except sqlite3.OperationalError:return []
     def _lookup(self,sql,params,key):
         """Cache raw exact-match rows, never episode-specific final decisions."""
         cache=getattr(self._reader_local,'queries',None)
@@ -800,6 +811,8 @@ class Archive:
         title=meta.get('title') or row.get('topic') or row.get('title');types=('tvSeries','tvMiniSeries') if meta.get('kind')=='series' else ('movie','tvMovie') if meta.get('kind')=='movie' else ('tvSeries','tvMiniSeries','movie','tvMovie')
         hits=self._lookup('SELECT DISTINCT b.*,r.averageRating,r.numVotes FROM names n JOIN title_basics b ON b.tconst=n.tconst LEFT JOIN title_ratings r ON r.tconst=b.tconst WHERE n.name=? AND b.titleType IN ('+','.join('?' for _ in types)+') LIMIT 21', (norm(title),*types),('title',norm(title),types))
         if len(hits)>20:return []
+        import metadata
+        named=metadata.named_directors(' '.join(str(row.get(k) or '') for k in ('title','description')))
         out=[]
         for h in hits:
             kind='series' if h['titleType'] in ('tvSeries','tvMiniSeries') else 'movie'
@@ -815,6 +828,10 @@ class Archive:
             # 0.6.335: the film's own IMDb genres, kept apart from ``genres`` (which later steps may fill from the
             # broadcaster) – catalog.runtime_explained accepts a shortened documentary only on IMDb's word
             if kind=='movie' and h['genres']:m['imdb_genres']=[g for g in h['genres'].split(',') if g]
+            if kind=='movie' and named:
+                # 0.6.340: der Sender nennt die Regie – Abgleich mit der IMDb-Regie als Beleg für oder gegen diesen Film
+                verdict=metadata.director_agrees(named,self.directors(h['tconst']))
+                if verdict is not None:m['director_agrees']=verdict
             if kind=='movie' and h['runtimeMinutes'] and row.get('duration'):
                 delta=abs(h['runtimeMinutes']*60-row['duration']);m['runtime_agrees']=delta<=max(300,h['runtimeMinutes']*6);m['runtime_mismatch']=not m['runtime_agrees']
             if kind=='series':m.update(self._episode(row,meta,h['tconst'],title))

@@ -1,5 +1,6 @@
 """Provider metadata and evidence-based episode reconciliation."""
 import title_norm
+import unicodedata
 import re,time,threading,hashlib,json,socket,ssl,http.client,urllib.error
 import core,diagnostics,provider_stats,negative_cache
 _CACHE={};_WD_CACHE={};_LOCK=threading.Lock()
@@ -648,7 +649,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06330'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06340'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -805,6 +806,65 @@ def _only_nonfiction(raw):
     labels=genres(raw or [])
     cats=[set(categories.of_label(g)) for g in labels]
     return bool(labels) and all(c&catalog.QUOTA_NONFICTION and not c&catalog.QUOTA_FICTION for c in cats)
+
+# 0.6.340 (PROBE-06340-FILM-VON, am Mac von Hand: 249 erkannte und 126 offene Werke mit genannten Machern): der Sender nennt
+# die Regie – „Film von Robert Wiezorek und Norbert Porta“, „Dokumentarfilm von …“, „Regie: …“. Stimmt ein Nachname mit der
+# IMDb-Regie überein, ist es derselbe Film (211 erkannte: Stichprobe 30/30; offen 5 von 6); stimmt keiner, war es in 28 von
+# 30 offenen Fällen ein anderer Film (Alhambra, Che Guevara, Pearl Harbor). Verglichen wird nur mit der Regie, nie mit dem
+# Buch (norwegisches Aschenbrödel-Remake führt die Autoren der Vorlage); „von und mit“ nennt Darsteller und zählt nicht.
+DIRECTOR_LEAD=re.compile(r'(?:\b(?:Ein\s+)?(?:Dokumentar|Spiel|Fernseh|Kurz|Animations)?[Ff]ilm\s+von(?!\s+und\s+mit\b)|\bRegie(?:\s+führte)?\s*:?|\bBuch\s+und\s+Regie\s*:?)[ \t]+')
+DIRECTOR_STOP=frozenset('buch bildquelle bild produktion kamera mit musik schnitt redaktion darsteller besetzung drehbuch nach aus in im der die das ein eine über ueber fuer für deutschland österreich schweiz frankreich usa'.split())
+DIRECTOR_PARTICLES=frozenset('van von de del della di le la den der ten zu da dos du'.split())
+def _name_fold(s):
+    s=str(s or '').lower().replace('ä','ae').replace('ö','oe').replace('ü','ue').replace('ß','ss')
+    s=unicodedata.normalize('NFKD',s).encode('ascii','ignore').decode()
+    return re.sub(r"[^a-z]+",'',s)
+def named_directors(text):
+    """Die vom Sender genannten Regie-Namen (höchstens vier), jeder als Liste seiner Wörter. Gelesen wird bis zum Satzende,
+    Zeilenumbruch oder einem Wort, das kein Name ist („Buch“, „Bildquelle“, Artikel); ein angeklebtes Folgewort
+    („KoSpielfilm“) wird abgeschnitten."""
+    out=[]
+    for m in DIRECTOR_LEAD.finditer(str(text or '')):
+        tail=re.split(r'[\n\r;:(|]',text[m.end():m.end()+160])[0]
+        person=[]
+        def close():
+            while person and person[-1].lower() in DIRECTOR_PARTICLES:person.pop()
+            if len(person)>=2 and person not in out:out.append(list(person))
+            person.clear()
+        for raw in tail.split():
+            word=raw.strip(',')
+            ends=raw.endswith(',') or (word.endswith('.') and len(word)>2)
+            word=word.rstrip('.') if len(word)>2 else word
+            glued=re.match(r"^([A-ZÄÖÜ][a-zäöüßé]+)(?=[A-ZÄÖÜ][a-zäöü])",word) if not re.match(r"^(?:Mc|Mac|De|Di|Le|La|Van|O)[A-Z]",word) else None
+            if glued:word=glued.group(1);ends=True
+            low=word.lower()
+            if low in ('und','&'):close();continue
+            if person and low in DIRECTOR_PARTICLES and len(person)<4:person.append(word);continue
+            if not re.match(r"^(?:[A-ZÄÖÜ]\.|[A-ZÄÖÜÉÈÁÓÚÍÇŠŽČ][\w'’-]*)$",word) or low in DIRECTOR_STOP or len(person)>=4:
+                close();break
+            person.append(word)
+            if ends:
+                last=bool(glued) or raw.endswith('.');close()
+                if last:break
+        close()
+        if len(out)>=4:break
+    return out[:4]
+def director_agrees(named,imdb_names):
+    """True: ein Nachname des Senders passt zu einem Nachnamen der IMDb-Regie (ä=ae, Tippfehler von einem Zeichen ab sechs
+    Buchstaben); False: Namen auf beiden Seiten, keiner passt; None: eine Seite nennt nichts."""
+    want={_name_fold(w) for person in named or [] for w in person[1:] if w.lower() not in DIRECTOR_PARTICLES}
+    have={_name_fold(w) for name in imdb_names or [] for w in str(name).split()[1:] if w.lower() not in DIRECTOR_PARTICLES}
+    want={w for w in want if len(w)>=2};have={w for w in have if len(w)>=2}
+    if not want or not have:return None
+    if want&have:return True
+    for a in want:
+        for b in have:
+            if len(a)>=6 and len(b)>=6 and abs(len(a)-len(b))<=1 and _edit1(a,b):return True
+    return False
+def _edit1(a,b):
+    if len(a)==len(b):return sum(x!=y for x,y in zip(a,b))<=1
+    if len(a)>len(b):a,b=b,a
+    return any(a==b[:i]+b[i+1:] for i in range(len(b)))
 
 def tvdb_series_genres(raw):
     """0.6.321 (Mac-Handprüfung: Rockpalast, TVDB 261799, Typ „Live Event“, einziges Genre „Musical“): TVDB kennt kein Genre

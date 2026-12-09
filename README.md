@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.339
+# MediathekAtlas · 0.6.340
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.340: Die vom Sender genannte Regie zählt mit
+- Nennt der Sender die Regie („Film von …“, „Regie: …“) und stimmt sie mit der Filmdatenbank überein, wird der Film auch in einer anderen Fassung erkannt.
+- Nennt die Filmdatenbank für den gleichnamigen Film eine andere Regie, bleibt das Werk in „prüfen“ – so landet eine Doku „Alhambra“ nicht beim Spielfilm von 1940.
+- Betroffene offene Werke werden einmal neu gesucht.
 
 ## Neu in 0.6.339 (mit 0.6.338): Vier falsche Kennungen berichtigt, „Musical“ wird „Musik“
 - „nano“ (3sat), „Starting Point“ (KiKA), „REV“ (DW) und „Découverte“ (ARTE) trugen die Kennung einer gleichnamigen fremden Reihe. Die App nimmt sie einmal zurück, erkennt die Sendungen neu und nimmt diese Kennungen dort nicht wieder an.
