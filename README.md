@@ -1,10 +1,10 @@
-# MediathekAtlas · 0.6.333
+# MediathekAtlas · 0.6.334
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.333: Gekürzte Dokumentarfilme werden erkannt
+## Neu in 0.6.334 (mit 0.6.333): Gekürzte Dokumentarfilme werden erkannt
 - Läuft ein Dokumentarfilm im Fernsehen in einer kürzeren Fassung (etwa 52 statt 90 Minuten), gilt er als derselbe Film, wenn Titel und Gattung eindeutig passen.
-- Spielfilme ohne Jahr, Teile eines Mehrteilers und Kurzfilme bleiben wie bisher in „prüfen“.
+- Spielfilme ohne Jahr, Teile eines Mehrteilers und Kurzfilme bleiben wie bisher in „prüfen“; ebenso Beiträge, die noch nicht als Film eingeordnet sind.
 - Betroffene offene Filme werden einmal neu gesucht.
 
 ## Neu in 0.6.332: Zwei Nachbesserungen zur Sendereihe

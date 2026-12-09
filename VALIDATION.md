@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.334 – Gekürzte Dokumentarfilme nur für Filme (9. Dezember 2026)
+- Cloud: test_v06333 (mit Gegenprobe „unbekannt“), ältere Laufzeit-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac: Prüfpunkte wie 0.6.333; zusätzlich: kein Werk der Art „unbekannt“ wird über „doku_fassung“ zugeordnet.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.333 – Gekürzte Dokumentarfilme (9. Dezember 2026)
 - Cloud: test_v06333 und die älteren Laufzeit-Tests (test_v06181_runtime, test_v06183, test_v06184), volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie, IMDb-Klon, ohne Netz): Zahl runtime_doc_v06333; jede neue Zuordnung von Hand (erwartet rund 12 Dokumentarfilme, kein Spielfilm, kein Teil); nichts verlässt identified/matched; keine Schleife.

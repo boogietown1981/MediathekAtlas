@@ -1796,6 +1796,8 @@ RUNTIME_EXPLAIN_MIN=40*60
 # im Fernsehen gekürzt (52/90, 57/94, 60/95) – 12 von 12 mit Verhältnis 0,5–0,9 waren derselbe Film, auch ohne Jahr des
 # Senders. Nur mit IMDb-Genre Documentary, exaktem Titel und genau einem gleichnamigen IMDb-Film. Bewusst NICHT: Spielfilme
 # ohne Jahr (gleichnamige Remakes; Der Medicus 91/155 ist ein Teil), Langfassungen (2 von 4 unklar), unter 0,5 (fremd).
+# 0.6.334: nur für Werke, die schon als Film eingeordnet sind – die Probe prüfte nur diese; „unbekannte“ Werke (ARD
+# „Dokumentationen“: „Geparden“ 43 min gegen einen IMDb-Film von 1989) erst nach eigener Probe (probe_06334_laufzeit_unbekannt).
 RUNTIME_DOC_CUT=(.5,.9)
 RUNTIME_DOC_GENRES=frozenset({'documentary','dokumentation'})
 RUNTIME_NOT_A_CUT=re.compile(r'(?i)\bkurzfilm\b|\bkurzfassung\b|\bausschnitt\b|\bteil\s*\d|\bfolge\s*\d')
@@ -1836,7 +1838,7 @@ def runtime_explained(meta,source,rows):
         elif not parts and year and str(c.get('year'))==str(year):
             lo,hi=RUNTIME_CUT_DOC if doc else RUNTIME_CUT
             if lo<=duration/ref<=hi:found.append((i,'fassung',0))
-        elif (not parts and not year and similarity>=.999 and not c.get('title_part') and not RUNTIME_NOT_A_CUT.search(title)
+        elif (meta.get('kind')=='movie' and not parts and not year and similarity>=.999 and not c.get('title_part') and not RUNTIME_NOT_A_CUT.search(title)
                 and RUNTIME_DOC_GENRES&{str(g).casefold() for g in (c.get('genres') or [])}
                 and RUNTIME_DOC_CUT[0]<=duration/ref<=RUNTIME_DOC_CUT[1]
                 and sum(1 for o in rows if o.get('kind')=='movie' and o.get('provider')=='IMDb Offline'

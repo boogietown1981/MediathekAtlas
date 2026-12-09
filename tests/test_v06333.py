@@ -61,6 +61,13 @@ class DocumentaryCut(unittest.TestCase):
         both = [doc('Return', 2025, 61, 50), doc('Return', 2019, 70, 50, ref='tt2')]
         self.assertIsNone(run('Return', 50, both)[2])
 
+    def test_only_works_already_filed_as_film(self):
+        # 0.6.334: „unbekannt“ (Dokumentations-Rubrik, kein Filmhinweis) bleibt offen, bis eine eigene Probe vorliegt
+        meta = {'kind': 'unknown', 'title': 'Geparden'}
+        rows = catalog.runtime_explained(meta, {'title': 'Geparden', 'duration': 43 * 60}, [doc('Geparden', 1989, 60, 43)])
+        self.assertTrue(rows[0]['runtime_mismatch'])
+        self.assertNotIn('runtime_explained', rows[0])
+
     def test_year_of_the_work_must_not_contradict(self):
         self.assertIsNone(run('Moria Six', 59, [doc('Moria Six', 2024, 82, 59)], year=2019)[2])
 

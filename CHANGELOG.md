@@ -1,3 +1,8 @@
+## 0.6.334 – Eigenprüfung zu 0.6.333; auf 0.6.333
+- 0.6.333 wird nicht ausgegeben: die Regel „doku_fassung“ griff auch für Werke der Art „unbekannt“ (catalog.runtime_explained gilt für Film und unbekannt), die Mac-Probe hatte aber nur Filme geprüft. Stichprobe PROBE-06320: 94 unbekannte Werke mit einzigem Einwand Laufzeit, darunter „Geparden“ (ARD Dokumentationen, 43 min) gegen einen gleichnamigen IMDb-Film von 1989. Jetzt nur für Werke, die schon als Film eingeordnet sind; alles Übrige unverändert.
+- Probe für den Mac: werkzeuge/probe_06334_laufzeit_unbekannt.py (dieselbe Auswertung für „unbekannt“; nur lesend).
+- Tests: test_v06333 um die Gegenprobe erweitert.
+
 ## 0.6.333 – PROBE-06332-LAUFZEIT; auf 0.6.332
 - 25 offene Filme scheiterten nur an „Laufzeit widersprüchlich“; am Mac von Hand: 17 derselbe Film, 4 Teile, 2 fremd, 2 unklar. catalog.runtime_explained lässt jetzt gekürzte Dokumentarfilme zu („doku_fassung“): IMDb-Genre Documentary, exakter Titel, genau ein gleichnamiger IMDb-Film, Verhältnis Angebot/IMDb 0,5–0,9 (RUNTIME_DOC_CUT), Angebot ab 40 min, kein „Kurzfilm/Kurzfassung/Teil n/Folge n“ im Titel, Jahr am Werk darf nicht widersprechen. In der Probe 12 Werke, alle richtig.
 - Bewusst nicht gebaut: Spielfilme 0,6–0,9 ohne Jahr (2 von 2 richtig, aber gleichnamige Remakes sind ohne Jahr nicht trennbar – Björns Regel), Langfassungen über 1,1 (2 von 4 unklar), alles unter 0,5.
