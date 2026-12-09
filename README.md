@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.346
+# MediathekAtlas · 0.6.347
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.347: Drei falsch erkannte Filme berichtigt, ausgebliebene Neu-Suchen nachgeholt
+- „Monument“ (3sat), „Im Krieg“ und „Sie sind unter uns“ (BR) trugen die Kennung eines fremden gleichnamigen Films. Die App nimmt sie einmal zurück, sucht neu und nimmt diese Kennungen dort nicht wieder an. Rücknahme unter Einstellungen, wie bei den Sendungen.
+- Auf bestehenden Installationen liefen mehrere einmalige Neu-Suchen der letzten Versionen nicht. Sie werden jetzt nachgeholt.
 
 ## Neu in 0.6.346: Drei Schutzregeln gegen falsche Treffer
 - Ein langes Video wird nicht mehr einer gleichnamigen Serie mit Kurzfolgen zugeordnet.

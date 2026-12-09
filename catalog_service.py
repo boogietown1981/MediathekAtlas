@@ -291,7 +291,10 @@ class Service:
         are searched again with the cleaned search title (Mac-Abfrage 29.11.2026, metadata.query_noise_v06175)."""
         try:
             with self.db() as c:
-                if catalog.get_state(c,'query_noise_v06175',False):return 0
+                # 0.6.347 (Air-Diagnose 0.6.337, E2): hier stand „return 0“ – auf jedem Gerät, das den Lauf von 0.6.175 schon
+                # hinter sich hatte (alle Bestandsgeräte), lief die ganze Kette danach nie: v06322, Doppeltitel v06323,
+                # doppelte Anbieter v06326, v06330, Sendereihe v06331/v06332. Nur frische Datenbanken kamen durch.
+                if catalog.get_state(c,'query_noise_v06175',False):return self.requeue_query_noise_v06322()
                 ids=catalog.query_noise_works(c)
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
                 catalog.set_state(c,'query_noise_v06175',{'requeued':len(ids),'at':time.time()})

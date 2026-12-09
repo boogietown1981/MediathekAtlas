@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.347 – Drei Film-Kennungen zurücknehmen, Kette der Neu-Suchen (9. Dezember 2026)
+- Cloud: test_v06347, test_v06338, test_v06175, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
+- Mac (Kopie von Björns Stand, IMDb-Klon, GANZE Startkette): die drei Filme werden zurückgenommen (Zahl, übersprungene gemischte Werke), wohin gehen sie nach der Neu-Suche, die Kennungen kommen nicht zurück, Rücknahme stellt her; Merker v06322/v06323/v06326/v06330/v06331 werden gesetzt, Zahl der Werke je Lauf, jede neue Zuordnung daraus von Hand (diese Läufe liefen an Björns Stand noch nie); Dauer; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.346 – Schutzregeln Serie/Sendeplatz/Langfassung (9. Dezember 2026)
 - Cloud: test_v06346, test_v06333, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie von Björns Stand, IMDb-Klon, ganze Startkette): Bald, Elizabeth Taylor, Holocaust-Film und Geheimnisvolles Amerika bleiben offen; Love around the World wird zugeordnet; Zahl exact_now_v06346 und jede Zuordnung daraus von Hand; Vergleich der 149 Zuordnungen von 0.6.345 – welche fallen durch die Schutzregeln weg, zu Recht?

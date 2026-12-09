@@ -7779,7 +7779,17 @@ FOREIGN_IDENTITIES=(
     {'name':'Découverte','provider':'','reference':'','imdb':'tt4651048','channels':('arte',)},
 )
 FOREIGN_REASON='Kennung einer gleichnamigen fremden Reihe zurückgenommen (0.6.338); neu erkennen'
-FOREIGN_IDS=frozenset(f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES)
+# 0.6.347 (Björn 9.12.2026 17:43, Entscheidungskarte „Ja, die drei zurücknehmen“; PROBE-06340-FILM-VON und BEFUND-06340 mit
+# Handprüfung am Mac): drei Filme tragen die Kennung eines fremden gleichnamigen Films – der Sender nennt eine andere Regie.
+# Gleiche Regeln wie oben: für diese Sender nicht mehr annehmen, im Bestand einmal zurücknehmen (retract_foreign_films,
+# zurücknehmbar über dieselbe Rücknahme). Weitere Filme nur nach Mac-Vorschau und Björns Ja.
+FOREIGN_FILM_IDENTITIES=(
+    {'name':'Monument','provider':'','reference':'','imdb':'tt37775442','channels':('3sat',)},
+    {'name':'Im Krieg','provider':'','reference':'','imdb':'tt4092584','channels':('br',)},
+    {'name':'Sie sind unter uns','provider':'','reference':'','imdb':'tt0289361','channels':('br',)},
+)
+FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (0.6.347); neu erkennen'
+FOREIGN_IDS=frozenset(f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES)
 _FOREIGN_SEEN={}
 def _foreign_blocked_event(m):
     """Höchstens einmal je Stunde und Kennung, damit ein Geschwister-Lauf die Diagnose nicht füllt."""
@@ -7791,11 +7801,12 @@ def _foreign_blocked_event(m):
         diagnostics.event('catalog_foreign_identity_blocked',provider=str(m.get('provider') or ''),reference_id=ref,title=str(m.get('title') or '')[:80])
     except Exception:pass
 def foreign_identity(m,channel=''):
-    """Eintrag aus FOREIGN_IDENTITIES, wenn ``m`` eine dort genannte fremde Serien-Kennung trägt und der Sender passt."""
-    if not m or m.get('kind')!='series':return None
+    """Eintrag aus FOREIGN_IDENTITIES, wenn ``m`` eine dort genannte fremde Serien-Kennung trägt und der Sender passt.
+    0.6.347: ebenso für Filme aus FOREIGN_FILM_IDENTITIES."""
+    if not m or m.get('kind') not in ('series','movie'):return None
     provider=str(m.get('provider') or '');ref=str(m.get('reference_id') or '');imdb=str(m.get('imdb_id') or '')
     ch=str(channel or '').strip().lower()
-    for f in FOREIGN_IDENTITIES:
+    for f in (FOREIGN_IDENTITIES if m['kind']=='series' else FOREIGN_FILM_IDENTITIES):
         hit=(f['imdb'] and f['imdb'] in (ref,imdb)) or (f['reference'] and provider==f['provider'] and ref==f['reference'])
         if hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])):return f
     return None
@@ -7909,13 +7920,53 @@ def _retract_foreign_leftovers(c,event=None,now=None):
     if event and n:event('catalog_foreign_identities_retracted',works=n,leftovers=True)
     return n
 
+def foreign_film_plan(c):
+    """Vorschau 0.6.347: ([(work_id, Name)], übersprungen) – Film-Werke mit einer Kennung aus FOREIGN_FILM_IDENTITIES, deren
+    Angebote ALLE vom genannten Sender stammen. Trägt dasselbe Werk auch ein Angebot eines anderen Senders (dort kann es der
+    echte Film sein), bleibt es stehen und wird gezählt. Von Hand bestätigte Werke bleiben."""
+    like=' OR '.join(["meta LIKE '%"+f['imdb']+"%'" for f in FOREIGN_FILM_IDENTITIES])
+    out=[];skipped=0
+    for row in c.execute("SELECT id,meta FROM works WHERE kind='movie' AND state!='manual' AND json_valid(meta) AND ("+like+")").fetchall():
+        try:m=json.loads(row['meta'] or '{}')
+        except ValueError:continue
+        if m.get('state')=='user_confirmed':continue
+        channels={str(ch or '').strip().lower() for (ch,) in c.execute("SELECT json_extract(payload,'$.channel') FROM offers WHERE work_id=? AND json_valid(payload)",(row['id'],))}
+        hits=[foreign_identity(dict(m,kind='movie'),ch) for ch in channels]
+        if not channels or not any(hits):continue
+        if not all(hits):skipped+=1;continue
+        out.append((row['id'],hits[0]['name']))
+    return out,skipped
+
+def retract_foreign_films(c,event=None,now=None):
+    """Einmal (Merker foreign_films_v06347): die drei fremden Film-Kennungen zurücknehmen – das Werk wird aus seinem Angebot
+    neu angelegt und neu gesucht; der Stand davor steht in identity_retractions (undo_foreign_identities). Returns Anzahl."""
+    if get_state(c,'foreign_films_v06347',False):return 0
+    now=time.time() if now is None else now
+    c.execute(RETRACTION_TABLE)
+    plan,skipped=foreign_film_plan(c)
+    by=collections.Counter();n=0
+    for wid,name in plan:
+        row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone();source=best_source(c,wid)
+        if not row or not source:continue
+        fresh=seed(source);fresh['reason']=FOREIGN_FILM_REASON
+        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,'foreign_film',_retraction_before(c,row),now))
+        c.execute("UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=?",
+                  (fresh['title'],fresh['kind'],fresh.get('year'),showkey(fresh),json.dumps(fresh),n-1e6,wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+        for g in fresh.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        by[name]+=1;n+=1
+    set_state(c,'foreign_films_v06347',{'retracted':n,'by_name':dict(by),'skipped':skipped,'at':now})
+    if event and (n or skipped):event('catalog_foreign_films_retracted',works=n,by_name=dict(by),skipped=skipped)
+    return n
+
 def foreign_identities_overview(c):
     """Für Oberfläche und Diagnose: Ergebnis des Laufs und wie viele Werke sich noch zurücksetzen lassen."""
     done=get_state(c,'foreign_identities_v06338',None)
     if not done:return {'done':False,'restorable':0}
     try:left=c.execute('SELECT COUNT(*) FROM identity_retractions').fetchone()[0]
     except sqlite3.OperationalError:left=0
-    return dict(done,done=True,restorable=left)
+    films=get_state(c,'foreign_films_v06347',None) or {}   # 0.6.347
+    return dict(done,done=True,restorable=left,films=int(films.get('retracted') or 0),films_done=bool(films))
 
 def undo_foreign_identities(c,event=None,now=None):
     """Rücknahme des Laufs: jedes Werk bekommt Titel, Art, Kennung, Zustand und Genres von davor zurück (auch wenn es
@@ -8319,7 +8370,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)):
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:
         if error:error('catalog_foreign_identities_failed',e)

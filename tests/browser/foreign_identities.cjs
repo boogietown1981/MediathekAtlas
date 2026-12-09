@@ -62,7 +62,7 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
     await page.waitForFunction(() => typeof window.api === 'function', null, { timeout: 20000 });
     const over = await page.evaluate(async () => await window.api('foreign-identities'));
     if (!(over.done && over.retracted === 4 && over.musical === 2 && over.restorable === 6)) problems.push('Übersicht falsch: ' + JSON.stringify(over));
-    await page.waitForFunction(() => /Zurückgenommen: 4 Werke, auf „Musik“ berichtigt: 2\./.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
+    await page.waitForFunction(() => /Zurückgenommen: 4 Werke, auf „Musik“ berichtigt: 2, fremde Film-Kennungen zurückgenommen: 0\./.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Status in den Einstellungen fehlt: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
     await page.evaluate(() => document.getElementById('foreign-identities-undo').click());
     await page.waitForFunction(() => /Berichtigung zurückgenommen: 6 Werke/.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
