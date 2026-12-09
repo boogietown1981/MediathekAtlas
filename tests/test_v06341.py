@@ -32,13 +32,14 @@ ROWS = {
         'tt801\tmovie\tPumas\tPumas\t0\t\\N\t\\N\t\\N\tComedy,Romance',
         'tt810\ttvMovie\tOhne Dauer\tOhne Dauer\t0\t2011\t\\N\t\\N\tDrama',
         'tt820\tmovie\tLeerer Film\tLeerer Film\t0\t\\N\t\\N\t\\N\tDrama',
+        'tt840\tmovie\tHelden der Meere\tHeroes of the Sea\t0\t2022\t\\N\t73\tDocumentary',
         'tt830\tmovie\tGegner\tGegner\t0\t1950\t\\N\t90\tDrama',
         'tt831\tmovie\tGegner\tGegner\t0\t2001\t\\N\t\\N\tDocumentary',
     ],
     'ratings': ['tt600\t6.0\t10'],
     'episode': ['tt601\ttt600\t1\t1'],
     'akas': ['tt600\t1\tSydney\tDE\tde\t\\N\t\\N\t0'],
-    'crew': ['tt610\tnm1\t\\N', 'tt700\tnm2\t\\N', 'tt710\tnm3\t\\N', 'tt720\tnm2\t\\N', 'tt721\t\\N\t\\N', 'tt810\tnm2\t\\N', 'tt830\tnm1\t\\N'],
+    'crew': ['tt610\tnm1\t\\N', 'tt700\tnm2\t\\N', 'tt710\tnm3\t\\N', 'tt720\tnm2\t\\N', 'tt721\t\\N\t\\N', 'tt810\tnm2\t\\N', 'tt830\tnm1\t\\N', 'tt840\tnm2\tnm3'],
     'principals': ['tt601\t1\tnm1\tactor\t\\N\t["X"]'],
     'people': ['nm1\tPaul Thomas Anderson\t\\N\t\\N\tdirector\ttt610', 'nm2\tMarkus Imhoof\t\\N\t\\N\tdirector\ttt700',
                'nm3\tStina Werenfels\t\\N\t\\N\tdirector\ttt710'],
@@ -144,6 +145,16 @@ class Rules(unittest.TestCase):
         judged, rows, chosen = self.run_once('Ohne Dauer - Fernsehfilm, Österreich 2012', 88, 'Regie: Markus Imhoof', kind='movie')
         self.assertEqual((chosen['reference_id'], chosen.get('year_explained')), ('tt810', 'regie'))
         judged, rows, chosen = self.run_once('Ohne Dauer - Fernsehfilm, Österreich 2014', 88, 'Regie: Markus Imhoof', kind='movie')
+        self.assertIsNone(chosen)
+
+    # 0.6.343 (BEFUND-06342 H1)
+    def test_author_named_as_film_von_is_no_contradiction(self):
+        self.assertEqual(self.archive.writers('tt840'), ['Stina Werenfels'])
+        judged, rows, chosen = self.run_once('Helden der Meere', 72, 'Film von Stina Werenfels')      # bei IMDb das Buch
+        self.assertNotIn('director_agrees', rows[0])
+        self.assertEqual(chosen['reference_id'], 'tt840')
+        judged, rows, chosen = self.run_once('Helden der Meere', 72, 'Film von Erika Mustermann')     # weder Regie noch Buch
+        self.assertIs(rows[0]['director_agrees'], False)
         self.assertIsNone(chosen)
 
     # H3

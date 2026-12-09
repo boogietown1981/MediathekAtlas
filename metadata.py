@@ -649,7 +649,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06342'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06343'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local

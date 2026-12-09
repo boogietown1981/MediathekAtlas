@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.343 – Autor als „Film von“ (9. Dezember 2026)
+- Cloud: test_v06340, test_v06341, test_v06330, test_v06333, test_v06336; Node-Tests; alle Pakete. Volle Suite und click_all liefen auf 0.6.342 und nicht erneut (Änderung nur in imdb_archive.candidates).
+- Mac (Kopie, IMDb-Klon): Helden der Meere bleibt bei Neu-Suche zugeordnet; die „Regie widerspricht“-Fälle (Alhambra, Che Guevara, Pearl Harbor, Herbst, Route 66) bleiben zurückgehalten; Gegenprobe 259 „Film von“-Werke gegen 0.6.342.
+- Nicht ausgeführt: volle Suite, click_all, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.342 – Regie: leerer Film, Jahr ohne Laufzeit (9. Dezember 2026)
 - Cloud: test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie, IMDb-Klon, ohne Netz): Pumas bleibt offen; Der Wettbewerb wird erkannt; Sydney, St. Tropez, Der Strafverteidiger offen; Hirschfeld und die sechs richtigen bleiben; hält der neue Film-Einwand sonst etwas zurück?

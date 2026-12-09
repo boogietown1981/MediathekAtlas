@@ -140,7 +140,8 @@ class Archive(unittest.TestCase):
         self.assertEqual({r['reference_id']: r.get('runtime_explained') for r in rows}, {'tt300': 'regie', 'tt301': None})
         # die Buchautoren der Vorlage stehen bei beiden Filmen – sie belegen keinen der beiden
         row, meta, rows = self.candidates('Drei Haselnüsse für Aschenbrödel', 60, 'Film von Bozena Nemcová')
-        self.assertEqual({r.get('director_agrees') for r in rows}, {False})
+        self.assertEqual({r.get('director_agrees') for r in rows}, {None})       # 0.6.343: Buch = kein Urteil (vorher False)
+        self.assertTrue(all('runtime_explained' not in r for r in catalog.runtime_explained(meta, row, rows)))
 
     def test_film_without_imdb_director_gets_no_verdict(self):
         row, meta, rows = self.candidates('Ohne Regie', 60, 'Regie: Erika Mustermann')

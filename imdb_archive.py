@@ -550,10 +550,13 @@ class Archive:
         self._reader_local.queries={}
         self._reader_local.credits={}
         return c
-    def directors(self,tconst):
+    def writers(self,tconst):
+        """0.6.343: Namen aus title_crew.writers (Buch) – nur um einen Regie-Widerspruch zu entkräften, nie als Beleg."""
+        return self.directors(tconst,field='writers')
+    def directors(self,tconst,field='directors'):
         """0.6.340: Namen der Regie eines Titels (title_crew.directors); leer, wenn das Archiv keine führt."""
         try:
-            crew=self._lookup('SELECT directors FROM title_crew WHERE tconst=?',(tconst,),('directors',tconst))
+            crew=self._lookup('SELECT '+field+' FROM title_crew WHERE tconst=?',(tconst,),(field,tconst))
             ids=[x for x in str((crew[0][0] if crew else '') or '').split(',') if x.startswith('nm')][:8]
             out=[]
             for person in ids:
@@ -831,6 +834,9 @@ class Archive:
             if kind=='movie' and named:
                 # 0.6.340: der Sender nennt die Regie – Abgleich mit der IMDb-Regie als Beleg für oder gegen diesen Film
                 verdict=metadata.director_agrees(named,self.directors(h['tconst']))
+                # 0.6.343 (BEFUND-06342 H1: „Helden der Meere“ – der Sender nennt den Autor, IMDb führt ihn als Buch):
+                # steht der Name beim Buch dieses Films, widerspricht er nicht – er belegt aber auch nichts
+                if verdict is False and metadata.director_agrees(named,self.writers(h['tconst'])):verdict=None
                 if verdict is not None:m['director_agrees']=verdict
             if kind=='movie' and h['runtimeMinutes'] and row.get('duration'):
                 delta=abs(h['runtimeMinutes']*60-row['duration']);m['runtime_agrees']=delta<=max(300,h['runtimeMinutes']*6);m['runtime_mismatch']=not m['runtime_agrees']

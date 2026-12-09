@@ -1,3 +1,7 @@
+## 0.6.343 – BEFUND-06342 H1; auf 0.6.342
+- H1 („Helden der Meere“: der Sender nennt mit „Film von“ den Autor, IMDb führt ihn als Buch, Regie ist jemand anderes – die richtige Zuordnung wäre bei einer Neu-Suche gelöst worden): imdb_archive.Archive.writers; steht ein Sendername beim Buch des Films, gibt es kein Regie-Urteil (weder Widerspruch noch Beleg). Folge für gleichnamige Remakes mit denselben Vorlage-Autoren: wie vor 0.6.340 kein Urteil.
+- Geänderter Test (gewollt): test_v06340 erwartet für „Film von <Autorin der Vorlage>“ kein Urteil statt Widerspruch. metadata.SEARCH_REV v06343.
+
 ## 0.6.342 – BEFUND-06341 H1/H2; auf 0.6.341 (0.6.340 und 0.6.341 nicht ausgegeben)
 - H1 (ARD „Pumas“, Puma-Doku → IMDb-Film „Pumas“ ohne Jahr, Laufzeit und Regie: die Serie fiel über den Einwand von 0.6.341 weg, der leere Film blieb allein): catalog.film_named_series setzt film_unproven (matching.FILM_UNPROVEN_ISSUE) an Film-Kandidaten ohne Regie-Urteil, wenn der Sender „Film von …“ nennt und (a) der Kandidat weder Jahr noch Laufzeit kennt oder (b) in dieser Runde ein Gegner über die Regie wegfiel (Serie mit Einwand, Film mit „Regie widerspricht“) – außer Laufzeit passt oder das Jahr des Senders stimmt.
 - H2 („Der Wettbewerb“, Sender 2012, IMDb-Fernsehfilm 2011 ohne Laufzeit): catalog.director_explained – ohne IMDb-Laufzeit genügen passende Regie und exakter Titel für ein Jahr Abstand.
