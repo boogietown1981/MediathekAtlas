@@ -1744,6 +1744,16 @@ def post_fs_episodes_undo(self,path,d):
 def get_sender_count(self,path):
     return self.send(SERVICE.sender_count_preview())
 
+# 0.6.338 (Björn 9.12.): Ergebnis und Rücknahme der einmaligen Berichtigung fremder Kennungen (catalog.retract_foreign_identities)
+@ROUTES.get('/api/foreign-identities')
+def get_foreign_identities(self,path):
+    return self.send(SERVICE.foreign_identities_overview())
+
+@ROUTES.post('/api/foreign-identities-undo')
+def post_foreign_identities_undo(self,path,d):
+    n=SERVICE.foreign_identities_undo()
+    return self.send({'undone':n,'text':'Berichtigung zurückgenommen: %d Werke tragen wieder Kennung und Genre von vorher.'%n})
+
 @ROUTES.post('/api/sender-count-undo')
 def post_sender_count_undo(self,path,d):
     s=settings();s['sender_count']=False

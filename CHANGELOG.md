@@ -1,3 +1,9 @@
+## 0.6.338 – Björn 9.12.2026 (Entscheidungskarte „Beides, wie in der Vorschau“; PROBE-06321-VORSCHAU); auf 0.6.337
+- catalog.FOREIGN_IDENTITIES: Nano → TMDB 205001 (alle Sender), Starting Point → tt2164979 (KiKA), REV → tt1588221 (DW), Découverte → tt4651048 (ARTE). catalog.foreign_identity(meta, Sender) sperrt sie als Kandidat (Suche, Serienvorlage) und als letzte Sperre in save_metadata (Geschwister, Verbund, Import); eine Wahl von Hand bleibt möglich, andere Sender bleiben frei.
+- catalog.retract_foreign_identities (einmal, Merker foreign_identities_v06338, in build_deferred_indexes): betroffene Serienwerke werden aus ihrem Angebot neu angelegt und neu gesucht, die Serienvorlagen der Kennung entfallen; von Hand bestätigte Werke bleiben. Dazu „Musical“ als einziges Genre bei TVDB-Kennung → „Musik“ (Werke und Vorlagen). Der Stand davor steht je Werk in der Tabelle identity_retractions.
+- Rücknahme: catalog.undo_foreign_identities, Routen GET /api/foreign-identities und POST /api/foreign-identities-undo, Anzeige und Knopf unter Einstellungen → Erkennung.
+- Tests: tests/test_v06338.py (Regel je Sender, Vorschau, Lauf, Rücknahme, Sperre beim Speichern, Start-Verdrahtung), tests/browser/foreign_identities.cjs (echter HTTP-Weg, Knopf).
+
 ## 0.6.337 – BEFUND-06336 H1; auf 0.6.336
 - H1: catalog.unanswered_rivals hielt zwei richtige Filme unnötig zurück („Emily“ 2022: TMDB hatte 2022, 1976, 2017 gespeichert; „Widerstandskämpfer im Ruhestand“: IMDb 1983, TMDB 1985). Mit Laufzeitbeleg am gewählten Film (runtime_agrees oder runtime_explained, kein Widerspruch) gilt: ein Vorschlag im Abstand von zwei Jahren ist derselbe Film, und ein stummer Anbieter, der den gewählten Film selbst schon vorgeschlagen hatte, stellt keine Gegner. Ohne Laufzeitbeleg bleibt die strenge Regel (Alhambra: Doku 43 min gegen Spielfilm 1940, obwohl TMDB 1940 kennt); Dinner for One bleibt offen (TMDB kennt 2021 nicht).
 - Tests: test_v06336 um die Klasse RuntimeProof erweitert.

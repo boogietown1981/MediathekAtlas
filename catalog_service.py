@@ -2075,6 +2075,7 @@ class Service:
             numbered=isinstance(m.get('season'),int) and isinstance(m.get('episode'),int)
             if entry and not priority and not numbered and row['state'] in ('pending','retry','review','identified'):
                 known=catalog.series_template_candidate(c,row,entry['source'])
+                if known and catalog.foreign_identity(known,entry['source'].get('channel')):known=None   # 0.6.338
                 # 0.6.190 (Probe 06188 C: 271 Werke „deep und deutlich“ … blieben bei der Sender-Kennung): auch die
                 # Serienvorlage tritt der Datenbank-Reihe gleichen Namens und Themas bei (wie prefer_database_series unten)
                 joined=catalog.prefer_database_series(c,known,entry['source']) if known else None
@@ -2127,6 +2128,8 @@ class Service:
                 if not result['warnings'] and not result.get('deferred_providers'):self.cache_result(ck,result)
             # 0.6.84: a portal („Planet Schule“ at TVDB/ARD) is never the automatic identity of a programme; it stays a suggestion.
             usable=[x for x in result['candidates'] if not catalog.portal_identity(x,entry['source'].get('topic'))]
+            # 0.6.338 (Björn 9.12.): als fremd bekannte Kennungen (nano → Telenovela „Nano“) sind für diesen Sender kein Kandidat
+            usable=[x for x in usable if not catalog.foreign_identity(x,entry['source'].get('channel'))]
             judged=catalog.match_meta(m,entry['source'])
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
@@ -2650,6 +2653,15 @@ class Service:
             plan=catalog.sender_count_plan(c);over=catalog.sender_count_overview(c)
         return {'works':plan['works'],'shows':len(plan['shows']),'skipped':plan['skipped'],'filed_now':over.get('works_now',0),
                 'examples':[{'title':s['title'],'works':len(s['works'])} for s in plan['shows'][:12]]}
+    def foreign_identities_overview(self):
+        with self.db() as c:return catalog.foreign_identities_overview(c)
+    def foreign_identities_undo(self):
+        """0.6.338: Rücknahme der einmaligen Berichtigung fremder Kennungen und des Genres „Musical“."""
+        with self.db() as c:n=catalog.undo_foreign_identities(c,diagnostics.event)
+        if n:
+            import kids_catalog,unified_index
+            catalog.invalidate_listings(drop=True);catalog.drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
+        return n
     def sender_count_undo(self):
         with self.db() as c:n=catalog.sender_count_undo(c)
         diagnostics.event('catalog_sender_count_undone',works=n)

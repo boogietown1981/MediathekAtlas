@@ -1,0 +1,86 @@
+/* 0.6.338 (Björn 9.12.2026): Ergebnis und Rücknahme der einmaligen Berichtigung fremder Kennungen über den echten
+   HTTP-Weg und in den Einstellungen. Aufruf: node tests/browser/foreign_identities.cjs */
+'use strict';
+const { spawn, spawnSync } = require('child_process');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const PY = process.env.PYTHON || 'python3';
+
+function freePort() {
+  return new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+}
+async function waitFor(url, seconds) {
+  for (let i = 0; i < seconds * 4; i++) {
+    try { const r = await fetch(url); if (r.ok) return; } catch (e) { /* startet noch */ }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  throw new Error('Server startet nicht');
+}
+
+const SEED = `
+import sqlite3, sys
+sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[1] + '/tests')
+import catalog, test_v06338
+c = sqlite3.connect(sys.argv[2]); c.row_factory = sqlite3.Row
+catalog.initialize(c); test_v06338.fill(c)
+for k in catalog.LEGACY_SENTINELS: catalog.set_state(c, k, True)
+print(catalog.retract_foreign_identities(c))
+c.commit(); c.close()
+`;
+const READ = `
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s in c.execute("SELECT meta,state FROM works"))))
+`;
+
+(async () => {
+  const problems = [];
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ma-foreign-'));
+  const data = path.join(home, 'data');
+  const db = path.join(data, 'catalog.db');
+  let server, browser;
+  try {
+    fs.mkdirSync(data, { recursive: true });
+    const r = spawnSync(PY, ['-B', '-c', SEED, ROOT, db], { encoding: 'utf8' });
+    if (r.status !== 0 || !/\(4, 2\)/.test(r.stdout)) throw new Error('Katalog nicht angelegt: ' + r.stdout + r.stderr);
+    const port = await freePort();
+    server = spawn(PY, ['server.py', '--no-browser'], { cwd: ROOT, stdio: 'ignore',
+      env: { ...process.env, MEDIATHEKATLAS_HOME: data, MEDIATHEKATLAS_DOWNLOAD_DIR: path.join(home, 'downloads'),
+             MEDIATHEKATLAS_PORT: String(port), MEDIATHEKATLAS_DISABLE_BACKGROUND: '1' } });
+    const url = 'http://127.0.0.1:' + port + '/';
+    await waitFor(url, 40);
+    browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.on('pageerror', e => problems.push('Seitenfehler: ' + e.message));
+    page.on('dialog', d => d.accept());
+    await page.goto(url);
+    await page.waitForFunction(() => typeof window.api === 'function', null, { timeout: 20000 });
+    const over = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(over.done && over.retracted === 4 && over.musical === 2 && over.restorable === 6)) problems.push('Übersicht falsch: ' + JSON.stringify(over));
+    await page.waitForFunction(() => /Zurückgenommen: 4 Werke, auf „Musik“ berichtigt: 2\./.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Status in den Einstellungen fehlt: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
+    await page.evaluate(() => document.getElementById('foreign-identities-undo').click());
+    await page.waitForFunction(() => /Berichtigung zurückgenommen: 6 Werke/.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
+    if (!await page.evaluate(() => document.getElementById('foreign-identities-undo').disabled)) problems.push('Knopf bleibt nach der Rücknahme aktiv');
+    const after = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(after.undone === 6 && after.restorable === 0)) problems.push('Übersicht nach Rücknahme falsch: ' + JSON.stringify(after));
+    const rows = JSON.parse(spawnSync(PY, ['-B', '-c', READ, db], { encoding: 'utf8' }).stdout);
+    const nano = rows.filter(x => x[0] === '205001').length;
+    if (nano !== 3) problems.push('Nach der Rücknahme tragen nicht wieder 3 Werke die alte Kennung: ' + JSON.stringify(rows));
+    if (rows.some(x => x[1] === 'pending')) problems.push('Nach der Rücknahme ist noch ein Werk offen: ' + JSON.stringify(rows));
+  } catch (e) {
+    problems.push(String(e && e.stack || e));
+  } finally {
+    if (browser) await browser.close();
+    if (server) server.kill();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  if (problems.length) { console.error('FEHLER\n' + problems.join('\n')); process.exit(1); }
+  console.log('OK Berichtigte Kennungen: Übersicht, Status in den Einstellungen, Rücknahme stellt den Stand davor her');
+})();

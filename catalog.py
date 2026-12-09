@@ -1,6 +1,6 @@
 """Local work/episode catalogue, alternative offers and conservative matching."""
 import title_norm
-import hashlib,json,re,sqlite3,threading,time
+import collections,hashlib,json,re,sqlite3,threading,time
 import core
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS downloaded_items(identity TEXT PRIMARY KEY,path TEXT,finished REAL);
@@ -1477,6 +1477,12 @@ def save_metadata(c,wid,m,state='manual'):
     m={k:v for k,v in m.items() if k not in ('suggestions','metadata_warnings')}
     row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
     if not row:return
+    if state!='manual' and m.get('state')!='user_confirmed' and FOREIGN_IDS&{str(m.get('reference_id') or ''),str(m.get('imdb_id') or '')}:
+        # 0.6.338: letzte Sperre für alle Wege (Vorlage, Geschwister, Verbund, Import) – eine als fremd bekannte Kennung
+        # wird für diesen Sender nicht gespeichert; das Werk bleibt, wie es ist. Von Hand gewählt bleibt erlaubt.
+        lead=c.execute('SELECT '+WORK_CHANNEL_SQL+' FROM works WHERE id=?',(wid,)).fetchone()
+        if foreign_identity(m,lead[0] if lead else ''):
+            _foreign_blocked_event(m);return
     previous=json.loads(row['meta'])
     if any(previous.get(k)!=m.get(k) for k in ('title','kind','year','reference_id','provider')):
         c.execute('DELETE FROM artwork_checks WHERE work_id=?',(wid,))
@@ -7525,6 +7531,148 @@ def split_mixed_works_v06306(c,event=None,now=None):
                    shows=sorted({p['show'][:40] for p in plans})[:20])
     return created
 
+# 0.6.338 (Björn 9.12.2026, Entscheidungskarte „Beides, wie in der Vorschau“; PROBE-06321-VORSCHAU mit Handprüfung am Mac):
+# vier Sendungen trugen die Kennung einer gleichnamigen fremden Reihe – „nano“ (3sat) die argentinische Telenovela „Nano“
+# von 1994, „Starting Point“ (KiKA) die CNN-Morgensendung, „REV“ (DW) die britische Sitcom „Rev.“, „Découverte“ (ARTE) das
+# kanadische Magazin. Diese Kennungen nimmt die App für diese Sender nicht mehr an (foreign_identity) und nimmt sie im
+# Bestand einmal zurück (retract_foreign_identities, zurücknehmbar). Eine weitere Kennung kommt nur nach Mac-Vorschau und
+# Björns Ja in die Liste. Sender: Anfang des Sendernamens in Kleinbuchstaben; leer = alle Sender.
+FOREIGN_IDENTITIES=(
+    {'name':'Nano','provider':'TMDB','reference':'205001','imdb':'','channels':()},
+    {'name':'Starting Point','provider':'','reference':'','imdb':'tt2164979','channels':('kika',)},
+    {'name':'REV','provider':'','reference':'','imdb':'tt1588221','channels':('dw',)},
+    {'name':'Découverte','provider':'','reference':'','imdb':'tt4651048','channels':('arte',)},
+)
+FOREIGN_REASON='Kennung einer gleichnamigen fremden Reihe zurückgenommen (0.6.338); neu erkennen'
+FOREIGN_IDS=frozenset(f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES)
+_FOREIGN_SEEN={}
+def _foreign_blocked_event(m):
+    """Höchstens einmal je Stunde und Kennung, damit ein Geschwister-Lauf die Diagnose nicht füllt."""
+    ref=str(m.get('reference_id') or '');now=time.monotonic()
+    if now-_FOREIGN_SEEN.get(ref,-1e9)<3600:return
+    _FOREIGN_SEEN[ref]=now
+    try:
+        import diagnostics
+        diagnostics.event('catalog_foreign_identity_blocked',provider=str(m.get('provider') or ''),reference_id=ref,title=str(m.get('title') or '')[:80])
+    except Exception:pass
+def foreign_identity(m,channel=''):
+    """Eintrag aus FOREIGN_IDENTITIES, wenn ``m`` eine dort genannte fremde Serien-Kennung trägt und der Sender passt."""
+    if not m or m.get('kind')!='series':return None
+    provider=str(m.get('provider') or '');ref=str(m.get('reference_id') or '');imdb=str(m.get('imdb_id') or '')
+    ch=str(channel or '').strip().lower()
+    for f in FOREIGN_IDENTITIES:
+        hit=(f['imdb'] and f['imdb'] in (ref,imdb)) or (f['reference'] and provider==f['provider'] and ref==f['reference'])
+        if hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])):return f
+    return None
+
+RETRACTION_TABLE='CREATE TABLE IF NOT EXISTS identity_retractions(work_id TEXT PRIMARY KEY,rule TEXT,before TEXT,at REAL)'
+def _retraction_before(c,row):
+    return json.dumps({'title':row['title'],'kind':row['kind'],'year':row['year'],'show_key':row['show_key'],'state':row['state'],
+                       'attempts':row['attempts'],'next_try':row['next_try'],'meta':row['meta'],
+                       'genres':[g for (g,) in c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY genre',(row['id'],))]})
+
+def foreign_identity_plan(c):
+    """Vorschau: [(work_id, Name der fremden Kennung)] – Serienwerke mit einer Kennung aus FOREIGN_IDENTITIES beim passenden
+    Sender; von Hand bestätigte Werke (manual, user_confirmed) bleiben."""
+    like=' OR '.join(["meta LIKE '%"+(f['imdb'] or f['reference'])+"%'" for f in FOREIGN_IDENTITIES])
+    out=[]
+    for row in c.execute("SELECT id,meta,"+WORK_CHANNEL_SQL+" AS lead_channel FROM works WHERE kind='series' AND state!='manual' AND json_valid(meta) AND ("+like+")").fetchall():
+        try:m=json.loads(row['meta'] or '{}')
+        except ValueError:continue
+        if m.get('state')=='user_confirmed':continue
+        f=foreign_identity(dict(m,kind='series'),row['lead_channel'])
+        if f:out.append((row['id'],f['name']))
+    return out
+
+def musical_genre_plan(c):
+    """Vorschau: Serienwerke mit TVDB-Kennung, TVDB als Genre-Quelle und „Musical“ als einzigem Genre (Rockpalast, Pop Around
+    the Clock …) – nach metadata.tvdb_series_genres sind das Musiksendungen."""
+    return [r[0] for r in c.execute("""SELECT w.id FROM works w WHERE w.kind='series' AND json_valid(w.meta)
+        AND json_extract(w.meta,'$.provider')='TVDB' AND COALESCE(json_extract(w.meta,'$.genre_source'),'TVDB')='TVDB'
+        AND (SELECT group_concat(g.genre,'|') FROM work_genres g WHERE g.work_id=w.id)='Musical'""")]
+
+def retract_foreign_identities(c,event=None,now=None):
+    """Einmal (Merker foreign_identities_v06338): fremde Kennungen zurücknehmen – das Werk wird aus seinem Angebot neu
+    angelegt und neu gesucht, die Vorlagen der Kennung entfallen – und „Musical“ allein auf „Musik“ berichtigen. Der Stand
+    davor steht je Werk in identity_retractions (undo_foreign_identities). Returns (zurückgenommen, berichtigt)."""
+    if get_state(c,'foreign_identities_v06338',False):return 0,0
+    now=time.time() if now is None else now
+    c.execute(RETRACTION_TABLE)
+    retracted=collections.Counter();order=0
+    for wid,name in foreign_identity_plan(c):
+        row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone();source=best_source(c,wid)
+        if not row or not source:continue
+        fresh=seed(source);fresh['reason']=FOREIGN_REASON
+        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,'foreign',_retraction_before(c,row),now))
+        c.execute("UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=?",
+                  (fresh['title'],fresh['kind'],fresh.get('year'),showkey(fresh),json.dumps(fresh),order-1e6,wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+        for g in fresh.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+        retracted[name]+=1;order+=1
+    templates=[]
+    for topic,provider,ref,meta in c.execute('SELECT topic,provider,reference,meta FROM series_templates').fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        # die Vorlage gilt je Thema, nicht je Sender: mit der Kennung entfällt sie ganz
+        if any(foreign_identity(dict(m,kind='series',provider=provider,reference_id=ref),p) for f in FOREIGN_IDENTITIES for p in (f['channels'] or ('',))):
+            templates.append([topic,provider,ref,meta])
+            c.execute('DELETE FROM series_templates WHERE topic=? AND provider=? AND reference=?',(topic,provider,ref))
+    music=0
+    for wid in musical_genre_plan(c):
+        row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
+        m=json.loads(row['meta'] or '{}')
+        c.execute('INSERT OR IGNORE INTO identity_retractions VALUES(?,?,?,?)',(wid,'musical',_retraction_before(c,row),now))
+        m['genres']=['Musik']
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,));c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,'Musik'))
+        music+=1
+    for topic,provider,ref,meta in c.execute("SELECT topic,provider,reference,meta FROM series_templates WHERE provider='TVDB'").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if m.get('genres')==['Musical']:
+            templates.append([topic,provider,ref,meta]);m['genres']=['Musik']
+            c.execute('UPDATE series_templates SET meta=? WHERE topic=? AND provider=? AND reference=?',(json.dumps(m),topic,provider,ref))
+    set_state(c,'foreign_identities_templates',templates)
+    set_state(c,'foreign_identities_v06338',{'retracted':sum(retracted.values()),'by_name':dict(retracted),'musical':music,'templates':len(templates),'at':now})
+    if event and (retracted or music or templates):event('catalog_foreign_identities_retracted',works=sum(retracted.values()),by_name=dict(retracted),musical=music,templates=len(templates))
+    return sum(retracted.values()),music
+
+def foreign_identities_overview(c):
+    """Für Oberfläche und Diagnose: Ergebnis des Laufs und wie viele Werke sich noch zurücksetzen lassen."""
+    done=get_state(c,'foreign_identities_v06338',None)
+    if not done:return {'done':False,'restorable':0}
+    try:left=c.execute('SELECT COUNT(*) FROM identity_retractions').fetchone()[0]
+    except sqlite3.OperationalError:left=0
+    return dict(done,done=True,restorable=left)
+
+def undo_foreign_identities(c,event=None,now=None):
+    """Rücknahme des Laufs: jedes Werk bekommt Titel, Art, Kennung, Zustand und Genres von davor zurück (auch wenn es
+    inzwischen neu erkannt wurde; von Hand bestätigte Werke bleiben), die Vorlagen kommen wieder. Der Merker bleibt, damit
+    der Lauf nicht von selbst erneut startet. Returns Anzahl Werke."""
+    now=time.time() if now is None else now
+    try:rows=c.execute('SELECT work_id,before FROM identity_retractions').fetchall()
+    except sqlite3.OperationalError:return 0
+    if not rows:return 0
+    n=0
+    for wid,before in rows:
+        b=json.loads(before)
+        cur=c.execute('SELECT state FROM works WHERE id=?',(wid,)).fetchone()
+        if not cur or cur[0]=='manual':continue
+        c.execute('UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state=?,attempts=?,next_try=? WHERE id=?',
+                  (b['title'],b['kind'],b['year'],b['show_key'],b['meta'],b['state'],b.get('attempts') or 0,b.get('next_try') or 0,wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+        for g in b.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        n+=1
+    c.execute('DELETE FROM identity_retractions')
+    for topic,provider,ref,meta in get_state(c,'foreign_identities_templates',[]) or []:
+        c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
+    set_state(c,'foreign_identities_templates',[])
+    done=get_state(c,'foreign_identities_v06338',None) or {}
+    set_state(c,'foreign_identities_v06338',dict(done,undone=n,undone_at=now))
+    if event:event('catalog_foreign_identities_undone',works=n)
+    return n
+
 def split_mixed_works_undo(c):
     """Rücknahme der Trennung: Angebote zurück ins Ursprungswerk, neue Werke entfernen (nur solange sie noch so heißen)."""
     undo=get_state(c,'split_mixed_v06306',[]) or [];n=0
@@ -7898,6 +8046,12 @@ def build_deferred_indexes(connect,event=None,error=None):
                 import kids_catalog,unified_index;invalidate_listings(drop=True);unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:
         if error:error('catalog_split_mixed_failed',e)
+    try:
+        with connect() as c:
+            if any(retract_foreign_identities(c,event)):
+                import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
+    except Exception as e:
+        if error:error('catalog_foreign_identities_failed',e)
     try:
         with connect() as c:
             if heal_derived_kids_v0696(c,event) | heal_derived_kids_v06106(c,event):

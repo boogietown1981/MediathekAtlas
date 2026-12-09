@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.338 – Fremde Kennungen zurücknehmen, Musical → Musik (9. Dezember 2026)
+- Cloud: test_v06338, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
+- Mac (Kopie): Zahlen des Laufs gegen die Vorschau (Nano 2.987, Starting Point 98, REV 197, Découverte 177, Musical 781; Abweichungen erklären); wohin gehen die zurückgenommenen Werke nach der Neu-Suche, kommt keine der vier Kennungen zurück (auch nicht über Vorlage/Geschwister); Rücknahme stellt den Stand davor her (Abgleich je ID); nichts sonst verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: echte Daten, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.337 – Gegner-Regel mit Laufzeitbeleg (9. Dezember 2026)
 - Cloud: test_v06336 (neu RuntimeProof), test_v06333; volle Suite lief auf 0.6.336 und nicht erneut (Änderung nur in catalog.unanswered_rivals); Node-Tests; alle Pakete.
 - Mac (Kopie, ohne Netz): Emily und Widerstandskämpfer im Ruhestand werden wieder zugeordnet; Alhambra, Dinner for One, Alceste bleiben offen; Flaschendrehen von Hand ansehen; 98 Doku-Zuordnungen; nichts verlässt identified/matched; keine Schleife.
