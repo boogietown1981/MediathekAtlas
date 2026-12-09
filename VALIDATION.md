@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.336 – Unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge (9. Dezember 2026)
+- Cloud: test_v06336, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Alhambra, Dinner for One, Alceste bleiben offen und behalten ihre TMDB-Vorschläge; die 98 Dokumentarfilm-Zuordnungen aus 0.6.335 – wie viele bleiben, welche hält die neue Regel zurück (Zahl catalog_unanswered_rivals)? Nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz (dort antwortet TMDB, die Regel greift nicht), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.335 – Dokumentarfilm-Fassungen: Genre nur von IMDb, auch „unbekannt“, Langfassung (9. Dezember 2026)
 - Cloud: test_v06333 und ältere Laufzeit-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie, IMDb-Klon, ohne Netz): Zahl runtime_doc_v06335; jede neue Zuordnung über doku_fassung/doku_langfassung von Hand (Film und unbekannt); die Fremden der Probe (Geparden, Turbulencia, Großstadtspatzen, Zirkusleben, Die Reise, Este es mi cuerpo, Befreiung) bleiben offen; die 13 Zuordnungen aus 0.6.334 bleiben; nichts verlässt identified/matched; keine Schleife.

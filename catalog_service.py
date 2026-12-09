@@ -2130,6 +2130,14 @@ class Service:
             judged=catalog.match_meta(m,entry['source'])
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
+            # 0.6.336 (BEFUND-06335 H1): eine unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge eines
+            # Anbieters, der diesmal nicht geantwortet hat – das Werk bleibt offen, die Vorschläge bleiben stehen
+            rivals=catalog.unanswered_rivals(m,recognized,result)
+            if rivals:
+                self.quiet_event('catalog_unanswered_rivals',(wid,),title=str(m.get('title') or '')[:90],chosen=recognized.get('reference_id'),
+                                 rivals=[str(r.get('provider'))+':'+str(r.get('reference_id')) for r in rivals][:5])
+                chosen=recognized=None
+                result=dict(result,candidates=list(result['candidates'])+rivals)
             if not chosen and m.get('kind')=='unknown' and catalog.unknown_multipart(m,entry['source']):
                 # 0.6.194 (Mac-Prüfung 0.6.193: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (2/2)“ – Art unbekannt, nie
                 # als Mehrteiler gesucht): ein Spielfilm-langes Werk mit Teilnummer (k/n) wird als Mehrteiler-Teil geprüft

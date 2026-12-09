@@ -1863,6 +1863,28 @@ def runtime_explained(meta,source,rows):
     out[i]=fixed
     return out
 
+def unanswered_rivals(meta,chosen,result):
+    """0.6.336 (BEFUND-06335 H1: PHOENIX-Doku „Alhambra“ → Spielfilm 1940, SRF „Dinner for One“ → Drama 2021, bei einer
+    Suche ohne Netz): gespeicherte Film-Vorschläge einer früheren Runde, deren Anbieter in dieser Runde NICHT geantwortet
+    hat (kein Schlüssel, Pause, Fehler, kein Netz) und die einen anderen Film meinen als ``chosen`` (Jahr weicht um mehr
+    als 1 ab). Solange es sie gibt, entscheidet eine unvollständige Suche nicht – das Werk bleibt offen und behält die
+    Vorschläge. Hat der Anbieter geantwortet, gilt seine neue Antwort und der alte Vorschlag verfällt."""
+    if not chosen or chosen.get('kind')!='movie' or (meta or {}).get('kind') not in ('movie','unknown'):return []
+    try:year=int(chosen.get('year') or 0)
+    except (TypeError,ValueError):year=0
+    if not year:return []
+    answered={str(x.get('provider')) for x in result.get('provider_checks') or [] if isinstance(x,dict) and x.get('status') in ('checked','negative_cache')}
+    answered|={str(x.get('provider')) for x in result.get('candidates') or [] if isinstance(x,dict)}
+    out=[]
+    for s in (meta or {}).get('suggestions') or []:
+        if not isinstance(s,dict) or s.get('kind')!='movie' or not s.get('reference_id'):continue
+        provider=str(s.get('provider') or '')
+        if not provider or provider in ('IMDb Offline','MediathekViewWeb') or provider==chosen.get('provider') or provider in answered:continue
+        try:other=int(s.get('year') or 0)
+        except (TypeError,ValueError):other=0
+        if other and abs(other-year)>1:out.append(dict(s,unanswered_rival=True))
+    return out
+
 def auto_choice(meta,rows):
     import matching
     return matching.choose(meta,rows)

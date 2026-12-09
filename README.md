@@ -1,8 +1,12 @@
-# MediathekAtlas · 0.6.335
+# MediathekAtlas · 0.6.336
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.335: Mehr Dokumentarfilme werden erkannt
+## Neu in 0.6.336: Ohne Netz keine vorschnelle Zuordnung
+- Hat ein Anbieter (etwa TMDB) bei einer Suche nicht geantwortet, entscheidet die App nicht gegen dessen frühere Vorschläge. Das Werk bleibt in „prüfen“ und behält die Vorschläge, bis der Anbieter wieder antwortet.
+- Anlass: eine Doku „Alhambra“ wäre ohne Netz dem gleichnamigen Spielfilm von 1940 zugeordnet worden.
+
+## Neu in 0.6.335 (enthalten): Mehr Dokumentarfilme werden erkannt
 - Die Regel für gekürzte Dokumentarfilme gilt jetzt auch für Beiträge, die noch nicht als Film eingeordnet waren, und für etwas längere Fassungen (Sender 52 Minuten, Filmdatenbank 44).
 - Ob es ein Dokumentarfilm ist, sagt allein der Eintrag der Filmdatenbank – eine Sender-Rubrik „Dokumentationen“ genügt nicht. So bleibt eine Tier-Doku „Geparden“ getrennt vom gleichnamigen Spielfilm.
 - Betroffene offene Werke werden einmal neu gesucht.
