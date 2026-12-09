@@ -28,11 +28,17 @@ ROWS = {
         'tt710\tmovie\tHirschfeld\tHirschfeld\t0\t2019\t\\N\t90\tDocumentary',
         'tt720\tmovie\tZwei Jahre\tZwei Jahre\t0\t2011\t\\N\t90\tDrama',
         'tt721\tmovie\tZwei Jahre\tZwei Jahre\t0\t2015\t\\N\t90\tDrama',
+        'tt800\ttvSeries\tPumas\tPumas\t0\t2021\t\\N\t30\tComedy',
+        'tt801\tmovie\tPumas\tPumas\t0\t\\N\t\\N\t\\N\tComedy,Romance',
+        'tt810\ttvMovie\tOhne Dauer\tOhne Dauer\t0\t2011\t\\N\t\\N\tDrama',
+        'tt820\tmovie\tLeerer Film\tLeerer Film\t0\t\\N\t\\N\t\\N\tDrama',
+        'tt830\tmovie\tGegner\tGegner\t0\t1950\t\\N\t90\tDrama',
+        'tt831\tmovie\tGegner\tGegner\t0\t2001\t\\N\t\\N\tDocumentary',
     ],
     'ratings': ['tt600\t6.0\t10'],
     'episode': ['tt601\ttt600\t1\t1'],
     'akas': ['tt600\t1\tSydney\tDE\tde\t\\N\t\\N\t0'],
-    'crew': ['tt610\tnm1\t\\N', 'tt700\tnm2\t\\N', 'tt710\tnm3\t\\N', 'tt720\tnm2\t\\N', 'tt721\t\\N\t\\N'],
+    'crew': ['tt610\tnm1\t\\N', 'tt700\tnm2\t\\N', 'tt710\tnm3\t\\N', 'tt720\tnm2\t\\N', 'tt721\t\\N\t\\N', 'tt810\tnm2\t\\N', 'tt830\tnm1\t\\N'],
     'principals': ['tt601\t1\tnm1\tactor\t\\N\t["X"]'],
     'people': ['nm1\tPaul Thomas Anderson\t\\N\t\\N\tdirector\ttt610', 'nm2\tMarkus Imhoof\t\\N\t\\N\tdirector\ttt700',
                'nm3\tStina Werenfels\t\\N\t\\N\tdirector\ttt710'],
@@ -111,6 +117,35 @@ class Rules(unittest.TestCase):
         self.assertNotIn('year_explained', next(r for r in rows if r['reference_id'] == 'tt720'))
         self.assertTrue(chosen is None or chosen['reference_id'] == 'tt721')
 
+    # 0.6.342 (BEFUND-06341)
+    def test_empty_film_does_not_win_when_the_series_falls_away(self):
+        judged, rows, chosen = self.run_once('Pumas', 42, 'Film von René Araneda und Justin Lubke, ZDF/arte 2020')
+        film = next(r for r in rows if r['reference_id'] == 'tt801')
+        self.assertIn(matching.FILM_UNPROVEN_ISSUE, matching.issues(judged, film, work_only=True))
+        self.assertIsNone(chosen)
+        judged, rows, chosen = self.run_once('Leerer Film', 42, 'Film von René Araneda')          # auch ohne Gegner
+        self.assertIsNone(chosen)
+        judged, rows, chosen = self.run_once('Leerer Film', 42, 'Eine Dokumentation.')            # ohne „Film von“: wie bisher
+        self.assertNotIn('film_unproven', rows[0])
+
+    def test_film_left_after_a_director_contradiction_needs_proof(self):
+        # tt830 (1950) fällt über die Regie weg; tt831 (2001, ohne Laufzeit und Regie) bleibt nicht allein Sieger
+        judged, rows, chosen = self.run_once('Gegner', 45, 'Film von Erika Mustermann')
+        self.assertIsNone(chosen)
+        # mit dem Jahr des Senders ist tt831 belegt
+        judged, rows, chosen = self.run_once('Gegner - Dokumentarfilm, Deutschland 2001', 45, 'Film von Erika Mustermann', kind='movie')
+        self.assertNotIn('film_unproven', next(r for r in rows if r['reference_id'] == 'tt831'))
+
+    def test_series_and_episode_in_the_title_keeps_the_series(self):
+        judged, rows, chosen = self.run_once('Sydney – Hafenrundfahrt', 43, 'Film von Cameron Bennett', name='Sydney')
+        self.assertTrue(all('film_director_named' not in r for r in rows))
+
+    def test_director_and_one_year_suffice_without_imdb_runtime(self):
+        judged, rows, chosen = self.run_once('Ohne Dauer - Fernsehfilm, Österreich 2012', 88, 'Regie: Markus Imhoof', kind='movie')
+        self.assertEqual((chosen['reference_id'], chosen.get('year_explained')), ('tt810', 'regie'))
+        judged, rows, chosen = self.run_once('Ohne Dauer - Fernsehfilm, Österreich 2014', 88, 'Regie: Markus Imhoof', kind='movie')
+        self.assertIsNone(chosen)
+
     # H3
     def test_requeue_needs_an_active_offer(self):
         sug = [{'provider': 'IMDb Offline', 'kind': 'movie', 'reference_id': 'tt100'}]
@@ -129,7 +164,7 @@ class Rules(unittest.TestCase):
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn('catalog.director_explained(judged', src)
         self.assertIn('catalog.film_named_series(judged', src)
-        self.assertGreaterEqual(metadata.SEARCH_REV, 'v06341')
+        self.assertGreaterEqual(metadata.SEARCH_REV, 'v06342')
 
 
 if __name__ == '__main__':

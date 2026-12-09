@@ -1881,17 +1881,32 @@ def film_named_series(meta,source,rows):
     das Merkmal ``film_director_named`` (matching.FILM_NOT_SERIES_ISSUE) – das Einzelwerk bleibt offen, statt die
     gleichnamige Serie zu werden. Nicht, wenn der Sender das Video selbst unter dieser Sendung führt (Thema = gesuchter
     Name und der Videotitel ein anderer: „Terra X“ – „Film von …“ steht dort bei jeder Folge) oder das Werk schon Serie ist."""
-    import metadata
+    import metadata,matching
     source=source or {};meta=meta or {}
     if meta.get('kind') not in ('movie','unknown'):return rows
     if not metadata.named_directors(' '.join(str(source.get(k) or '') for k in ('title','description')),film_only=True):return rows
     fold=lambda v:' '.join(re.sub(r'[\W_]+',' ',str(v or '').casefold()).split())
     topic=fold(source.get('topic'));own=fold(source.get('title'))
-    out=[]
+    def programme(r):
+        # der Sender führt das Video selbst unter dieser Sendung: Thema = Serienname, oder Titel „Serie – Folge“ (0.6.342)
+        name=fold(r.get('title'))
+        return bool(name and (topic==name and own!=topic or own.startswith(name+' ') and len(own)>len(name)+3))
+    out=[];removed=False
     for r in rows:
-        if r.get('kind')=='series' and not r.get('episode_verified') and not (topic and topic==fold(r.get('title')) and own!=topic):
-            r=dict(r,film_director_named=True)
+        if r.get('kind')=='series' and not r.get('episode_verified') and not programme(r):
+            r=dict(r,film_director_named=True);removed=True
+        elif r.get('kind')=='movie' and r.get('director_agrees') is False:removed=True
         out.append(r)
+    # 0.6.342 (BEFUND-06341 H1: ARD „Pumas“, Puma-Doku, „Film von …“ → IMDb-Film „Pumas“ ohne Jahr, Laufzeit, Regie – die
+    # gleichnamige Serie fiel durch den Einwand oben weg, der leere Film blieb allein übrig): ein Film-Kandidat ohne Jahr,
+    # Laufzeit und Regie-Beleg ist bei „Film von …“ kein Treffer; fiel in dieser Runde ein Gegner über die Regie weg,
+    # braucht der verbleibende Film einen Beleg (Regie stimmt, Laufzeit passt oder Jahr des Senders).
+    year=str(meta.get('year') or '')
+    for i,r in enumerate(out):
+        if r.get('kind')!='movie' or r.get('director_agrees') is not None:continue
+        proof=bool(r.get('runtime_agrees') and not r.get('runtime_mismatch')) or bool(year and str(r.get('year') or '')==year)
+        empty=not r.get('year') and not matching.reference_runtime(r)
+        if (empty or removed) and not proof:out[i]=dict(r,film_unproven=True)
     return out
 
 def director_explained(meta,source,rows):
@@ -1910,10 +1925,17 @@ def director_explained(meta,source,rows):
     i=agreeing[0];c=rows[i]
     try:ref=float(c.get('imdb_runtime_seconds') or 0);similarity=float(c.get('similarity') or 0)
     except (TypeError,ValueError):return rows
-    if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or similarity<.999 or c.get('title_part') or not ref:return rows
-    if not RUNTIME_DIRECTOR[0]<=duration/ref<=RUNTIME_DIRECTOR[1]:return rows
+    if c.get('kind')!='movie' or c.get('provider')!='IMDb Offline' or similarity<.999 or c.get('title_part'):return rows
     year=meta.get('year')
     differs=bool(c.get('year_mismatch') or (year and c.get('year') and str(year)!=str(c['year'])))
+    if ref:
+        if not RUNTIME_DIRECTOR[0]<=duration/ref<=RUNTIME_DIRECTOR[1]:return rows
+    else:
+        # 0.6.342 (BEFUND-06341 H2: „Der Wettbewerb“, Sender 2012, IMDb-Fernsehfilm 2011 ohne Laufzeit): ohne IMDb-Laufzeit
+        # genügen Regie und exakter Titel nur für ein Jahr Abstand
+        try:
+            if abs(int(year)-int(c.get('year')))>1:return rows
+        except (TypeError,ValueError):return rows
     if not differs and not c.get('runtime_mismatch'):return rows
     if differs and any(j!=i and o.get('kind')=='movie' and o.get('director_agrees') is not False and year and str(o.get('year'))==str(year)
                        for j,o in enumerate(rows)):return rows

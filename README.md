@@ -1,9 +1,10 @@
-# MediathekAtlas · 0.6.341
+# MediathekAtlas · 0.6.342
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.341 (mit 0.6.340): Die vom Sender genannte Regie zählt mit
+## Neu in 0.6.342 (mit 0.6.340 und 0.6.341): Die vom Sender genannte Regie zählt mit
 - Nennt der Sender einen „Film von …“, wird das Video nicht mehr einer gleichnamigen Fernsehserie zugeordnet (eine Doku „Sydney“ ist nicht die Sitcom „Sydney“).
+- Ein gleichnamiger Datenbank-Film ohne Jahr, Laufzeit und Regie gilt bei „Film von …“ nicht als Treffer.
 - Stimmt die Regie mit der Filmdatenbank überein, stört ein abweichendes Jahr des Senders nicht mehr.
 - Nennt der Sender die Regie („Film von …“, „Regie: …“) und stimmt sie mit der Filmdatenbank überein, wird der Film auch in einer anderen Fassung erkannt.
 - Nennt die Filmdatenbank für den gleichnamigen Film eine andere Regie, bleibt das Werk in „prüfen“ – so landet eine Doku „Alhambra“ nicht beim Spielfilm von 1940.

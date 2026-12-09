@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.342 – Regie: leerer Film, Jahr ohne Laufzeit (9. Dezember 2026)
+- Cloud: test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Pumas bleibt offen; Der Wettbewerb wird erkannt; Sydney, St. Tropez, Der Strafverteidiger offen; Hirschfeld und die sechs richtigen bleiben; hält der neue Film-Einwand sonst etwas zurück?
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.341 – Regie: Serie, Jahr, aktive Angebote (9. Dezember 2026)
 - Cloud: test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac (Kopie, IMDb-Klon, ohne Netz): Sydney, St. Tropez, Der Strafverteidiger bleiben offen; Hirschfeld und Der Wettbewerb werden erkannt; Das erste Jahr wird nicht eingereiht; die sechs richtigen Zuordnungen von 0.6.340 bleiben; hält FILM_NOT_SERIES_ISSUE sonst etwas zurück, das vorher richtig Serie wurde?
