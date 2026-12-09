@@ -606,6 +606,31 @@ FILM_TAIL_GENRE=_TailAfterTitle(FILM_TAIL_GENRE)
 FILM_PREFIX=re.compile(r'(?i)^(?:edgar\s+wallace|junger\s+dokumentarfilm|astrid\s+lindgrens?)\s*:\s+(?=\S.{3,})')
 QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(VERSION_NOTE,LANGUAGE_NOTE,VERSION_NOTE,FILM_SUFFIX_MORE,FILM_SUFFIX,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL,
                                              FILM_TAIL_SOURCE,FILM_TAIL_GENRE,FILM_PREFIX)
+# 0.6.330 (Björns Nachtauftrag 8.12.; Stichprobe PROBE-06320-OFFENE-TITEL: von 260 offenen Filmen ohne jeden Vorschlag suchte die
+# Hälfte noch mit einem Zusatz des Senders). Nur Zusätze, die sicher Beschreibung sind:
+#  „… - Psychothriller, Deutschland 2024“, „… - Ein Nordseekrimi, Deutschland 2014“, „… - Fernsehfilm Deutschland/Österreich 2023“,
+#  „… - Dokudrama, 2022“: Gattungswort (endet auf film/krimi/thriller/drama/komödie/satire/doku) + Land + Jahr; das Jahr zählt
+FILM_TAIL_YEAR=re.compile(r'(?i)\s+[-–]\s+(?:eine?\s+)?[a-zäöüß-]*(?:film|krimi|thriller|drama|komödie|satire|doku)'
+                          r'(?:\s+von\s+[^,]{2,80})?,?\s+(?:[A-Za-zÄÖÜäöüß./-]{2,40}(?:\s+[A-Za-zÄÖÜäöüß./-]{2,30}){0,2}\s+)?((?:19|20)\d{2})\s*$')
+#  „… - Dokumentarfillm von Ruán Magan, Großbritannien 2022“ (Tippfehler), „… und was dann? Dokumentarfilm von A und B“,
+#  „… - Dokumentarfilm von A, B,“ (zwei Namen)
+FILM_TAIL_BY=re.compile(r'(?i)(?:\s+[-–]\s+|(?<=[?!.])\s+)dokumentarfill?m\s+von\s+\S.*$')
+#  (ARTE „Bez tchu - (Hors d'haleine)“ bleibt bei film_double_title_candidates, 0.6.323 – beide Teile müssen derselbe Film sein)
+#  „… (S2016/E04)“, „… - Zweiteiliger Thriller - hochklassig besetzt“, „… - Director's Cut“ („| Der Bremerhaven-Krimi“ bleibt: Reihe, Test 0.6.322)
+FILM_TAIL_COUNT=re.compile(r'(?i)\s*\(S\d{1,4}\s*/\s*E\d{1,3}\)')
+FILM_TAIL_MULTIPART=re.compile(r'(?i)\s+[-–]\s+(?:zwei|drei|vier|fünf|sechs|mehr)teilige[rs]?\s+'+GENRE_WORD+r'\b.*$')
+FILM_TAIL_CUT=re.compile(r"(?i)\s+[-–]\s+director[’']?s\s+cut\s*$")
+FILM_TAILS_V06330=(FILM_TAIL_YEAR,FILM_TAIL_BY,FILM_TAIL_COUNT,FILM_TAIL_MULTIPART,FILM_TAIL_CUT)
+QUERY_NOISE=QUERY_NOISE+FILM_TAILS_V06330
+def query_noise_v06330(title):
+    """True, wenn 0.6.330 diesen Titel anders sucht als davor (einmal neu suchen, catalog.query_noise_works): anderer Suchtitel
+    oder ein Jahr des Senders, das erst jetzt gelesen wird."""
+    t=str(title or '')
+    old=query_title(t,tuple(rx for rx in QUERY_NOISE if rx not in FILM_TAILS_V06330))
+    if query_title(t)!=old:return True
+    bare=t
+    for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
+    return bool(FILM_TAIL_YEAR.search(bare)) and not (FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare))
 def query_noise_v06322(title):
     """True, wenn 0.6.321/0.6.322 diesen Titel anders sucht (einmal neu suchen, catalog.query_noise_works)."""
     t=str(title or '')
@@ -623,7 +648,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06323'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06330'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -684,9 +709,16 @@ def film_suffix_year(title):
         bare=text
         for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
         if bare!=text:m=FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare)
+    if not m:
+        bare=text
+        for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
+        m=FILM_TAIL_YEAR.search(bare)   # 0.6.330
+        if not m:
+            by=FILM_TAIL_BY.search(bare)
+            m=re.search(r',\s*[^,]{2,60}?\s+((?:19|20)\d{2})\s*$',by.group(0)) if by else None
     return int(m.group(1)) if m else None
 PART=re.compile(r'\s*\(\d{1,3}\s*/\s*\d{1,3}\)')
-def query_title(title):
+def query_title(title,noise=None):
     """Title without language-version or accessibility suffixes such as "(Originalversion mit Untertitel)",
     episode counters "(12)", "(2/6)", season labels and "NEU" (0.6.39)."""
     import catalog
@@ -696,7 +728,7 @@ def query_title(title):
     # „… (2/2) - Audiodeskription“): bis nichts mehr wegfällt, höchstens dreimal
     for _ in range(3):
         before=text
-        for rx in QUERY_NOISE:text=rx.sub('',text)
+        for rx in (noise or QUERY_NOISE):text=rx.sub('',text)
         if text==before:break
     # SRF: „«Robust» – Französisches Drama“, „«Dan Sommerdahl – Tödliche Idylle» – «Family Affairs»“: der Titel steht in
     # «…», dahinter eine Beschreibung oder der Originaltitel (der als Titelteil gesucht wird)

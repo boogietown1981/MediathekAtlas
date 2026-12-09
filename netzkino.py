@@ -154,7 +154,13 @@ def _connect(root):
     columns={row[1] for row in db.execute('PRAGMA table_info(netzkino_catalog)')}
     for column, spec in extra.items():
         if column not in columns:
-            db.execute('ALTER TABLE netzkino_catalog ADD COLUMN '+column+' '+spec)
+            # 0.6.330 (CI-Klicktest 0.6.329: 500 auf /api/portals, „duplicate column name: poster“): zwei gleichzeitige
+            # Anfragen an eine frische Datenbank legten dieselbe Spalte an – eine vorhandene Spalte ist kein Fehler (wie lokal.py)
+            try:
+                db.execute('ALTER TABLE netzkino_catalog ADD COLUMN '+column+' '+spec)
+            except sqlite3.OperationalError as e:
+                if 'duplicate column' not in str(e).lower():
+                    raise
     # Snapshot bootstrap changes only the isolated Netzkino store and only once.
     # The exact HTTP archive is NEVER stored or shipped, only allowlisted film fields.
     if _seed_target(root) and not db.execute("SELECT 1 FROM netzkino_state WHERE name='snapshot_seed_v05312'").fetchone():

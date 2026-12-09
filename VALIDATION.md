@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.330 – Film-Suchtitel: weitere Sender-Zusätze (9. Dezember 2026)
+- Cloud: test_v06330 und ältere Suchtitel-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all). Stichprobe PROBE-06320-OFFENE-TITEL: 20 von 1.008 Titeln suchen anders, von Hand durchgesehen.
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl der neu gesuchten Werke (query_noise_v06330), neue Treffer von Hand gegenprüfen (richtig/falsch), nichts verlässt identified/matched.
+- Nicht ausgeführt: Suche mit Netz (TMDB/TVDB), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.329 – Hinweis sichtbar, heal_topics abgebaut (9. Dezember 2026)
 - Cloud: betroffene Module (test_v06328, test_erkennung_lernreihen, test_v0601_routing), volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac: Gegenprobe wie in BEFUND-06328 mit gesetztem Speicherhinweis (externes Downloadlaufwerk fehlt): Hinweis steht in der Statuszeile. Update-Kopie: kein Hinweis, Zahlen unverändert.

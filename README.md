@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.329
+# MediathekAtlas · 0.6.330
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.330: Mehr offene Filme werden gefunden
+- Weitere Zusätze der Sender stören die Filmsuche nicht mehr: „- Psychothriller, Deutschland 2024“, „- Ein Nordseekrimi, Deutschland 2014“, „- Dokumentarfilm von … und …“, „(S2016/E04)“, „- Zweiteiliger Thriller“, „- Director's Cut“.
+- Nennt der Sender dabei ein Jahr, zählt es als Erscheinungsjahr.
+- Betroffene offene Filme werden einmal neu gesucht. Zugeordnet wird nur nach den üblichen Regeln.
 
 ## Neu in 0.6.329: Hinweis für alte Datenbanken bleibt sichtbar
 - Der Hinweis für sehr alte Datenbanken steht jetzt dauerhaft in der Statuszeile der Erkennung und wird nicht mehr von einem Speicherhinweis verdeckt.
