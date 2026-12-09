@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.327
+# MediathekAtlas · 0.6.328
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.328: Alte Einmal-Umstellungen abgebaut (erster Teil)
+- Vier einmalige Umstellungen aus sehr alten Versionen (0.6.41, 0.6.77, 0.6.79, 0.6.121) sind entfernt. Jedes Gerät ab 0.6.140 hat sie längst hinter sich.
+- Eine Datenbank, die diese Umstellungen nie gesehen hat, bekommt beim Start einen Hinweis: erst eine Zwischenversion (0.6.140 bis 0.6.327) installieren, dann aktualisieren. Geändert wird an ihr nichts.
+- Senderzählung (weiter ausgeschaltet): Eine Sendung gilt nur noch dann als Sammelreihe, wenn ein Vorsatz der Folgentitel selbst eine andere Serie ist. Themen, Orte oder „Tag 5:“ im Folgentitel halten die Sendung nicht mehr auf.
 
 ## Neu in 0.6.327: Senderzählung ohne Sammelreihen und Doppel
 - Sammelreihen, in denen der Sender mehrere Reihen unter einer Zählung führt („Guetnachtgschichtli“ mit Kater Miro und Giggelibug, „Astrid Lindgren“), bleiben bei der Senderzählung offen.

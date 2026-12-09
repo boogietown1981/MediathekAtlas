@@ -62,7 +62,14 @@ def fill(c):
         add(c, 'p%d' % i, 'Teile', 'Zweiteiler (%d/3)' % i)                                              # Teil-Zähler zählt nie
     # 0.6.327 (BEFUND-06325 H1): Sammelreihen
     for i, name in enumerate(('Kater Miro – Im Garten', 'Kater Miro – Am See', 'Giggelibug – Der Sprung', 'Giggelibug – Das Fest'), 1):
-        add(c, 'g%d' % i, 'Guetnachtgschichtli', '%s (Staffel 1, Folge %d)' % (name, i))
+        add(c, 'g%d' % i, 'Gutenachtgeschichte', '%s (Staffel 1, Folge %d)' % (name, i))
+    add(c, 'km', 'Kater Miro', 'Kater Miro und die Maus', state='identified')                           # der Vorsatz ist selbst eine Serie
+    # 0.6.328 (BEFUND-06327 H1): Thema als Vorsatz ist KEINE Sammelreihe; die Hörfassung einer Folge bleibt offen
+    for i, name in enumerate(('Essen: Vegan', 'Essen: Fleisch', 'Politik: Wahl', 'Politik: Jugend'), 1):
+        add(c, 't%d' % i, 'Talkabout', '%s (Staffel 1, Folge %d)' % (name, i))
+    add(c, 't4ad', 'Talkabout', 'Politik: Jugend (Staffel 1, Folge 4) (Audiodeskription)')
+    for i in (1, 2, 3):
+        add(c, 'u%d' % i, 'Außenperspektiven', 'Unbekanntes Italien: Teil %d (Staffel 1, Folge %d)' % (i, i))   # von Hand bestätigt
     for i, name in enumerate(('Pippi geht an Bord der Hoppetosse', 'Lasse fällt in den See', 'Michel muss mehr Männchen machen'), 1):
         add(c, 'l%d' % i, 'Astrid Lindgren', '%s (S01/E%02d)' % (name, i), channel='ZDF')
     add(c, 'i1', 'Schon erkannt', 'Eins (Staffel 1, Folge 1)', meta={'provider': 'TVDB', 'reference_id': '7'})
@@ -93,28 +100,29 @@ class Plan(unittest.TestCase):
         plan = catalog.sender_count_plan(self.c)
         self.assertEqual([tuple(r) for r in self.c.execute('SELECT id,title,state,meta FROM works ORDER BY id')], before)
         self.assertEqual({s['title']: [w[0] for w in s['works']] for s in plan['shows']},
-                         {'DOK - Auf und davon': ['a1', 'a2', 'a3', 'a4'], 'naber? Was geht!': ['n1', 'n2', 'n3']})
-        self.assertEqual(plan['works'], 7)
+                         {'DOK - Auf und davon': ['a1', 'a2', 'a3', 'a4'], 'naber? Was geht!': ['n1', 'n2', 'n3'],
+                          'Talkabout': ['t1', 't2', 't3', 't4']})
+        self.assertEqual(plan['works'], 11)
         self.assertEqual(plan['skipped'], {'Jahreszahl als Staffel': 3, 'Sport-Rubrik (Clip-Nummern)': 3,
                                            'doppelte Zählung in der Sendung (Teil-Zähler)': 4, 'weniger als 3 gezählte Folgen der Sendung': 2,
                                            'Vorschlag ohne Einwand – bleibt zur Prüfung': 3, 'Thema ist keine Sendung': 3,
-                                           'Sammelreihe (mehrere Reihen unter einer Zählung)': 7,
-                                           'andere Fassung derselben Folge (Hörfassung, Gebärdensprache)': 1})
+                                           'Sammelreihe (mehrere Reihen unter einer Zählung)': 10,
+                                           'andere Fassung derselben Folge (Hörfassung, Gebärdensprache)': 2})
 
     def test_apply_files_with_sender_numbers_and_undo_restores(self):
         before = {r['id']: tuple(r) for r in self.c.execute('SELECT id,title,kind,year,show_key,meta,state FROM works')}
-        self.assertEqual(catalog.sender_count_apply(self.c), 7)
+        self.assertEqual(catalog.sender_count_apply(self.c), 11)
         row = self.c.execute("SELECT * FROM works WHERE id='a3'").fetchone()
         m = json.loads(row['meta'])
         self.assertEqual((row['state'], m['season'], m['episode'], m['provider'], m['format_grouping']), ('format', 6, 3, 'Sendung', 'contribution'))
         self.assertIn('Zählung des Senders (Staffel 6, Folge 3)', m['reason'])
         self.assertEqual(self.c.execute("SELECT state FROM works WHERE id='n3ad'").fetchone()[0], 'review')   # 0.6.327: Hörfassung bleibt offen
-        untouched = [i for i in before if i[0] not in 'an' or i == 'n3ad']
+        untouched = [i for i in before if i[0] not in 'ant' or i in ('n3ad', 't4ad')]
         for wid in untouched:
             self.assertEqual(tuple(self.c.execute('SELECT id,title,kind,year,show_key,meta,state FROM works WHERE id=?', (wid,)).fetchone()), before[wid], wid)
         self.assertEqual(catalog.sender_count_apply(self.c), 0)                # zweiter Lauf: nichts mehr
-        self.assertEqual(catalog.sender_count_overview(self.c)['works_now'], 7)
-        self.assertEqual(catalog.sender_count_undo(self.c), 7)
+        self.assertEqual(catalog.sender_count_overview(self.c)['works_now'], 11)
+        self.assertEqual(catalog.sender_count_undo(self.c), 11)
         after = {r['id']: tuple(r) for r in self.c.execute('SELECT id,title,kind,year,show_key,meta,state FROM works')}
         self.assertEqual(after, before)
         self.assertEqual(catalog.sender_count_overview(self.c)['works_now'], 0)
@@ -161,13 +169,13 @@ class ServiceSwitch(unittest.TestCase):
         self.assertIsNone(self.svc.sender_count_hourly(force=True))
         self.assertEqual(self.formats(), 0)
         preview = self.svc.sender_count_preview()
-        self.assertEqual((preview['works'], preview['shows'], preview['filed_now']), (7, 2, 0))
+        self.assertEqual((preview['works'], preview['shows'], preview['filed_now']), (11, 3, 0))
         self.assertEqual(self.formats(), 0)                                    # Vorschau ändert nichts
         self.config['sender_count'] = True
-        self.assertEqual(self.svc.sender_count_hourly(force=True), 7)
+        self.assertEqual(self.svc.sender_count_hourly(force=True), 11)
         self.assertEqual(self.svc.sender_count_hourly(force=True), 0)
-        self.assertEqual(self.svc.sender_count_preview()['filed_now'], 7)
-        self.assertEqual(self.svc.sender_count_undo(), 7)
+        self.assertEqual(self.svc.sender_count_preview()['filed_now'], 11)
+        self.assertEqual(self.svc.sender_count_undo(), 11)
         self.assertEqual(self.formats(), 0)
 
     def test_wiring(self):

@@ -3499,13 +3499,6 @@ def undo_year_two(c):
         out.append((row['id'],str(source.get('title') or '')[:80]))
     return out
 
-def truncated_note_works(c):
-    """0.6.121: ids of open works whose title ends in a cut version note („… (Originalversion“), searched again once."""
-    import metadata
-    rows=c.execute("""SELECT id,title FROM works WHERE kind IN ('movie','unknown','series') AND state IN ('review','retry','pending')
-        AND (title LIKE '%(%' OR title LIKE '%[%')""").fetchall()
-    return [r[0] for r in rows if metadata.TRUNCATED_NOTE.search(str(r[1] or ''))]
-
 def duplicate_provider_works(c):
     """0.6.326: offene Werke, deren gespeicherte Vorschläge matching.duplicate_provider_choice jetzt entscheiden könnte (ein
     Anbieter führt die Sendung doppelt, ein anderer eindeutig, alle mit bestätigter Folge) – einmal neu suchen."""
@@ -5592,7 +5585,9 @@ SENDER_COUNT_MIN=3
 # 0.6.327 (BEFUND-06325 H1): Sammelreihen – mehrere Reihen unter EINER Zählung des Senders. Erkennbar an verschiedenen Vorsätzen
 # „<Reihe> – “/„<Reihe>: “ in einer Sendung (Guetnachtgschichtli: „Kater Miro – …“, „Giggelibug – …“); „Astrid Lindgren“ (ZDF:
 # Bullerbü und Pippi ohne Vorsatz) steht in der kurzen Liste.
-SENDER_COUNT_COLLECTIONS=frozenset({'astrid lindgren'})
+# 0.6.328 (BEFUND-06327 H1): „zwei Vorsätze“ allein traf 15 von 19 Sendungen falsch (Staffelthema, Ort, „Tag n:“). Sammelreihe
+# ist nur noch: von Hand bestätigte Namen (Mac 9.12.) oder ein Vorsatz, der selbst eine ANDERE Serie im Katalog ist („Kater Miro“).
+SENDER_COUNT_COLLECTIONS=frozenset({'astrid lindgren','guetnachtgschichtli','aussenperspektiven','srf bi de lut goldies'})
 SENDER_COUNT_PREFIX=re.compile(r'^(.{3,40}?)\s*(?:\s[–-]\s|:\s)')
 def _sender_count_prefix(title):
     m=SENDER_COUNT_PREFIX.match(re.sub(r'(?i)^\s*Folge\s+\d+\s*[:·–-]\s*','',str(title or '')))
@@ -5646,13 +5641,17 @@ def sender_count_plan(c,minimum=SENDER_COUNT_MIN):
         prefix=_sender_count_prefix(source.get('title'))
         if prefix:g['prefixes'][prefix]=g['prefixes'].get(prefix,0)+1
         if SENDER_COUNT_NOTE.search(str(source.get('title') or '')):g['versions'].add(row['id'])
+    known=[]
+    def known_shows():
+        if not known:known.append({key(t) for (t,) in c.execute("SELECT DISTINCT title FROM works WHERE kind='series'")})
+        return known[0]
     shows=[]
     for show,g in groups.items():
         if any(len(names)>1 for names in g['names'].values()):skip('doppelte Zählung in der Sendung (Teil-Zähler)',len(g['works']));continue
         if len(g['names'])<minimum:skip('weniger als %d gezählte Folgen der Sendung'%minimum,len(g['works']));continue
-        # zwei verschiedene Vorsätze, jeder mehr als einmal oder zusammen alle Folgen: verschiedene Reihen unter einer Zählung
-        repeated=[p for p,n in g['prefixes'].items() if n>=2]
-        if len(repeated)>=2 or (len(g['prefixes'])>=2 and sum(g['prefixes'].values())==len(g['works'])):
+        # 0.6.328: Sammelreihe nur, wenn ein wiederholter Vorsatz selbst eine andere Serie im Katalog ist
+        repeated=[p for p,n in g['prefixes'].items() if n>=2 and p!=key(g['topic']) and p!=key(g['title'])]
+        if len(g['prefixes'])>=2 and any(p in known_shows() for p in repeated):
             skip('Sammelreihe (mehrere Reihen unter einer Zählung)',len(g['works']));continue
         # 0.6.327 (BEFUND-06325 H2): Hörfassung/Gebärdensprache derselben Folge bleibt offen, wenn die Folge schon ohne Vermerk
         # abgelegt wird – sonst entstünden zwei Folgen mit derselben Nummer
@@ -7647,14 +7646,32 @@ def index_ready(c,name=IDENTITY_INDEX):
     """True when the deferred index exists in this database (sqlite_master is small and cached)."""
     return c.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?",(name,)).fetchone() is not None
 
-def recheck_episode_queue_v0641(c,event=None):
-    """Make earlier "ohne Treffer" episode checks due once more (0.6.41 rules: editions, dated IMDb
-    episodes, cleaned titles). Runs after the server start: it walks the whole queue table once."""
-    if get_state(c,'episode_queue_recheck_v0641',False):return 0
-    n=c.execute("UPDATE episode_queue SET next_try=0 WHERE last_outcome IN ('unresolved','no_imdb_episodes')").rowcount
-    set_state(c,'episode_queue_recheck_v0641',True)
-    if event and n:event('episode_queue_recheck',version='0.6.41',works=n)
-    return n
+LEGACY_LIMIT='0.6.140'
+LEGACY_SENTINELS=('episode_queue_recheck_v0641','truncated_notes_v06121')
+LEGACY_HINT={'text':''}
+LEGACY_TEXT=('Diese Datenbank hat einige einmalige Umstellungen aus Versionen vor '+LEGACY_LIMIT+' nicht durchlaufen; diese Version '
+    'enthält sie nicht mehr. Bitte zuerst eine Zwischenversion (0.6.140 bis 0.6.327) installieren, einmal starten und danach '
+    'wieder auf die aktuelle Version aktualisieren. Es geht nichts verloren; bis dahin können ältere Einordnungen unberichtigt '
+    'bleiben.')
+
+def note_app_version(c,version,event=None):
+    """0.6.328 (Björn 8.12.: Grenzversion der Einmal-Läufe = 0.6.140; ältere Geräte bekommen einen Hinweis): merkt beim Start die
+    Programmversion (catalog_state app_version). Eine Datenbank, die Werke hat, noch keinen Versionsmerker trägt und der ein
+    Merker der abgebauten Läufe fehlt (LEGACY_SENTINELS – diese Läufe setzten ihn auf jedem Gerät, auch ohne Treffer), hat diese
+    Läufe nie gesehen: catalog_state legacy_start bleibt stehen, bis eine Zwischenversion sie nachgeholt hat (dann sind die
+    Merker da und der Hinweis verschwindet von selbst). LEGACY_HINT['text'] trägt den Hinweis für die Oberfläche. An den
+    Werken wird nichts geändert. Eine frische Installation (keine Werke) bekommt nur den Versionsmerker."""
+    present={k for (k,) in c.execute('SELECT key FROM catalog_state WHERE key IN (%s)'%','.join('?'*len(LEGACY_SENTINELS)),LEGACY_SENTINELS)}
+    complete=len(present)==len(LEGACY_SENTINELS)
+    legacy=get_state(c,'legacy_start',None)
+    if legacy and complete:
+        c.execute("DELETE FROM catalog_state WHERE key='legacy_start'");legacy=None
+    elif not legacy and not complete and not get_state(c,'app_version',None) and c.execute('SELECT 1 FROM works LIMIT 1').fetchone():
+        legacy={'at':time.time(),'version':str(version),'missing':sorted(set(LEGACY_SENTINELS)-present)};set_state(c,'legacy_start',legacy)
+        if event:event('legacy_database',limit=LEGACY_LIMIT,missing=len(legacy['missing']))
+    set_state(c,'app_version',str(version))
+    LEGACY_HINT['text']=LEGACY_TEXT if legacy else ''
+    return bool(legacy)
 
 def heal_derived_kids_v0696(c,event=None,merker='kids_genre_heal_v0696',version='0.6.98'):
     """0.6.98 (Mac-Prüfung 0.6.91): „Kinder“ that the broadcaster rule took from a description or an edition title
@@ -7812,7 +7829,6 @@ def build_deferred_indexes(connect,event=None,error=None):
     """Create indexes that need a full table pass, after the server is reachable.
     connect() returns a context-managed connection. Readers keep working (WAL); writers wait."""
     with connect() as c:
-        recheck_episode_queue_v0641(c,event)
         heal_sendung_only_v06280(c,event)
     try:
         with connect() as c:

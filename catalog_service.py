@@ -286,19 +286,6 @@ class Service:
                 self.busy(label)
                 if self.stop.wait(2):return None
         return None
-    def requeue_truncated_notes(self):
-        """0.6.121, once: works with a cut version note in the title are searched again with the cleaned title."""
-        try:
-            with self.db() as c:
-                if catalog.get_state(c,'truncated_notes_v06121',False):return 0
-                ids=catalog.truncated_note_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=0 WHERE id=?",[(w,) for w in ids])
-                catalog.set_state(c,'truncated_notes_v06121',{'requeued':len(ids),'at':time.time()})
-        except sqlite3.OperationalError as e:
-            if not sqlite_busy(e):raise
-            self.busy('truncated_notes');return 0
-        if ids:diagnostics.event('catalog_truncated_notes_requeued',works=len(ids))
-        return len(ids)
     def requeue_query_noise(self):
         """0.6.175, once: films/unknown works with a language version, a cut 3sat genre, „| Märchen“ or «…» in the title
         are searched again with the cleaned search title (Mac-Abfrage 29.11.2026, metadata.query_noise_v06175)."""
@@ -633,7 +620,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_truncated_notes();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.heal_topics();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -3022,7 +3009,7 @@ class Service:
         self.requeue_covered_series()
 
     def once_v0678(self):
-        self.refile_clip_shows();self.restore_clip_episodes();self.reset_old_miniseries();self.reseed_portal();self.heal_dated_segments()
+        self.refile_clip_shows();self.reseed_portal();self.heal_dated_segments()
         self.undo_clip_sendung();self.requeue_parked()
 
     def undo_clip_sendung(self):
@@ -3105,30 +3092,6 @@ class Service:
         if self.stop.is_set():return
         if due:diagnostics.event('episode_parked_requeued',works=due)
         with self.db() as c:catalog.set_state(c,'parked_requeue_v0683',{'works':due,'at':time.time()})
-
-    def restore_clip_episodes(self):
-        """0.6.79, once: episodes with a number that the clip rule of 0.6.77 filed as contributions are series works
-        again; the episode queue checks them with the current rule (which leaves numbered episodes alone)."""
-        with self.db() as c:
-            if catalog.get_state(c,'clip_episodes_v0679',False):return
-        after='';done=0;shows={}
-        while not self.stop.is_set():
-            try:
-                with self.db() as c:
-                    rows=catalog.clip_episodes(c,after)
-                    if not rows:break
-                    after=rows[-1]['id']
-                    for row in rows:
-                        if catalog.undo_segment(c,row,'Folge mit Nummer; Kurzclip-Einordnung zurückgenommen (0.6.79)','v0679'):
-                            done+=1;shows[row['title']]=shows.get(row['title'],0)+1
-                if self.stop.wait(.05):return
-            except sqlite3.OperationalError as e:
-                if not sqlite_busy(e):raise
-                self.sqlite_busy_count+=1
-                if self.stop.wait(2):return
-        if self.stop.is_set():return
-        if done:diagnostics.event('episode_clip_episodes_restored',works=done,shows=dict(sorted(shows.items(),key=lambda x:-x[1])[:20]));catalog.invalidate_listings()
-        with self.db() as c:catalog.set_state(c,'clip_episodes_v0679',{'works':done,'shows':shows,'at':time.time()})
 
     def heal_when_ready(self):
         """0.6.78: retry heal_dated_segments from the episode loop once the IMDb archive is open (every 10 min)."""
@@ -3258,44 +3221,6 @@ class Service:
         with self.worker_lock:self.episode_segments+=done
         if done:diagnostics.event('episode_clip_shows_refiled',works=done)
         with self.db() as c:catalog.set_state(c,'clip_shows_v0677',True)
-
-    def reset_old_miniseries(self):
-        """0.6.77, once: works that took a same-named IMDb miniseries ended long before their broadcast from the title
-        alone (KiKA „stark!“ ↔ „Stark“ 1993, 514 works) are recognised again (needs the archive)."""
-        import imdb_archive
-        archive=imdb_archive.ACTIVE
-        with self.db() as c:
-            if catalog.get_state(c,'imdb_miniseries_v0677',False):return
-        if not (archive and archive.updated):return
-        try:
-            with self.db() as c:
-                refs=[r[0] for r in c.execute("""SELECT DISTINCT json_extract(meta,'$.reference_id') FROM works
-                    WHERE state='identified' AND kind='series' AND json_extract(meta,'$.provider')='IMDb Offline'
-                    AND json_extract(meta,'$.reference_id') LIKE 'tt%'""")]
-        except sqlite3.OperationalError:return
-        suspects=set()
-        for ref in refs:
-            if self.stop.is_set():return
-            try:
-                if archive.old_miniseries(ref,year=time.gmtime().tm_year):suspects.add(ref)
-            except Exception:continue
-        done=0
-        for ref in sorted(suspects):
-            if self.stop.is_set():return
-            try:
-                with self.db() as c:
-                    for row in c.execute("""SELECT * FROM works WHERE state='identified' AND kind='series'
-                            AND json_extract(meta,'$.provider')='IMDb Offline' AND json_extract(meta,'$.reference_id')=?""",(ref,)).fetchall():
-                        best=c.execute('SELECT payload FROM offers WHERE work_id=? AND active=1 ORDER BY rank DESC LIMIT 1',(row['id'],)).fetchone()
-                        if not best:continue
-                        source=json.loads(best[0])
-                        if not archive.old_miniseries(ref,source):continue
-                        if catalog.reset_identity(c,row,source,'Gleichnamige IMDb-Miniserie lange vor dem Sendetermin verworfen; neu erkennen'):done+=1
-            except sqlite3.OperationalError as e:
-                if not sqlite_busy(e):raise
-                self.sqlite_busy_count+=1;return
-        if done:diagnostics.event('imdb_old_miniseries_reset',works=done,series=len(suspects))
-        with self.db() as c:catalog.set_state(c,'imdb_miniseries_v0677',True)
 
     def requeue_covered_series(self):
         """0.6.75, once: waiting entries of IMDb series the new rules cover are due again (needs the archive)."""

@@ -1,5 +1,11 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.328 – Einmal-Läufe abgebaut, erster Teil (9. Dezember 2026)
+- Cloud: test_v06328, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie Stand 0.6.207 oder neuer): Update startet ohne Hinweis, Ereignis legacy_database fehlt, Zahlen identified/review unverändert zum Start mit 0.6.327. Frische Installation: kein Hinweis, auch nicht beim zweiten Start mit Werken. Gegenprobe an einer Kopie, der die Merker episode_queue_recheck_v0641/truncated_notes_v06121 entfernt wurden: Hinweis erscheint, Werke unverändert.
+- Mac, Senderzählung: Vorschau gegen 1.290/117 aus BEFUND-06327 (erwartet rund 1.440: die 15 falsch offenen Sendungen kommen zurück, ohne ihre Hörfassungen); die 4 richtigen bleiben offen; keine doppelten Nummern.
+- Nicht ausgeführt: echtes Gerät mit Stand vor 0.6.121 (keines bekannt), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.327 – Senderzählung: Sammelreihen und Fassungen (9. Dezember 2026)
 - Cloud: test_v06325, volle Suite, Node-Tests, Klicktests Chromium (click_all, sender_count).
 - Mac (Kopie): Vorschau-Zahl gegen 1.492 (erwartet rund 1.450: ohne Astrid Lindgren 19, Guetnachtgschichtli 13, 9 Fassungen); welche Sendungen fallen NEU heraus (Liste – falsch herausgefallene melden); Kick It Like Trudi/Stubete ohne doppelte Nummern; Rücknahme exakt.
