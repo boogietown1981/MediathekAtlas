@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.326 – doppelte Einträge eines Anbieters (9. Dezember 2026)
+- Cloud: test_v06326, volle Suite, Node-Tests, Klicktest Chromium.
+- Mac (Kopie, mit Netz zu TVDB/TMDB nötig – sonst nicht bewertbar): Ereignis catalog_duplicate_provider_requeued (Zahl, welche Sendungen); nach der Suche: „Küchen der Welt“-Folgen erkannt über TMDB 287363 mit Staffel/Folge; 20 von Hand (Folgentitel = TMDB-Folge?); andere betroffene Sendungen einzeln ansehen (sind die doppelten Einträge wirklich dieselbe Sendung?).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.325 – Senderzählung als Schalter (9. Dezember 2026)
 - Cloud: test_v06325, volle Suite, Node-Tests, Klicktests Chromium.
 - Mac (Kopie): Schalter ist aus und bleibt beim Update aus, ohne Schalter keine Änderung; „Vorschau zeigen“ – Zahl gegen PROBE-06325 (erwartet deutlich unter 2.307: nur „prüfen“, ohne die vier Fehlmuster und kleine Sendungen); Schalter an → Stundenlauf legt ab; 30 abgelegte Folgen von Hand (Zählung = Sendertitel?), Forum/Jahresrückblick/Sport/DOK/SRF school bleiben offen; Rücknahme stellt den Stand genau wieder her; Folgensuche ohne Schleife.

@@ -117,7 +117,7 @@ class DoubleTitle(unittest.TestCase):
         src = (ROOT / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("catalog.get_state(c,'query_noise_v06323',False)", src)
         self.assertIn('catalog.query_noise_works(c,metadata.double_title_shape)', src)
-        self.assertIn("if not getattr(imdb_archive.ACTIVE,'updated',None):return 0", src)
+        self.assertIn("if not getattr(imdb_archive.ACTIVE,'updated',None):return self.requeue_duplicate_provider()", src)   # 0.6.326: der nächste Einmal-Lauf hängt daran
 
     def test_wired_only_without_title_year(self):
         src = (ROOT / 'metadata.py').read_text(encoding='utf-8')

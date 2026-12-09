@@ -110,8 +110,27 @@ def conflict(a,b):
         return (a.get('season'),a.get('episode'))!=(b.get('season'),b.get('episode'))
     return False
 
+def duplicate_provider_choice(good):
+    """0.6.326 (Mac-Stichprobe PROBE-06320: „Küchen der Welt“ bei ARTE – TVDB führt die Sendung doppelt, 460720 und 467633, beide
+    bestätigen die Folge; TMDB 287363 bestätigt sie ebenfalls; das Werk blieb „prüfen“): Widersprechen sich nur die doppelten
+    Einträge EINES Anbieters, entscheidet der Anbieter, der die Sendung genau einmal führt. Nur wenn alle Kandidaten Serien
+    mit bestätigter Folge und demselben Sendungsnamen sind; ohne einen solchen eindeutigen Anbieter bleibt es offen."""
+    import core
+    if len(good)<3 or not all(c.get('kind')=='series' and c.get('episode_verified') for c in good):return None
+    first=good[0].get('title','')
+    if any(core.title_similarity(first,c.get('title',''))<.985 for c in good[1:]):return None
+    refs={}
+    for c in good:refs.setdefault(c.get('provider'),set()).add(str(c.get('reference_id')))
+    if not any(len(v)>1 for v in refs.values()):return None
+    unique=[c for c in good if len(refs[c.get('provider')])==1]
+    if not unique or any(conflict(x,y) for i,x in enumerate(unique) for y in unique[i+1:]):return None
+    return [dict(c,duplicate_provider_resolved=True) for c in unique]
+
 def choose(meta,rows,work_only=False):
     good=[c for c in rows if not issues(meta,c,work_only=work_only) and ((work_only and (c.get('provider') in ORDER[:-1] or c.get('confidence')=='high')) or verified(meta,c))]
+    if good and any(conflict(a,b) for i,a in enumerate(good) for b in good[i+1:]):
+        resolved=duplicate_provider_choice(good)
+        if resolved:good=resolved
     if good and any(conflict(a,b) for i,a in enumerate(good) for b in good[i+1:]):
         # 0.6.128 (Diagnose Pro 0.6.127: „Terrified – Spielfilm, Argentinien 2017“ mit 8 Kandidaten „prüfen“): among
         # films that disagree, those with the title year and an agreeing running time decide – if they agree.

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.325
+# MediathekAtlas · 0.6.326
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.326: Sendung doppelt in einer Datenbank
+- Führt eine Filmdatenbank dieselbe Sendung doppelt (bei „Küchen der Welt“ hat TheTVDB zwei Einträge) und kennt eine andere sie eindeutig mit bestätigter Folge, entscheidet die eindeutige. Bisher blieben solche Folgen in „Prüfen“. Betroffene Werke werden einmal neu gesucht.
 
 ## Neu in 0.6.325: Folgen mit der Zählung des Senders (Schalter, Standard aus)
 - Neue Einstellung „Folgen mit Staffel- und Folgenangabe des Senders als Folge ihrer Sendung ablegen“: Nennt der Sender selbst Staffel und Folge („(Staffel 6, Folge 3)“, „(S01/E22)“) und kennt keine Filmdatenbank die Sendung, wird die Folge mit dieser Zählung unter ihrer Sendung abgelegt statt in „Prüfen“ zu bleiben.

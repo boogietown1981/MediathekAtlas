@@ -3506,6 +3506,21 @@ def truncated_note_works(c):
         AND (title LIKE '%(%' OR title LIKE '%[%')""").fetchall()
     return [r[0] for r in rows if metadata.TRUNCATED_NOTE.search(str(r[1] or ''))]
 
+def duplicate_provider_works(c):
+    """0.6.326: offene Werke, deren gespeicherte Vorschläge matching.duplicate_provider_choice jetzt entscheiden könnte (ein
+    Anbieter führt die Sendung doppelt, ein anderer eindeutig, alle mit bestätigter Folge) – einmal neu suchen."""
+    import matching
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE state='review' AND kind IN ('series','unknown') AND json_valid(meta)
+            AND json_type(meta,'$.suggestions')='array' AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall():
+        good=[x for x in json.loads(meta).get('suggestions') or [] if isinstance(x,dict) and not x.get('plausibility_issues')
+              and x.get('kind')=='series' and x.get('episode_verified')]
+        # gespeicherte Vorschläge tragen nicht immer Staffel/Folge – hier zählt nur die Form, entschieden wird bei der neuen Suche
+        refs={}
+        for x in good:refs.setdefault(x.get('provider'),set()).add(str(x.get('reference_id')))
+        if any(len(v)>1 for v in refs.values()) and any(len(v)==1 for v in refs.values()):out.append(wid)
+    return out
+
 def query_noise_works(c,changed=None):
     """0.6.175: ids of open films/unknown works the new search-title rules search differently (searched again once).
     0.6.322: ``changed`` = Prüfung einer späteren Regelrunde (metadata.query_noise_v06322)."""
