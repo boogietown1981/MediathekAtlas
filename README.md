@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.330
+# MediathekAtlas · 0.6.331
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.331: Reihenfilme und Magazinbeiträge raus aus „prüfen“
+- Nennt der Sender zu genau diesem Angebot die Sendereihe („Die Bestatterin“, „Der Ranger – Paradies Heimat“, „MDR um 4“), wird das Werk dort eingeordnet, auch wenn es wegen eines Wortes der Beschreibung als Film vorbelegt war. Reihenfilme bleiben wie bisher zusätzlich unter Filme.
+- Filmplätze wie „FilmMittwoch im Ersten“ oder „DoX – Der Dokumentarfilm im BR“ gelten nicht als Reihe; solche Filme bleiben Filme.
+- Betroffene offene Filme werden einmal neu gesucht.
 
 ## Neu in 0.6.330: Mehr offene Filme werden gefunden
 - Weitere Zusätze der Sender stören die Filmsuche nicht mehr: „- Psychothriller, Deutschland 2024“, „- Ein Nordseekrimi, Deutschland 2014“, „- Dokumentarfilm von … und …“, „(S2016/E04)“, „- Zweiteiliger Thriller“, „- Director's Cut“.

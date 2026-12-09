@@ -3485,6 +3485,20 @@ def undo_year_two(c):
         out.append((row['id'],str(source.get('title') or '')[:80]))
     return out
 
+def sender_reihe_film_works(c):
+    """0.6.331: offene Filme, deren gespeicherter Vorschlag die Sendereihe von der Senderseite ist und nur an „Medienart
+    widerspricht der Quelle“ scheiterte – matching.sender_reihe_for_film lässt sie jetzt zu. Einmal neu suchen."""
+    import matching
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='movie' AND state IN ('review','retry') AND json_valid(meta)
+            AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%Sendereihe laut%'"""):
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        for s in m.get('suggestions') or []:
+            if not isinstance(s,dict) or s.get('plausibility_issues')!=['Medienart widerspricht der Quelle']:continue
+            if matching.sender_reihe_for_film(m,dict(s,evidence_type='broadcaster_page')):out.append(wid);break
+    return out
+
 def duplicate_provider_works(c):
     """0.6.326: offene Werke, deren gespeicherte Vorschläge matching.duplicate_provider_choice jetzt entscheiden könnte (ein
     Anbieter führt die Sendung doppelt, ein anderer eindeutig, alle mit bestätigter Folge) – einmal neu suchen."""

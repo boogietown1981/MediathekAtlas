@@ -351,7 +351,7 @@ class Service:
         suchen. Es wird nichts zugeordnet – die Suche entscheidet nach den üblichen Regeln."""
         try:
             with self.db() as c:
-                if catalog.get_state(c,'query_noise_v06330',False):return 0
+                if catalog.get_state(c,'query_noise_v06330',False):return self.requeue_sender_reihe_films()
                 ids=catalog.query_noise_works(c,metadata.query_noise_v06330)
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
                 catalog.set_state(c,'query_noise_v06330',{'requeued':len(ids),'at':time.time()})
@@ -359,6 +359,20 @@ class Service:
             if not sqlite_busy(e):raise
             self.busy('query_noise');return 0
         if ids:diagnostics.event('catalog_query_noise_requeued',works=len(ids),rules='v06330')
+        return len(ids)+self.requeue_sender_reihe_films()
+    def requeue_sender_reihe_films(self):
+        """0.6.331, einmal: offene Filme, deren einziger Einwand gegen die Sendereihe des Senders die Medienart war
+        (catalog.sender_reihe_film_works), einmal neu suchen. Es wird nichts zugeordnet – die Suche entscheidet."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'sender_reihe_v06331',False):return 0
+                ids=catalog.sender_reihe_film_works(c)
+                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                catalog.set_state(c,'sender_reihe_v06331',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('query_noise');return 0
+        if ids:diagnostics.event('catalog_sender_reihe_requeued',works=len(ids))
         return len(ids)
     def requeue_reihen(self):
         """0.6.177, once with the IMDb archive ready: films „Folge – Reihe“ in prüfen/erneut are searched again, now

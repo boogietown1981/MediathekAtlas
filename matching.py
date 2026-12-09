@@ -1,4 +1,5 @@
 """Shared conservative evidence gates for provider fallback and catalogue writes."""
+import re
 ORDER=('IMDb Offline','TVDB','TMDB','OMDb','Wikidata')
 
 def _norm(s):
@@ -15,9 +16,29 @@ def short_name_blocked(meta,c):
     try:year=int(c.get('year') or 0)
     except (TypeError,ValueError):year=0
     return bool(blk.get('year')) and year==blk['year'] and _norm(c.get('title')) in set(blk.get('names') or [])
+# 0.6.331 (Björns Nachtauftrag 8.12.; Stichprobe PROBE-06320-OFFENE-TITEL: 49 von 400 offenen Filmen hatten als einzigen Vorschlag
+# die Sendereihe von der Seite des Senders – „Zweieinhalb Tote – Die Bestatterin“, „Junge Liebe · Der Ranger (5)“, „Gäste zum
+# Kaffee | MDR um 4“ – und blieben „prüfen“, weil das Werk aus einem Wort der Beschreibung („Fernsehfilm“, „Komödie“) als Film
+# vorbelegt war). Die Angabe des Senders zu GENAU diesem Angebot wiegt schwerer als das Wort: die Sendereihe widerspricht dann
+# nicht. Dasselbe Angebot ohne das Wort wird seit jeher so eingeordnet; Reihenfilme bleiben über mark_series_films unter Filme.
+# Nicht für Filmplätze („FilmMittwoch im Ersten“, „DoX – Der Dokumentarfilm im BR“, „ARD Debüt“, „Max Ophüls Preis“), Rubriken,
+# Werke mit eigener Kennung, mit Jahr des Senders im Titel oder mit Filmrubrik des Senders.
+SENDER_REIHE_FILM_SLOT=re.compile(r'(?i)film|kino|cinema|deb[üu]t|preis|festival|dokumentar|\bdoku\b|\bdox\b|premiere|highlights|klassiker')
+def sender_reihe_for_film(meta,c):
+    if meta.get('kind')!='movie' or c.get('kind')!='series':return False
+    if c.get('evidence_type')!='broadcaster_page' or c.get('confidence')!='high':return False
+    if not str(c.get('reason') or '').startswith('Sendereihe laut'):return False
+    if meta.get('reference_id') or meta.get('provider') not in (None,'','MediathekViewWeb'):return False
+    if str(meta.get('reason') or '').startswith('Film laut Sender'):return False
+    import metadata
+    title=str(c.get('title') or '')
+    if not title or metadata.generic_topic(title) or SENDER_REIHE_FILM_SLOT.search(title):return False
+    if metadata.film_suffix_year(meta.get('title')):return False
+    return True
 def issues(meta,c,work_only=False):
     errors=[]
-    if meta.get('kind') in ('movie','series') and c.get('kind')!=meta['kind']:errors.append('Medienart widerspricht der Quelle')
+    if meta.get('kind') in ('movie','series') and c.get('kind')!=meta['kind'] and not sender_reihe_for_film(meta,c):
+        errors.append('Medienart widerspricht der Quelle')
     if c.get('similarity',0)<.985:errors.append('Titel nicht eindeutig genug')
     if (c.get('year_mismatch') or (meta.get('year') and c.get('year') and meta['year']!=c['year'])) and not year_close(meta,c):
         errors.append('Erscheinungsjahr widersprüchlich')

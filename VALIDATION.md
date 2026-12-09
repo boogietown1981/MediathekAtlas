@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.331 – Sendereihe des Senders für als Film vorbelegte Werke (9. Dezember 2026)
+- Cloud: test_v06331 (Regel, Gegenproben, ganzer Weg), volle Suite, Node-Tests, Klicktest Chromium (click_all). Stichprobe: 40 von 49 Fällen, von Hand richtig.
+- Mac (Kopie, mit ARD-/ZDF-Seiten wie in der App üblich oder aus dem Zwischenspeicher): Zahl sender_reihe_v06331; wohin gehen die Werke (Reihe, Reihenfilm unter Filme, Magazin)? Jede neue Einordnung von Hand; kein echter Einzelfilm darf in einer Reihe landen.
+- Nicht ausgeführt: echte Senderseiten (aus der Cloud gesperrt), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.330 – Film-Suchtitel: weitere Sender-Zusätze (9. Dezember 2026)
 - Cloud: test_v06330 und ältere Suchtitel-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all). Stichprobe PROBE-06320-OFFENE-TITEL: 20 von 1.008 Titeln suchen anders, von Hand durchgesehen.
 - Mac (Kopie, IMDb-Klon, ohne Netz): Zahl der neu gesuchten Werke (query_noise_v06330), neue Treffer von Hand gegenprüfen (richtig/falsch), nichts verlässt identified/matched.
