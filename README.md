@@ -1,6 +1,12 @@
-# MediathekAtlas · 0.6.326
+# MediathekAtlas · 0.6.327
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.327: Senderzählung ohne Sammelreihen und Doppel
+- Sammelreihen, in denen der Sender mehrere Reihen unter einer Zählung führt („Guetnachtgschichtli“ mit Kater Miro und Giggelibug, „Astrid Lindgren“), bleiben bei der Senderzählung offen.
+- Die Hörfassung oder Gebärdensprach-Fassung einer Folge wird nicht als zweite Folge mit derselben Nummer abgelegt.
+- Der Schalter bleibt weiter aus, bis er eingeschaltet wird.
+- Sendung doppelt in einer Datenbank (0.6.326): gilt nur noch, wenn die doppelten Einträge dasselbe Jahr tragen – zwei gleichnamige Sendungen verschiedener Jahre („Doctor Who“ 2005 und 2024) bleiben offen.
 
 ## Neu in 0.6.326: Sendung doppelt in einer Datenbank
 - Führt eine Filmdatenbank dieselbe Sendung doppelt (bei „Küchen der Welt“ hat TheTVDB zwei Einträge) und kennt eine andere sie eindeutig mit bestätigter Folge, entscheidet die eindeutige. Bisher blieben solche Folgen in „Prüfen“. Betroffene Werke werden einmal neu gesucht.

@@ -1,5 +1,11 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.327 – Senderzählung: Sammelreihen und Fassungen (9. Dezember 2026)
+- Cloud: test_v06325, volle Suite, Node-Tests, Klicktests Chromium (click_all, sender_count).
+- Mac (Kopie): Vorschau-Zahl gegen 1.492 (erwartet rund 1.450: ohne Astrid Lindgren 19, Guetnachtgschichtli 13, 9 Fassungen); welche Sendungen fallen NEU heraus (Liste – falsch herausgefallene melden); Kick It Like Trudi/Stubete ohne doppelte Nummern; Rücknahme exakt.
+- Doppelte Anbieter-Einträge (H1 aus BEFUND-06326): an den gespeicherten Vorschlägen der 177 Werke nachrechnen – Küchen der Welt wird entschieden, Doctor Who/The Deal bleiben offen; mit Netz nur nach Björns Ja.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
 ## 0.6.326 – doppelte Einträge eines Anbieters (9. Dezember 2026)
 - Cloud: test_v06326, volle Suite, Node-Tests, Klicktest Chromium.
 - Mac (Kopie, mit Netz zu TVDB/TMDB nötig – sonst nicht bewertbar): Ereignis catalog_duplicate_provider_requeued (Zahl, welche Sendungen); nach der Suche: „Küchen der Welt“-Folgen erkannt über TMDB 287363 mit Staffel/Folge; 20 von Hand (Folgentitel = TMDB-Folge?); andere betroffene Sendungen einzeln ansehen (sind die doppelten Einträge wirklich dieselbe Sendung?).

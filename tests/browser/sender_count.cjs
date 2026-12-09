@@ -55,16 +55,16 @@ catalog.initialize(c); test_v06325.fill(c); c.commit(); c.close()
     if (state.sender_count !== false) problems.push('Schalter ist nicht aus: ' + state.sender_count);
     if (await page.evaluate(() => document.getElementById('sender_count').checked)) problems.push('Häkchen vorbelegt');
     const preview = await page.evaluate(async () => window.api('sender-count'));
-    if (preview.works !== 8 || preview.shows !== 2 || preview.filed_now !== 0) problems.push('Vorschau: ' + JSON.stringify(preview));
+    if (preview.works !== 7 || preview.shows !== 2 || preview.filed_now !== 0) problems.push('Vorschau: ' + JSON.stringify(preview));
     await page.evaluate(() => document.getElementById('sender-count-preview').click());
-    await page.waitForFunction(() => /Vorschau: 8 Folgen in 2 Sendungen/.test(document.getElementById('sender-count-status').textContent), null, { timeout: 15000 })
+    await page.waitForFunction(() => /Vorschau: 7 Folgen in 2 Sendungen/.test(document.getElementById('sender-count-status').textContent), null, { timeout: 15000 })
       .catch(async () => problems.push('Vorschau-Text: ' + await page.evaluate(() => document.getElementById('sender-count-status').textContent)));
     const text = await page.evaluate(() => document.getElementById('sender-count-status').textContent);
     for (const needle of ['DOK - Auf und davon', 'Bleibt offen', 'Jahreszahl als Staffel', 'Sport-Rubrik'])
       if (!text.includes(needle)) problems.push('Vorschau ohne „' + needle + '“');
     // die Vorschau ändert nichts
     const again = await page.evaluate(async () => window.api('sender-count'));
-    if (again.filed_now !== 0 || again.works !== 8) problems.push('Vorschau hat etwas verändert: ' + JSON.stringify(again));
+    if (again.filed_now !== 0 || again.works !== 7) problems.push('Vorschau hat etwas verändert: ' + JSON.stringify(again));
     await page.evaluate(() => document.getElementById('sender-count-undo').click());
     await page.waitForFunction(() => /0 so abgelegte Folgen/.test(document.getElementById('sender-count-status').textContent), null, { timeout: 15000 })
       .catch(() => problems.push('Rücknahme meldet nichts'));
@@ -76,5 +76,5 @@ catalog.initialize(c); test_v06325.fill(c); c.commit(); c.close()
     fs.rmSync(home, { recursive: true, force: true });
   }
   if (problems.length) { console.error('FEHLER\n' + problems.join('\n')); process.exit(1); }
-  console.log('OK Senderzählung: Schalter aus, Vorschau 8 Folgen in 2 Sendungen ohne Änderung, Rücknahme-Knopf');
+  console.log('OK Senderzählung: Schalter aus, Vorschau 7 Folgen in 2 Sendungen ohne Änderung, Rücknahme-Knopf');
 })();

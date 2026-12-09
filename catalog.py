@@ -5589,6 +5589,14 @@ SENDER_COUNT_SPORT=re.compile(r'(?i)\b(?:sport\w*|leichtathletik|tennis|radsport
                               r'eishockey|schwimmen|reiten|turnen|motorsport|formel\s*1|bundesliga|olympia\w*|paralympics|(?:wm|em)\b|'
                               r'weltmeisterschaft\w*|europameisterschaft\w*|champions\s+league|dfb\w*|tour\s+de\s+\w+)')
 SENDER_COUNT_MIN=3
+# 0.6.327 (BEFUND-06325 H1): Sammelreihen – mehrere Reihen unter EINER Zählung des Senders. Erkennbar an verschiedenen Vorsätzen
+# „<Reihe> – “/„<Reihe>: “ in einer Sendung (Guetnachtgschichtli: „Kater Miro – …“, „Giggelibug – …“); „Astrid Lindgren“ (ZDF:
+# Bullerbü und Pippi ohne Vorsatz) steht in der kurzen Liste.
+SENDER_COUNT_COLLECTIONS=frozenset({'astrid lindgren'})
+SENDER_COUNT_PREFIX=re.compile(r'^(.{3,40}?)\s*(?:\s[–-]\s|:\s)')
+def _sender_count_prefix(title):
+    m=SENDER_COUNT_PREFIX.match(re.sub(r'(?i)^\s*Folge\s+\d+\s*[:·–-]\s*','',str(title or '')))
+    return key(m.group(1)) if m else ''
 SENDER_COUNT_DATABASES=('TVDB','TMDB','IMDb Offline','IMDb','OMDb','Wikidata','ARD Mediathek','ZDF Mediathek','fernsehserien.de','Sendung')
 def sender_count(title):
     """(Staffel, Folge) aus dem Sendertitel – „… (Staffel 6, Folge 3)“, „(S01/E22)“, „(Folge 3)“ (Staffel 1) – oder None.
@@ -5631,14 +5639,27 @@ def sender_count_plan(c,minimum=SENDER_COUNT_MIN):
         topic=cleaned(source.get('topic'))
         if SENDER_COUNT_SPORT.search(topic) or SENDER_COUNT_SPORT.search(str(row['title'] or '')):skip('Sport-Rubrik (Clip-Nummern)');continue
         if not topic or key(topic) in FORMAT_GENERIC or metadata.generic_topic(topic) or metadata.RUBRIC.match(topic):skip('Thema ist keine Sendung');continue
-        g=groups.setdefault(row['show_key'] or key(topic),{'title':row['title'],'topic':topic,'works':[],'names':{}})
+        if key(topic) in SENDER_COUNT_COLLECTIONS:skip('Sammelreihe (mehrere Reihen unter einer Zählung)');continue
+        g=groups.setdefault(row['show_key'] or key(topic),{'title':row['title'],'topic':topic,'works':[],'names':{},'prefixes':{},'versions':set()})
         g['works'].append((row['id'],count[0],count[1]))
         g['names'].setdefault(count,set()).add(_sender_count_name(source.get('title')))
+        prefix=_sender_count_prefix(source.get('title'))
+        if prefix:g['prefixes'][prefix]=g['prefixes'].get(prefix,0)+1
+        if SENDER_COUNT_NOTE.search(str(source.get('title') or '')):g['versions'].add(row['id'])
     shows=[]
     for show,g in groups.items():
         if any(len(names)>1 for names in g['names'].values()):skip('doppelte Zählung in der Sendung (Teil-Zähler)',len(g['works']));continue
         if len(g['names'])<minimum:skip('weniger als %d gezählte Folgen der Sendung'%minimum,len(g['works']));continue
-        shows.append({'show_key':show,'title':g['title'],'works':sorted(g['works'],key=lambda w:(w[1],w[2],w[0]))})
+        # zwei verschiedene Vorsätze, jeder mehr als einmal oder zusammen alle Folgen: verschiedene Reihen unter einer Zählung
+        repeated=[p for p,n in g['prefixes'].items() if n>=2]
+        if len(repeated)>=2 or (len(g['prefixes'])>=2 and sum(g['prefixes'].values())==len(g['works'])):
+            skip('Sammelreihe (mehrere Reihen unter einer Zählung)',len(g['works']));continue
+        # 0.6.327 (BEFUND-06325 H2): Hörfassung/Gebärdensprache derselben Folge bleibt offen, wenn die Folge schon ohne Vermerk
+        # abgelegt wird – sonst entstünden zwei Folgen mit derselben Nummer
+        plain={(s_,e_) for wid,s_,e_ in g['works'] if wid not in g['versions']}
+        works=[w for w in g['works'] if w[0] not in g['versions'] or (w[1],w[2]) not in plain]
+        if len(works)<len(g['works']):skip('andere Fassung derselben Folge (Hörfassung, Gebärdensprache)',len(g['works'])-len(works))
+        shows.append({'show_key':show,'title':g['title'],'works':sorted(works,key=lambda w:(w[1],w[2],w[0]))})
     shows.sort(key=lambda s:(-len(s['works']),s['title'] or ''))
     return {'shows':shows,'works':sum(len(s['works']) for s in shows),'skipped':skipped}
 

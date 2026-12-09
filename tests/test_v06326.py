@@ -49,6 +49,24 @@ class DuplicateProviderEntries(unittest.TestCase):
         films = [dict(cand('TVDB', '1'), kind='movie'), dict(cand('TVDB', '2'), kind='movie'), dict(cand('TMDB', '3'), kind='movie')]
         self.assertIsNone(matching.duplicate_provider_choice(films))
 
+    def test_two_shows_of_one_provider_are_no_duplicate(self):
+        # BEFUND-06326 H1: Doctor Who – TMDB 2005 und 2024 sind zwei Sendungen
+        rows = [cand('TMDB', '57243', year=2005), cand('TMDB', '239770', year=2024), cand('TVDB', '78804', year=2005)]
+        self.assertIsNone(matching.choose({'title': 'Doctor Who', 'kind': 'series'}, [dict(r, title='Doctor Who') for r in rows]))
+        # Jahr des eindeutigen Anbieters passt nicht zum Doppel
+        self.assertIsNone(matching.choose(META, [cand('TVDB', '460720'), cand('TVDB', '467633'), cand('TMDB', '287363', year=2019)]))
+        # ohne Jahr kein Urteil
+        self.assertIsNone(matching.choose(META, [cand('TVDB', '460720', year=None), cand('TVDB', '467633'), cand('TMDB', '287363')]))
+        self.assertEqual(matching.choose(META, [cand('TVDB', '460720'), cand('TVDB', '467633'), cand('TMDB', '287363', year=2026)])['provider'], 'TMDB')
+
+    def test_sender_count_must_fit(self):
+        meta = dict(META, season=1, episode=4)
+        rows = [cand('TVDB', '460720'), cand('TVDB', '467633'), cand('TMDB', '287363')]
+        self.assertEqual(matching.choose(meta, rows)['provider'], 'TMDB')
+        rows[2] = cand('TMDB', '287363', season=3, episode=9)
+        self.assertIsNone(matching.choose(meta, rows))
+        self.assertEqual(matching.choose(META, rows)['provider'], 'TMDB')      # ohne Senderzählung gilt die des Anbieters
+
     def test_no_conflict_no_change(self):
         chosen = matching.choose(META, [cand('TVDB', '460720'), cand('TMDB', '287363')])
         self.assertEqual(chosen['provider'], 'TVDB')

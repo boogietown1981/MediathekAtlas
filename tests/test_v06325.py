@@ -60,6 +60,11 @@ def fill(c):
         add(c, 'x%d' % i, 'Dokumentationen', 'Teil %d (Staffel 1, Folge %d)' % (i, i))                   # Rubrik, keine Sendung
     for i in (1, 2, 3):
         add(c, 'p%d' % i, 'Teile', 'Zweiteiler (%d/3)' % i)                                              # Teil-Zähler zählt nie
+    # 0.6.327 (BEFUND-06325 H1): Sammelreihen
+    for i, name in enumerate(('Kater Miro – Im Garten', 'Kater Miro – Am See', 'Giggelibug – Der Sprung', 'Giggelibug – Das Fest'), 1):
+        add(c, 'g%d' % i, 'Guetnachtgschichtli', '%s (Staffel 1, Folge %d)' % (name, i))
+    for i, name in enumerate(('Pippi geht an Bord der Hoppetosse', 'Lasse fällt in den See', 'Michel muss mehr Männchen machen'), 1):
+        add(c, 'l%d' % i, 'Astrid Lindgren', '%s (S01/E%02d)' % (name, i), channel='ZDF')
     add(c, 'i1', 'Schon erkannt', 'Eins (Staffel 1, Folge 1)', meta={'provider': 'TVDB', 'reference_id': '7'})
 
 
@@ -88,29 +93,42 @@ class Plan(unittest.TestCase):
         plan = catalog.sender_count_plan(self.c)
         self.assertEqual([tuple(r) for r in self.c.execute('SELECT id,title,state,meta FROM works ORDER BY id')], before)
         self.assertEqual({s['title']: [w[0] for w in s['works']] for s in plan['shows']},
-                         {'DOK - Auf und davon': ['a1', 'a2', 'a3', 'a4'], 'naber? Was geht!': ['n1', 'n2', 'n3', 'n3ad']})
-        self.assertEqual(plan['works'], 8)
+                         {'DOK - Auf und davon': ['a1', 'a2', 'a3', 'a4'], 'naber? Was geht!': ['n1', 'n2', 'n3']})
+        self.assertEqual(plan['works'], 7)
         self.assertEqual(plan['skipped'], {'Jahreszahl als Staffel': 3, 'Sport-Rubrik (Clip-Nummern)': 3,
                                            'doppelte Zählung in der Sendung (Teil-Zähler)': 4, 'weniger als 3 gezählte Folgen der Sendung': 2,
-                                           'Vorschlag ohne Einwand – bleibt zur Prüfung': 3, 'Thema ist keine Sendung': 3})
+                                           'Vorschlag ohne Einwand – bleibt zur Prüfung': 3, 'Thema ist keine Sendung': 3,
+                                           'Sammelreihe (mehrere Reihen unter einer Zählung)': 7,
+                                           'andere Fassung derselben Folge (Hörfassung, Gebärdensprache)': 1})
 
     def test_apply_files_with_sender_numbers_and_undo_restores(self):
         before = {r['id']: tuple(r) for r in self.c.execute('SELECT id,title,kind,year,show_key,meta,state FROM works')}
-        self.assertEqual(catalog.sender_count_apply(self.c), 8)
+        self.assertEqual(catalog.sender_count_apply(self.c), 7)
         row = self.c.execute("SELECT * FROM works WHERE id='a3'").fetchone()
         m = json.loads(row['meta'])
         self.assertEqual((row['state'], m['season'], m['episode'], m['provider'], m['format_grouping']), ('format', 6, 3, 'Sendung', 'contribution'))
         self.assertIn('Zählung des Senders (Staffel 6, Folge 3)', m['reason'])
-        self.assertEqual(self.c.execute("SELECT state FROM works WHERE id='n3ad'").fetchone()[0], 'format')
-        untouched = [i for i in before if i[0] not in 'an']
+        self.assertEqual(self.c.execute("SELECT state FROM works WHERE id='n3ad'").fetchone()[0], 'review')   # 0.6.327: Hörfassung bleibt offen
+        untouched = [i for i in before if i[0] not in 'an' or i == 'n3ad']
         for wid in untouched:
             self.assertEqual(tuple(self.c.execute('SELECT id,title,kind,year,show_key,meta,state FROM works WHERE id=?', (wid,)).fetchone()), before[wid], wid)
         self.assertEqual(catalog.sender_count_apply(self.c), 0)                # zweiter Lauf: nichts mehr
-        self.assertEqual(catalog.sender_count_overview(self.c)['works_now'], 8)
-        self.assertEqual(catalog.sender_count_undo(self.c), 8)
+        self.assertEqual(catalog.sender_count_overview(self.c)['works_now'], 7)
+        self.assertEqual(catalog.sender_count_undo(self.c), 7)
         after = {r['id']: tuple(r) for r in self.c.execute('SELECT id,title,kind,year,show_key,meta,state FROM works')}
         self.assertEqual(after, before)
         self.assertEqual(catalog.sender_count_overview(self.c)['works_now'], 0)
+
+    def test_version_alone_is_filed(self):
+        # gibt es die Folge nur als Hörfassung, wird sie abgelegt
+        self.c.execute("DELETE FROM works WHERE id='n3'")
+        self.c.execute("DELETE FROM offers WHERE work_id='n3'")
+        self.assertIn('n3ad', [w[0] for s in catalog.sender_count_plan(self.c)['shows'] for w in s['works']])
+
+    def test_one_prefix_is_no_collection(self):
+        # „Schweizer Auswanderer: …“ in jeder Folge ist ein Vorsatz, keine Sammelreihe
+        self.assertEqual(catalog._sender_count_prefix('Schweizer Auswanderer: Teil 1 (Staffel 6, Folge 1)'), 'schweizer auswanderer')
+        self.assertIn('DOK - Auf und davon', [s['title'] for s in catalog.sender_count_plan(self.c)['shows']])
 
     def test_inactive_offer_stays(self):
         self.c.execute("UPDATE offers SET active=0 WHERE work_id='a4'")
@@ -143,13 +161,13 @@ class ServiceSwitch(unittest.TestCase):
         self.assertIsNone(self.svc.sender_count_hourly(force=True))
         self.assertEqual(self.formats(), 0)
         preview = self.svc.sender_count_preview()
-        self.assertEqual((preview['works'], preview['shows'], preview['filed_now']), (8, 2, 0))
+        self.assertEqual((preview['works'], preview['shows'], preview['filed_now']), (7, 2, 0))
         self.assertEqual(self.formats(), 0)                                    # Vorschau ändert nichts
         self.config['sender_count'] = True
-        self.assertEqual(self.svc.sender_count_hourly(force=True), 8)
+        self.assertEqual(self.svc.sender_count_hourly(force=True), 7)
         self.assertEqual(self.svc.sender_count_hourly(force=True), 0)
-        self.assertEqual(self.svc.sender_count_preview()['filed_now'], 8)
-        self.assertEqual(self.svc.sender_count_undo(), 8)
+        self.assertEqual(self.svc.sender_count_preview()['filed_now'], 7)
+        self.assertEqual(self.svc.sender_count_undo(), 7)
         self.assertEqual(self.formats(), 0)
 
     def test_wiring(self):
