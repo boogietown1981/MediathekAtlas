@@ -1,8 +1,8 @@
-# MediathekAtlas · 0.6.338
+# MediathekAtlas · 0.6.339
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.338: Vier falsche Kennungen berichtigt, „Musical“ wird „Musik“
+## Neu in 0.6.339 (mit 0.6.338): Vier falsche Kennungen berichtigt, „Musical“ wird „Musik“
 - „nano“ (3sat), „Starting Point“ (KiKA), „REV“ (DW) und „Découverte“ (ARTE) trugen die Kennung einer gleichnamigen fremden Reihe. Die App nimmt sie einmal zurück, erkennt die Sendungen neu und nimmt diese Kennungen dort nicht wieder an.
 - Musiksendungen wie „Rockpalast“ standen unter dem Genre „Musical“; sie stehen jetzt unter „Musik“.
 - Unter Einstellungen → Erkennung steht das Ergebnis; „Berichtigung zurücknehmen“ stellt den Stand davor wieder her.

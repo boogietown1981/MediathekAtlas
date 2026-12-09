@@ -1481,7 +1481,7 @@ def save_metadata(c,wid,m,state='manual'):
         # 0.6.338: letzte Sperre für alle Wege (Vorlage, Geschwister, Verbund, Import) – eine als fremd bekannte Kennung
         # wird für diesen Sender nicht gespeichert; das Werk bleibt, wie es ist. Von Hand gewählt bleibt erlaubt.
         lead=c.execute('SELECT '+WORK_CHANNEL_SQL+' FROM works WHERE id=?',(wid,)).fetchone()
-        if foreign_identity(m,lead[0] if lead else ''):
+        if foreign_identity(m,(lead[0] if lead else '') or any_channel(c,wid)):
             _foreign_blocked_event(m);return
     previous=json.loads(row['meta'])
     if any(previous.get(k)!=m.get(k) for k in ('title','kind','year','reference_id','provider')):
@@ -7580,9 +7580,16 @@ def foreign_identity_plan(c):
         try:m=json.loads(row['meta'] or '{}')
         except ValueError:continue
         if m.get('state')=='user_confirmed':continue
-        f=foreign_identity(dict(m,kind='series'),row['lead_channel'])
+        f=foreign_identity(dict(m,kind='series'),row['lead_channel'] or any_channel(c,row['id']))
         if f:out.append((row['id'],f['name']))
     return out
+
+def any_channel(c,wid):
+    """0.6.339 (BEFUND-06338 H2): Sender eines Werks auch aus nicht mehr aktiven Angeboten – ein Werk ohne aktives Angebot
+    hatte keinen Sender und entging der senderbezogenen Sperre."""
+    row=c.execute("""SELECT lower(trim(json_extract(payload,'$.channel'))) FROM offers WHERE work_id=? AND json_valid(payload)
+        GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1""",(wid,)).fetchone()
+    return (row[0] if row else '') or ''
 
 def musical_genre_plan(c):
     """Vorschau: Serienwerke mit TVDB-Kennung, TVDB als Genre-Quelle und „Musical“ als einzigem Genre (Rockpalast, Pop Around
@@ -7595,7 +7602,10 @@ def retract_foreign_identities(c,event=None,now=None):
     """Einmal (Merker foreign_identities_v06338): fremde Kennungen zurücknehmen – das Werk wird aus seinem Angebot neu
     angelegt und neu gesucht, die Vorlagen der Kennung entfallen – und „Musical“ allein auf „Musik“ berichtigen. Der Stand
     davor steht je Werk in identity_retractions (undo_foreign_identities). Returns (zurückgenommen, berichtigt)."""
-    if get_state(c,'foreign_identities_v06338',False):return 0,0
+    first=not get_state(c,'foreign_identities_v06338',False)
+    # 0.6.339 (BEFUND-06338 H2): ein Nachlauf für Werke ohne aktives Angebot (Sender jetzt aus allen Angeboten); nur die
+    # fremden Kennungen, und nicht, wenn die Berichtigung von Hand zurückgenommen wurde
+    if not first:return _retract_foreign_leftovers(c,event,now),0
     now=time.time() if now is None else now
     c.execute(RETRACTION_TABLE)
     retracted=collections.Counter();order=0
@@ -7635,8 +7645,34 @@ def retract_foreign_identities(c,event=None,now=None):
             c.execute('UPDATE series_templates SET meta=? WHERE topic=? AND provider=? AND reference=?',(json.dumps(m),topic,provider,ref))
     set_state(c,'foreign_identities_templates',templates)
     set_state(c,'foreign_identities_v06338',{'retracted':sum(retracted.values()),'by_name':dict(retracted),'musical':music,'templates':len(templates),'at':now})
+    set_state(c,'foreign_identities_v06339',{'retracted':0,'with':'v06338','at':now})
     if event and (retracted or music or templates):event('catalog_foreign_identities_retracted',works=sum(retracted.values()),by_name=dict(retracted),musical=music,templates=len(templates))
     return sum(retracted.values()),music
+
+def _retract_foreign_leftovers(c,event=None,now=None):
+    """Nachlauf 0.6.339, einmal: Werke, die der erste Lauf nicht sah (kein aktives Angebot). Returns Anzahl."""
+    if get_state(c,'foreign_identities_v06339',False):return 0
+    now=time.time() if now is None else now
+    done=get_state(c,'foreign_identities_v06338',None) or {}
+    n=0
+    if 'undone' not in done:
+        c.execute(RETRACTION_TABLE)
+        by=dict(done.get('by_name') or {})
+        for wid,name in foreign_identity_plan(c):
+            row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone();source=best_source(c,wid)
+            if not row or not source:continue
+            fresh=seed(source);fresh['reason']=FOREIGN_REASON
+            c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,'foreign',_retraction_before(c,row),now))
+            c.execute("UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=?",
+                      (fresh['title'],fresh['kind'],fresh.get('year'),showkey(fresh),json.dumps(fresh),n-1e6,wid))
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+            for g in fresh.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+            by[name]=int(by.get(name) or 0)+1;n+=1
+        if n:set_state(c,'foreign_identities_v06338',dict(done,retracted=int(done.get('retracted') or 0)+n,by_name=by))
+    set_state(c,'foreign_identities_v06339',{'retracted':n,'at':now})
+    if event and n:event('catalog_foreign_identities_retracted',works=n,leftovers=True)
+    return n
 
 def foreign_identities_overview(c):
     """Für Oberfläche und Diagnose: Ergebnis des Laufs und wie viele Werke sich noch zurücksetzen lassen."""

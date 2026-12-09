@@ -130,6 +130,33 @@ class Run(Base):
             over = catalog.foreign_identities_overview(c)
         self.assertEqual((over['undone'], over['restorable']), (6, 0))
 
+    def test_work_without_active_offer_is_caught_by_the_follow_up(self):
+        # 0.6.339 (BEFUND-06338 H2): ohne aktives Angebot hatte das Werk keinen Sender
+        with self.db() as c:
+            c.execute('UPDATE offers SET active=0 WHERE work_id=?', (self.ids['start1'],))
+            self.assertEqual({n for n, w in self.ids.items() if w in dict(catalog.foreign_identity_plan(c))}, {'nano1', 'nano2', 'rev1', 'start1'})
+            # Gerät mit dem Lauf von 0.6.338: Merker gesetzt, das Werk trägt die Kennung noch
+            catalog.set_state(c, 'foreign_identities_v06338', {'retracted': 3, 'by_name': {'Nano': 2, 'REV': 1}, 'musical': 2, 'templates': 0, 'at': 1})
+            c.execute(catalog.RETRACTION_TABLE)
+            for name in ('nano1', 'nano2', 'rev1'):
+                c.execute("UPDATE works SET meta=json_remove(meta,'$.reference_id','$.imdb_id') WHERE id=?", (self.ids[name],))
+            before = snapshot(c, self.ids)['start1']
+            self.assertEqual(catalog.retract_foreign_identities(c), (1, 0))
+            self.assertEqual(self.meta(c, 'start1')[1], 'pending')
+            self.assertEqual(catalog.retract_foreign_identities(c), (0, 0))
+            over = catalog.foreign_identities_overview(c)
+            self.assertEqual((over['retracted'], over['by_name']['Starting Point'], over['restorable']), (4, 1, 1))
+            self.assertEqual(catalog.undo_foreign_identities(c), 1)
+            self.assertEqual(snapshot(c, self.ids)['start1'], before)
+
+    def test_no_follow_up_after_a_manual_undo(self):
+        with self.db() as c:
+            catalog.retract_foreign_identities(c)
+            c.execute("DELETE FROM catalog_state WHERE key='foreign_identities_v06339'")
+            catalog.undo_foreign_identities(c)
+            self.assertEqual(catalog.retract_foreign_identities(c), (0, 0))
+            self.assertEqual(self.meta(c, 'nano1')[1], 'identified')
+
     def test_overview_before_the_run(self):
         with self.db() as c:
             self.assertEqual(catalog.foreign_identities_overview(c), {'done': False, 'restorable': 0})

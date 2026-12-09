@@ -1,3 +1,10 @@
+## 0.6.339 – BEFUND-06338 H2/H3; auf 0.6.338
+- H2: ein Werk ohne aktives Angebot hatte keinen Sender und entging der senderbezogenen Sperre (1 „Starting Point“-Werk). catalog.any_channel nimmt den Sender dann aus allen Angeboten (Vorschau, Sperre in save_metadata); Nachlauf einmal (Merker foreign_identities_v06339, nicht nach einer Rücknahme von Hand).
+- H3: Meldung der Rücknahme mit Tausenderpunkt. Zusammengelegte Werke (2 am Mac, beide richtig) lassen sich nicht zurücksetzen – bleibt so.
+- Zur Einordnung von 0.6.338: der Lauf nimmt auch Werke im Zustand „format“ mit (am Mac Nano 4.247 statt 2.987, Musical 1.204 statt 781 – die Vorschau zählte nur erkannte Werke); geprüft, ohne Schaden.
+- Offen (H1): KiKA-Bastelvideo „Adventskalender“ (206 s) → gleichnamige französische Miniserie; Einzelfall, vorher ebenso falsch, nicht behoben.
+- Tests: test_v06338 um Nachlauf und „kein Nachlauf nach Rücknahme“ erweitert.
+
 ## 0.6.338 – Björn 9.12.2026 (Entscheidungskarte „Beides, wie in der Vorschau“; PROBE-06321-VORSCHAU); auf 0.6.337
 - catalog.FOREIGN_IDENTITIES: Nano → TMDB 205001 (alle Sender), Starting Point → tt2164979 (KiKA), REV → tt1588221 (DW), Découverte → tt4651048 (ARTE). catalog.foreign_identity(meta, Sender) sperrt sie als Kandidat (Suche, Serienvorlage) und als letzte Sperre in save_metadata (Geschwister, Verbund, Import); eine Wahl von Hand bleibt möglich, andere Sender bleiben frei.
 - catalog.retract_foreign_identities (einmal, Merker foreign_identities_v06338, in build_deferred_indexes): betroffene Serienwerke werden aus ihrem Angebot neu angelegt und neu gesucht, die Serienvorlagen der Kennung entfallen; von Hand bestätigte Werke bleiben. Dazu „Musical“ als einziges Genre bei TVDB-Kennung → „Musik“ (Werke und Vorlagen). Der Stand davor steht je Werk in der Tabelle identity_retractions.

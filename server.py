@@ -1752,7 +1752,7 @@ def get_foreign_identities(self,path):
 @ROUTES.post('/api/foreign-identities-undo')
 def post_foreign_identities_undo(self,path,d):
     n=SERVICE.foreign_identities_undo()
-    return self.send({'undone':n,'text':'Berichtigung zurückgenommen: %d Werke tragen wieder Kennung und Genre von vorher.'%n})
+    return self.send({'undone':n,'text':'Berichtigung zurückgenommen: %s Werke tragen wieder Kennung und Genre von vorher.'%format(n,',d').replace(',','.')})
 
 @ROUTES.post('/api/sender-count-undo')
 def post_sender_count_undo(self,path,d):

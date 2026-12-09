@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.339 – Nachlauf fremde Kennungen (9. Dezember 2026)
+- Cloud: test_v06338, test_v0635_deferred_index, test_nas_packages, Klicktest foreign_identities; volle Suite lief auf 0.6.338 und nicht erneut; Node-Tests; alle Pakete.
+- Mac (Kopie): frisch von Björns Stand – das eine Starting-Point-Werk ohne aktives Angebot wird mitgenommen (98 statt 97); von 0.6.338 kommend – Nachlauf zählt 1; Meldung mit Tausenderpunkt.
+- Nicht ausgeführt: volle Suite, click_all, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.338 – Fremde Kennungen zurücknehmen, Musical → Musik (9. Dezember 2026)
 - Cloud: test_v06338, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
 - Mac (Kopie): Zahlen des Laufs gegen die Vorschau (Nano 2.987, Starting Point 98, REV 197, Découverte 177, Musical 781; Abweichungen erklären); wohin gehen die zurückgenommenen Werke nach der Neu-Suche, kommt keine der vier Kennungen zurück (auch nicht über Vorlage/Geschwister); Rücknahme stellt den Stand davor her (Abgleich je ID); nichts sonst verlässt identified/matched; keine Schleife.
