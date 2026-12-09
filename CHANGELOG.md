@@ -1,3 +1,9 @@
+## 0.6.335 – BEFUND-06334, PROBE-06334-LAUFZEIT-UNBEKANNT; auf 0.6.334
+- Hinweis des Mac: das Genre der Regel darf nur vom IMDb-Film stammen. imdb_archive gibt dem Film-Kandidaten ``imdb_genres`` mit (die Genres des IMDb-Eintrags, getrennt von ``genres``); catalog.runtime_explained prüft nur noch dieses Feld auf Documentary. „Dokumentation“ aus Senderangaben zählt nicht mehr (RUNTIME_DOC_GENRES entfällt) – alle Fremden der Probe (Geparden ≠ „Cheetah“, Turbulencia, Großstadtspatzen, Zirkusleben, Die Reise, Este es mi cuerpo) haben bei IMDb kein Documentary.
+- Die Regel gilt wieder für Film und „unbekannt“ (Probe: 37 von 37 derselbe Film bei Documentary, 0,5–0,9, ab 40 min). Neu „doku_langfassung“: Documentary und Verhältnis 1,1–1,25 (RUNTIME_DOC_LONG; ARTE 52 min gegen IMDb 43–44: 22 derselbe, der eine Fremde ohne Documentary). Unter 0,5 und über 1,25 bleibt alles offen.
+- catalog.runtime_doc_works(c, kinds); requeue_runtime_doc: zweiter Lauf für Film und unbekannt (Merker runtime_doc_v06335; ein Gerät ohne den ersten Lauf erledigt beides in einem).
+- Geänderte Tests (gewollt): test_v06333 – Genre nur aus imdb_genres, „unbekannt“ mit IMDb-Documentary wird zugelassen (vorher Gegenprobe), Langfassung, zweiter Lauf.
+
 ## 0.6.334 – Eigenprüfung zu 0.6.333; auf 0.6.333
 - 0.6.333 wird nicht ausgegeben: die Regel „doku_fassung“ griff auch für Werke der Art „unbekannt“ (catalog.runtime_explained gilt für Film und unbekannt), die Mac-Probe hatte aber nur Filme geprüft. Stichprobe PROBE-06320: 94 unbekannte Werke mit einzigem Einwand Laufzeit, darunter „Geparden“ (ARD Dokumentationen, 43 min) gegen einen gleichnamigen IMDb-Film von 1989. Jetzt nur für Werke, die schon als Film eingeordnet sind; alles Übrige unverändert.
 - Probe für den Mac: werkzeuge/probe_06334_laufzeit_unbekannt.py (dieselbe Auswertung für „unbekannt“; nur lesend).

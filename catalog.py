@@ -1799,7 +1799,12 @@ RUNTIME_EXPLAIN_MIN=40*60
 # 0.6.334: nur für Werke, die schon als Film eingeordnet sind – die Probe prüfte nur diese; „unbekannte“ Werke (ARD
 # „Dokumentationen“: „Geparden“ 43 min gegen einen IMDb-Film von 1989) erst nach eigener Probe (probe_06334_laufzeit_unbekannt).
 RUNTIME_DOC_CUT=(.5,.9)
-RUNTIME_DOC_GENRES=frozenset({'documentary','dokumentation'})
+# 0.6.335 (PROBE-06334-LAUFZEIT-UNBEKANNT, 208 Werke, am Mac von Hand): auch für „unbekannte“ Werke – 37 von 37 mit
+# IMDb-Genre Documentary und 0,5–0,9 derselbe Film. ALLE Fremden dort (Geparden ≠ Disney „Cheetah“, Turbulencia,
+# Großstadtspatzen) haben bei IMDb kein Documentary: das Genre zählt deshalb nur aus dem IMDb-Eintrag selbst
+# (``imdb_genres``), nie aus Senderangaben oder der Rubrik „Dokumentationen“. Dazu die Langfassung 1,1–1,25 (ARTE zeigt
+# 52 min, IMDb führt 43–44): 22 derselbe, der eine Fremde ohne Documentary.
+RUNTIME_DOC_LONG=(1.1,1.25)
 RUNTIME_NOT_A_CUT=re.compile(r'(?i)\bkurzfilm\b|\bkurzfassung\b|\bausschnitt\b|\bteil\s*\d|\bfolge\s*\d')
 def runtime_explained(meta,source,rows):
     """``rows`` with the running-time contradiction of at most one IMDb film cleared when a Mehrteiler part or the
@@ -1838,12 +1843,12 @@ def runtime_explained(meta,source,rows):
         elif not parts and year and str(c.get('year'))==str(year):
             lo,hi=RUNTIME_CUT_DOC if doc else RUNTIME_CUT
             if lo<=duration/ref<=hi:found.append((i,'fassung',0))
-        elif (meta.get('kind')=='movie' and not parts and not year and similarity>=.999 and not c.get('title_part') and not RUNTIME_NOT_A_CUT.search(title)
-                and RUNTIME_DOC_GENRES&{str(g).casefold() for g in (c.get('genres') or [])}
-                and RUNTIME_DOC_CUT[0]<=duration/ref<=RUNTIME_DOC_CUT[1]
+        elif (not parts and not year and similarity>=.999 and not c.get('title_part') and not RUNTIME_NOT_A_CUT.search(title)
+                and 'documentary' in {str(g).casefold() for g in (c.get('imdb_genres') or [])}
+                and (RUNTIME_DOC_CUT[0]<=duration/ref<=RUNTIME_DOC_CUT[1] or RUNTIME_DOC_LONG[0]<=duration/ref<=RUNTIME_DOC_LONG[1])
                 and sum(1 for o in rows if o.get('kind')=='movie' and o.get('provider')=='IMDb Offline'
                         and float(o.get('similarity') or 0)>=.999)==1):
-            found.append((i,'doku_fassung',0))
+            found.append((i,'doku_fassung' if duration<ref else 'doku_langfassung',0))
     if len(found)!=1:return rows
     # a second film of the same title and year without contradiction would make the choice ambiguous: leave it to matching
     i,why,parts=found[0]
@@ -5234,11 +5239,12 @@ def runtime_works(c):
         AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0""").fetchall()
     return [r[0] for r in rows if RUNTIME_PART.search(r[1] or '') or metadata.film_suffix_year(r[1])]
 
-def runtime_doc_works(c):
+def runtime_doc_works(c,kinds=('movie',)):
     """0.6.333: offene Filme, deren gespeicherter IMDb-Film nur an „Laufzeit widersprüchlich“ scheiterte – einmal neu
-    suchen (catalog.runtime_explained lässt gekürzte Dokumentarfilme zu). Es wird nichts zugeordnet."""
+    suchen (catalog.runtime_explained lässt gekürzte Dokumentarfilme zu). Es wird nichts zugeordnet.
+    0.6.335: ``kinds`` – der zweite Lauf nimmt die „unbekannten“ Werke dazu."""
     out=[]
-    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind='movie' AND state IN ('review','retry') AND json_valid(meta)
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN (%s) AND state"""%','.join("'%s'"%k for k in kinds if k in ('movie','unknown'))+""" IN ('review','retry') AND json_valid(meta)
             AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%Laufzeit widerspr%'"""):
         try:m=json.loads(meta or '{}')
         except ValueError:continue

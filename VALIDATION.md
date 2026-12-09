@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.335 – Dokumentarfilm-Fassungen: Genre nur von IMDb, auch „unbekannt“, Langfassung (9. Dezember 2026)
+- Cloud: test_v06333 und ältere Laufzeit-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl runtime_doc_v06335; jede neue Zuordnung über doku_fassung/doku_langfassung von Hand (Film und unbekannt); die Fremden der Probe (Geparden, Turbulencia, Großstadtspatzen, Zirkusleben, Die Reise, Este es mi cuerpo, Befreiung) bleiben offen; die 13 Zuordnungen aus 0.6.334 bleiben; nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.334 – Gekürzte Dokumentarfilme nur für Filme (9. Dezember 2026)
 - Cloud: test_v06333 (mit Gegenprobe „unbekannt“), ältere Laufzeit-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all).
 - Mac: Prüfpunkte wie 0.6.333; zusätzlich: kein Werk der Art „unbekannt“ wird über „doku_fassung“ zugeordnet.

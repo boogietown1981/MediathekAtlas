@@ -417,10 +417,13 @@ class Service:
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'runtime_doc_v06333',False):return 0
-                ids=catalog.runtime_doc_works(c)
+                # 0.6.335: die Regel gilt jetzt auch für „unbekannte“ Werke und Langfassungen – ein zweiter Lauf (beide
+                # Arten); ein Gerät ohne den ersten Lauf erledigt beides in einem.
+                if catalog.get_state(c,'runtime_doc_v06335',False):return 0
+                ids=catalog.runtime_doc_works(c,('movie','unknown'))
                 c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
-                catalog.set_state(c,'runtime_doc_v06333',{'requeued':len(ids),'at':time.time()})
+                for marker in ('runtime_doc_v06333','runtime_doc_v06335'):
+                    if not catalog.get_state(c,marker,False):catalog.set_state(c,marker,{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('runtime_doc');return 0

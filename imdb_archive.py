@@ -812,6 +812,9 @@ class Archive:
                 # 0.6.138 (Mac-Prüfung 0.6.136: More than Honey blieb „prüfen“): the two-year rule compares with the
                 # IMDb runtime (matching.year_two_runtime); a separate field, reference_runtime_seconds stays series-only
                 m['imdb_runtime_seconds']=h['runtimeMinutes']*60
+            # 0.6.335: the film's own IMDb genres, kept apart from ``genres`` (which later steps may fill from the
+            # broadcaster) – catalog.runtime_explained accepts a shortened documentary only on IMDb's word
+            if kind=='movie' and h['genres']:m['imdb_genres']=[g for g in h['genres'].split(',') if g]
             if kind=='movie' and h['runtimeMinutes'] and row.get('duration'):
                 delta=abs(h['runtimeMinutes']*60-row['duration']);m['runtime_agrees']=delta<=max(300,h['runtimeMinutes']*6);m['runtime_mismatch']=not m['runtime_agrees']
             if kind=='series':m.update(self._episode(row,meta,h['tconst'],title))

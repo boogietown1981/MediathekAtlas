@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.334
+# MediathekAtlas · 0.6.335
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.335: Mehr Dokumentarfilme werden erkannt
+- Die Regel für gekürzte Dokumentarfilme gilt jetzt auch für Beiträge, die noch nicht als Film eingeordnet waren, und für etwas längere Fassungen (Sender 52 Minuten, Filmdatenbank 44).
+- Ob es ein Dokumentarfilm ist, sagt allein der Eintrag der Filmdatenbank – eine Sender-Rubrik „Dokumentationen“ genügt nicht. So bleibt eine Tier-Doku „Geparden“ getrennt vom gleichnamigen Spielfilm.
+- Betroffene offene Werke werden einmal neu gesucht.
 
 ## Neu in 0.6.334 (mit 0.6.333): Gekürzte Dokumentarfilme werden erkannt
 - Läuft ein Dokumentarfilm im Fernsehen in einer kürzeren Fassung (etwa 52 statt 90 Minuten), gilt er als derselbe Film, wenn Titel und Gattung eindeutig passen.
