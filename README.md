@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.354
+# MediathekAtlas · 0.6.355
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.355: Reihenfilme mit „· NEU“
+- Neue Reihenfilme, die der Sender „Unter einem Dach (3) · NEU“ oder „Sturmtief (27) · NEU · Der Usedom-Krimi“ nennt, werden wie der Film ohne dieses Etikett erkannt.
 
 ## Neu in 0.6.354: Reihenfilme mit vertauschtem Titel
 - Fernsehfilme einer Reihe, die der Sender „Der Wikinger – Die Toten am Meer“ nennt, werden als Film erkannt, wenn die Filmdatenbank sie als „Die Toten am Meer - Der Wikinger“ führt (Schule am Meer, Der Flensburg-Krimi, Die großen und die kleinen Wünsche …). Nur bei genau einem Film mit passender Laufzeit; der Folgetitel allein reicht nicht.

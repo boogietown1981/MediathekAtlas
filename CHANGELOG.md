@@ -1,3 +1,10 @@
+## 0.6.355 – BEFUND-06354 H2: „· NEU“ an Reihenfilmen; auf 0.6.354
+- metadata.query_title: „· NEU ·“ mitten im Titel wird zum Trenner („Sturmtief (27) · NEU · Der Usedom-Krimi“ → „Sturmtief – Der Usedom-Krimi“); am Anfang/Ende fiel es schon weg.
+- catalog.reihe_title_pairs: nennt der Titel die Reihe nicht („Unter einem Dach (3) · NEU“), dient die Sendung des Angebots („Schule am Meer“) als Reihe für die Suche von 0.6.354 – gleiche Belege (genau ein Film „Reihe - Folge“, Laufzeit, Jahr ±2, nie der Film, der nur wie Reihe oder Folge heißt).
+- Einmalige Neu-Suche mit neuem Merker reihe_title_v06355 (ersetzt reihe_title_v06354; erfasst jetzt alle offenen Filme ab 40 min mit Sendungsnamen und ohne IMDb-Film als Vorschlag). metadata.SEARCH_REV v06355.
+- Nicht geändert: der Werktitel und das Zusammenlegen der Werke selbst – ob die „· NEU“-Werke nach gleicher Kennung mit dem vorhandenen Film zusammenfallen, zeigt die Mac-Prüfung.
+- Tests: tests/test_v06355.py; test_v06354 nennt den neuen Merker (gewollt).
+
 ## 0.6.354 – PROBE-06354-REIHENFILME: Reihenfilm in IMDb-Reihenfolge; auf 0.6.353
 - metadata.film_reihe_title_candidates: offene Filme/unbekannte Werke ab 40 min mit Titel „Folge – Reihe“, „Folge | Reihe“ oder „Reihe: Folge“ – der zu „Reihe - Folge“ zusammengesetzte Titel wird im lokalen IMDb-Archiv als Film gesucht. Es zählt nur genau EIN Film mit passender Laufzeit (ohne IMDb-Laufzeit: gleiches Jahr wie beim Sender), Jahr höchstens ±2, Regie widerspricht nicht. Ein Film, der nur wie die Reihe oder nur wie die Folge heißt, zählt nie (erster Teil der Reihe; „Neu in unserer Familie“, „Die Dienstagsfrauen“).
 - Handprüfung am Mac (PROBE-06354, 205 offene Werke, 76 geprüft): zusammengesetzter Titel 34 von 36 richtig, kein fremder Film. Der Folgetitel allein traf 9 von 40 fremd (Mystery Street 1950 für „Die Tote in den Dünen“) – bewusst nicht gebaut.

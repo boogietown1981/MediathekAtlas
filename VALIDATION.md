@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.355 – „· NEU“ an Reihenfilmen (10. Dezember 2026)
+- Cloud: test_v06355, test_v06354, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.354-Lauf, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06355; die elf „· NEU“-Werke (Unter einem Dach, Küssen verboten, Usedom-Krimi Sturmtief/Geisternetze/Wendepunkt) – erkannt? fallen sie mit dem vorhandenen Film zusammen oder bleiben zwei Kacheln?; jede weitere neue Zuordnung von Hand; die neun Fallen aus PROBE-06354 bleiben offen; kein erkanntes Werk ändert sich.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.354 – Reihenfilm in IMDb-Reihenfolge (10. Dezember 2026)
 - Cloud: test_v06354 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
 - Mac (Kopie, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06354; welche Werke werden neu zugeordnet (Erwartung: die „K passt“-Fälle der Probe mit Art movie/tvMovie, rund 30) – jede Zuordnung von Hand prüfen; „Neu in unserer Familie“ (1)/(2), „Die Tote in den Dünen“, Kundschafter, Dällebach Kari, Tanja müssen offen bleiben; Kacheln: keine neue Doppelkachel; Gegenprobe: kein bisher erkanntes Werk ändert sich.

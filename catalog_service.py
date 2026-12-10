@@ -512,15 +512,16 @@ class Service:
         return len(ids)
     def requeue_reihe_title(self):
         """0.6.354, einmal mit bereitem IMDb-Archiv: offene Filme „Folge – Reihe“ neu suchen (catalog.reihe_title_works).
+        0.6.355: neuer Merker – auch Titel ohne Reihennamen (Sendung als Reihe) und „· NEU ·“ mitten im Titel.
         Nur Neu-Suche."""
         import imdb_archive
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'reihe_title_v06354',False):return 0
+                if catalog.get_state(c,'reihe_title_v06355',False):return 0
                 ids=catalog.reihe_title_works(c)
                 ids=requeue_active(c,ids)
-                catalog.set_state(c,'reihe_title_v06354',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'reihe_title_v06355',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('reihe_title');return 0

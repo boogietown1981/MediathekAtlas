@@ -8174,6 +8174,14 @@ def spelling_works(c):
         if any(r.get('title_spelling') for r in spelling_explained({k:v for k,v in m.items() if k!='suggestions'},source,rows)):out.append(wid)
     return out
 
+def reihe_title_pairs(title,topic=None):
+    """0.6.355: (Reihe, Folge) pairs for metadata.film_reihe_title_candidates – from the title, else the Sendung as Reihe."""
+    import metadata
+    pairs=reihe_pairs(title)
+    name=metadata.query_title(title or '');topic=str(topic or '').strip()
+    if not pairs and topic and name and not metadata.generic_topic(topic) and key(topic)!=key(name) and key(topic) not in FORMAT_GENERIC:
+        pairs=[(n,name) for n in reihe_names(topic)]
+    return pairs
 def reihe_title_works(c):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ und ohne
     IMDb-Film als Vorschlag – einmal neu suchen (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
@@ -8184,8 +8192,8 @@ def reihe_title_works(c):
         try:m=json.loads(meta or '{}')
         except ValueError:continue
         if any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue
-        if not reihe_pairs(m.get('title') or title):continue
         source=best_source(c,wid) or {}
+        if not reihe_title_pairs(m.get('title') or title,source.get('topic')):continue
         try:
             if float(source.get('duration') or 0)<40*60:continue
         except (TypeError,ValueError):continue

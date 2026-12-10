@@ -649,7 +649,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06354'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06355'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -719,12 +719,15 @@ def film_suffix_year(title):
             m=re.search(r',\s*[^,]{2,60}?\s+((?:19|20)\d{2})\s*$',by.group(0)) if by else None
     return int(m.group(1)) if m else None
 PART=re.compile(r'\s*\(\d{1,3}\s*/\s*\d{1,3}\)')
+NEW_LABEL_INSIDE=re.compile(r'(?i)\s*[·|]\s*neu\s*[·|]\s*(?=\S)')
 def query_title(title,noise=None):
     """Title without language-version or accessibility suffixes such as "(Originalversion mit Untertitel)",
     episode counters "(12)", "(2/6)", season labels and "NEU" (0.6.39)."""
     import catalog
     base=catalog.cleaned(title) or str(title or '')
     text=base
+    # 0.6.355 (BEFUND-06354 H2): „Sturmtief (27) · NEU · Der Usedom-Krimi“ – das Etikett steht auch mitten im Titel
+    text=NEW_LABEL_INSIDE.sub(' – ',text)
     # 0.6.175: Zusätze stehen auch doppelt oder hintereinander („… - Audiodeskription - Audiodeskription“,
     # „… (2/2) - Audiodeskription“): bis nichts mehr wegfällt, höchstens dreimal
     for _ in range(3):
@@ -790,12 +793,14 @@ def film_reihe_title_candidates(row,meta):
     „Der Wikinger – Die Toten am Meer“, IMDb führt den Fernsehfilm als „Die Toten am Meer - Der Wikinger“. Der in IMDb-
     Reihenfolge zusammengesetzte Titel führt zu genau EINEM Film mit passender Laufzeit (ohne IMDb-Laufzeit: gleiches Jahr),
     Jahr ±2, Regie widerspricht nicht. Der Film, der nur wie die Reihe heißt, ist der erste Teil und zählt nie („Neu in
-    unserer Familie“, „Die Dienstagsfrauen“). Der Folgetitel allein belegt nichts (9 von 40 fremd) – nicht gebaut."""
+    unserer Familie“, „Die Dienstagsfrauen“). Der Folgetitel allein belegt nichts (9 von 40 fremd) – nicht gebaut.
+    0.6.355 (BEFUND-06354 H2): nennt der Titel die Reihe nicht („Unter einem Dach (3) · NEU“, Sendung „Schule am Meer“),
+    steht sie als Sendung am Angebot – dieselbe Suche mit dem Sendungsnamen als Reihe."""
     import catalog,imdb_archive
     if (row.get('duration') or 0)<40*60:return []
     year=meta.get('year') if isinstance(meta.get('year'),int) and not isinstance(meta.get('year'),bool) else None
     found={}
-    for series,ep in catalog.reihe_pairs(meta.get('title')):
+    for series,ep in catalog.reihe_title_pairs(meta.get('title'),row.get('topic')):
         if len(series)<4 or len(ep)<3 or generic_topic(series) or norm(series)==norm(ep):continue
         alone={h['reference_id'] for name in (series,ep) for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':name})}
         joined='%s - %s'%(series,ep)
