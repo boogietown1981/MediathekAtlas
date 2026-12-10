@@ -1,3 +1,9 @@
+## 0.6.380 – PROBE-06380-SERIE-ALS-FILM, BEFUND-06379 (Folgetitel + Teilnummer); auf 0.6.379
+- catalog.counted_parts_film / matching.COUNTED_PARTS_ISSUE: zählt der Sender Teil n von N mit N ≥ 3 („Mum - Saison 1 (1/6)“, „Trigonometry (1/8)“, „The Team (1/4)“), bleibt ein gleichnamiger Film Vorschlag – außer seine Länge erklärt die Teile (runtime_explained „mehrteiler“). Bisher wurde jede Folge der Film, und die gleiche Kennung legte alle Folgen in EIN Film-Werk (ARTE: 57, 42, 16, 6 Werke). Zweiteiler „(1/2)“ unverändert. Verdrahtet in metadata_once hinter sendung_film.
+- Bestand unberührt: die acht falschen Film-Werke der Probe (fünf Serien als Film, The Team, Im Schatten der Macht, Neu in unserer Familie) kommen erst nach Vorschau und Björns Ja an die Reihe.
+- catalog.reihe_episode (strenger Beleg): Folgetitel + Teilnummer des Senders als weitere Lesart („Die Skitour des Lebens (Staffel 2018, Folge 2)“ → IMDb „Die Skitour des Lebens 2“); trifft sie, zählt nur sie, der gezeigte Titel wird „… (2)“. Der Zwillings-Schutz aus 0.6.379 gilt für solche Treffer nicht (reihe_part_numbered).
+- Tests: tests/test_v06380.py.
+
 ## 0.6.379 – Air-Diagnose 0.6.375 (A1, T2, Y4) und 0.6.366 (T1); auf 0.6.378
 - A1: catalog.reihe_part_twins – trägt in derselben Sendung ein anderes Werk mit aktivem Angebot denselben Titel mit einer anderen Teilnummer („Abenteuer Alpen – Die Skitour des Lebens (Staffel 2018, Folge 1/2/3)“), gilt der strenge Reihen-Beleg (catalog.reihe_episode) für keinen der Teile; geprüft an beiden Aufrufstellen (metadata_once, prove_reihe_series). Fassungen mit gleicher Nummer und dieselbe Folge in einer anderen Sendung zählen nicht. Schon falsch belegte Werke im Bestand bleiben unberührt (Rücknahme nur nach Vorschau und Björns Ja).
 - T2: der gezeigte Folgetitel verliert den Rest der Senderzählung („Das Heli-Business (, Folge)“ → „Das Heli-Business“; catalog.REIHE_COUNT_TAIL). Wirkt nur auf neue Belege.

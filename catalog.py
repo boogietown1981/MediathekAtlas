@@ -2092,6 +2092,18 @@ def sendung_film(meta,source,rows):
         out.append(r)
     return out
 
+COUNTED_PARTS_MIN=3
+def counted_parts_film(meta,source,rows):
+    """0.6.380 (PROBE-06380-SERIE-ALS-FILM: ARTE „Mum - Saison 1 (1/6)“, „Trigonometry (1/8)“, „Everything’s Gonna Be Okay -
+    Saison 1 (3/10)“, ORF „The Team (1/4)“ – jede Folge wurde der gleichnamige Film, gleiche Kennung legte alle Folgen zu
+    EINEM Film-Werk zusammen): zählt der Sender Teil n von N mit N ≥ 3, ist ein gleichnamiger Film nur dann dieses Werk, wenn
+    seine Länge die Teile erklärt (runtime_explained „mehrteiler“: Der Medicus). Sonst counted_parts_film
+    (matching.COUNTED_PARTS_ISSUE) – der Film bleibt Vorschlag. Zweiteiler „(1/2)“ sind nicht betroffen."""
+    source=source or {}
+    parts=SERIES_PARTS.search(str(source.get('title') or (meta or {}).get('title') or ''))
+    if not parts or int(parts.group(2))<COUNTED_PARTS_MIN or not 1<=int(parts.group(1))<=int(parts.group(2)):return rows
+    return [dict(r,counted_parts_film=True) if r.get('kind')=='movie' and r.get('runtime_explained')!='mehrteiler' else r for r in rows]
+
 def director_explained(meta,source,rows):
     """0.6.341 (BEFUND-06340 H2: „Hirschfeld – Unbekannter Bekannter“, „Der Wettbewerb“ – Regie stimmt, das Jahr des Senders
     weicht ab): die Regie des Senders passt zu genau einem gleichnamigen IMDb-Film (exakter Titel, Video ab 40 min,
@@ -3976,9 +3988,18 @@ def reihe_episode(m,source,strict=False):
     for series,ep in list(pairs):
         bare=(REIHE_ANY_TAIL if strict else REIHE_COUNTRY_TAIL).sub('',ep).strip()
         if bare!=ep and len(bare)>=4 and (series,bare) not in pairs:pairs.append((series,bare));shown[(series,bare)]=shown.get((series,ep),ep)
+    # 0.6.380 (BEFUND-06379: „Abenteuer Alpen – Die Skitour des Lebens (Staffel 2018, Folge 2)“ – IMDb führt die Teile als „Die
+    # Skitour des Lebens 2“/„… 3“): Folgetitel + Teilnummer des Senders als weitere Lesart, nur strenger Beleg. Trifft sie,
+    # zählt nur sie (der Titel ohne Nummer ist dann Teil 1).
+    numbered=set();part=reihe_part_number(source.get('title')) if strict else None
+    if part and part>=2:
+        for series,ep in list(pairs):
+            bare=REIHE_ANY_TAIL.sub('',REIHE_COUNT_TAIL.sub('',ep)).strip();p=(series,'%s %d'%(bare,part))
+            if len(bare)>=4 and not re.search(r'\d\s*$',bare) and p not in pairs:
+                pairs.append(p);numbered.add(p);shown[p]='%s (%d)'%(bare,part)
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
          'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
-    found={}
+    found={};by_number=set()
     for series,ep in pairs:
         if len(series)<3 or len(ep)<2 or metadata.generic_topic(series) or key(series) in FORMAT_GENERIC:continue
         meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
@@ -3990,8 +4011,10 @@ def reihe_episode(m,source,strict=False):
                 tidy=REIHE_COUNT_TAIL.sub('',keep or ep).strip()
                 if tidy and tidy!=(keep or ep):keep=tidy
                 # 0.6.366 (BEFUND-06365: im Werk stand weiter „A Real Page Turner“): auch der Kandidat trägt den Folgetitel des Angebots
-                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),
-                                 (dict(meta,episode_title=keep or ep),dict(cand,episode_title=keep) if keep else cand))
+                spot=(cand.get('reference_id'),cand.get('season'),cand.get('episode'))
+                if (series,ep) in numbered:by_number.add(spot);cand=dict(cand,reihe_part_numbered=True)
+                found.setdefault(spot,(dict(meta,episode_title=keep or ep),dict(cand,episode_title=keep) if keep else cand))
+    if by_number:found={k:v for k,v in found.items() if k in by_number}
     if strict:
         if len(found)!=1:return None
         meta,cand=next(iter(found.values()))

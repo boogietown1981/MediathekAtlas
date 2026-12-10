@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.380 – Serienfolge ist kein gleichnamiger Film; Folgetitel + Teilnummer (10. Dezember 2026)
+- Cloud: test_v06380, betroffene Module, volle Suite, Node-Tests.
+- Mac (Rohzustand, ganze Startkette, ohne Netz, Vorher/Nachher gegen 0.6.379): welche Film-Zuordnungen fallen weg (erwartet nur Angebote „(n/N)“ mit N ≥ 3), und WAS wird aus diesen Werken – bleibt offen oder gewinnt eine gleichnamige Serie (richtig/fremd von Hand)? Echte Mehrteiler unverändert. Abenteuer Alpen Folge 2/3 → E2/E3.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.379 – Mehrteiler unter einem Folgetitel, Titelreste, Budget-Meldung (10. Dezember 2026)
 - Cloud: test_v06379, betroffene Module, volle Suite, Node-Tests.
 - Mac (Kopie, ohne Netz): Gegenprobe „Europas starke Frauen“ (Folge 1 → E3, Folge 3 → E1) und „Wahnsinn am Everest“; lesende Zählung, wie viele Werke im Bestand mehrere Angebote mit gleichem Titel und verschiedener Teilnummer unter einer Folge tragen; 0 Kennungswechsel an erkannten Werken.

@@ -605,7 +605,7 @@ class Service:
                     if not source:continue
                     m=json.loads(row['meta'] or '{}')
                     hit=catalog.reihe_episode(m,source,strict=True)
-                    if hit and catalog.reihe_part_twins(c,wid,source.get('title')):hit=None   # 0.6.379: mehrere Teile, ein Folgetitel
+                    if hit and not hit[1].get('reihe_part_numbered') and catalog.reihe_part_twins(c,wid,source.get('title')):hit=None   # 0.6.379: mehrere Teile, ein Folgetitel
                     if not hit:continue
                     recognized=chosen=hit[1]
                     joined=catalog.prefer_database_series(c,recognized,source,verified_ok=True)
@@ -2370,6 +2370,7 @@ class Service:
             usable=catalog.short_film_year(judged,entry['source'],usable)   # 0.6.344: Kurzfilm, Datenbank nennt das Folgejahr
             usable=catalog.series_guards(judged,entry['source'],usable)   # 0.6.346: Sendeplatz, kurze Serie gegen langes Video
             usable=catalog.sendung_film(judged,entry['source'],usable)   # 0.6.361: Beitrag einer Sendung ist kein gleichnamiger Film
+            usable=catalog.counted_parts_film(judged,entry['source'],usable)   # 0.6.380: „(3/10)“ ist eine Folge, kein Film
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
             # 0.6.336 (BEFUND-06335 H1): eine unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge eines
             # Anbieters, der diesmal nicht geantwortet hat – das Werk bleibt offen, die Vorschläge bleiben stehen
@@ -2392,7 +2393,7 @@ class Service:
                 # 0.6.365 (BEFUND-06364): „Reihe - Folge“ bei Art unbekannt – nur der strenge Beleg aus dem IMDb-Archiv
                 # 0.6.369 (PROBE-06369): ebenso für ein Serienwerk, das sonst ohne jede Zuordnung bliebe
                 hit=catalog.reihe_episode(m,entry['source'],strict=True)
-                if hit:
+                if hit and not hit[1].get('reihe_part_numbered'):   # 0.6.380: Folgetitel + Teilnummer belegt den Teil selbst
                     with self.db() as c:
                         if catalog.reihe_part_twins(c,wid,entry['source'].get('title')):hit=None   # 0.6.379: mehrere Teile, ein Folgetitel
                 if hit:

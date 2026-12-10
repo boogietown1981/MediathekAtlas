@@ -30,6 +30,7 @@ DIRECTOR_ISSUE='Regie widerspricht der Senderangabe'
 # 0.6.361 (PROBE-06361-HALTEGRUND: SRF „nachtwach“ – Ausgabe „Bald“ → Spielfilm „Bald“ 2024)
 SENDUNG_FILM_ISSUE='Beitrag einer Sendung – gleichnamiger Film ohne Laufzeitbeleg'
 SENDUNG_SERIES_ISSUE='Beitrag einer Sendung – gleichnamige Serie ohne bestätigte Folge'
+COUNTED_PARTS_ISSUE='Sender zählt Teil n von N (ab drei Teilen) – eine Serie, kein gleichnamiger Film'
 FILM_UNPROVEN_ISSUE='Sender nennt einen Film mit Regie – gleichnamiger Film ohne Beleg (Regie, Jahr oder Laufzeit)'
 FILM_NOT_SERIES_ISSUE='Sender nennt einen Film mit Regie – gleichnamige Serie nur mit bestätigter Folge'
 # 0.6.346 (BEFUND-06345 H1: SRF nachtwach „Bald“, 52 min Publikumsgespräch → IMDb-Serie „Bald“, 8-Minuten-Comedy; H3: zwei
@@ -81,6 +82,7 @@ def issues(meta,c,work_only=False):
     if c.get('kind')=='movie' and c.get('director_agrees') is False:errors.append(DIRECTOR_ISSUE)
     if c.get('kind')=='movie' and c.get('film_unproven'):errors.append(FILM_UNPROVEN_ISSUE)
     if c.get('kind')=='movie' and c.get('sendung_film_unproven'):errors.append(SENDUNG_FILM_ISSUE)
+    if c.get('kind')=='movie' and c.get('counted_parts_film'):errors.append(COUNTED_PARTS_ISSUE)
     if c.get('kind')=='series' and c.get('sendung_series_unproven') and not c.get('episode_verified'):errors.append(SENDUNG_SERIES_ISSUE)
     if c.get('kind')=='series' and not c.get('episode_verified'):
         if c.get('series_runtime_far'):errors.append(SERIES_RUNTIME_FAR_ISSUE)

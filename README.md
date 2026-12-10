@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.379
+# MediathekAtlas · 0.6.380
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.380: Serienfolgen werden nicht mehr zum gleichnamigen Film
+Zählt ein Sender „Teil 3 von 10“, ist das eine Serienfolge. Solche Folgen werden nicht mehr dem gleichnamigen Film zugeordnet und landen nicht mehr gemeinsam in einem einzigen Film-Eintrag. Echte Zweiteiler bleiben, wie sie sind.
 
 ## Neu in 0.6.379: Mehrteiler unter einem Folgetitel, sauberere Titel
 Führt ein Sender mehrere Teile unter demselben Folgetitel („… (Folge 1)“, „… (Folge 2)“), bekommen sie nicht mehr alle dieselbe Folge der Filmdatenbank. Folgetitel und Reihenfilm-Titel tragen keine Reste der Senderzählung und keinen doppelten Reihennamen mehr.
