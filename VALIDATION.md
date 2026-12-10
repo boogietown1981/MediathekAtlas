@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.368 – sechs fremde Kennungen, Schlussklammern, TVDB-Sperre (10. Dezember 2026)
+- Cloud: test_v06368, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
+- Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): Lauf nimmt genau die 30 Werke zurück (Countdown 15, Assistenzärzte 11, je 1 Olympia/Hanni und Nanni/Wölfe/Immigration Game), nichts sonst; wohin gehen sie danach; Klammer-Lauf: Zahl, Stichprobe, Kennungen unverändert; beide Rücknahmen stellen den Stand davor her; ältere Rücknahmen unberührt.
+- Nicht ausgeführt: Suche mit Netz (TVDB-Sperre am echten Treffer), übrige Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.367 – Folgetitel ohne Schlussklammer (10. Dezember 2026)
 - Cloud: test_v06367, volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.366, ganze Startkette, ohne Netz): neu geschriebene Folgetitel mit Klammer vollständig; Zuordnungen und Kennungen unverändert (NUMBERING wirkt auf die Folgensuche); Zahl bestätigter Folgen vorher/nachher.

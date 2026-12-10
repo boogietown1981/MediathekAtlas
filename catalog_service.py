@@ -2834,8 +2834,10 @@ class Service:
     def foreign_identities_undo(self,part='series'):
         """0.6.338: Rücknahme der einmaligen Berichtigung fremder Kennungen und des Genres „Musical“. 0.6.348 (BEFUND-06347
         H3): getrennt – ``part`` 'series' (Serien und Genre) oder 'films' (die drei Filme von 0.6.347)."""
-        part='films' if part=='films' else 'series'
-        with self.db() as c:n=catalog.undo_foreign_identities(c,diagnostics.event,part=part)
+        # 0.6.368: 'round' = die sechs Kennungen vom 10.12., 'brackets' = die ergänzten Schlussklammern der Folgetitel
+        part=part if part in ('films','round','brackets') else 'series'
+        with self.db() as c:
+            n=catalog.undo_episode_brackets(c,diagnostics.event) if part=='brackets' else catalog.undo_foreign_identities(c,diagnostics.event,part=part)
         if n:
             import kids_catalog,unified_index
             catalog.invalidate_listings(drop=True);catalog.drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()

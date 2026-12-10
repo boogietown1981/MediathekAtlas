@@ -7850,6 +7850,16 @@ FOREIGN_IDENTITIES=(
     # „Starting Point“ bei der französischen Musik-Miniserie „Calendrier de l'avent musical“ (deutscher Titel gleich). Nur die
     # Sperre – der einmalige Lauf von 0.6.338 ist auf Bestandsgeräten durch und nimmt hier nichts zurück.
     {'name':'Adventskalender','provider':'','reference':'','imdb':'tt14078262','channels':('kika',)},
+    # 0.6.368 (Björn 10.12.2026 9:48, Entscheidungskarte „Ja, alle sechs zurücknehmen“; PROBE-06349-FREMDE-KENNUNGEN mit
+    # Handprüfung am Mac): ``round`` – diese Einträge nimmt ein eigener Lauf zurück (retract_foreign_round), nicht der von
+    # 0.6.338. Countdown (SRF-Dokureihe 2019) → britische Spielshow 1982, auch über TMDB; Die Assistenzärzte (SRF DOK) →
+    # „The Interns“ 1970; ZDF-Sportclip → Fantasy-Webserie „Olympia“; ZDF-Trailer „Hanni & Nanni“ → Zeichentrickserie 1991;
+    # KiKA-Buchtipp „Wölfe“ → „Wolf Hall“.
+    {'name':'Countdown','provider':'TMDB','reference':'3863','imdb':'tt0138228','channels':('srf',),'round':'v06368'},
+    {'name':'Die Assistenzärzte','provider':'','reference':'','imdb':'tt0065305','channels':('srf',),'round':'v06368'},
+    {'name':'Olympia','provider':'','reference':'','imdb':'tt2379365','channels':('zdf',),'round':'v06368'},
+    {'name':'Hanni und Nanni','provider':'','reference':'','imdb':'tt0493192','channels':('zdf',),'round':'v06368'},
+    {'name':'Wölfe','provider':'','reference':'','imdb':'tt3556920','channels':('kika',),'round':'v06368'},
 )
 FOREIGN_REASON='Kennung einer gleichnamigen fremden Reihe zurückgenommen (0.6.338); neu erkennen'
 # 0.6.347 (Björn 9.12.2026 17:43, Entscheidungskarte „Ja, die drei zurücknehmen“; PROBE-06340-FILM-VON und BEFUND-06340 mit
@@ -7860,9 +7870,18 @@ FOREIGN_FILM_IDENTITIES=(
     {'name':'Monument','provider':'','reference':'','imdb':'tt37775442','channels':('3sat',)},
     {'name':'Im Krieg','provider':'','reference':'','imdb':'tt4092584','channels':('br',)},
     {'name':'Sie sind unter uns','provider':'','reference':'','imdb':'tt0289361','channels':('br',)},
+    # 0.6.368 (Karte wie oben): PHOENIX-Beitrag (16 min) → kanadischer Actionfilm; bleibt danach offen
+    {'name':'Immigration Game','provider':'','reference':'','imdb':'tt7966706','channels':('phoenix',),'round':'v06368'},
 )
 FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (0.6.347); neu erkennen'
-FOREIGN_IDS=frozenset(f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES)
+FOREIGN_ROUND='v06368'
+FOREIGN_ROUND_RULE='foreign_v06368'
+FOREIGN_ROUND_REASON='Kennung einer gleichnamigen fremden Sendung zurückgenommen (0.6.368); neu erkennen'
+# 0.6.368 (Air-Diagnose 0.6.344, B1: nach der Rücknahme kamen „REV“ und „Starting Point“ über die TVDB-Kennung derselben
+# fremden Reihe zurück – ein TVDB-Treffer ohne IMDb-Nummer rutschte durch die Sperre): dieselbe fremde Reihe bei weiteren
+# Anbietern, je Eintrag (Name → (Anbieter, Kennung)). Nur die Sperre; am Bestand ändert das nichts.
+FOREIGN_ALSO={'REV':(('TVDB','172361'),('TMDB','32539')),'Starting Point':(('TVDB','376291'),)}   # am Mac bestätigt (PROBE-06367-FREMDE-REIHEN)
+FOREIGN_IDS=frozenset([f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES]+[f['reference'] for f in FOREIGN_IDENTITIES if f['reference']])
 _FOREIGN_SEEN={}
 def _foreign_blocked_event(m):
     """Höchstens einmal je Stunde und Kennung, damit ein Geschwister-Lauf die Diagnose nicht füllt."""
@@ -7880,7 +7899,8 @@ def foreign_identity(m,channel=''):
     provider=str(m.get('provider') or '');ref=str(m.get('reference_id') or '');imdb=str(m.get('imdb_id') or '')
     ch=str(channel or '').strip().lower()
     for f in (FOREIGN_IDENTITIES if m['kind']=='series' else FOREIGN_FILM_IDENTITIES):
-        hit=(f['imdb'] and f['imdb'] in (ref,imdb)) or (f['reference'] and provider==f['provider'] and ref==f['reference'])
+        hit=(f['imdb'] and f['imdb'] in (ref,imdb)) or (f['reference'] and provider==f['provider'] and ref==f['reference']) \
+            or (provider,ref) in FOREIGN_ALSO.get(f['name'],())
         if hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])):return f
     return None
 
@@ -7912,17 +7932,21 @@ def _retraction_before(c,row):
                        'attempts':row['attempts'],'next_try':row['next_try'],'meta':row['meta'],
                        'genres':[g for (g,) in c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY genre',(row['id'],))]})
 
-def foreign_identity_plan(c):
+def foreign_identity_plan(c,round=None):
     """Vorschau: [(work_id, Name der fremden Kennung)] – Serienwerke mit einer Kennung aus FOREIGN_IDENTITIES beim passenden
-    Sender; von Hand bestätigte Werke (manual, user_confirmed) bleiben."""
-    like=' OR '.join(["meta LIKE '%"+(f['imdb'] or f['reference'])+"%'" for f in FOREIGN_IDENTITIES])
+    Sender; von Hand bestätigte Werke (manual, user_confirmed) bleiben. 0.6.368: nur die Einträge des Laufs ``round``
+    (ohne Angabe die des ersten Laufs von 0.6.338) – und nur ihre eigene Kennung, nicht FOREIGN_ALSO."""
+    mine=[f for f in FOREIGN_IDENTITIES if f.get('round')==round]
+    if not mine:return []
+    like=' OR '.join(["meta LIKE '%"+i+"%'" for f in mine for i in (f['imdb'],f['reference']) if i])
     out=[]
     for row in c.execute("SELECT id,meta,"+WORK_CHANNEL_SQL+" AS lead_channel FROM works WHERE kind='series' AND state!='manual' AND json_valid(meta) AND ("+like+")").fetchall():
         try:m=json.loads(row['meta'] or '{}')
         except ValueError:continue
         if m.get('state')=='user_confirmed':continue
         f=foreign_identity(dict(m,kind='series'),row['lead_channel'] or any_channel(c,row['id']))
-        if f:out.append((row['id'],f['name']))
+        if f and f in mine and (str(m.get('provider') or ''),str(m.get('reference_id') or '')) not in FOREIGN_ALSO.get(f['name'],()):
+            out.append((row['id'],f['name']))
     return out
 
 def any_channel(c,wid):
@@ -7966,7 +7990,7 @@ def retract_foreign_identities(c,event=None,now=None):
         try:m=json.loads(meta or '{}')
         except ValueError:continue
         # die Vorlage gilt je Thema, nicht je Sender: mit der Kennung entfällt sie ganz
-        if any(foreign_identity(dict(m,kind='series',provider=provider,reference_id=ref),p) for f in FOREIGN_IDENTITIES for p in (f['channels'] or ('',))):
+        if any((foreign_identity(dict(m,kind='series',provider=provider,reference_id=ref),p) or {'round':1}).get('round') is None for f in FOREIGN_IDENTITIES for p in (f['channels'] or ('',))):
             templates.append([topic,provider,ref,meta])
             c.execute('DELETE FROM series_templates WHERE topic=? AND provider=? AND reference=?',(topic,provider,ref))
     music=0
@@ -8015,11 +8039,13 @@ def _retract_foreign_leftovers(c,event=None,now=None):
     if event and n:event('catalog_foreign_identities_retracted',works=n,leftovers=True)
     return n
 
-def foreign_film_plan(c):
+def foreign_film_plan(c,round=None):
     """Vorschau 0.6.347: ([(work_id, Name)], übersprungen) – Film-Werke mit einer Kennung aus FOREIGN_FILM_IDENTITIES, deren
     Angebote ALLE vom genannten Sender stammen. Trägt dasselbe Werk auch ein Angebot eines anderen Senders (dort kann es der
     echte Film sein), bleibt es stehen und wird gezählt. Von Hand bestätigte Werke bleiben."""
-    like=' OR '.join(["meta LIKE '%"+f['imdb']+"%'" for f in FOREIGN_FILM_IDENTITIES])
+    mine=[f for f in FOREIGN_FILM_IDENTITIES if f.get('round')==round]   # 0.6.368: je Lauf
+    if not mine:return [],0
+    like=' OR '.join(["meta LIKE '%"+f['imdb']+"%'" for f in mine])
     out=[];skipped=0
     for row in c.execute("SELECT id,meta FROM works WHERE kind='movie' AND state!='manual' AND json_valid(meta) AND ("+like+")").fetchall():
         try:m=json.loads(row['meta'] or '{}')
@@ -8027,6 +8053,7 @@ def foreign_film_plan(c):
         if m.get('state')=='user_confirmed':continue
         channels={str(ch or '').strip().lower() for (ch,) in c.execute("SELECT json_extract(payload,'$.channel') FROM offers WHERE work_id=? AND json_valid(payload)",(row['id'],))}
         hits=[foreign_identity(dict(m,kind='movie'),ch) for ch in channels]
+        hits=[h if h in mine else None for h in hits]
         if not channels or not any(hits):continue
         if not all(hits):skipped+=1;continue
         out.append((row['id'],hits[0]['name']))
@@ -8054,18 +8081,110 @@ def retract_foreign_films(c,event=None,now=None):
     if event and (n or skipped):event('catalog_foreign_films_retracted',works=n,by_name=dict(by),skipped=skipped)
     return n
 
+def retract_foreign_round(c,event=None,now=None):
+    """0.6.368, einmal (Merker foreign_round_v06368; Björn 10.12.2026 „Ja, alle sechs zurücknehmen“): die Serien- und
+    Film-Kennungen der Einträge mit ``round`` zurücknehmen – das Werk wird aus seinem Angebot neu angelegt und neu gesucht,
+    Vorlagen dieser Kennungen entfallen. Der Stand davor steht in identity_retractions unter eigener Regel
+    (undo_foreign_identities part='round'). Returns Anzahl."""
+    if get_state(c,'foreign_round_'+FOREIGN_ROUND,False):return 0
+    now=time.time() if now is None else now
+    c.execute(RETRACTION_TABLE)
+    films,skipped=foreign_film_plan(c,FOREIGN_ROUND)
+    by=collections.Counter();n=0
+    for wid,name in foreign_identity_plan(c,FOREIGN_ROUND)+films:
+        row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone();source=best_source(c,wid)
+        if not row or not source:continue
+        fresh=seed(source);fresh['reason']=FOREIGN_ROUND_REASON
+        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,FOREIGN_ROUND_RULE,_retraction_before(c,row),now))
+        c.execute("UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=?",
+                  (fresh['title'],fresh['kind'],fresh.get('year'),showkey(fresh),json.dumps(fresh),n-1e6,wid))
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+        for g in fresh.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+        by[name]+=1;n+=1
+    templates=[]
+    for topic,provider,ref,meta in c.execute('SELECT topic,provider,reference,meta FROM series_templates').fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if any((foreign_identity(dict(m,kind='series',provider=provider,reference_id=ref),p) or {}).get('round')==FOREIGN_ROUND
+               for f in FOREIGN_IDENTITIES for p in (f['channels'] or ('',))):
+            templates.append([topic,provider,ref,meta])
+            c.execute('DELETE FROM series_templates WHERE topic=? AND provider=? AND reference=?',(topic,provider,ref))
+    set_state(c,'foreign_round_templates',templates)
+    set_state(c,'foreign_round_'+FOREIGN_ROUND,{'retracted':n,'by_name':dict(by),'skipped':skipped,'templates':len(templates),'at':now})
+    if event and (n or skipped or templates):event('catalog_foreign_round_retracted',works=n,by_name=dict(by),skipped=skipped,templates=len(templates))
+    return n
+
+# 0.6.368 (Björn 10.12.2026 9:48, Entscheidungskarte „Ja, Klammern ergänzen“; PROBE-06367-KLAMMERN: 1.708 erkannte Folgen mit
+# „(“ ohne „)“ im Folgetitel, bei 1.490 geht der Angebotstitel direkt mit „)“ weiter – „Der geheimnisvolle Bungalow (6/30“):
+# nur die Schlussklammer anhängen, und nur wo ein Angebot des Werks den Titel genau so weiterführt. Kennung, Zustand und
+# alles andere bleiben. Der Stand davor steht in episode_bracket_heals (undo_episode_brackets).
+BRACKET_TABLE='CREATE TABLE IF NOT EXISTS episode_bracket_heals(work_id TEXT PRIMARY KEY,before TEXT,after TEXT,at REAL)'
+def episode_bracket_plan(c):
+    """Vorschau: [(work_id, Folgetitel, Folgetitel mit Schlussklammer)]."""
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE json_valid(meta) AND json_extract(meta,'$.episode_title') LIKE '%(%'
+            AND json_extract(meta,'$.episode_title') NOT LIKE '%)'""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        ep=str(m.get('episode_title') or '')
+        if not ep or ep.count('(')!=ep.count(')')+1:continue
+        if any(ep+')' in str(t or '') for (t,) in c.execute("SELECT json_extract(payload,'$.title') FROM offers WHERE work_id=? AND json_valid(payload)",(wid,))):
+            out.append((wid,ep,ep+')'))
+    return out
+
+def heal_episode_brackets(c,event=None,now=None):
+    """Einmal (Merker episode_brackets_v06368). Returns Anzahl berichtigter Folgetitel."""
+    if get_state(c,'episode_brackets_v06368',False):return 0
+    now=time.time() if now is None else now
+    c.execute(BRACKET_TABLE);n=0
+    for wid,before,after in episode_bracket_plan(c):
+        m=json.loads(c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()[0]);m['episode_title']=after
+        c.execute('INSERT OR REPLACE INTO episode_bracket_heals VALUES(?,?,?,?)',(wid,before,after,now))
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));n+=1
+    set_state(c,'episode_brackets_v06368',{'healed':n,'at':now})
+    if event and n:event('catalog_episode_brackets_healed',works=n)
+    return n
+
+def undo_episode_brackets(c,event=None,now=None):
+    """Rücknahme: der Folgetitel von davor kommt zurück, wo er seither nicht anders geschrieben wurde. Returns Anzahl."""
+    now=time.time() if now is None else now
+    try:rows=c.execute('SELECT work_id,before,after FROM episode_bracket_heals').fetchall()
+    except sqlite3.OperationalError:return 0
+    n=0
+    for wid,before,after in rows:
+        cur=c.execute('SELECT meta FROM works WHERE id=?',(wid,)).fetchone()
+        try:m=json.loads(cur[0]) if cur else None
+        except ValueError:m=None
+        if not m or m.get('episode_title')!=after:continue
+        m['episode_title']=before
+        c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),wid));n+=1
+    c.execute('DELETE FROM episode_bracket_heals')
+    done=get_state(c,'episode_brackets_v06368',None) or {}
+    set_state(c,'episode_brackets_v06368',dict(done,undone=n,undone_at=now))
+    if event:event('catalog_episode_brackets_undone',works=n)
+    return n
+
 def foreign_identities_overview(c):
     """Für Oberfläche und Diagnose: Ergebnis des Laufs und wie viele Werke sich noch zurücksetzen lassen. 0.6.348 (BEFUND-06347
     H3): ``restorable`` zählt nur Serien/Genre, die Filme stehen getrennt in ``films_restorable``."""
     done=get_state(c,'foreign_identities_v06338',None)
     if not done:return {'done':False,'restorable':0}
     try:
-        left=c.execute("SELECT COUNT(*) FROM identity_retractions WHERE rule!='foreign_film'").fetchone()[0]
+        left=c.execute("SELECT COUNT(*) FROM identity_retractions WHERE rule IN ('foreign','musical')").fetchone()[0]
         left_films=c.execute("SELECT COUNT(*) FROM identity_retractions WHERE rule='foreign_film'").fetchone()[0]
     except sqlite3.OperationalError:left=left_films=0
     films=get_state(c,'foreign_films_v06347',None) or {}   # 0.6.347
     out=dict(done,done=True,restorable=left,films=int(films.get('retracted') or 0),films_done=bool(films),films_restorable=left_films)
     if 'undone' in films:out['films_undone']=films['undone']
+    # 0.6.368: der Lauf der sechs weiteren Kennungen und die ergänzten Schlussklammern, je mit eigener Rücknahme
+    rnd=get_state(c,'foreign_round_'+FOREIGN_ROUND,None) or {};br=get_state(c,'episode_brackets_v06368',None) or {}
+    try:left_round=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule=?',(FOREIGN_ROUND_RULE,)).fetchone()[0]
+    except sqlite3.OperationalError:left_round=0
+    try:left_br=c.execute('SELECT COUNT(*) FROM episode_bracket_heals').fetchone()[0]
+    except sqlite3.OperationalError:left_br=0
+    out['round']=dict({k:rnd[k] for k in ('retracted','by_name','skipped','undone') if k in rnd},done=bool(rnd),restorable=left_round)
+    out['brackets']=dict({k:br[k] for k in ('healed','undone') if k in br},done=bool(br),restorable=left_br)
     return out
 
 def undo_foreign_identities(c,event=None,now=None,part=None):
@@ -8074,7 +8193,8 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
     der Lauf nicht von selbst erneut startet. 0.6.348 (BEFUND-06347 H3): ``part`` 'series' nimmt nur den Serien-/Genre-Lauf
     von 0.6.338 zurück, 'films' nur die Filme von 0.6.347; ohne Angabe beides. Returns Anzahl Werke."""
     now=time.time() if now is None else now
-    where={'films':" WHERE rule='foreign_film'",'series':" WHERE rule!='foreign_film'"}.get(part,'')
+    where={'films':" WHERE rule='foreign_film'",'series':" WHERE rule IN ('foreign','musical')",
+           'round':" WHERE rule='"+FOREIGN_ROUND_RULE+"'"}.get(part,'')   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
     try:rows=c.execute('SELECT work_id,before FROM identity_retractions'+where).fetchall()
     except sqlite3.OperationalError:return 0
     if not rows:return 0
@@ -8089,7 +8209,14 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
         for g in b.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
         n+=1
     c.execute('DELETE FROM identity_retractions'+where)
-    if part!='films':
+    if part in (None,'round') and get_state(c,'foreign_round_'+FOREIGN_ROUND,None):
+        for topic,provider,ref,meta in get_state(c,'foreign_round_templates',[]) or []:
+            c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
+        set_state(c,'foreign_round_templates',[])
+        done=get_state(c,'foreign_round_'+FOREIGN_ROUND,None) or {}
+        set_state(c,'foreign_round_'+FOREIGN_ROUND,dict(done,undone=n,undone_at=now))
+    if part=='round':pass
+    elif part!='films':
         for topic,provider,ref,meta in get_state(c,'foreign_identities_templates',[]) or []:
             c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
         set_state(c,'foreign_identities_templates',[])
@@ -8712,7 +8839,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(heal_episode_brackets(c,event)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:

@@ -31,6 +31,10 @@ catalog.initialize(c); test_v06338.fill(c); test_v06347.fill(c)
 for k in catalog.LEGACY_SENTINELS: catalog.set_state(c, k, True)
 print(catalog.retract_foreign_identities(c))
 catalog.retract_foreign_films(c)
+# 0.6.368: die sechs weiteren Kennungen und eine ergänzte Schlussklammer
+import test_v06368
+test_v06368.fill(c); test_v06368.episode(c, 1, 'Der Bungalow (6/30', 'Der Bungalow (6/30)')
+catalog.retract_foreign_round(c); catalog.heal_episode_brackets(c)
 c.commit(); c.close()
 `;
 const READ = `
@@ -65,6 +69,18 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
     if (!(over.done && over.retracted === 4 && over.musical === 2 && over.restorable === 6 && over.films_restorable === 3)) problems.push('Übersicht falsch: ' + JSON.stringify(over));
     await page.waitForFunction(() => /Zurückgenommen: 4 Werke, auf „Musik“ berichtigt: 2, fremde Film-Kennungen zurückgenommen: 3\. Noch zurücksetzbar: 6 Sendungen\/Folgen und 3 Filme\./.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Status in den Einstellungen fehlt: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
+    // 0.6.368: eigene Zeile und eigene Rücknahmen für die sechs weiteren Kennungen und die Schlussklammern
+    if (!(over.round && over.round.retracted === 7 && over.round.restorable === 7 && over.brackets && over.brackets.healed === 1 && over.brackets.restorable === 1)) problems.push('Übersicht 0.6.368 falsch: ' + JSON.stringify(over));
+    await page.waitForFunction(() => /Zurückgenommen: 7 Werke, noch zurücksetzbar: 7\. Klammern ergänzt: 1\./.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Status 0.6.368 fehlt: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    await page.evaluate(() => document.getElementById('episode-brackets-undo').click());
+    await page.waitForFunction(() => /Schlussklammern zurückgenommen: 1 Folgetitel/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Klammer-Rücknahme meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    await page.evaluate(() => document.getElementById('foreign-round-undo').click());
+    await page.waitForFunction(() => /Berichtigung der sechs Sendungen zurückgenommen: 7 Werke/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme der sechs meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    const round = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(round.round.undone === 7 && round.round.restorable === 0 && round.brackets.undone === 1 && round.restorable === 6 && round.films_restorable === 3)) problems.push('Rücknahme 0.6.368 hat andere Läufe berührt: ' + JSON.stringify(round));
     // 0.6.348 (BEFUND-06347 H3): erst nur die Filme zurücknehmen – die Serien-Berichtigung bleibt bestehen
     await page.evaluate(() => document.getElementById('foreign-films-undo').click());
     await page.waitForFunction(() => /Film-Berichtigung zurückgenommen: 3 Werke/.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })

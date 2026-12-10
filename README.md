@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.367
+# MediathekAtlas · 0.6.368
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.368: sechs weitere fremde Kennungen zurückgenommen, Schlussklammern ergänzt
+Sechs Sendungen trugen die Kennung einer gleichnamigen fremden Sendung („Countdown“ und „Die Assistenzärzte“ bei SRF, je ein Beitrag zu „Olympia“, „Hanni und Nanni“, „Wölfe“ und „Immigration Game“); sie wird einmal zurückgenommen und für diese Sender nicht wieder angenommen. Gespeicherte Folgetitel ohne schließende Klammer („… (6/30“) werden ergänzt. Beides lässt sich in den Einstellungen unter „Erkennung“ getrennt zurücknehmen. Zurückgenommene Sendungen kommen nicht mehr über die Kennung eines anderen Anbieters zurück.
 
 ## Neu in 0.6.367: Folgetitel mit Nummer in Klammern bleiben vollständig
 Neu erkannte Folgen heißen „Der geheimnisvolle Bungalow (6/30)“ statt „… (6/30“. Bereits gespeicherte Folgetitel bleiben unverändert, bis ihre Berichtigung bestätigt ist.
