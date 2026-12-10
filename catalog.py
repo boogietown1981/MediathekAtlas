@@ -7881,6 +7881,9 @@ FOREIGN_IDENTITIES=(
     {'name':'Olympia','provider':'','reference':'','imdb':'tt2379365','channels':('zdf',),'round':'v06368'},
     {'name':'Hanni und Nanni','provider':'','reference':'','imdb':'tt0493192','channels':('zdf',),'round':'v06368'},
     {'name':'Wölfe','provider':'','reference':'','imdb':'tt3556920','channels':('kika',),'round':'v06368'},
+    # 0.6.372 (Björn 10.12.2026 11:49, Entscheidungskarte „Ja, die 47 zurücknehmen“; PROBE-06367-FREMDE-REIHEN): dieselbe
+    # fremde US-Serie „Starting Point“ wie oben, bei 47 KiKA-Werken über die TMDB-Kennung – eigener Lauf, eigene Rücknahme
+    {'name':'Starting Point','provider':'TMDB','reference':'58266','imdb':'','channels':('kika',),'round':'v06372'},
 )
 FOREIGN_REASON='Kennung einer gleichnamigen fremden Reihe zurückgenommen (0.6.338); neu erkennen'
 # 0.6.347 (Björn 9.12.2026 17:43, Entscheidungskarte „Ja, die drei zurücknehmen“; PROBE-06340-FILM-VON und BEFUND-06340 mit
@@ -7898,6 +7901,7 @@ FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (
 FOREIGN_ROUND='v06368'
 FOREIGN_ROUND_RULE='foreign_v06368'
 FOREIGN_ROUND_REASON='Kennung einer gleichnamigen fremden Sendung zurückgenommen (0.6.368); neu erkennen'
+FOREIGN_ROUND2='v06372'   # 0.6.372: „Starting Point“ (KiKA) über TMDB 58266; Regel 'foreign_v06372', Rücknahme part='round2'
 # 0.6.368 (Air-Diagnose 0.6.344, B1: nach der Rücknahme kamen „REV“ und „Starting Point“ über die TVDB-Kennung derselben
 # fremden Reihe zurück – ein TVDB-Treffer ohne IMDb-Nummer rutschte durch die Sperre): dieselbe fremde Reihe bei weiteren
 # Anbietern, je Eintrag (Name → (Anbieter, Kennung)). Nur die Sperre; am Bestand ändert das nichts.
@@ -7925,6 +7929,14 @@ def foreign_identity(m,channel=''):
             or (provider,ref) in FOREIGN_ALSO.get(f['name'],())
         if hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])):return f
     return None
+
+def foreign_own(f,m,channel=''):
+    """0.6.372: trägt ``m`` genau die eigene Kennung des Eintrags ``f`` (Anbieter + Kennung bzw. IMDb-Nummer als Kennung,
+    nicht nur als Beigabe imdb_id und nicht FOREIGN_ALSO) beim passenden Sender? Für Läufe, deren Eintrag sich mit einem
+    älteren überschneidet („Starting Point“ über IMDb und über TMDB)."""
+    provider=str(m.get('provider') or '');ref=str(m.get('reference_id') or '');ch=str(channel or '').strip().lower()
+    hit=(f['imdb'] and f['imdb']==ref) or (f['reference'] and provider==f['provider'] and ref==f['reference'])
+    return bool(hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])))
 
 def without_foreign(candidates,channel):
     """0.6.352: Kandidaten/Vorschläge ohne die für diesen Sender als fremd bekannten Kennungen."""
@@ -7966,7 +7978,13 @@ def foreign_identity_plan(c,round=None):
         try:m=json.loads(row['meta'] or '{}')
         except ValueError:continue
         if m.get('state')=='user_confirmed':continue
-        f=foreign_identity(dict(m,kind='series'),row['lead_channel'] or any_channel(c,row['id']))
+        channel=row['lead_channel'] or any_channel(c,row['id'])
+        f=foreign_identity(dict(m,kind='series'),channel)
+        if round==FOREIGN_ROUND2:
+            # 0.6.372: der ältere Eintrag gleichen Namens träfe zuerst (imdb_id als Beigabe) – hier zählt die eigene Kennung
+            own=[x for x in mine if foreign_own(x,m,channel)]
+            if own:out.append((row['id'],own[0]['name']))
+            continue
         if f and f in mine and (str(m.get('provider') or ''),str(m.get('reference_id') or '')) not in FOREIGN_ALSO.get(f['name'],()):
             out.append((row['id'],f['name']))
     return out
@@ -8103,21 +8121,24 @@ def retract_foreign_films(c,event=None,now=None):
     if event and (n or skipped):event('catalog_foreign_films_retracted',works=n,by_name=dict(by),skipped=skipped)
     return n
 
-def retract_foreign_round(c,event=None,now=None):
+def retract_foreign_round(c,event=None,now=None,round=None):
     """0.6.368, einmal (Merker foreign_round_v06368; Björn 10.12.2026 „Ja, alle sechs zurücknehmen“): die Serien- und
     Film-Kennungen der Einträge mit ``round`` zurücknehmen – das Werk wird aus seinem Angebot neu angelegt und neu gesucht,
     Vorlagen dieser Kennungen entfallen. Der Stand davor steht in identity_retractions unter eigener Regel
     (undo_foreign_identities part='round'). Returns Anzahl."""
-    if get_state(c,'foreign_round_'+FOREIGN_ROUND,False):return 0
+    # 0.6.372: ``round`` – ohne Angabe der Lauf von 0.6.368; FOREIGN_ROUND2 = „Starting Point“ über TMDB (Björn 10.12. 11:49)
+    round=round or FOREIGN_ROUND;rule='foreign_'+round
+    kept='foreign_round_templates' if round==FOREIGN_ROUND else 'foreign_round_templates_'+round
+    if get_state(c,'foreign_round_'+round,False):return 0
     now=time.time() if now is None else now
     c.execute(RETRACTION_TABLE)
-    films,skipped=foreign_film_plan(c,FOREIGN_ROUND)
+    films,skipped=foreign_film_plan(c,round)
     by=collections.Counter();n=0
-    for wid,name in foreign_identity_plan(c,FOREIGN_ROUND)+films:
+    for wid,name in foreign_identity_plan(c,round)+films:
         row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone();source=best_source(c,wid)
         if not row or not source:continue
-        fresh=seed(source);fresh['reason']=FOREIGN_ROUND_REASON
-        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,FOREIGN_ROUND_RULE,_retraction_before(c,row),now))
+        fresh=seed(source);fresh['reason']=FOREIGN_ROUND_REASON.replace('0.6.368','0.6.'+round[3:])
+        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,rule,_retraction_before(c,row),now))
         c.execute("UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=?",
                   (fresh['title'],fresh['kind'],fresh.get('year'),showkey(fresh),json.dumps(fresh),n-1e6,wid))
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
@@ -8128,13 +8149,14 @@ def retract_foreign_round(c,event=None,now=None):
     for topic,provider,ref,meta in c.execute('SELECT topic,provider,reference,meta FROM series_templates').fetchall():
         try:m=json.loads(meta or '{}')
         except ValueError:continue
-        if any((foreign_identity(dict(m,kind='series',provider=provider,reference_id=ref),p) or {}).get('round')==FOREIGN_ROUND
+        probe=dict(m,kind='series',provider=provider,reference_id=ref)
+        if any(((foreign_identity(probe,p) or {}).get('round')==round) if round==FOREIGN_ROUND else (f.get('round')==round and foreign_own(f,probe,p))
                for f in FOREIGN_IDENTITIES for p in (f['channels'] or ('',))):
             templates.append([topic,provider,ref,meta])
             c.execute('DELETE FROM series_templates WHERE topic=? AND provider=? AND reference=?',(topic,provider,ref))
-    set_state(c,'foreign_round_templates',templates)
-    set_state(c,'foreign_round_'+FOREIGN_ROUND,{'retracted':n,'by_name':dict(by),'skipped':skipped,'templates':len(templates),'at':now})
-    if event and (n or skipped or templates):event('catalog_foreign_round_retracted',works=n,by_name=dict(by),skipped=skipped,templates=len(templates))
+    set_state(c,kept,templates)
+    set_state(c,'foreign_round_'+round,{'retracted':n,'by_name':dict(by),'skipped':skipped,'templates':len(templates),'at':now})
+    if event and (n or skipped or templates):event('catalog_foreign_round_retracted',round=round,works=n,by_name=dict(by),skipped=skipped,templates=len(templates))
     return n
 
 # 0.6.368 (Björn 10.12.2026 9:48, Entscheidungskarte „Ja, Klammern ergänzen“; PROBE-06367-KLAMMERN: 1.708 erkannte Folgen mit
@@ -8207,6 +8229,11 @@ def foreign_identities_overview(c):
     except sqlite3.OperationalError:left_br=0
     out['round']=dict({k:rnd[k] for k in ('retracted','by_name','skipped','undone') if k in rnd},done=bool(rnd),restorable=left_round)
     out['brackets']=dict({k:br[k] for k in ('healed','undone') if k in br},done=bool(br),restorable=left_br)
+    # 0.6.372: „Starting Point“ (KiKA) über TMDB
+    r2=get_state(c,'foreign_round_'+FOREIGN_ROUND2,None) or {}
+    try:left2=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule=?',('foreign_'+FOREIGN_ROUND2,)).fetchone()[0]
+    except sqlite3.OperationalError:left2=0
+    out['round2']=dict({k:r2[k] for k in ('retracted','by_name','undone') if k in r2},done=bool(r2),restorable=left2)
     return out
 
 def undo_foreign_identities(c,event=None,now=None,part=None):
@@ -8216,7 +8243,7 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
     von 0.6.338 zurück, 'films' nur die Filme von 0.6.347; ohne Angabe beides. Returns Anzahl Werke."""
     now=time.time() if now is None else now
     where={'films':" WHERE rule='foreign_film'",'series':" WHERE rule IN ('foreign','musical')",
-           'round':" WHERE rule='"+FOREIGN_ROUND_RULE+"'"}.get(part,'')   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
+           'round':" WHERE rule='"+FOREIGN_ROUND_RULE+"'",'round2':" WHERE rule='foreign_"+FOREIGN_ROUND2+"'"}.get(part,'')   # 0.6.372: 'round2'   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
     try:rows=c.execute('SELECT work_id,before FROM identity_retractions'+where).fetchall()
     except sqlite3.OperationalError:return 0
     if not rows:return 0
@@ -8237,7 +8264,13 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
         set_state(c,'foreign_round_templates',[])
         done=get_state(c,'foreign_round_'+FOREIGN_ROUND,None) or {}
         set_state(c,'foreign_round_'+FOREIGN_ROUND,dict(done,undone=n,undone_at=now))
-    if part=='round':pass
+    if part in (None,'round2') and get_state(c,'foreign_round_'+FOREIGN_ROUND2,None):
+        for topic,provider,ref,meta in get_state(c,'foreign_round_templates_'+FOREIGN_ROUND2,[]) or []:
+            c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
+        set_state(c,'foreign_round_templates_'+FOREIGN_ROUND2,[])
+        done=get_state(c,'foreign_round_'+FOREIGN_ROUND2,None) or {}
+        set_state(c,'foreign_round_'+FOREIGN_ROUND2,dict(done,undone=n,undone_at=now))
+    if part in ('round','round2'):pass
     elif part!='films':
         for topic,provider,ref,meta in get_state(c,'foreign_identities_templates',[]) or []:
             c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
@@ -8873,7 +8906,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(heal_episode_brackets(c,event)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(heal_episode_brackets(c,event)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:

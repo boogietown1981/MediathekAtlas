@@ -1754,10 +1754,11 @@ def post_foreign_identities_undo(self,path,d):
     # 0.6.348 (BEFUND-06347 H3): Serien/Genre (0.6.338) und Filme (0.6.347) getrennt – ohne Angabe nur der Serien-Lauf
     # 0.6.368: 'round' = die sechs Kennungen vom 10.12.2026, 'brackets' = die ergänzten Schlussklammern der Folgetitel
     part=(d or {}).get('part')
-    part=part if part in ('films','round','brackets') else 'series'
+    part=part if part in ('films','round','round2','brackets') else 'series'   # 0.6.372: 'round2' = „Starting Point“ (KiKA) über TMDB
     n=SERVICE.foreign_identities_undo(part)
     texts={'films':'Film-Berichtigung zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
            'round':'Berichtigung der sechs Sendungen zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'round2':'Berichtigung von „Starting Point“ zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
            'brackets':'Schlussklammern zurückgenommen: %s Folgetitel stehen wieder wie vorher.',
            'series':'Berichtigung zurückgenommen: %s Werke tragen wieder Kennung und Genre von vorher.'}
     return self.send({'undone':n,'part':part,'text':texts[part]%format(n,',d').replace(',','.')})

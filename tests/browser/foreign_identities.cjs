@@ -35,6 +35,9 @@ catalog.retract_foreign_films(c)
 import test_v06368
 test_v06368.fill(c); test_v06368.episode(c, 1, 'Der Bungalow (6/30', 'Der Bungalow (6/30)')
 catalog.retract_foreign_round(c); catalog.heal_episode_brackets(c)
+# 0.6.372: „Starting Point“ (KiKA) über TMDB 58266
+import test_v06372
+test_v06372.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND2)
 c.commit(); c.close()
 `;
 const READ = `
@@ -73,6 +76,14 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
     if (!(over.round && over.round.retracted === 7 && over.round.restorable === 7 && over.brackets && over.brackets.healed === 1 && over.brackets.restorable === 1)) problems.push('Übersicht 0.6.368 falsch: ' + JSON.stringify(over));
     await page.waitForFunction(() => /Zurückgenommen: 7 Werke, noch zurücksetzbar: 7\. Klammern ergänzt: 1\./.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Status 0.6.368 fehlt: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    // 0.6.372: „Starting Point“ über TMDB – eigene Schaltfläche, berührt die anderen Läufe nicht
+    await page.waitForFunction(() => /„Starting Point“ \(KiKA\): 2 Werke zurückgenommen, noch zurücksetzbar: 2\./.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Status 0.6.372 fehlt: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    await page.evaluate(() => document.getElementById('foreign-round2-undo').click());
+    await page.waitForFunction(() => /Berichtigung von „Starting Point“ zurückgenommen: 2 Werke/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme Starting Point meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    const r2 = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(r2.round2.undone === 2 && r2.round2.restorable === 0 && r2.round.restorable === 7 && r2.brackets.restorable === 1 && r2.restorable === 6)) problems.push('Rücknahme 0.6.372 hat andere Läufe berührt: ' + JSON.stringify(r2));
     await page.evaluate(() => document.getElementById('episode-brackets-undo').click());
     await page.waitForFunction(() => /Schlussklammern zurückgenommen: 1 Folgetitel/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Klammer-Rücknahme meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));

@@ -1,3 +1,11 @@
+## 0.6.372 – Björn 10.12. 11:49 „Ja, die 47 zurücknehmen“: Starting Point (KiKA) über TMDB 58266; auf 0.6.371
+- PROBE-06367-FREMDE-REIHEN: 47 KiKA-Werke „Starting Point“ tragen TMDB 58266 (dieselbe US-Serie wie tt2164979, seit 0.6.338 gesperrt).
+- catalog.FOREIGN_IDENTITIES: Eintrag TMDB 58266 für KiKA mit round v06372 (Sperre in Suche, Vorlage, save_metadata). catalog.FOREIGN_ROUND2, catalog.foreign_own (eigene Kennung des Eintrags, auch wenn die IMDb-Nummer als Beigabe am Werk steht).
+- catalog.retract_foreign_round(c,event,now,round): gleicher Lauf wie 0.6.368 je Runde – Merker foreign_round_v06372, Regel foreign_v06372 in identity_retractions, Vorlagen in foreign_round_templates_v06372. Nur Serienwerke bei KiKA; von Hand bestätigte bleiben.
+- Rücknahme getrennt: undo_foreign_identities(part='round2'), Route /api/foreign-identities-undo nimmt part „round2“, Übersicht round2, Schaltfläche foreign-round2-undo. tests/test_v06348.py und tests/test_v06368.py nennen die neue Routen-/Verdrahtungszeile (bewusst angepasst); tests/browser/foreign_identities.cjs erweitert.
+- Nicht enthalten: die am Air über TVDB zurückgekehrten Werke (REV, Starting Point) – nicht Teil der Karte.
+- Tests: tests/test_v06372.py.
+
 ## 0.6.371 – BEFUND-06370 (FREIGABE NEIN): Serienwerke für den Reihen-Beleg nicht neu suchen; auf 0.6.370
 - Fehler in 0.6.370 (nie ausgegeben): die einmalige Neu-Suche reihte 2.049 Werke ein, darunter Serienwerke mit beliebigem „A – B“-Titel. Ohne Netz fand die gewöhnliche Suche die IMDb-Serie des Themas, legte eine Vorlage an und übertrug sie – 441 Kennungswechsel (Weltspiegel 266, Literaturclub 175), 6 neue Vorlagen, 1 falsch (ZDF „entweder-oder?“ → tt9731366).
 - catalog.reihe_title_works(c,series=False) nennt Serienwerke nur noch getrennt (series=True); sie werden nicht eingereiht.

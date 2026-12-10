@@ -66,7 +66,7 @@ class SplitUndo(unittest.TestCase):
     def test_route_never_undoes_both(self):
         src = (Path(__file__).resolve().parents[1] / 'server.py').read_text(encoding='utf-8')
         # 0.6.368: zwei weitere Teile ('round', 'brackets'); ohne Angabe weiter nur der Serien-Lauf, nie alles zusammen
-        self.assertIn("part=part if part in ('films','round','brackets') else 'series'", src)
+        self.assertIn("part=part if part in ('films','round','round2','brackets') else 'series'", src)
         app = (Path(__file__).resolve().parents[1] / 'web' / 'app.js').read_text(encoding='utf-8')
         self.assertIn("foreignUndoButton('foreign-films-undo','films'", app)
         self.assertIn('id="foreign-films-undo"', (Path(__file__).resolve().parents[1] / 'web' / 'index.html').read_text(encoding='utf-8'))

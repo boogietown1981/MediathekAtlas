@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.371
+# MediathekAtlas · 0.6.372
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.372: „Starting Point“ bei KiKA auch über die zweite Kennung zurückgenommen
+KiKA-Beiträge „Starting Point“, die über eine zweite Kennung derselben fremden US-Serie zugeordnet waren, werden einmal zurückgenommen und neu gesucht; die Kennung wird für KiKA nicht wieder angenommen. Zurücknehmbar in den Einstellungen unter „Erkennung“ mit eigener Schaltfläche.
 
 ## Neu in 0.6.371: Serienbeiträge werden für den Reihen-Beleg nicht neu gesucht
 0.6.370 wurde nicht ausgegeben: neu gesuchte Beiträge fanden ohne Netz eine andere Kennung für die ganze Sendung („Weltspiegel“, „Literaturclub“). Jetzt wird bei offenen Serienbeiträgen nur geprüft, ob ihr Titel Reihe und Folge belegt; alle anderen bleiben unverändert.

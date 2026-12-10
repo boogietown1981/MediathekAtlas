@@ -2876,7 +2876,7 @@ class Service:
         """0.6.338: Rücknahme der einmaligen Berichtigung fremder Kennungen und des Genres „Musical“. 0.6.348 (BEFUND-06347
         H3): getrennt – ``part`` 'series' (Serien und Genre) oder 'films' (die drei Filme von 0.6.347)."""
         # 0.6.368: 'round' = die sechs Kennungen vom 10.12., 'brackets' = die ergänzten Schlussklammern der Folgetitel
-        part=part if part in ('films','round','brackets') else 'series'
+        part=part if part in ('films','round','round2','brackets') else 'series'   # 0.6.372: 'round2' = „Starting Point“ über TMDB
         with self.db() as c:
             n=catalog.undo_episode_brackets(c,diagnostics.event) if part=='brackets' else catalog.undo_foreign_identities(c,diagnostics.event,part=part)
         if n:
