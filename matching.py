@@ -27,6 +27,8 @@ DIRECTOR_ISSUE='Regie widerspricht der Senderangabe'
 # 0.6.341 (BEFUND-06340 H1: PHOENIX „Sydney“, 43 min, „Film von Cameron Bennett“ → US-Sitcom „Sydney“ 1990; „St. Tropez“ →
 # „Sous le soleil“; „Der Strafverteidiger“ → „Judd for the Defense“): der Sender nennt das Video einen Film mit Regie –
 # eine gleichnamige Serie ohne bestätigte Folge ist dann kein Treffer (catalog.film_named_series setzt das Merkmal).
+# 0.6.361 (PROBE-06361-HALTEGRUND: SRF „nachtwach“ – Ausgabe „Bald“ → Spielfilm „Bald“ 2024)
+SENDUNG_FILM_ISSUE='Beitrag einer Sendung – gleichnamiger Film ohne Laufzeitbeleg'
 FILM_UNPROVEN_ISSUE='Sender nennt einen Film mit Regie – gleichnamiger Film ohne Beleg (Regie, Jahr oder Laufzeit)'
 FILM_NOT_SERIES_ISSUE='Sender nennt einen Film mit Regie – gleichnamige Serie nur mit bestätigter Folge'
 # 0.6.346 (BEFUND-06345 H1: SRF nachtwach „Bald“, 52 min Publikumsgespräch → IMDb-Serie „Bald“, 8-Minuten-Comedy; H3: zwei
@@ -77,6 +79,7 @@ def issues(meta,c,work_only=False):
     # Fällen waren ein anderer Film (Alhambra, Che Guevara, Pearl Harbor). Bleibt „prüfen“, wird nicht verworfen.
     if c.get('kind')=='movie' and c.get('director_agrees') is False:errors.append(DIRECTOR_ISSUE)
     if c.get('kind')=='movie' and c.get('film_unproven'):errors.append(FILM_UNPROVEN_ISSUE)
+    if c.get('kind')=='movie' and c.get('sendung_film_unproven'):errors.append(SENDUNG_FILM_ISSUE)
     if c.get('kind')=='series' and not c.get('episode_verified'):
         if c.get('series_runtime_far'):errors.append(SERIES_RUNTIME_FAR_ISSUE)
         if c.get('sender_slot'):errors.append(SENDER_SLOT_ISSUE)

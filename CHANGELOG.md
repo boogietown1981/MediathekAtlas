@@ -1,3 +1,9 @@
+## 0.6.361 – PROBE-06361-HALTEGRUND: Beitrag einer Sendung gegen gleichnamigen Film; auf 0.6.360
+- PROBE-06361 (ganze Prüfkette an den gespeicherten Vorschlägen, 231 Werke würden gewählt, Handprüfung 208 richtig + 20 Sender-Reihe, 2 unsicher, 1 falsch): die offenen Werke warten am Mac nur auf die Antwort von TMDB (ohne Netz) – keine Neu-Suche nötig.
+- catalog.sendung_film / matching.SENDUNG_FILM_ISSUE: ein Werk unbekannter Art unter einer benannten Sendung (Thema weder Rubrik noch Film-Rubrik noch der eigene Titel) wird nur mit Beleg (Laufzeit passt oder erklärt, Regie stimmt) zum gleichnamigen Film; sonst bleibt der Film ein Vorschlag. Trifft in der Probe „Bald“ (SRF nachtwach → Spielfilm 2024, falsch) und „Spiel ihres Lebens“ (ZDF Dokus, 31 min, unsicher).
+- Keine Bestandsänderung, kein Merker: wirkt nur auf künftige Entscheidungen.
+- Tests: tests/test_v06361.py.
+
 ## 0.6.360 – BEFUND-06359: Reihenfilm als IMDb-Folge mit „·“ und Sendung als Reihe; auf 0.6.359
 - BEFUND-06359: 0.6.359 blieb ohne Wirkung – IMDb führt Der Ranger, Masuren-Krimi, Saarland-Krimi und Die Diplomatin als Serie mit Folgen, nicht als Filme „Reihe - Folge“.
 - catalog.reihe_episode (Weg seit 0.6.177: genau EINE IMDb-Folge mit exaktem Folgentitel unter exaktem Reihennamen): „·“ trennt jetzt wie ein Gedankenstrich, und die Sendung des Angebots ist zusätzlich Reihe (catalog.reihe_title_pairs). Die Sendung zählt nur für diesen strengen Beleg; die ungeprüfte Zuordnung „Reihe allein“ (0.6.190) bleibt den im Titel genannten Reihen vorbehalten.

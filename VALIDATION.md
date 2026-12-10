@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.361 – Beitrag einer Sendung gegen gleichnamigen Film (10. Dezember 2026)
+- Cloud: test_v06361, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.360-Lauf, ohne Netz): werkzeuge/probe_06361_haltegrund.py erneut (spielt ab 0.6.361 den neuen Schritt mit) – welche der 231 Werke fallen aus „WÜRDE GEWÄHLT“ heraus (Erwartung: Bald, Spiel ihres Lebens, evtl. #uploading_holocaust ohne Laufzeitbeleg)? Kein richtiger Film darf herausfallen außer ohne Beleg; Startkette: erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.360 – Reihenfilm als IMDb-Folge (10. Dezember 2026)
 - Cloud: test_v06360 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.358, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06360; die zehn Werke aus BEFUND-06359 jetzt als Folge (Ranger E1/E4–E8 von tt8792478, Masuren S4E2, Saarland S1E1, Diplomatin S1E8/E9)?; jede weitere neue Zuordnung von Hand – vor allem Filme, die über die SENDUNG als Reihe zur Folge wurden; Kacheln: fallen sie in die vorhandene Reihenkachel, keine neue Doppelkachel; erkannte Werke unverändert.

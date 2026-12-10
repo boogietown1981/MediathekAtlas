@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.360
+# MediathekAtlas · 0.6.361
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.361: Sendungsbeitrag ist kein gleichnamiger Spielfilm
+- Eine Ausgabe einer Gesprächs- oder Magazinsendung, die zufällig wie ein Kinofilm heißt („Bald“ bei „nachtwach“), wird nicht mehr diesem Film zugeordnet, solange die Laufzeit das nicht belegt.
 
 ## Neu in 0.6.360: Reihenfilme, die die Filmdatenbank als Folge führt
 - „Junge Liebe · Der Ranger (5)“, „Mord in Galindien · Der Masuren-Krimi“ oder „Tod einer Nonne – Die Diplomatin in Rom“ werden als Folge ihrer Reihe erkannt (und bleiben wie bisher auch unter Filme sichtbar).

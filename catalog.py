@@ -2032,6 +2032,21 @@ def film_named_series(meta,source,rows):
         if (empty or removed) and not proof:out[i]=dict(r,film_unproven=True)
     return out
 
+SENDUNG_FILM_RUBRIC=re.compile(r'(?i)film|kino|cin[eé]ma|movie')
+def sendung_film(meta,source,rows):
+    """0.6.361 (PROBE-06361-HALTEGRUND, Handprüfung: SRF-Gesprächssendung „nachtwach“, Ausgabe „Bald“ (53 min) → TMDB-Spielfilm
+    „Bald“ 2024 – der einzige Fehlgriff unter 231): ein Werk unbekannter Art, das der Sender unter einer benannten Sendung
+    führt (Thema weder Rubrik noch Film-Rubrik noch der Titel selbst), wird nur mit Laufzeitbeleg zum gleichnamigen Film.
+    Film-Kandidaten ohne Beleg bekommen ``sendung_film_unproven`` (matching.SENDUNG_FILM_ISSUE) und bleiben Vorschlag."""
+    import metadata
+    source=source or {};meta=meta or {}
+    if meta.get('kind')!='unknown':return rows
+    topic=str(source.get('topic') or '').strip();tk=key(topic);name=key(metadata.query_title(source.get('title') or meta.get('title') or ''))
+    if not tk or not name or metadata.generic_topic(topic) or tk in FORMAT_GENERIC or SENDUNG_FILM_RUBRIC.search(topic):return rows
+    if tk==name or name.startswith(tk+' ') or tk.startswith(name+' '):return rows
+    return [dict(r,sendung_film_unproven=True) if r.get('kind')=='movie' and not (r.get('runtime_agrees') and not r.get('runtime_mismatch'))
+            and not r.get('runtime_explained') and r.get('director_agrees') is not True else r for r in rows]
+
 def director_explained(meta,source,rows):
     """0.6.341 (BEFUND-06340 H2: „Hirschfeld – Unbekannter Bekannter“, „Der Wettbewerb“ – Regie stimmt, das Jahr des Senders
     weicht ab): die Regie des Senders passt zu genau einem gleichnamigen IMDb-Film (exakter Titel, Video ab 40 min,

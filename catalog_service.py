@@ -2284,6 +2284,7 @@ class Service:
             usable=catalog.film_named_series(judged,entry['source'],usable)   # 0.6.341: „Film von …“ ist keine gleichnamige Serie
             usable=catalog.short_film_year(judged,entry['source'],usable)   # 0.6.344: Kurzfilm, Datenbank nennt das Folgejahr
             usable=catalog.series_guards(judged,entry['source'],usable)   # 0.6.346: Sendeplatz, kurze Serie gegen langes Video
+            usable=catalog.sendung_film(judged,entry['source'],usable)   # 0.6.361: Beitrag einer Sendung ist kein gleichnamiger Film
             chosen=catalog.auto_choice(judged,usable);recognized=chosen or catalog.work_choice(judged,usable)
             # 0.6.336 (BEFUND-06335 H1): eine unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge eines
             # Anbieters, der diesmal nicht geantwortet hat – das Werk bleibt offen, die Vorschläge bleiben stehen
