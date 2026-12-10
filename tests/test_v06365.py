@@ -90,7 +90,8 @@ class StrictReihe(unittest.TestCase):
     def test_wiring(self):
         text = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("hit=catalog.reihe_episode(m,entry['source'],strict=True)", text)
-        self.assertIn('reihe_title_v06365', text)
+        self.assertIn("if (not chosen and m.get('kind')=='unknown') or (not recognized and m.get('kind')=='series'):", text)
+        self.assertIn('reihe_title_v06369', text)   # 0.6.369: Merker erneuert
 
 
 if __name__ == '__main__':

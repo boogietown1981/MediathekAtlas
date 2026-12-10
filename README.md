@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.368
+# MediathekAtlas · 0.6.369
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.369: „Reihe – Folge“ auch bei Serienwerken und mit Zusätzen
+Offene Serienwerke, deren Angebotstitel Reihe und Folge nennt („Wahnsinn am Everest – Die Sherpas (Staffel 8, Folge 4)“, „Geheimnisse des BND: Braune Schatten“), werden als Folge erkannt, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt – auch mit Zusatz in Klammern am Ende und bei dreiteiligen Titeln („Die Kanarischen Inseln - Teneriffa - Im Reich des Feuers“). Die Zählung des Senders entscheidet dabei nicht, nur der Titel.
 
 ## Neu in 0.6.368: sechs weitere fremde Kennungen zurückgenommen, Schlussklammern ergänzt
 Sechs Sendungen trugen die Kennung einer gleichnamigen fremden Sendung („Countdown“ und „Die Assistenzärzte“ bei SRF, je ein Beitrag zu „Olympia“, „Hanni und Nanni“, „Wölfe“ und „Immigration Game“); sie wird einmal zurückgenommen und für diese Sender nicht wieder angenommen. Gespeicherte Folgetitel ohne schließende Klammer („… (6/30“) werden ergänzt. Beides lässt sich in den Einstellungen unter „Erkennung“ getrennt zurücknehmen. Zurückgenommene Sendungen kommen nicht mehr über die Kennung eines anderen Anbieters zurück.

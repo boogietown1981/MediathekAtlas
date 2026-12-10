@@ -532,10 +532,10 @@ class Service:
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'reihe_title_v06365',False):return 0
+                if catalog.get_state(c,'reihe_title_v06369',False):return 0
                 ids=catalog.reihe_title_works(c)
                 ids=requeue_active(c,ids)
-                catalog.set_state(c,'reihe_title_v06365',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'reihe_title_v06369',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('reihe_title');return 0
@@ -2303,8 +2303,9 @@ class Service:
                     diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
                                       season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
                                       verified=True,unknown_kind=True)
-            if not chosen and m.get('kind')=='unknown':
+            if (not chosen and m.get('kind')=='unknown') or (not recognized and m.get('kind')=='series'):
                 # 0.6.365 (BEFUND-06364): „Reihe - Folge“ bei Art unbekannt – nur der strenge Beleg aus dem IMDb-Archiv
+                # 0.6.369 (PROBE-06369): ebenso für ein Serienwerk, das sonst ohne jede Zuordnung bliebe
                 hit=catalog.reihe_episode(m,entry['source'],strict=True)
                 if hit:
                     judged,chosen=hit;recognized=chosen

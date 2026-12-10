@@ -3875,19 +3875,33 @@ def reihe_original_episode(description):
     ep=ep.strip()
     return ep if sep and len(head.strip())>=3 and len(ep)>=3 else None
 REIHE_COUNTRY_TAIL=re.compile(r"\s*\(\s*[^\W\d_][^\W\d_' -]{2,28}\)\s*$")
+# 0.6.369 (PROBE-06369: „(mit Untertitel)“, „(Originalversion …)“, „(Staffel 2018, Folge 3)“): jede Schlussklammer
+REIHE_ANY_TAIL=re.compile(r"(?:\s*\([^()]{2,60}\))+\s*$")
 def reihe_episode(m,source,strict=False):
     """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None.
     0.6.365 ``strict`` (BEFUND-06364: „Galapagos - Verstecktes Paradies“, „Mordshunger … : Der Heiler“ – Art unbekannt, der
     Beleg wurde nie versucht): auch für Art „unbekannt“, dann NUR der strenge Beleg (genau eine IMDb-Folge mit genau
     diesem Titel unter genau dieser Reihe), keine ungeprüfte Reihe, kein Filmeintrag der Reihe."""
     import imdb_archive,matching,metadata
-    if (m or {}).get('kind') not in (('movie','unknown') if strict else ('movie',)) or not getattr(imdb_archive.ACTIVE,'updated',0):return None
+    if (m or {}).get('kind') not in (('movie','unknown','series') if strict else ('movie',)) or not getattr(imdb_archive.ACTIVE,'updated',0):return None
     source=source or {}
+    if m.get('kind')=='series':
+        # 0.6.369 (PROBE-06369 Gruppe 4: 23 offene Serienwerke „Reihe – Folge“ mit Reihe UND Folge im Archiv – „Wahnsinn am
+        # Everest – Die Sherpas (Staffel 8, Folge 4)“, „Geheimnisse des BND: Braune Schatten (S01/E01)“): bei Art Serie
+        # steht im Werk schon das Thema als Titel; gelesen wird der Angebotstitel. Die Zählung des Senders zählt nicht.
+        m=dict(m,title=metadata.query_title(source.get('title') or '') or m.get('title'))
     # 0.6.360 (BEFUND-06359: „Junge Liebe · Der Ranger (5)“, „Tod einer Nonne – Die Diplomatin in Rom“ unter Sendung „Die
     # Diplomatin“ – IMDb führt sie als Folgen der Serie): „·“ trennt, und die Sendung ist zusätzlich Reihe. Die Sendung
     # zählt nur für den strengen Beleg (genau eine IMDb-Folge mit exaktem Titel), nicht für die ungeprüfte Reihe unten.
     base=reihe_pairs(REIHE_DOT.sub(' – ',str(m.get('title') or '')))
     pairs=base+[p for p in reihe_title_pairs(m.get('title'),source.get('topic')) if p not in base]
+    if strict:
+        # 0.6.369 (PROBE-06369: „Die Kanarischen Inseln - Teneriffa - Im Reich des Feuers“, Thema „Dokumentationen“): drei
+        # Teile ohne Reihen-Thema – der erste Teil (oder die ersten zwei) ist die Reihe. Nur für den strengen Beleg.
+        parts=[x.strip() for x in REIHE_SPLIT.split(REIHE_DOT.sub(' – ',str(m.get('title') or ''))) if x.strip()]
+        if len(parts)==3:
+            for p in ((parts[0],parts[1]+' - '+parts[2]),(parts[0]+' - '+parts[1],parts[2]),(parts[0],parts[2])):
+                if p not in pairs:pairs.append(p)
     if not pairs:return None
     # 0.6.364 (BEFUND-06363/PROBE-06364: Brokenwood „Mörderische Seiten“ – IMDb führt die Folge nur als „A Real Page
     # Turner“; die ARD nennt den Originaltitel im Kopf der Beschreibung „Spielfilm Neuseeland 2019 (Brokenwood Mysteries -
@@ -3903,7 +3917,7 @@ def reihe_episode(m,source,strict=False):
     # 0.6.365 (BEFUND-06364: „Jardins d'ici et d'ailleurs - Villa d'Este (Italie)“, „… La Roche Guyon (France)“ – IMDb führt
     # die Folge ohne den Länderzusatz): Folgetitel ohne die Schlussklammer aus Wörtern als zweite Lesart, nur strenger Beleg
     for series,ep in list(pairs):
-        bare=REIHE_COUNTRY_TAIL.sub('',ep).strip()
+        bare=(REIHE_ANY_TAIL if strict else REIHE_COUNTRY_TAIL).sub('',ep).strip()
         if bare!=ep and len(bare)>=4 and (series,bare) not in pairs:pairs.append((series,bare));shown[(series,bare)]=shown.get((series,ep),ep)
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
          'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
@@ -3920,7 +3934,7 @@ def reihe_episode(m,source,strict=False):
     if strict:
         if len(found)!=1:return None
         meta,cand=next(iter(found.values()))
-        return (meta,dict(cand,reihe_episode=True)) if m.get('kind')=='unknown' else _reihe_result(m,meta,cand)
+        return (meta,dict(cand,reihe_episode=True)) if m.get('kind') in ('unknown','series') else _reihe_result(m,meta,cand)
     if not found:
         # 0.6.190 (Probe 06188 A): „Der Prag-Krimi: Wasserleiche“ (IMDb-Folge heißt „Der Prag-Krimi - Wasserleiche“),
         # „Blutiger Schnee (1) – Mordach“ (IMDb „Blutiger Schnee – Teil 1“), dann Reihe ohne passenden Folgentitel
@@ -7880,7 +7894,8 @@ FOREIGN_ROUND_REASON='Kennung einer gleichnamigen fremden Sendung zurückgenomme
 # 0.6.368 (Air-Diagnose 0.6.344, B1: nach der Rücknahme kamen „REV“ und „Starting Point“ über die TVDB-Kennung derselben
 # fremden Reihe zurück – ein TVDB-Treffer ohne IMDb-Nummer rutschte durch die Sperre): dieselbe fremde Reihe bei weiteren
 # Anbietern, je Eintrag (Name → (Anbieter, Kennung)). Nur die Sperre; am Bestand ändert das nichts.
-FOREIGN_ALSO={'REV':(('TVDB','172361'),('TMDB','32539')),'Starting Point':(('TVDB','376291'),)}   # am Mac bestätigt (PROBE-06367-FREMDE-REIHEN)
+FOREIGN_ALSO={'REV':(('TVDB','172361'),('TMDB','32539')),'Starting Point':(('TVDB','376291'),),
+              'Wölfe':(('TMDB','521163'),)}   # 0.6.369 (BEFUND-06368 H2): TMDB „Wölfe“ 2015 ohne imdb_id   # am Mac bestätigt (PROBE-06367-FREMDE-REIHEN)
 FOREIGN_IDS=frozenset([f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES]+[f['reference'] for f in FOREIGN_IDENTITIES if f['reference']])
 _FOREIGN_SEEN={}
 def _foreign_blocked_event(m):
@@ -8430,15 +8445,17 @@ def reihe_title_works(c):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder
     Sendungsnamen – einmal neu suchen; 0.6.356: auch mit IMDb-Film als Vorschlag (ein fremder Folgetitel-Film stand im Weg) (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
     out=[]
-    for wid,title,meta,kind in c.execute("""SELECT id,title,meta,kind FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+    for wid,title,meta,kind in c.execute("""SELECT id,title,meta,kind FROM works WHERE kind IN ('movie','unknown','series') AND state IN ('review','retry')
             AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
             AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
         try:m=json.loads(meta or '{}')
         except ValueError:continue
         source=best_source(c,wid) or {}
-        if not reihe_title_pairs(m.get('title') or title,source.get('topic')):continue
+        # 0.6.369: Serienwerke nach ihrem Angebotstitel (im Werk steht das Thema), dreiteilige Titel auch ohne Reihen-Thema
+        name=source.get('title') if kind=='series' else (m.get('title') or title)
+        if not reihe_title_pairs(name,source.get('topic')) and len(REIHE_SPLIT.split(str(name or '')))!=3:continue
         try:
-            if float(source.get('duration') or 0)<(20 if kind=='unknown' else 40)*60:continue   # 0.6.365: unbekannt ab 20 min
+            if float(source.get('duration') or 0)<(40 if kind=='movie' else 20)*60:continue   # 0.6.365: unbekannt ab 20 min
         except (TypeError,ValueError):continue
         out.append(wid)
     return out

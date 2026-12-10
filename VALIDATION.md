@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.369 – strenger Reihen-Beleg für Serienwerke (10. Dezember 2026)
+- Cloud: test_v06369 (Nachspiel der 48 Mac-Zeilen im kleinen IMDb-Archiv), volle Suite, Node-Tests.
+- Mac (Kopie s368, ganze Startkette, ohne Netz): die 24 erwarteten Werke als Folge; JEDE weitere neue Zuordnung von Serien-/unbekannten Werken von Hand; die 12 Gegenproben offen; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.368 – sechs fremde Kennungen, Schlussklammern, TVDB-Sperre (10. Dezember 2026)
 - Cloud: test_v06368, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
 - Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): Lauf nimmt genau die 30 Werke zurück (Countdown 15, Assistenzärzte 11, je 1 Olympia/Hanni und Nanni/Wölfe/Immigration Game), nichts sonst; wohin gehen sie danach; Klammer-Lauf: Zahl, Stichprobe, Kennungen unverändert; beide Rücknahmen stellen den Stand davor her; ältere Rücknahmen unberührt.
