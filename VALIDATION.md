@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.367 – Folgetitel ohne Schlussklammer (10. Dezember 2026)
+- Cloud: test_v06367, volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.366, ganze Startkette, ohne Netz): neu geschriebene Folgetitel mit Klammer vollständig; Zuordnungen und Kennungen unverändert (NUMBERING wirkt auf die Folgensuche); Zahl bestätigter Folgen vorher/nachher.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.366 – Folgetitel mit Klammer (10. Dezember 2026)
 - Cloud: test_v06366, volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.363, ganze Startkette, ohne Netz): Padoue/Alcazar mit vollständigem Folgetitel, Brokenwood episode_title deutsch; die 48 Zuordnungen aus BEFUND-06365 unverändert.

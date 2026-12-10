@@ -119,7 +119,9 @@ def episode_title(title,show):
     title=re.sub(r'\s{2,}',' ',title)
     if norm(title).startswith(norm(show)):
         title=re.sub(re.escape(show)+r'\s*[:\-–]?\s*','',title,count=1,flags=re.I)
-    return title.strip(' ()-:')
+    # 0.6.367 (PROBE-06367: 1.490 Folgetitel wie „Der geheimnisvolle Bungalow (6/30“): die Klammer am Ende bleibt geschlossen
+    title=title.strip(' ()-:')
+    return title+')' if title.count('(')>title.count(')') else title
 _OMDB_PAUSED={}
 _OMDB_FILE=None
 _OMDB_REQUEST_LOCK=threading.Lock()

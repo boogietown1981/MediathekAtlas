@@ -81,7 +81,7 @@ def short_name_contradiction(name,basics,duration):
     ratio=duration/(minutes*60)
     return ratio<SHORT_NAME_LOW or ratio>SHORT_NAME_HIGH
 
-NUMBERING=re.compile(r'(?i)\bS\d{1,3}[ /._-]*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b|\b(?:Staffel\s*\d+\W{0,3})?(?:Folge|Episode)\s*\d+(?:\s*/\s*\d+)?\b')
+NUMBERING=re.compile(r'(?i)\bS\d{1,4}[ /._-]*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b|\b(?:Staffel\s*\d+\W{0,3})?(?:Folge|Episode)\s*\d+(?:\s*/\s*\d+)?\b')
 
 def episode_name(raw):
     """Broadcaster episode title without numbering decoration.

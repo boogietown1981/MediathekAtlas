@@ -1,3 +1,9 @@
+## 0.6.367 – PROBE-06367-KLAMMERN: Folgetitel ohne Schlussklammer; auf 0.6.366
+- PROBE-06367: 1.708 erkannte Folgen mit „(“ ohne „)“ im Folgetitel, 1.490 davon nur wegen des Abschneidens von Randzeichen („Der geheimnisvolle Bungalow (6/30“). metadata.episode_title schließt eine geöffnete Klammer wieder (wie imdb_archive.episode_name seit 0.6.366).
+- imdb_archive.NUMBERING: vierstellige „Staffel“ der Sender („(S2024/E01)“) ist Zählung, kein Namensteil (Nebenbefund zu 0.6.366).
+- Bewusst nicht geändert: catalog (Serientitel ohne Sendung) und epg – dort geht es um Namen, nicht um Folgetitel. Bestand: die gespeicherten Folgetitel werden NICHT von selbst berichtigt (Reparaturlauf nur nach Vorschau und Björns Ja).
+- Tests: tests/test_v06367.py.
+
 ## 0.6.366 – BEFUND-06365 H1: Folgetitel mit Klammer, Folgetitel des Angebots am Kandidaten; auf 0.6.365
 - H1: imdb_archive.episode_name schnitt bei „Padoue (Italie)“ die schließende Klammer ab („Padoue (Italie“) – eine geöffnete Klammer im Namen wird wieder geschlossen.
 - catalog.reihe_episode: bei einer zusätzlichen Lesart (Originalfolge, Länderzusatz) trägt auch der Kandidat den Folgetitel des Angebots – im Werk stand bei Brokenwood weiter „A Real Page Turner“.

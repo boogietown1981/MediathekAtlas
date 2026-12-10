@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.366
+# MediathekAtlas · 0.6.367
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.367: Folgetitel mit Nummer in Klammern bleiben vollständig
+Neu erkannte Folgen heißen „Der geheimnisvolle Bungalow (6/30)“ statt „… (6/30“. Bereits gespeicherte Folgetitel bleiben unverändert, bis ihre Berichtigung bestätigt ist.
 
 ## Neu in 0.6.366: Folgetitel mit Klammer bleiben vollständig
 Folgetitel wie „Padoue (Italie)“ verlieren die schließende Klammer nicht mehr; bei Zuordnung über den Originaltitel steht überall der deutsche Folgetitel.
