@@ -1,3 +1,9 @@
+## 0.6.364 – BEFUND-06363/PROBE-06364: Originalfolge aus dem Kopf der Beschreibung; auf 0.6.363
+- BEFUND-06363: Brokenwood „Mörderische Seiten“ blieb offen – IMDb führt die Folge nur als „A Real Page Turner“. PROBE-06364: wörtliche Suche nach IMDb-Folgentiteln im Beschreibungstext 7 von 15 richtig (Phrasen, Sendungs- und Personennamen) → NICHT gebaut.
+- catalog.reihe_original_episode / REIHE_ORIGINAL_HEAD: nur die Klammer direkt hinter dem Kopf „Gattung Land Jahr (Originalreihe - Originalfolge)“ am Anfang der Beschreibung liefert einen zusätzlichen Folgetitel für die schon genannten Reihen; catalog.reihe_episode ordnet weiter nur zu, wenn IMDb genau eine Folge mit diesem Titel unter dieser Reihe führt. Klammer ohne „ - “ (Originaltitel eines Films) zählt nicht.
+- Neu-Suche mit Merker reihe_title_v06364 (ersetzt v06363); tests/test_v06363.py nennt den neuen Merker (bewusst angepasst).
+- Tests: tests/test_v06364.py.
+
 ## 0.6.363 – PROBE-06363-PORTALREIHE: mehrteilige Portaltitel von Krimi-Reihen; auf 0.6.362
 - PROBE-06363 (zehn Werke „nur Portal-Reihe“): der Suchtitel war der ganze Portaltitel, 0 IMDb-Kandidaten; der reine Folgetitel findet bei Brokenwood „Mörderische Seiten“, Wolfsland „Ewig Dein“ und Mord im Revier „Die tote Braut“ die Folge der richtigen Serie.
 - catalog.reihe_topic_rest / REIHE_ANY_SPLIT: Teile des Titels, die Stücke des Sendungsnamens sind, gehören zur Reihe; bleibt genau EIN Teil übrig, ist er der Folgetitel (auch bei drei Teilen und bei „ I “ als Trenner). catalog.reihe_title_pairs liefert diese Paare zusätzlich – für catalog.reihe_episode (streng: genau eine IMDb-Folge mit genau diesem Titel unter genau diesem Reihennamen) und metadata.film_reihe_title_candidates.

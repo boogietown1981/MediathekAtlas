@@ -55,7 +55,7 @@ class TopicRest(unittest.TestCase):
 
     def test_wiring_marker(self):
         text = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn('reihe_title_v06363', text)
+        self.assertIn('reihe_title_v06364', text)   # 0.6.364: Merker erneuert
         self.assertNotIn('reihe_title_v06360', text)
 
 

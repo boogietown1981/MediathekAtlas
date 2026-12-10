@@ -3866,6 +3866,14 @@ def reihe_pairs(title):
         for name in reihe_names(series):
             if (name,ep) not in out:out.append((name,ep))
     return out
+REIHE_ORIGINAL_HEAD=re.compile(r'^\s*[^().!?]{3,80}?\b(?:19|20)\d\d\s*\(([^()]{5,140})\)')
+def reihe_original_episode(description):
+    """The original episode title from a description head „Gattung Land Jahr (Originalreihe - Originalfolge)“, else None."""
+    hit=REIHE_ORIGINAL_HEAD.match(str(description or ''))
+    if not hit:return None
+    head,sep,ep=hit.group(1).rpartition(' - ')
+    ep=ep.strip()
+    return ep if sep and len(head.strip())>=3 and len(ep)>=3 else None
 def reihe_episode(m,source):
     """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None."""
     import imdb_archive,matching,metadata
@@ -3877,6 +3885,13 @@ def reihe_episode(m,source):
     base=reihe_pairs(REIHE_DOT.sub(' – ',str(m.get('title') or '')))
     pairs=base+[p for p in reihe_title_pairs(m.get('title'),source.get('topic')) if p not in base]
     if not pairs:return None
+    # 0.6.364 (BEFUND-06363/PROBE-06364: Brokenwood „Mörderische Seiten“ – IMDb führt die Folge nur als „A Real Page
+    # Turner“; die ARD nennt den Originaltitel im Kopf der Beschreibung „Spielfilm Neuseeland 2019 (Brokenwood Mysteries -
+    # A Real Page Turner)“): die Originalfolge aus genau dieser Klammerform zählt zusätzlich als Folgetitel der schon
+    # genannten Reihen – nur für den strengen Beleg. Freie Suche im Beschreibungstext traf 8 von 15 falsch → nicht gebaut.
+    original=reihe_original_episode(source.get('description'))
+    if original:
+        pairs=pairs+[p for p in dict.fromkeys((series,original) for series,_ in pairs) if p not in pairs]
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
          'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
     found={}

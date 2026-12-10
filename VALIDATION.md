@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.364 – Originalfolge aus dem Kopf der Beschreibung (10. Dezember 2026)
+- Cloud: test_v06364 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.363, ganze Startkette mit IMDb-Archiv, ohne Netz): Brokenwood „Mörderische Seiten“ als tt3640276 S6E2; jede weitere neue Zuordnung von Hand; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.363 – mehrteilige Portaltitel von Krimi-Reihen (10. Dezember 2026)
 - Cloud: test_v06363 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.362, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06363; Brokenwood „Mörderische Seiten“, Wolfsland „Ewig Dein“, Mord im Revier „Die tote Braut“ als Folge der richtigen Serie; jede weitere neue Zuordnung von Hand; erkannte Werke unverändert.

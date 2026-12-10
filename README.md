@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.363
+# MediathekAtlas · 0.6.364
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.364: Originaltitel der Folge aus dem Kopf der Beschreibung
+Nennt die Beschreibung gleich zu Beginn „Spielfilm Land Jahr (Originalreihe - Originalfolge)“, wird die Folge auch über ihren Originaltitel gefunden (Brokenwood). Eine freie Suche im Beschreibungstext gibt es bewusst nicht.
 
 ## Neu in 0.6.363: Krimi-Reihen mit mehrteiligem Portaltitel werden als Folge erkannt
 Titel wie „Brokenwood - Mord in Neuseeland - Mörderische Seiten“ oder „Ewig Dein I Wolfsland“ nennen die Reihe in mehreren Teilen. Was nach Abzug der Sendung übrig bleibt, gilt als Folgetitel – zugeordnet wird nur, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt.
