@@ -1,3 +1,9 @@
+## 0.6.376 – Björn 10.12. 18:52 „Ja, zurücknehmen“: REV, Starting Point, Découverte über die weiteren Kennungen; auf 0.6.375
+- Air-Diagnose 0.6.366 B1d: nach der Rücknahme von 0.6.338 kamen am Air REV (197, TVDB 172361), Starting Point (98, TVDB 376291) und Découverte (rund 176, TVDB 266730) über eine weitere Kennung derselben fremden Reihe zurück; 0.6.368/0.6.373 sperren nur neue Treffer.
+- catalog.FOREIGN_ROUND3 'v06376', FOREIGN_ROUND3_NAMES, catalog.foreign_also: Serienwerke, deren Kennung eine FOREIGN_ALSO-Kennung dieser drei Namen ist, beim Sender des Eintrags (DW, KiKA, ARTE). foreign_identity_plan/retract_foreign_round(round=FOREIGN_ROUND3): Merker foreign_round_v06376, Regel foreign_v06376, Vorlagen in foreign_round_templates_v06376. Von Hand bestätigte Werke bleiben; „Wölfe“ (nur Sperre) ist nicht Teil des Laufs.
+- Rücknahme getrennt: undo_foreign_identities(part='round3'), Route nimmt part „round3“, Übersicht round3, Schaltfläche foreign-round3-undo. tests/test_v06348.py, test_v06368.py, test_v06372.py nennen die neue Routen-/Verdrahtungszeile (bewusst angepasst); tests/browser/foreign_identities.cjs erweitert.
+- Tests: tests/test_v06376.py.
+
 ## 0.6.375 – PROBE-06375-FILME-OHNE-VORSCHLAG: weitere sichere Zusätze im Film-Suchtitel; auf 0.6.374
 - 259 offene Filme ohne Vorschlag (Roh-Zeilen des Mac): die meisten sind Gespräche, Sendungsbeiträge oder Dokus ohne Datenbankeintrag; 7 suchen mit einem Zusatz des Senders.
 - metadata.FILM_TAILS_V06375: Sprachkürzel „(swe)“/„(dan)“ auch angeklebt; „- Romanze/Western/Märchen …, Land Jahr“; „Kurzfilm, Land Jahr“ ohne Strich; „- Film von Name“; Teilzähler „1/4“ ohne Klammer (höchstens 8 Teile, „Fahrenheit 9/11“ bleibt). film_suffix_year liest das Jahr der neuen Zusätze. Gegen 2.887 offene Titel (PROBE-06359-OFFENE-TITEL) gegengeprüft: keine weiteren Änderungen außer einem „Tag 2/2“.

@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.376 – Runde 3: REV, Starting Point, Découverte über weitere Kennungen (10. Dezember 2026)
+- Cloud: test_v06376, betroffene Module, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
+- Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): auf der M4-Kopie erwartet 0 Werke (dort hängen die Sendungen an IMDb und gehen über den ersten Lauf) – Lauf darf nichts anderes anfassen; dazu nachgestellte Werke mit TVDB 172361/376291/266730 und TMDB 32539 bei DW/KiKA/ARTE: zurückgenommen, bei anderem Sender nicht; Rücknahme per Klick stellt den Stand her; ältere Läufe unberührt.
+- Nicht ausgeführt: Air-Bestand (Wirkung zeigt die nächste Air-Diagnose), Suche mit Netz, übrige Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.375 – weitere Zusätze im Film-Suchtitel (10. Dezember 2026)
 - Cloud: test_v06375, Gegenprobe an 2.887 offenen Titeln, volle Suite, Node-Tests.
 - Mac (Kopie, ganze Startkette, ohne Netz): Zahl der Neu-Suche; jede neue Zuordnung von Hand (erwartet u. a. Breaking Surface, Erwartung, Ein Sommer im Burgenland, Allmen); kein Kennungswechsel an erkannten Werken.

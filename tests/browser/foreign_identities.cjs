@@ -38,6 +38,9 @@ catalog.retract_foreign_round(c); catalog.heal_episode_brackets(c)
 # 0.6.372: „Starting Point“ (KiKA) über TMDB 58266
 import test_v06372
 test_v06372.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND2)
+# 0.6.376: REV, Starting Point, Découverte über die weiteren Kennungen
+import test_v06376
+test_v06376.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND3)
 c.commit(); c.close()
 `;
 const READ = `
@@ -84,6 +87,14 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
       .catch(async () => problems.push('Rücknahme Starting Point meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
     const r2 = await page.evaluate(async () => await window.api('foreign-identities'));
     if (!(r2.round2.undone === 2 && r2.round2.restorable === 0 && r2.round.restorable === 7 && r2.brackets.restorable === 1 && r2.restorable === 6)) problems.push('Rücknahme 0.6.372 hat andere Läufe berührt: ' + JSON.stringify(r2));
+    // 0.6.376: Runde 3 – eigene Schaltfläche
+    const r3a = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(r3a.round3 && r3a.round3.retracted === 4 && r3a.round3.restorable === 4)) problems.push('Übersicht 0.6.376 falsch: ' + JSON.stringify(r3a.round3));
+    await page.evaluate(() => document.getElementById('foreign-round3-undo').click());
+    await page.waitForFunction(() => /Berichtigung von REV, Starting Point und Découverte zurückgenommen: 4 Werke/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme Runde 3 meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    const r3 = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(r3.round3.undone === 4 && r3.round3.restorable === 0 && r3.round.restorable === 7 && r3.brackets.restorable === 1 && r3.restorable === 6)) problems.push('Rücknahme 0.6.376 hat andere Läufe berührt: ' + JSON.stringify(r3));
     await page.evaluate(() => document.getElementById('episode-brackets-undo').click());
     await page.waitForFunction(() => /Schlussklammern zurückgenommen: 1 Folgetitel/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Klammer-Rücknahme meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));

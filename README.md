@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.375
+# MediathekAtlas · 0.6.376
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.376: zurückgekehrte fremde Kennungen bei REV, Starting Point und Découverte zurückgenommen
+Beiträge von DW („REV“), KiKA („Starting Point“) und ARTE („Découverte“), die nach der ersten Berichtigung über eine weitere Kennung derselben fremden Sendung zurückgekommen waren, werden einmal zurückgenommen und neu gesucht. Zurücknehmbar in den Einstellungen unter „Erkennung“ mit eigener Schaltfläche.
 
 ## Neu in 0.6.375: weitere Sender-Zusätze stören die Filmsuche nicht mehr
 Filme mit Zusätzen wie „(swe)“, „- Romanze, Deutschland/Österreich 2015“, „- Film von …“ oder einem Teilzähler „1/4“ im Titel werden mit dem reinen Titel gesucht; offene Filme dieser Art werden einmal neu gesucht.
