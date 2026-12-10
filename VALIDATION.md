@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.348 – Rücknahme getrennt, Neu-Suchen nur mit aktivem Angebot (10. Dezember 2026)
+- Cloud: test_v06348, test_v06347, test_v06338, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
+- Mac (Kopie von Björns Stand, IMDb-Klon, ganze Startkette): nach dem Lauf kein Werk „pending“ ohne aktives Angebot; Film-Rücknahme stellt genau die drei Filme zurück, die Serien bleiben berichtigt (und umgekehrt); KiKA „Adventskalender“ bleibt offen; Zahlen der Neu-Suchen gegenüber 0.6.347.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.347 – Drei Film-Kennungen zurücknehmen, Kette der Neu-Suchen (9. Dezember 2026)
 - Cloud: test_v06347, test_v06338, test_v06175, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
 - Mac (Kopie von Björns Stand, IMDb-Klon, GANZE Startkette): die drei Filme werden zurückgenommen (Zahl, übersprungene gemischte Werke), wohin gehen sie nach der Neu-Suche, die Kennungen kommen nicht zurück, Rücknahme stellt her; Merker v06322/v06323/v06326/v06330/v06331 werden gesetzt, Zahl der Werke je Lauf, jede neue Zuordnung daraus von Hand (diese Läufe liefen an Björns Stand noch nie); Dauer; keine Schleife.

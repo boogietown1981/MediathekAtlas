@@ -111,7 +111,8 @@ class Films(unittest.TestCase):
             catalog.retract_foreign_identities(c)
             catalog.retract_foreign_films(c)
             over = catalog.foreign_identities_overview(c)
-        self.assertEqual((over['films'], over['films_done'], over['restorable']), (3, True, 3))
+        # 0.6.348 (BEFUND-06347 H3): die Filme zählen getrennt von den Serien
+        self.assertEqual((over['films'], over['films_done'], over['restorable'], over['films_restorable']), (3, True, 0, 3))
         src = (Path(__file__).resolve().parents[1] / 'catalog.py').read_text(encoding='utf-8')
         self.assertIn('bool(retract_foreign_films(c,event))', src)
         self.assertIn('r.films_done', (Path(__file__).resolve().parents[1] / 'web' / 'app.js').read_text(encoding='utf-8'))

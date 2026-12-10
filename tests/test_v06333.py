@@ -122,6 +122,8 @@ class Requeue(unittest.TestCase):
                 for wid, state, suggestions in cases:
                     c.execute("INSERT INTO works(id,title,kind,meta,state,show_key,attempts,next_try) VALUES(?,?,?,?,?,?,5,9e9)",
                               (wid, 'Film ' + wid, 'unknown' if wid == 'u' else 'movie', json.dumps({'title': 'Film ' + wid, 'kind': 'movie', 'suggestions': suggestions}), state, wid))
+                    # 0.6.348 (BEFUND-06347 H2): Neu-Suchen reihen nur Werke mit aktivem Angebot ein
+                    c.execute("INSERT INTO offers(id,work_id,payload,active) VALUES(?,?,'{}',1)", ('o' + wid, wid))
                 self.assertEqual(sorted(catalog.runtime_doc_works(c)), ['a', 'b'])
                 self.assertEqual(sorted(catalog.runtime_doc_works(c, ('movie', 'unknown'))), ['a', 'b', 'u'])
             svc = SimpleNamespace(db=db, busy=lambda *a: None)
@@ -144,6 +146,7 @@ class Requeue(unittest.TestCase):
                 c.execute("INSERT INTO works(id,title,kind,meta,state,show_key,attempts,next_try) VALUES('u','X','unknown',?,'review','u',5,9e9)",
                           (json.dumps({'title': 'X', 'kind': 'unknown', 'suggestions': [{'provider': 'IMDb Offline', 'kind': 'movie',
                                        'plausibility_issues': ['Laufzeit widersprüchlich']}]}),))
+                c.execute("INSERT INTO offers(id,work_id,payload,active) VALUES('ou','u','{}',1)")   # 0.6.348: nur mit aktivem Angebot
                 catalog.set_state(c, 'runtime_doc_v06333', {'requeued': 47, 'at': 1})
             svc = SimpleNamespace(db=db, busy=lambda *a: None)
             with mock.patch.object(imdb_archive, 'ACTIVE', SimpleNamespace(updated=1)):

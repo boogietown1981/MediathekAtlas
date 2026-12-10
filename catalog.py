@@ -7777,6 +7777,10 @@ FOREIGN_IDENTITIES=(
     {'name':'Starting Point','provider':'','reference':'','imdb':'tt2164979','channels':('kika',)},
     {'name':'REV','provider':'','reference':'','imdb':'tt1588221','channels':('dw',)},
     {'name':'Découverte','provider':'','reference':'','imdb':'tt4651048','channels':('arte',)},
+    # 0.6.348 (BEFUND-06338 H1, BEFUND-06347 H1): KiKA-Bastelvideos „Adventskalender“ landeten nach der Rücknahme von
+    # „Starting Point“ bei der französischen Musik-Miniserie „Calendrier de l'avent musical“ (deutscher Titel gleich). Nur die
+    # Sperre – der einmalige Lauf von 0.6.338 ist auf Bestandsgeräten durch und nimmt hier nichts zurück.
+    {'name':'Adventskalender','provider':'','reference':'','imdb':'tt14078262','channels':('kika',)},
 )
 FOREIGN_REASON='Kennung einer gleichnamigen fremden Reihe zurückgenommen (0.6.338); neu erkennen'
 # 0.6.347 (Björn 9.12.2026 17:43, Entscheidungskarte „Ja, die drei zurücknehmen“; PROBE-06340-FILM-VON und BEFUND-06340 mit
@@ -7960,20 +7964,27 @@ def retract_foreign_films(c,event=None,now=None):
     return n
 
 def foreign_identities_overview(c):
-    """Für Oberfläche und Diagnose: Ergebnis des Laufs und wie viele Werke sich noch zurücksetzen lassen."""
+    """Für Oberfläche und Diagnose: Ergebnis des Laufs und wie viele Werke sich noch zurücksetzen lassen. 0.6.348 (BEFUND-06347
+    H3): ``restorable`` zählt nur Serien/Genre, die Filme stehen getrennt in ``films_restorable``."""
     done=get_state(c,'foreign_identities_v06338',None)
     if not done:return {'done':False,'restorable':0}
-    try:left=c.execute('SELECT COUNT(*) FROM identity_retractions').fetchone()[0]
-    except sqlite3.OperationalError:left=0
+    try:
+        left=c.execute("SELECT COUNT(*) FROM identity_retractions WHERE rule!='foreign_film'").fetchone()[0]
+        left_films=c.execute("SELECT COUNT(*) FROM identity_retractions WHERE rule='foreign_film'").fetchone()[0]
+    except sqlite3.OperationalError:left=left_films=0
     films=get_state(c,'foreign_films_v06347',None) or {}   # 0.6.347
-    return dict(done,done=True,restorable=left,films=int(films.get('retracted') or 0),films_done=bool(films))
+    out=dict(done,done=True,restorable=left,films=int(films.get('retracted') or 0),films_done=bool(films),films_restorable=left_films)
+    if 'undone' in films:out['films_undone']=films['undone']
+    return out
 
-def undo_foreign_identities(c,event=None,now=None):
+def undo_foreign_identities(c,event=None,now=None,part=None):
     """Rücknahme des Laufs: jedes Werk bekommt Titel, Art, Kennung, Zustand und Genres von davor zurück (auch wenn es
     inzwischen neu erkannt wurde; von Hand bestätigte Werke bleiben), die Vorlagen kommen wieder. Der Merker bleibt, damit
-    der Lauf nicht von selbst erneut startet. Returns Anzahl Werke."""
+    der Lauf nicht von selbst erneut startet. 0.6.348 (BEFUND-06347 H3): ``part`` 'series' nimmt nur den Serien-/Genre-Lauf
+    von 0.6.338 zurück, 'films' nur die Filme von 0.6.347; ohne Angabe beides. Returns Anzahl Werke."""
     now=time.time() if now is None else now
-    try:rows=c.execute('SELECT work_id,before FROM identity_retractions').fetchall()
+    where={'films':" WHERE rule='foreign_film'",'series':" WHERE rule!='foreign_film'"}.get(part,'')
+    try:rows=c.execute('SELECT work_id,before FROM identity_retractions'+where).fetchall()
     except sqlite3.OperationalError:return 0
     if not rows:return 0
     n=0
@@ -7986,13 +7997,38 @@ def undo_foreign_identities(c,event=None,now=None):
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
         for g in b.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
         n+=1
-    c.execute('DELETE FROM identity_retractions')
-    for topic,provider,ref,meta in get_state(c,'foreign_identities_templates',[]) or []:
-        c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
-    set_state(c,'foreign_identities_templates',[])
-    done=get_state(c,'foreign_identities_v06338',None) or {}
-    set_state(c,'foreign_identities_v06338',dict(done,undone=n,undone_at=now))
-    if event:event('catalog_foreign_identities_undone',works=n)
+    c.execute('DELETE FROM identity_retractions'+where)
+    if part!='films':
+        for topic,provider,ref,meta in get_state(c,'foreign_identities_templates',[]) or []:
+            c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
+        set_state(c,'foreign_identities_templates',[])
+        done=get_state(c,'foreign_identities_v06338',None) or {}
+        set_state(c,'foreign_identities_v06338',dict(done,undone=n,undone_at=now))
+    else:
+        films=get_state(c,'foreign_films_v06347',None) or {}
+        set_state(c,'foreign_films_v06347',dict(films,undone=n,undone_at=now))
+    if event:event('catalog_foreign_identities_undone',works=n,part=part or 'all')
+    return n
+
+def with_active_offer(c,ids):
+    """0.6.348: die Werke aus ``ids`` (Reihenfolge bleibt), die ein aktives Angebot haben."""
+    ids=list(ids);have=set()
+    for i in range(0,len(ids),500):
+        part=ids[i:i+500]
+        have.update(w for (w,) in c.execute('SELECT DISTINCT work_id FROM offers WHERE active=1 AND work_id IN (%s)'%','.join('?'*len(part)),part))
+    return [w for w in ids if w in have]
+
+def heal_stranded_pending(c,now=None):
+    """0.6.348 (BEFUND-06347 H2): Werke „pending“ mit negativem next_try (so reihen nur die einmaligen Neu-Suchen und
+    Rücknahmen ein) und ohne aktives Angebot holt die Identitätssuche nie ab. Zurück nach „prüfen“ (gespeicherte Vorschläge)
+    bzw. „später erneut“; sonst ändert sich nichts am Werk. Returns Anzahl."""
+    now=time.time() if now is None else now
+    n=0
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE state='pending' AND next_try<0
+            AND NOT EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:m={}
+        c.execute('UPDATE works SET state=?,next_try=? WHERE id=?',('review' if m.get('suggestions') else 'retry',now,wid));n+=1
     return n
 
 def split_mixed_works_undo(c):
@@ -8371,6 +8407,7 @@ def build_deferred_indexes(connect,event=None,error=None):
     try:
         with connect() as c:
             if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)):
+                heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:
         if error:error('catalog_foreign_identities_failed',e)

@@ -72,6 +72,14 @@ REFILE_RETRY=120   # 0.6.114: seconds until an undecided B2 refiling (sendung_re
 AFTER_IMPORT=[]
 AFTER_GENRES=[]   # 0.6.261: z. B. Genre-Zählung des Werkkatalogs sofort neu (Björn 1.12.: „Unbekannt“ blieb 10 min alt)
 
+def requeue_active(c,ids):
+    """0.6.348 (BEFUND-06347 H2): einmalige Neu-Suchen reihen nur Werke mit aktivem Angebot ein. Die Identitätssuche holt
+    Werke ohne aktives Angebot nie ab – sie blieben sonst dauerhaft „pending“ und fielen aus „prüfen/später“ heraus
+    (120 Werke am Mac). Returns die eingereihten Kennungen."""
+    ids=catalog.with_active_offer(c,ids)
+    c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+    return ids
+
 class _Skip(Exception):
     """Durchlauf auslassen (kein Fehler)."""
 
@@ -286,6 +294,19 @@ class Service:
                 self.busy(label)
                 if self.stop.wait(2):return None
         return None
+    def heal_stranded_pending(self):
+        """0.6.348, einmal (Merker stranded_pending_v06348): Werke, die eine Neu-Suche vor 0.6.348 ohne aktives Angebot
+        eingereiht hat, kommen zurück nach „prüfen“ (mit Vorschlägen) bzw. „später erneut“. Kennung, Titel, Art bleiben."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'stranded_pending_v06348',False):return 0
+                n=catalog.heal_stranded_pending(c)
+                catalog.set_state(c,'stranded_pending_v06348',{'works':n,'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('stranded_pending');return 0
+        if n:diagnostics.event('catalog_stranded_pending_healed',works=n)
+        return n
     def requeue_query_noise(self):
         """0.6.175, once: films/unknown works with a language version, a cut 3sat genre, „| Märchen“ or «…» in the title
         are searched again with the cleaned search title (Mac-Abfrage 29.11.2026, metadata.query_noise_v06175)."""
@@ -296,7 +317,7 @@ class Service:
                 # doppelte Anbieter v06326, v06330, Sendereihe v06331/v06332. Nur frische Datenbanken kamen durch.
                 if catalog.get_state(c,'query_noise_v06175',False):return self.requeue_query_noise_v06322()
                 ids=catalog.query_noise_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'query_noise_v06175',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -311,7 +332,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'query_noise_v06322',False):return self.requeue_double_titles()
                 ids=catalog.query_noise_works(c,metadata.query_noise_v06322)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'query_noise_v06322',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -327,7 +348,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'query_noise_v06323',False):return self.requeue_duplicate_provider()
                 ids=catalog.query_noise_works(c,metadata.double_title_shape)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'query_noise_v06323',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -341,7 +362,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'duplicate_provider_v06326',False):return self.requeue_query_noise_v06330()
                 ids=catalog.duplicate_provider_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'duplicate_provider_v06326',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -356,7 +377,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'query_noise_v06330',False):return self.requeue_sender_reihe_films()
                 ids=catalog.query_noise_works(c,metadata.query_noise_v06330)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'query_noise_v06330',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -373,7 +394,7 @@ class Service:
                 marker='sender_reihe_v06331' if not catalog.get_state(c,'sender_reihe_v06331',False) else 'sender_reihe_v06332'
                 if catalog.get_state(c,marker,False):return 0
                 ids=catalog.sender_reihe_film_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,marker,{'requeued':len(ids),'at':time.time()})
                 if marker=='sender_reihe_v06331':catalog.set_state(c,'sender_reihe_v06332',{'requeued':0,'at':time.time(),'with':'v06331'})
         except sqlite3.OperationalError as e:
@@ -390,7 +411,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'reihe_episode_v06177',False):return 0
                 ids=catalog.reihe_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'reihe_episode_v06177',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -406,7 +427,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'runtime_explained_v06181',False):return 0
                 ids=catalog.runtime_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'runtime_explained_v06181',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -424,7 +445,7 @@ class Service:
                 # Arten); ein Gerät ohne den ersten Lauf erledigt beides in einem.
                 if catalog.get_state(c,'runtime_doc_v06335',False):return 0
                 ids=catalog.runtime_doc_works(c,('movie','unknown'))
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 for marker in ('runtime_doc_v06333','runtime_doc_v06335'):
                     if not catalog.get_state(c,marker,False):catalog.set_state(c,marker,{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
@@ -441,7 +462,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'director_v06340',False):return 0
                 ids=catalog.director_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'director_v06340',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -455,7 +476,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'short_film_v06344',False):return 0
                 ids=catalog.short_film_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'short_film_v06344',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -471,7 +492,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'director_part_v06344',False):return 0
                 ids=catalog.director_part_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'director_part_v06344',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -487,7 +508,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'exact_now_v06346',False):return 0
                 ids=catalog.exact_now_works(c,imdb_archive.ACTIVE)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'exact_now_v06346',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -503,7 +524,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'runtime_short_v06183',False):return 0
                 ids=catalog.runtime_short_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'runtime_short_v06183',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -519,7 +540,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'reihen_v06184',False):return 0
                 ids=catalog.reihe_v06184_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'reihen_v06184',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -534,7 +555,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'reihen_v06198',False):return 0
                 ids=catalog.reihe_v06198_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'reihen_v06198',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -568,7 +589,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'miniseries_v06190',False):return 0
                 ids=catalog.miniseries_v06190_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'miniseries_v06190',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -696,7 +717,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'sender_majority_v06197',False):return 0
                 ids=catalog.sender_majority_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'sender_majority_v06197',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -712,7 +733,7 @@ class Service:
             with self.db() as c:
                 if catalog.get_state(c,'multipart_unknown_v06194',False):return 0
                 ids=catalog.multipart_unknown_v06193_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 catalog.set_state(c,'multipart_unknown_v06194',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
@@ -737,7 +758,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.heal_stranded_pending();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -814,7 +835,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
+        self.heal_stranded_pending();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -836,7 +857,7 @@ class Service:
                 if not getattr(imdb_archive.ACTIVE,'updated',0):return
             else:
                 ids=catalog.film_suffix_works(c)
-                c.executemany("UPDATE works SET state='pending',attempts=0,next_try=? WHERE id=?",[(i-1e6,w) for i,w in enumerate(ids)])
+                ids=requeue_active(c,ids)
                 undone=catalog.undo_short_year_close(c)
         after='';matched=0
         while not self.stop.is_set():
@@ -2725,9 +2746,11 @@ class Service:
                 'examples':[{'title':s['title'],'works':len(s['works'])} for s in plan['shows'][:12]]}
     def foreign_identities_overview(self):
         with self.db() as c:return catalog.foreign_identities_overview(c)
-    def foreign_identities_undo(self):
-        """0.6.338: Rücknahme der einmaligen Berichtigung fremder Kennungen und des Genres „Musical“."""
-        with self.db() as c:n=catalog.undo_foreign_identities(c,diagnostics.event)
+    def foreign_identities_undo(self,part='series'):
+        """0.6.338: Rücknahme der einmaligen Berichtigung fremder Kennungen und des Genres „Musical“. 0.6.348 (BEFUND-06347
+        H3): getrennt – ``part`` 'series' (Serien und Genre) oder 'films' (die drei Filme von 0.6.347)."""
+        part='films' if part=='films' else 'series'
+        with self.db() as c:n=catalog.undo_foreign_identities(c,diagnostics.event,part=part)
         if n:
             import kids_catalog,unified_index
             catalog.invalidate_listings(drop=True);catalog.drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()

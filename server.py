@@ -1751,8 +1751,10 @@ def get_foreign_identities(self,path):
 
 @ROUTES.post('/api/foreign-identities-undo')
 def post_foreign_identities_undo(self,path,d):
-    n=SERVICE.foreign_identities_undo()
-    return self.send({'undone':n,'text':'Berichtigung zurückgenommen: %s Werke tragen wieder Kennung und Genre von vorher.'%format(n,',d').replace(',','.')})
+    # 0.6.348 (BEFUND-06347 H3): Serien/Genre (0.6.338) und Filme (0.6.347) getrennt – ohne Angabe nur der Serien-Lauf
+    part='films' if (d or {}).get('part')=='films' else 'series'
+    n=SERVICE.foreign_identities_undo(part)
+    return self.send({'undone':n,'part':part,'text':('Film-Berichtigung zurückgenommen: %s Werke tragen wieder die Kennung von vorher.' if part=='films' else 'Berichtigung zurückgenommen: %s Werke tragen wieder Kennung und Genre von vorher.')%format(n,',d').replace(',','.')})
 
 @ROUTES.post('/api/sender-count-undo')
 def post_sender_count_undo(self,path,d):

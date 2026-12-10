@@ -25,11 +25,12 @@ async function waitFor(url, seconds) {
 const SEED = `
 import sqlite3, sys
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[1] + '/tests')
-import catalog, test_v06338
+import catalog, test_v06338, test_v06347
 c = sqlite3.connect(sys.argv[2]); c.row_factory = sqlite3.Row
-catalog.initialize(c); test_v06338.fill(c)
+catalog.initialize(c); test_v06338.fill(c); test_v06347.fill(c)
 for k in catalog.LEGACY_SENTINELS: catalog.set_state(c, k, True)
 print(catalog.retract_foreign_identities(c))
+catalog.retract_foreign_films(c)
 c.commit(); c.close()
 `;
 const READ = `
@@ -61,11 +62,17 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
     await page.goto(url);
     await page.waitForFunction(() => typeof window.api === 'function', null, { timeout: 20000 });
     const over = await page.evaluate(async () => await window.api('foreign-identities'));
-    if (!(over.done && over.retracted === 4 && over.musical === 2 && over.restorable === 6)) problems.push('Übersicht falsch: ' + JSON.stringify(over));
-    await page.waitForFunction(() => /Zurückgenommen: 4 Werke, auf „Musik“ berichtigt: 2, fremde Film-Kennungen zurückgenommen: 0\./.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
+    if (!(over.done && over.retracted === 4 && over.musical === 2 && over.restorable === 6 && over.films_restorable === 3)) problems.push('Übersicht falsch: ' + JSON.stringify(over));
+    await page.waitForFunction(() => /Zurückgenommen: 4 Werke, auf „Musik“ berichtigt: 2, fremde Film-Kennungen zurückgenommen: 3\. Noch zurücksetzbar: 6 Sendungen\/Folgen und 3 Filme\./.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Status in den Einstellungen fehlt: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
+    // 0.6.348 (BEFUND-06347 H3): erst nur die Filme zurücknehmen – die Serien-Berichtigung bleibt bestehen
+    await page.evaluate(() => document.getElementById('foreign-films-undo').click());
+    await page.waitForFunction(() => /Film-Berichtigung zurückgenommen: 3 Werke/.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Film-Rücknahme meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
+    const mid = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(mid.restorable === 6 && mid.films_restorable === 0 && mid.films_undone === 3 && mid.undone === undefined)) problems.push('Film-Rücknahme hat die Serien berührt: ' + JSON.stringify(mid));
     await page.evaluate(() => document.getElementById('foreign-identities-undo').click());
-    await page.waitForFunction(() => /Berichtigung zurückgenommen: 6 Werke/.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
+    await page.waitForFunction(() => /^Berichtigung zurückgenommen: 6 Werke/.test(document.getElementById('foreign-identities-status').textContent), null, { timeout: 20000 })
       .catch(async () => problems.push('Rücknahme meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-identities-status').textContent)));
     if (!await page.evaluate(() => document.getElementById('foreign-identities-undo').disabled)) problems.push('Knopf bleibt nach der Rücknahme aktiv');
     const after = await page.evaluate(async () => await window.api('foreign-identities'));

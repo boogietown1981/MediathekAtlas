@@ -1,6 +1,11 @@
-# MediathekAtlas · 0.6.347
+# MediathekAtlas · 0.6.348
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.348: Rücknahme getrennt, Neu-Suchen nur mit aktivem Angebot
+- Die Berichtigung der drei Filme und die der vier Sendungen lassen sich getrennt zurücknehmen (zwei Schaltflächen unter Einstellungen → Erkennung).
+- Einmalige Neu-Suchen reihen nur noch Werke ein, die ein aktives Angebot haben; zuvor hängen gebliebene Werke stehen wieder unter „prüfen“ bzw. „später erneut“.
+- KiKA-Bastelvideos „Adventskalender“ nehmen die Kennung einer gleichnamigen französischen Miniserie nicht mehr an.
 
 ## Neu in 0.6.347: Drei falsch erkannte Filme berichtigt, ausgebliebene Neu-Suchen nachgeholt
 - „Monument“ (3sat), „Im Krieg“ und „Sie sind unter uns“ (BR) trugen die Kennung eines fremden gleichnamigen Films. Die App nimmt sie einmal zurück, sucht neu und nimmt diese Kennungen dort nicht wieder an. Rücknahme unter Einstellungen, wie bei den Sendungen.
