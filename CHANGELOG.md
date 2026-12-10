@@ -1,3 +1,10 @@
+## 0.6.353 – PROBE-06352-OFFENE-GRUENDE/-TITEL: Schreibweise des Filmtitels; auf 0.6.352
+- catalog.same_spelling/spelling_explained, matching.issues (title_spelling): ein Film-Kandidat mit Ähnlichkeit 0,85–0,985, Laufzeitbeleg und Jahr, dessen Titel nach Kleinschreibung, ohne Satzzeichen, ohne führenden Artikel und ohne „und/&/’n’“ dieselben Wörter hat, verliert den Einwand „Titel nicht eindeutig genug“. Zusätzlich erlaubt: eine Fortsetzungszahl (2–9, II–X) auf genau einer Seite bei mindestens drei übrigen Wörtern, das eigene Jahr am Ende des Datenbanktitels. Nur für Film/unbekannt, nur genau ein solcher Film, nicht wenn ein anderer Film schon eindeutig so heißt. Alle übrigen Einwände (Jahr, Laufzeit, Medienart) gelten weiter.
+- Lokal an der Stichprobe PROBE-06352-OFFENE-TITEL (2.985 offene Werke) nachgespielt: genau 8 Werke mehr, alle 8 in der Handprüfung am Mac als derselbe Film bestätigt; kein weiteres Werk ändert sich.
+- Einmalige Neu-Suche spelling_v06353 (catalog.spelling_works). Die acht Treffer kommen von TMDB – ohne Netz bleibt die Neu-Suche ohne Wirkung.
+- Bewusst nicht gebaut: Auswahl unter gleichnamigen Filmen über die Laufzeit (Remake-Thema, Björns frühere Entscheidung), Dokureihen-Laufzeit (Stichprobe zeigt gemischte Fälle: Doctor Who/Sherlock mit mehreren Einträgen).
+- Geänderter Test (gewollt): test_v06348 zählt 21 statt 20 einmalige Neu-Suchen mit Angebots-Filter. Tests: tests/test_v06353.py.
+
 ## 0.6.352 – PROBE-06352-OFFENE-GRUENDE H1; auf 0.6.351
 - H1 (wichtig): 411 zurückgenommene Werke standen offen mit der fremden Kennung als bestem Vorschlag (REV 192, Découverte 172, Starting Point 47 …) – die Sperre galt nur für die automatische Wahl. catalog.without_foreign nimmt gesperrte Kennungen in store_outcome auch aus den gespeicherten Vorschlägen (neue und von früher behaltene). Einmal drop_foreign_suggestions (Merker foreign_suggestions_v06352): offene Werke (prüfen/später/wartend) verlieren nur diesen Vorschlag; „prüfen“ ohne übrigen Vorschlag wird „später erneut“. Erkannte Werke, Kennungen und die Wahl von Hand (Suche in der Detailansicht) bleiben unberührt.
 - Tests: tests/test_v06352.py.

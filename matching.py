@@ -53,7 +53,8 @@ def issues(meta,c,work_only=False):
     errors=[]
     if meta.get('kind') in ('movie','series') and c.get('kind')!=meta['kind'] and not sender_reihe_for_film(meta,c):
         errors.append('Medienart widerspricht der Quelle')
-    if c.get('similarity',0)<.985:errors.append('Titel nicht eindeutig genug')
+    # 0.6.353: catalog.spelling_explained – derselbe Film, nur anders geschrieben (Artikel, Satzzeichen, Fortsetzungszahl)
+    if c.get('similarity',0)<.985 and not c.get('title_spelling'):errors.append('Titel nicht eindeutig genug')
     if (c.get('year_mismatch') or (meta.get('year') and c.get('year') and meta['year']!=c['year'])) and not year_close(meta,c) and not c.get('year_explained'):
         errors.append('Erscheinungsjahr widersprüchlich')
     # 0.6.263 (Mac-Befund 0.6.262: „The Four Seasons (2002)“ stand auf tt4009722 – IMDb-Eintrag ohne Jahr, ohne Laufzeit, ohne

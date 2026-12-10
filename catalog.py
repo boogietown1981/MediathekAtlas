@@ -8111,6 +8111,69 @@ def adopt_arte_siblings(c,event=None,plan=None):
     if event and n:event('catalog_arte_siblings_adopted',works=n,clash=plan['clash'],length=plan['length'],mixed=plan['mixed'],reihe=plan['reihe'],samples=samples)
     return n
 
+# 0.6.353 (Mac-Probe PROBE-06352-OFFENE-GRUENDE, Handprüfung: Filme mit einzigem Einwand „Titel nicht eindeutig genug“ waren
+# 8 von 12 derselbe Film, nur anders geschrieben – „Filmstunde 23“/„Filmstunde_23“, „Mädchen aus dem Regenwald“/„Das Mädchen
+# …“, „Postcard Killings“/„The Postcard Killings“, „Rock & Roll“/„Rock’n’Roll“, „Largo Winch: Die Burma Verschwörung“/„Largo
+# Winch II – Die Burma-Verschwörung“, „Der Schimpansen-Komplex“/„… 2014“). Gleich geschrieben heißt: nach Kleinschreibung,
+# ohne Satzzeichen, ohne führenden Artikel und ohne „und/&/’n’“ dieselben Wörter; zusätzlich darf genau eine Seite eine
+# Fortsetzungszahl (2–9, II–X) tragen, wenn mindestens drei Wörter übrig sind, und der Datenbanktitel sein eigenes Jahr.
+# Nur für genau einen Film mit Laufzeitbeleg und Jahr, und nur wenn kein anderer Film schon eindeutig heißt.
+SPELLING_AND=re.compile(r"(?i)\s*(?:[’'`´]n[’'`´]|&|\bund\b|\band\b|\bet\b)\s*")
+SPELLING_ARTICLES=frozenset(('der','die','das','the','le','la','les'))
+SPELLING_SEQUEL=frozenset(('2','3','4','5','6','7','8','9','ii','iii','iv','v','vi','vii','viii','ix','x'))
+SPELLING_RANGE=(.85,.985)
+def spelling_words(title):
+    words=re.findall(r'\w+',SPELLING_AND.sub(' ',str(title or '').casefold().replace('_',' ')))
+    return words[1:] if len(words)>1 and words[0] in SPELLING_ARTICLES else words
+
+def same_spelling(a,b,year=None):
+    """True, wenn zwei Titel bis auf Schreibweise dieselben Wörter haben (siehe oben). ``year``: Jahr des Datenbanktitels ``b``."""
+    x,y=spelling_words(a),spelling_words(b)
+    if year and len(y)>1 and y[-1]==str(year) and (not x or x[-1]!=str(year)):y=y[:-1]
+    if not x or not y:return False
+    if x==y:return True
+    for long,short in ((x,y),(y,x)):
+        if len(long)==len(short)+1 and len(short)>=3:
+            for i,w in enumerate(long):
+                if w in SPELLING_SEQUEL and long[:i]+long[i+1:]==short and not any(t in SPELLING_SEQUEL for t in short):return True
+    return False
+
+def spelling_explained(meta,source,rows):
+    """``rows``; genau ein Film-Kandidat, der nur anders geschrieben ist, bekommt ``title_spelling`` (matching.issues lässt
+    dann den Einwand „Titel nicht eindeutig genug“ fallen). Sonst unverändert."""
+    import metadata
+    meta=meta or {};source=source or {}
+    if meta.get('kind') not in ('movie','unknown'):return rows
+    query=metadata.query_title(str(source.get('title') or meta.get('title') or ''))
+    if not query:return rows
+    found={}
+    for i,c in enumerate(rows):
+        if c.get('kind')!='movie':continue
+        try:similarity=float(c.get('similarity') or 0)
+        except (TypeError,ValueError):continue
+        if similarity>=SPELLING_RANGE[1]:return rows          # ein anderer Film heißt schon eindeutig so
+        if similarity<SPELLING_RANGE[0] or c.get('runtime_agrees') is not True or not c.get('year') or c.get('title_part'):continue
+        if same_spelling(query,c.get('title'),c.get('year')):found.setdefault((str(c.get('provider')),str(c.get('reference_id'))),[]).append(i)
+    if len(found)!=1:return rows
+    out=list(rows)
+    for i in next(iter(found.values())):out[i]=dict(out[i],title_spelling=True)
+    return out
+
+def spelling_works(c):
+    """0.6.353: offene Film-/unbekannte Werke mit aktivem Angebot, deren gespeicherte Vorschläge die Regel spelling_explained
+    erfüllen würden – einmal neu suchen. Nichts wird zugeordnet."""
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%"suggestions"%'
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        rows=[x for x in m.get('suggestions') or [] if isinstance(x,dict)]
+        if not rows:continue
+        source=best_source(c,wid) or {}
+        if any(r.get('title_spelling') for r in spelling_explained({k:v for k,v in m.items() if k!='suggestions'},source,rows)):out.append(wid)
+    return out
+
 def with_active_offer(c,ids):
     """0.6.348: die Werke aus ``ids`` (Reihenfolge bleibt), die ein aktives Angebot haben."""
     ids=list(ids);have=set()

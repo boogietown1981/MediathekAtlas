@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.352
+# MediathekAtlas · 0.6.353
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.353: Filme, die nur anders geschrieben sind
+- Ein Film wird jetzt auch erkannt, wenn Sender und Filmdatenbank ihn nur verschieden schreiben: mit oder ohne Artikel („Mädchen aus dem Regenwald“ / „Das Mädchen …“), andere Satzzeichen („Filmstunde 23“ / „Filmstunde_23“), „Rock & Roll“ / „Rock’n’Roll“, Fortsetzungszahl nur auf einer Seite. Nur wenn die Laufzeit passt und es genau einen solchen Film gibt.
 
 ## Neu in 0.6.352: Zurückgenommene Kennungen stehen nicht mehr als Vorschlag da
 - Bei den berichtigten Sendungen und Filmen (REV, Découverte, Starting Point …) erschien die zurückgenommene fremde Kennung in „Prüfen“ weiter als bester Vorschlag. Sie wird für diese Sender nicht mehr vorgeschlagen; vorhandene Vorschläge dieser Art werden einmal entfernt.

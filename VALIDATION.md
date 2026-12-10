@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.353 – Schreibweise des Filmtitels (10. Dezember 2026)
+- Cloud: test_v06353, volle Suite, Node-Tests; Nachspiel an PROBE-06352-OFFENE-TITEL.jsonl (vorher/nachher: +8, keine andere Änderung).
+- Mac (Kopie nach vollem Lauf): Zahl spelling_v06353 (Erwartung 8), ohne Netz keine neue Zuordnung und keine verlorenen Vorschläge; Regel an den gespeicherten Vorschlägen nachspielen (catalog.spelling_explained + auto_choice) – welche Werke würden zugeordnet, von Hand prüfen; Gegenprobe an ERKANNTEN Filmen: wie viele haben einen zweiten Kandidaten, den die Regel jetzt zuließe (darf die Wahl nicht ändern).
+- Nicht ausgeführt: Suche mit Netz (TMDB) – die tatsächliche Zuordnung der acht Filme ist damit nur nachgespielt, nicht am echten Ablauf gesehen. Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.352 – Gesperrte Kennungen nicht als Vorschlag (10. Dezember 2026)
 - Cloud: test_v06352, volle Suite, Node-Tests.
 - Mac (Kopie nach vollem Lauf mit 0.6.351, dann 0.6.352): Zahl der Werke/Vorschläge des einmaligen Laufs (Erwartung um 411), danach kein offenes Werk mit gesperrter Kennung als Vorschlag beim gesperrten Sender; eine Neu-Suche eines REV-Werks speichert den Vorschlag nicht wieder; andere Sender behalten ihn; identified/matched unverändert.
