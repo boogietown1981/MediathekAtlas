@@ -649,7 +649,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06355'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06356'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -811,6 +811,18 @@ def film_reihe_title_candidates(row,meta):
             if not h.get('runtime_agrees') and not (year and h.get('year')==year and not h.get('imdb_runtime_seconds')):continue
             found.setdefault(h['reference_id'],dict(h,title=meta.get('title'),reason=REIHE_TITLE_REASON%joined,reihe_title=joined))
     return list(found.values()) if len(found)==1 else []
+def reihe_title_first(row,meta,local):
+    """0.6.356 (BEFUND-06355 H1: „Unter einem Dach (3) · NEU“ – ein fremder Film „Unter einem Dach“ stand als Kandidat da und
+    hielt die Reihenfilm-Suche auf): der belegte Reihenfilm „Reihe - Folge“ geht dem Film vor, der nur wie der Folgetitel
+    heißt. Ein gleichnamiger Film bleibt daneben stehen (Werk bleibt offen), wenn Laufzeit UND Jahr des Senders zu ihm passen."""
+    found=film_reihe_title_candidates(row,meta)
+    if not found:return local
+    ref=found[0]['reference_id'];year=meta.get('year')
+    def rival(x):
+        return (x.get('kind')=='movie' and x.get('reference_id')!=ref and x.get('runtime_agrees') and not x.get('runtime_mismatch')
+                and bool(year) and x.get('year')==year)
+    kept=[x for x in local if x.get('kind')!='movie' or rival(x)]
+    return kept+([] if any(x.get('reference_id')==ref for x in kept) else found)
 DOUBLE_TITLE_SPLIT=re.compile(r'\s+[-–]\s+')
 DOUBLE_TITLE_REASON='Originaltitel und zweiter Titel führen im lokalen IMDb-Archiv zum selben Film, Laufzeit passt'
 def double_title_shape(title):
@@ -1064,8 +1076,8 @@ def _candidates(row,meta,settings):
                 local.extend(film_double_title_candidates(row,meta))
             if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_part_director_candidates(row,meta))   # 0.6.344: Titelteil + Regie des Senders
-            if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
-                local.extend(film_reihe_title_candidates(row,meta))   # 0.6.354: Reihenfilm in IMDb-Reihenfolge
+            if kind in ('movie','unknown'):
+                local=reihe_title_first(row,meta,local)   # 0.6.354: Reihenfilm in IMDb-Reihenfolge; 0.6.356: vor dem Folgetitel
             if meta.get('kind') not in ('movie','series') and row.get('topic') and row['topic']!=meta.get('title'):
                 local.extend(imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'series','title':row['topic']}))
             out.extend(local)

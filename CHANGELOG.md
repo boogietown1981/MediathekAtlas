@@ -1,3 +1,8 @@
+## 0.6.356 – BEFUND-06355 H1: Reihenfilm vor dem Folgetitel-Film; auf 0.6.355
+- metadata.reihe_title_first: die Reihenfilm-Suche (0.6.354/0.6.355) läuft jetzt auch, wenn das IMDb-Archiv schon einen Film mit dem Folgetitel kennt. Findet sie den einen belegten Film „Reihe - Folge“, ersetzt er die Film-Kandidaten, die nur wie der Folgetitel heißen. Ausnahme: ein gleichnamiger Film, zu dem Laufzeit UND Jahr des Senders passen, bleibt daneben stehen – das Werk bleibt dann offen.
+- catalog.reihe_title_works nimmt auch Werke mit IMDb-Film als Vorschlag; Neu-Suche mit Merker reihe_title_v06356 (ersetzt v06355). metadata.SEARCH_REV v06356.
+- Geänderte Tests (gewollt): test_v06354 (Werk mit IMDb-Film-Vorschlag wird jetzt mit neu gesucht; Verdrahtungs-Zeile). Tests: tests/test_v06356.py.
+
 ## 0.6.355 – BEFUND-06354 H2: „· NEU“ an Reihenfilmen; auf 0.6.354
 - metadata.query_title: „· NEU ·“ mitten im Titel wird zum Trenner („Sturmtief (27) · NEU · Der Usedom-Krimi“ → „Sturmtief – Der Usedom-Krimi“); am Anfang/Ende fiel es schon weg.
 - catalog.reihe_title_pairs: nennt der Titel die Reihe nicht („Unter einem Dach (3) · NEU“), dient die Sendung des Angebots („Schule am Meer“) als Reihe für die Suche von 0.6.354 – gleiche Belege (genau ein Film „Reihe - Folge“, Laufzeit, Jahr ±2, nie der Film, der nur wie Reihe oder Folge heißt).

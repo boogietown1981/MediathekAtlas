@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.356 – Reihenfilm vor dem Folgetitel-Film (10. Dezember 2026)
+- Cloud: test_v06354–test_v06356, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.355-Lauf, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06356; „Unter einem Dach (3) · NEU“ → tt38682329 und „Küssen verboten (5) · NEU“ → tt38682335 erkannt?; jede weitere neue Zuordnung von Hand; vor allem: wird irgendwo ein bisher als Vorschlag stehender RICHTIGER Film durch einen Reihenfilm ersetzt?; die neun Fallen bleiben offen; erkannte Werke unverändert; Doppelkacheln.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.355 – „· NEU“ an Reihenfilmen (10. Dezember 2026)
 - Cloud: test_v06355, test_v06354, volle Suite, Node-Tests.
 - Mac (Kopie nach 0.6.354-Lauf, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06355; die elf „· NEU“-Werke (Unter einem Dach, Küssen verboten, Usedom-Krimi Sturmtief/Geisternetze/Wendepunkt) – erkannt? fallen sie mit dem vorhandenen Film zusammen oder bleiben zwei Kacheln?; jede weitere neue Zuordnung von Hand; die neun Fallen aus PROBE-06354 bleiben offen; kein erkanntes Werk ändert sich.

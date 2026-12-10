@@ -105,19 +105,20 @@ class ReiheTitle(unittest.TestCase):
                     m = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (wid,)).fetchone()[0]);m['suggestions'] = sug
                     c.execute("UPDATE works SET meta=?,state=?,kind='movie',attempts=4,next_try=9e9 WHERE id=?", (json.dumps(m), state, wid))
                     ids[title] = wid
-                self.assertEqual(catalog.reihe_title_works(c), [ids['Der Wikinger – Die Toten am Meer']])
+                # 0.6.356: auch mit IMDb-Film als Vorschlag (ein fremder Folgetitel-Film stand im Weg)
+                self.assertEqual(sorted(catalog.reihe_title_works(c)), sorted([ids['Der Wikinger – Die Toten am Meer'], ids['Erste Liebe – Klara Sonntag']]))
             svc = SimpleNamespace(db=db, busy=lambda *a: None)
             with mock.patch.object(imdb_archive, 'ACTIVE', SimpleNamespace(updated=0)):
                 self.assertEqual(catalog_service.Service.requeue_reihe_title(svc), 0)      # ohne Archiv wartet der Lauf
             with mock.patch.object(imdb_archive, 'ACTIVE', SimpleNamespace(updated=1)):
-                self.assertEqual(catalog_service.Service.requeue_reihe_title(svc), 1)
+                self.assertEqual(catalog_service.Service.requeue_reihe_title(svc), 2)
                 self.assertEqual(catalog_service.Service.requeue_reihe_title(svc), 0)
             with db() as c:
                 states = dict(c.execute('SELECT title,state FROM works'))
-                self.assertEqual((states['Der Wikinger – Die Toten am Meer'], states['Erste Liebe – Klara Sonntag']), ('pending', 'review'))
+                self.assertEqual((states['Der Wikinger – Die Toten am Meer'], states['Erste Liebe – Klara Sonntag'], states['Ohne Reihe']), ('pending', 'pending', 'review'))
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertEqual(src.count('self.requeue_spelling();self.requeue_reihe_title();'), 2)
-        self.assertIn('local.extend(film_reihe_title_candidates(row,meta))', (Path(__file__).resolve().parents[1] / 'metadata.py').read_text(encoding='utf-8'))
+        self.assertIn('local=reihe_title_first(row,meta,local)', (Path(__file__).resolve().parents[1] / 'metadata.py').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

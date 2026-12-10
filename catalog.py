@@ -8183,15 +8183,14 @@ def reihe_title_pairs(title,topic=None):
         pairs=[(n,name) for n in reihe_names(topic)]
     return pairs
 def reihe_title_works(c):
-    """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ und ohne
-    IMDb-Film als Vorschlag – einmal neu suchen (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
+    """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder
+    Sendungsnamen – einmal neu suchen; 0.6.356: auch mit IMDb-Film als Vorschlag (ein fremder Folgetitel-Film stand im Weg) (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
     out=[]
     for wid,title,meta in c.execute("""SELECT id,title,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
             AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
             AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
         try:m=json.loads(meta or '{}')
         except ValueError:continue
-        if any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue
         source=best_source(c,wid) or {}
         if not reihe_title_pairs(m.get('title') or title,source.get('topic')):continue
         try:

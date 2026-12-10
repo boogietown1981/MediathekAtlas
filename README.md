@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.355
+# MediathekAtlas · 0.6.356
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.356: Reihenfilm vor gleichnamigem fremden Film
+- Heißt ein alter, fremder Film zufällig wie die Folge eines Reihenfilms („Unter einem Dach“), hält er die Erkennung nicht mehr auf: der belegte Reihenfilm geht vor.
 
 ## Neu in 0.6.355: Reihenfilme mit „· NEU“
 - Neue Reihenfilme, die der Sender „Unter einem Dach (3) · NEU“ oder „Sturmtief (27) · NEU · Der Usedom-Krimi“ nennt, werden wie der Film ohne dieses Etikett erkannt.
