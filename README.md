@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.372
+# MediathekAtlas · 0.6.373
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.373: „Découverte“ bei ARTE auch über die zweite Kennung gesperrt
+Die fremde kanadische Sendung „Découverte“ wird für ARTE auch über ihre zweite Kennung nicht mehr angenommen und nicht an andere Sprachfassungen weitergegeben. Am Bestand ändert das nichts.
 
 ## Neu in 0.6.372: „Starting Point“ bei KiKA auch über die zweite Kennung zurückgenommen
 KiKA-Beiträge „Starting Point“, die über eine zweite Kennung derselben fremden US-Serie zugeordnet waren, werden einmal zurückgenommen und neu gesucht; die Kennung wird für KiKA nicht wieder angenommen. Zurücknehmbar in den Einstellungen unter „Erkennung“ mit eigener Schaltfläche.

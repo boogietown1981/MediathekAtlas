@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.373 – Découverte über TVDB gesperrt (10. Dezember 2026)
+- Cloud: test_v06373, volle Suite, Node-Tests.
+- Mac (Kopie, ohne Netz): Sperre greift für ARTE-Sender bei TVDB 266730 (Vorlage, gespeicherte Vorschläge, ARTE-Geschwister), nicht für andere Sender; sonst kein Unterschied zu 0.6.372.
+- Nicht ausgeführt: Suche mit Netz am echten TVDB-Treffer, Air-Bestand, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.372 – Starting Point (KiKA) über TMDB zurückgenommen (10. Dezember 2026)
 - Cloud: test_v06372, betroffene Module, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
 - Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): Lauf nimmt genau die 47 KiKA-Werke zurück, nichts sonst; wohin gehen sie danach; Rücknahme per Klick stellt den Stand davor her; Läufe von 0.6.338/0.6.347/0.6.368 und Klammern unberührt.

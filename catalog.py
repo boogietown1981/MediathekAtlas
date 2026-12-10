@@ -7906,7 +7906,10 @@ FOREIGN_ROUND2='v06372'   # 0.6.372: „Starting Point“ (KiKA) über TMDB 5826
 # fremden Reihe zurück – ein TVDB-Treffer ohne IMDb-Nummer rutschte durch die Sperre): dieselbe fremde Reihe bei weiteren
 # Anbietern, je Eintrag (Name → (Anbieter, Kennung)). Nur die Sperre; am Bestand ändert das nichts.
 FOREIGN_ALSO={'REV':(('TVDB','172361'),('TMDB','32539')),'Starting Point':(('TVDB','376291'),),
-              'Wölfe':(('TMDB','521163'),)}   # 0.6.369 (BEFUND-06368 H2): TMDB „Wölfe“ 2015 ohne imdb_id   # am Mac bestätigt (PROBE-06367-FREMDE-REIHEN)
+              'Wölfe':(('TMDB','521163'),),
+              # 0.6.373 (Air-Diagnose 0.6.366 B1c; Mac BEFUND-06372: TVDB 266730 = ICI Radio-Canada, imdb tt4651048): am Air
+              # kam „Découverte“ 47 s nach der Rücknahme über TVDB zurück und ging über ARTE-Geschwister weiter
+              'Découverte':(('TVDB','266730'),)}   # 0.6.369 (BEFUND-06368 H2): TMDB „Wölfe“ 2015 ohne imdb_id   # am Mac bestätigt (PROBE-06367-FREMDE-REIHEN)
 FOREIGN_IDS=frozenset([f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES]+[f['reference'] for f in FOREIGN_IDENTITIES if f['reference']])
 _FOREIGN_SEEN={}
 def _foreign_blocked_event(m):

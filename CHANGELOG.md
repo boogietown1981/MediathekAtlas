@@ -1,3 +1,8 @@
+## 0.6.373 – Air-Diagnose 0.6.366 B1c: Découverte (ARTE) auch über TVDB 266730 gesperrt; auf 0.6.372
+- catalog.FOREIGN_ALSO 'Découverte': TVDB 266730 (am Mac bestätigt: ICI Radio-Canada, imdb tt4651048). Wirkt über foreign_identity in Suche, Vorlage (series_template_candidate, auch aus dem Zwischenspeicher – B1e), save_metadata, Vorschlägen und im ARTE-Geschwisterlauf (arte_sibling_plan prüft den Spender).
+- Nur Sperre. Der Bestand (am Air rund 176 Werke, dazu REV 197 und Starting Point 98 über TVDB) bleibt bis zu einer Vorschau und Björns Ja unberührt.
+- Tests: tests/test_v06373.py.
+
 ## 0.6.372 – Björn 10.12. 11:49 „Ja, die 47 zurücknehmen“: Starting Point (KiKA) über TMDB 58266; auf 0.6.371
 - PROBE-06367-FREMDE-REIHEN: 47 KiKA-Werke „Starting Point“ tragen TMDB 58266 (dieselbe US-Serie wie tt2164979, seit 0.6.338 gesperrt).
 - catalog.FOREIGN_IDENTITIES: Eintrag TMDB 58266 für KiKA mit round v06372 (Sperre in Suche, Vorlage, save_metadata). catalog.FOREIGN_ROUND2, catalog.foreign_own (eigene Kennung des Eintrags, auch wenn die IMDb-Nummer als Beigabe am Werk steht).
