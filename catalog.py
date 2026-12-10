@@ -1956,6 +1956,26 @@ def director_part_works(c):
         if metadata.named_directors(' '.join(str(source.get(k) or '') for k in ('title','description'))):out.append(wid)
     return out
 
+def year_film_works(c):
+    """0.6.378: offene Filme ab 40 min mit aktivem Angebot, deren Sender das Jahr nennt (Feld oder Titelzusatz) und die
+    keinen IMDb-Film als Vorschlag haben – einmal neu suchen (mehr als 20 gleichnamige Filme: imdb_archive.candidates mit
+    Jahr; Titelteil mit Jahr: metadata.film_part_year_candidates). Nur Art Film; nichts wird zugeordnet."""
+    import metadata
+    out=[]
+    for wid,title,meta in c.execute("""SELECT id,title,meta FROM works WHERE kind='movie' AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue
+        source=best_source(c,wid) or {}
+        try:
+            if float(source.get('duration') or 0)<40*60:continue
+        except (TypeError,ValueError):continue
+        year=m.get('year')
+        if (isinstance(year,int) and not isinstance(year,bool)) or metadata.film_suffix_year(source.get('title') or m.get('title') or title):out.append(wid)
+    return out
+
 SENDER_SLOT_SERIES=frozenset({'phoenix history','phoenix plus'})
 SERIES_RUNTIME_FAR=(15*60,40*60,4)
 def series_guards(meta,source,rows):

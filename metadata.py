@@ -678,7 +678,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06377'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06378'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -797,6 +797,24 @@ def film_part_candidates(row,meta,year):
             if not (h.get('runtime_agrees') and int(h['year'])==int(year)):h.update(similarity=.9,confidence='possible')
             found.setdefault(h['reference_id'],h)
     return list(found.values())
+YEAR_PART_REASON='Titelteil „%s“ im lokalen IMDb-Archiv; Jahr des Senders und Laufzeit passen'
+def film_part_year_candidates(row,meta):
+    """0.6.378 (PROBE-06378-TITELTEIL-FILM, Handprüfung: Titelteil + Senderjahr ±1 + Laufzeit 8 von 8 richtig, nur Laufzeit
+    8 von 25 fremd): „Sieben Tage ohne – Die Dienstagsfrauen“ (ARD, Jahr 2014 nur im Feld, nicht im Titel) – ein Titelteil,
+    der nicht die Sendung ist, führt zu genau EINEM IMDb-Film mit dem Jahr des Senders und passender Laufzeit. Nur ab
+    40 min. Hier nur das gleiche Jahr (catalog wertet Titelteil-Treffer nur dann wie einen exakten Titel)."""
+    import imdb_archive
+    year=meta.get('year')
+    if (row.get('duration') or 0)<40*60 or not isinstance(year,int) or isinstance(year,bool):return []
+    topic=norm(row.get('topic') or '')
+    found={}
+    for part in film_title_parts(meta['title']):
+        if norm(part)==topic:continue
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':part}):
+            if h.get('kind')!='movie' or h.get('crowded_title') or h.get('year')!=year or h.get('director_agrees') is False:continue
+            if not (h.get('runtime_agrees') and not h.get('runtime_mismatch')):continue
+            found.setdefault(h['reference_id'],dict(h,reason=YEAR_PART_REASON%part,title_part=part,year_part=True))
+    return list(found.values()) if len(found)==1 else []
 DIRECTOR_PART_REASON='Titelteil „%s“ im lokalen IMDb-Archiv, Regie stimmt mit der Senderangabe überein'
 def film_part_director_candidates(row,meta):
     """0.6.344 (PROBE-06344-DIAGNOSE: 3sat „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von David Dietl,
@@ -1103,6 +1121,8 @@ def _candidates(row,meta,settings):
                 local.extend(film_part_candidates(row,meta,suffix_year))
             if not suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_double_title_candidates(row,meta))
+            if not suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_part_year_candidates(row,meta))   # 0.6.378: Titelteil + Jahr des Senders + Laufzeit
             if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_part_director_candidates(row,meta))   # 0.6.344: Titelteil + Regie des Senders
             if kind in ('movie','unknown'):

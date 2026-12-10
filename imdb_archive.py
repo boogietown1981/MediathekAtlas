@@ -815,7 +815,16 @@ class Archive:
         c=self._reader()
         title=meta.get('title') or row.get('topic') or row.get('title');types=('tvSeries','tvMiniSeries') if meta.get('kind')=='series' else ('movie','tvMovie') if meta.get('kind')=='movie' else ('tvSeries','tvMiniSeries','movie','tvMovie')
         hits=self._lookup('SELECT DISTINCT b.*,r.averageRating,r.numVotes FROM names n JOIN title_basics b ON b.tconst=n.tconst LEFT JOIN title_ratings r ON r.tconst=b.tconst WHERE n.name=? AND b.titleType IN ('+','.join('?' for _ in types)+') LIMIT 21', (norm(title),*types),('title',norm(title),types))
-        if len(hits)>20:return []
+        crowded=False
+        if len(hits)>20:
+            # 0.6.378 (PROBE-06378-HALTEGRUND: 3sat „Zero - Fernsehfilm, Deutschland 2020“, „Black Box - Spielfilm, Deutschland
+            # 2022“ – mehr als 20 gleichnamige Filme, der richtige fehlte ganz): nennt der Sender das Jahr, zählen nur die
+            # Filme dieses Jahres ±1. Unter ihnen muss genau EINER zur Laufzeit passen, sonst bleiben alle nur Vorschlag.
+            year=meta.get('year')
+            if types!=('movie','tvMovie') or not isinstance(year,int) or isinstance(year,bool):return []
+            hits=self._lookup('SELECT DISTINCT b.*,r.averageRating,r.numVotes FROM names n JOIN title_basics b ON b.tconst=n.tconst LEFT JOIN title_ratings r ON r.tconst=b.tconst WHERE n.name=? AND b.titleType IN (?,?) AND b.startYear BETWEEN ? AND ? LIMIT 21', (norm(title),*types,year-1,year+1),('title_year',norm(title),year))
+            if not hits or len(hits)>20:return []
+            crowded=True
         import metadata
         named=metadata.named_directors(' '.join(str(row.get(k) or '') for k in ('title','description')))
         out=[]
@@ -855,6 +864,12 @@ class Archive:
                 m['show_credits']=self._credits(c,h['tconst']) if kind=='series' else {}
                 m.update(self._credits(c,m.get('episode_reference_id') or h['tconst']) if kind=='movie' or m.get('episode_verified') else {})
             out.append(m)
+        if crowded:
+            fits=[m for m in out if m.get('runtime_agrees') and not m.get('runtime_mismatch')]
+            for m in out:
+                m['crowded_title']=True
+                if len(fits)!=1 or m is not fits[0]:m.update(similarity=.9,confidence='possible',reason='Viele gleichnamige Filme im lokalen IMDb-Archiv; Jahr des Senders ±1, Laufzeit nicht eindeutig')
+                else:m['reason']='Viele gleichnamige Filme im lokalen IMDb-Archiv; einziger mit Jahr des Senders ±1 und passender Laufzeit'
         return out
 
 

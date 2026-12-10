@@ -540,6 +540,22 @@ class Service:
             self.busy('reihe_sendung');return 0
         if ids:diagnostics.event('catalog_reihe_sendung_requeued',works=len(ids))
         return len(ids)
+    def requeue_year_film(self):
+        """0.6.378, einmal mit bereitem IMDb-Archiv: offene Filme mit Jahr des Senders und ohne IMDb-Film als Vorschlag
+        (catalog.year_film_works: „Zero“, „Black Box“, „Sieben Tage ohne – Die Dienstagsfrauen“) neu suchen. Nur Neu-Suche."""
+        import imdb_archive
+        if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'year_film_v06378',False):return 0
+                ids=catalog.year_film_works(c)
+                ids=requeue_active(c,ids)
+                catalog.set_state(c,'year_film_v06378',{'requeued':len(ids),'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('year_film');return 0
+        if ids:diagnostics.event('catalog_year_film_requeued',works=len(ids))
+        return len(ids)
     def requeue_contradicted_rivals(self):
         """0.6.358, einmal: Werke, die ein widerlegter gespeicherter Rivale festhielt (catalog.contradicted_rival_works),
         neu suchen. Nur Neu-Suche."""
@@ -880,7 +896,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.heal_stranded_pending();self.drop_foreign_suggestions();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_spelling();self.requeue_reihe_title();self.requeue_contradicted_rivals();self.requeue_query_noise_v06375();self.requeue_reihe_sendung();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.heal_stranded_pending();self.drop_foreign_suggestions();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_spelling();self.requeue_reihe_title();self.requeue_contradicted_rivals();self.requeue_query_noise_v06375();self.requeue_reihe_sendung();self.requeue_year_film();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -957,7 +973,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.heal_stranded_pending();self.drop_foreign_suggestions();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_spelling();self.requeue_reihe_title();self.requeue_contradicted_rivals();self.requeue_query_noise_v06375();self.requeue_reihe_sendung();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
+        self.heal_stranded_pending();self.drop_foreign_suggestions();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_spelling();self.requeue_reihe_title();self.requeue_contradicted_rivals();self.requeue_query_noise_v06375();self.requeue_reihe_sendung();self.requeue_year_film();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
