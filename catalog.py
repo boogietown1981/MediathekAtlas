@@ -8177,7 +8177,12 @@ def retract_foreign_round(c,event=None,now=None,round=None):
         row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone();source=best_source(c,wid)
         if not row or not source:continue
         fresh=seed(source);fresh['reason']=FOREIGN_ROUND_REASON.replace('0.6.368','0.6.'+round[3:])
-        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,rule,_retraction_before(c,row),now))
+        before=_retraction_before(c,row)
+        # 0.6.377 (BEFUND-06376 H1): die Tabelle hat je Werk EINEN Eintrag – der eines früheren Laufs (0.6.338) wurde hier
+        # überschrieben und kam mit der Rücknahme dieser Runde nicht zurück. Er reist jetzt mit und wird dann wieder eingesetzt.
+        earlier=c.execute('SELECT rule,before,at FROM identity_retractions WHERE work_id=? AND rule!=?',(wid,rule)).fetchone()
+        if earlier:before=json.dumps(dict(json.loads(before),earlier=[earlier[0],earlier[1],earlier[2]]))
+        c.execute('INSERT OR REPLACE INTO identity_retractions VALUES(?,?,?,?)',(wid,rule,before,now))
         c.execute("UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state='pending',attempts=0,next_try=? WHERE id=?",
                   (fresh['title'],fresh['kind'],fresh.get('year'),showkey(fresh),json.dumps(fresh),n-1e6,wid))
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
@@ -8293,9 +8298,10 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
     try:rows=c.execute('SELECT work_id,before FROM identity_retractions'+where).fetchall()
     except sqlite3.OperationalError:return 0
     if not rows:return 0
-    n=0
+    n=0;earlier=[]
     for wid,before in rows:
         b=json.loads(before)
+        if part and b.get('earlier'):earlier.append((wid,*b['earlier']))   # 0.6.377: Eintrag eines früheren Laufs kommt zurück
         cur=c.execute('SELECT state FROM works WHERE id=?',(wid,)).fetchone()
         if not cur or cur[0]=='manual':continue
         c.execute('UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state=?,attempts=?,next_try=? WHERE id=?',
@@ -8304,6 +8310,7 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
         for g in b.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
         n+=1
     c.execute('DELETE FROM identity_retractions'+where)
+    for wid,rule,before,at in earlier:c.execute('INSERT OR IGNORE INTO identity_retractions VALUES(?,?,?,?)',(wid,rule,before,at))
     if part in (None,'round') and get_state(c,'foreign_round_'+FOREIGN_ROUND,None):
         for topic,provider,ref,meta in get_state(c,'foreign_round_templates',[]) or []:
             c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
@@ -8509,6 +8516,24 @@ def reihe_topic_rest(name,topic):
     for n in [topic]+reihe_names(topic)+own:
         if len(n)>=4 and n not in names:names.append(n)
     return names,rest[0]
+# 0.6.377 (PROBE-06376-REIHENFILME-PORTAL: „Kinderlieb (1991)“, „Duisburg Ruhrort (1981)“ unter Sendung „Tatort Schimanski |
+# restauriert in HD“ = Tatort-Folgen 250 und 126; „Herz ist Gold“ unter „Komödienstadel“ = „Der Komödienstadel“ Folge 111):
+# die Sendung heißt etwas anders als die Reihe der Filmdatenbank. Nur für den Fall „Titel nennt keine Reihe“: Rubrikzusatz
+# hinter „|“ weg, Reihe auch mit Artikel; und nur wenn der Titel selbst ein Jahr „(1991)“ trägt, auch das erste Wort einer
+# zweiwortigen Sendung („Tatort“). Es bleibt beim Beleg: genau eine Folge mit genau diesem Titel und passender Laufzeit.
+REIHE_TITLE_YEAR=re.compile(r'\s*\((?:19|20)\d{2}\)\s*$')
+def reihe_sendung_names(topic,dated=False):
+    base=str(topic or '').split(' | ')[0].strip()
+    out=[]
+    for n in reihe_names(base):
+        if n not in out:out.append(n)
+        if not re.match(r'(?i)(?:der|die|das|ein|eine|the)\s',n) and ' ' not in n:
+            for article in ('Der','Die','Das'):
+                if article+' '+n not in out:out.append(article+' '+n)
+    words=base.split()
+    if dated and len(words)==2 and len(words[0])>=5 and words[0] not in out:out.append(words[0])
+    return out
+
 def reihe_title_pairs(title,topic=None):
     """0.6.355: (Reihe, Folge) pairs for metadata.film_reihe_title_candidates – from the title, else the Sendung as Reihe.
     0.6.359 (PROBE-06359-OFFENE-TITEL: „Junge Liebe · Der Ranger (5)“ unter Sendung „Der Ranger - Paradies Heimat“,
@@ -8523,7 +8548,13 @@ def reihe_title_pairs(title,topic=None):
     rest=reihe_topic_rest(raw,topic)      # 0.6.363
     extra=[(n,rest[1]) for n in rest[0]] if rest else []
     if not pairs:
-        return extra or ([(n,name) for n in reihe_names(topic)] if tk!=key(name) else [])
+        if extra or tk==key(name):return extra
+        bare=REIHE_TITLE_YEAR.sub('',name).strip() or name   # 0.6.377
+        out=[(n,name) for n in reihe_names(topic)]
+        for n in reihe_sendung_names(topic,dated=bare!=name):
+            for ep in (name,bare):
+                if (n,ep) not in out and key(n)!=key(ep):out.append((n,ep))
+        return out
     parts=[x.strip() for x in REIHE_SPLIT.split(name) if x.strip()]
     if len(parts)==2:
         for part in parts:
@@ -8532,6 +8563,29 @@ def reihe_title_pairs(title,topic=None):
             for n in [topic]+reihe_names(topic):
                 if (n,part) not in pairs:pairs.append((n,part))
     return pairs+[p for p in extra if p not in pairs]
+
+def reihe_sendung_works(c):
+    """0.6.377: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, deren Titel keine Reihe nennt und deren Sendung
+    erst mit reihe_sendung_names eine weitere Lesart bekommt (Artikel, Rubrikzusatz, erstes Wort bei Jahr im Titel) – einmal
+    neu suchen. Nichts wird zugeordnet."""
+    import metadata
+    out=[]
+    for wid,title,meta in c.execute("""SELECT id,title,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        source=best_source(c,wid) or {}
+        topic=str(source.get('topic') or '').strip()
+        if not topic or metadata.generic_topic(topic) or key(topic) in FORMAT_GENERIC:continue
+        try:
+            if float(source.get('duration') or 0)<40*60:continue
+        except (TypeError,ValueError):continue
+        name=REIHE_DOT.sub(' – ',metadata.query_title(m.get('title') or title or ''))
+        if not name or reihe_pairs(name) or key(topic)==key(name):continue
+        dated=bool(REIHE_TITLE_YEAR.search(name))
+        if dated or set(reihe_sendung_names(topic))-set(reihe_names(topic)):out.append(wid)
+    return out
 
 def reihe_title_works(c,series=False):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder

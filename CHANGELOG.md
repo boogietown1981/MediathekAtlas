@@ -1,3 +1,10 @@
+## 0.6.377 – BEFUND-06376 H1; PROBE-06376-REIHENFILME-PORTAL: Sendung heißt anders als die Reihe; auf 0.6.376
+- H1: identity_retractions hat je Werk einen Eintrag; retract_foreign_round überschrieb den eines früheren Laufs. Jetzt reist er im neuen Eintrag mit (earlier) und undo_foreign_identities(part=…) setzt ihn nach der Rücknahme der späteren Runde wieder ein. Auf Geräten, auf denen 0.6.372/0.6.376 schon liefen, ist der überschriebene Eintrag nicht wiederherstellbar.
+- PROBE-06376 (45 Reihenfilme an der Mediathek-Sendung): catalog.reihe_sendung_names – für Titel ohne eigene Reihe zählt die Sendung auch ohne Rubrikzusatz hinter „|“, mit Artikel („Der Komödienstadel“) und, nur wenn der Titel ein Jahr „(1991)“ trägt, mit dem ersten Wort einer zweiwortigen Sendung („Tatort“). Der Beleg bleibt streng: genau eine Folge mit genau diesem Titel und passender Laufzeit. Folgetitel ohne Jahrzusatz.
+- catalog.reihe_sendung_works + Service.requeue_reihe_sendung (Merker reihe_sendung_v06377, hinter requeue_query_noise_v06375); SEARCH_REV v06377. tests/test_v06348.py zählt 25 Neu-Suchen, tests/test_v06375.py nennt die neue Kette und Suchrevision (bewusst angepasst).
+- Nicht gebaut: Bengtzon, Dänemark-Krimi, Nesser (nicht im Archiv); gleichnamige Filme zum Folgetitel (alle fremd).
+- Tests: tests/test_v06377.py.
+
 ## 0.6.376 – Björn 10.12. 18:52 „Ja, zurücknehmen“: REV, Starting Point, Découverte über die weiteren Kennungen; auf 0.6.375
 - Air-Diagnose 0.6.366 B1d: nach der Rücknahme von 0.6.338 kamen am Air REV (197, TVDB 172361), Starting Point (98, TVDB 376291) und Découverte (rund 176, TVDB 266730) über eine weitere Kennung derselben fremden Reihe zurück; 0.6.368/0.6.373 sperren nur neue Treffer.
 - catalog.FOREIGN_ROUND3 'v06376', FOREIGN_ROUND3_NAMES, catalog.foreign_also: Serienwerke, deren Kennung eine FOREIGN_ALSO-Kennung dieser drei Namen ist, beim Sender des Eintrags (DW, KiKA, ARTE). foreign_identity_plan/retract_foreign_round(round=FOREIGN_ROUND3): Merker foreign_round_v06376, Regel foreign_v06376, Vorlagen in foreign_round_templates_v06376. Von Hand bestätigte Werke bleiben; „Wölfe“ (nur Sperre) ist nicht Teil des Laufs.

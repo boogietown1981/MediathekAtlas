@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.376
+# MediathekAtlas · 0.6.377
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.377: Reihenfilme unter anders benannten Sendungen
+Filme wie „Kinderlieb (1991)“ unter „Tatort Schimanski“ oder „Herz ist Gold“ unter „Komödienstadel“ werden als Folge der Reihe erkannt, auch wenn die Sendung etwas anders heißt als die Reihe in der Filmdatenbank. Außerdem bleibt beim Zurücknehmen einer späteren Berichtigung der Eintrag einer früheren erhalten.
 
 ## Neu in 0.6.376: zurückgekehrte fremde Kennungen bei REV, Starting Point und Découverte zurückgenommen
 Beiträge von DW („REV“), KiKA („Starting Point“) und ARTE („Découverte“), die nach der ersten Berichtigung über eine weitere Kennung derselben fremden Sendung zurückgekommen waren, werden einmal zurückgenommen und neu gesucht. Zurücknehmbar in den Einstellungen unter „Erkennung“ mit eigener Schaltfläche.

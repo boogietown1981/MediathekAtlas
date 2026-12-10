@@ -37,8 +37,9 @@ class Tails(unittest.TestCase):
     def test_wiring(self):
         text = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertEqual(text.count('self.requeue_contradicted_rivals();self.requeue_query_noise_v06375();'), 2)
+        self.assertEqual(text.count('self.requeue_query_noise_v06375();self.requeue_reihe_sendung();'), 2)   # 0.6.377
         self.assertIn("catalog.get_state(c,'query_noise_v06375',False)", text)
-        self.assertEqual(metadata.SEARCH_REV, 'v06375')
+        self.assertIn(metadata.SEARCH_REV, ('v06375', 'v06377'))   # 0.6.377: neue Suchrevision
 
 
 if __name__ == '__main__':
