@@ -3913,7 +3913,10 @@ def reihe_episode(m,source,strict=False):
         meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
         for cand in imdb_archive.ACTIVE.candidates(row,meta):
             if cand.get('episode_verified') and matching.verified(meta,cand):
-                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(dict(meta,episode_title=shown.get((series,ep),ep)),cand))
+                keep=shown.get((series,ep))
+                # 0.6.366 (BEFUND-06365: im Werk stand weiter „A Real Page Turner“): auch der Kandidat trägt den Folgetitel des Angebots
+                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),
+                                 (dict(meta,episode_title=keep or ep),dict(cand,episode_title=keep) if keep else cand))
     if strict:
         if len(found)!=1:return None
         meta,cand=next(iter(found.values()))

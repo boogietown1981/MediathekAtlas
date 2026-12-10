@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.366 – Folgetitel mit Klammer (10. Dezember 2026)
+- Cloud: test_v06366, volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.363, ganze Startkette, ohne Netz): Padoue/Alcazar mit vollständigem Folgetitel, Brokenwood episode_title deutsch; die 48 Zuordnungen aus BEFUND-06365 unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.365 – strenger Reihen-Beleg für Art „unbekannt“ (10. Dezember 2026)
 - Cloud: test_v06365 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.364, ganze Startkette mit IMDb-Archiv, ohne Netz): Galapagos, Mordshunger, Villa d'Este, La Roche Guyon als Folge; Brokenwood mit deutschem Folgetitel; JEDE neue Zuordnung unbekannter Werke von Hand; erkannte Werke unverändert.

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.365
+# MediathekAtlas · 0.6.366
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.366: Folgetitel mit Klammer bleiben vollständig
+Folgetitel wie „Padoue (Italie)“ verlieren die schließende Klammer nicht mehr; bei Zuordnung über den Originaltitel steht überall der deutsche Folgetitel.
 
 ## Neu in 0.6.365: „Reihe - Folge“ auch bei Sendungen unbekannter Art
 Dokureihen und Serien, deren Angebot noch keiner Art zugeordnet ist, werden als Folge erkannt, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt – auch mit Länderzusatz in Klammern („Villa d'Este (Italie)“). Bei einer Zuordnung über den Originaltitel bleibt der deutsche Folgetitel stehen.

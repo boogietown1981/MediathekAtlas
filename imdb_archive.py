@@ -94,6 +94,8 @@ def episode_name(raw):
     value=NUMBERING.sub(' ',str(raw or ''))
     value=re.sub(r'\(\s*\)|\[\s*\]','',value)
     value=' '.join(value.split()).strip(' ()-:–—|.,')
+    # 0.6.366 (BEFUND-06365 H1: „Padoue (Italie“): eine Klammer mitten im Namen bleibt geschlossen
+    if value.count('(')>value.count(')'):value+=')'
     return value
 
 MONTH_NUMBERS={'januar':1,'jänner':1,'februar':2,'feber':2,'märz':3,'maerz':3,'april':4,'mai':5,'juni':6,'juli':7,

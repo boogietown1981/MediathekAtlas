@@ -1,3 +1,10 @@
+## 0.6.366 – BEFUND-06365 H1: Folgetitel mit Klammer, Folgetitel des Angebots am Kandidaten; auf 0.6.365
+- H1: imdb_archive.episode_name schnitt bei „Padoue (Italie)“ die schließende Klammer ab („Padoue (Italie“) – eine geöffnete Klammer im Namen wird wieder geschlossen.
+- catalog.reihe_episode: bei einer zusätzlichen Lesart (Originalfolge, Länderzusatz) trägt auch der Kandidat den Folgetitel des Angebots – im Werk stand bei Brokenwood weiter „A Real Page Turner“.
+- H2 („La Roche Guyon (France)“ offen): nicht der Bindestrich – IMDb führt die Folge ohne Staffel-/Folgennummer, damit gibt es keinen Beleg; bleibt bewusst offen (Test hält das fest).
+- Kein neuer Merker, keine Bestandsänderung.
+- Tests: tests/test_v06366.py.
+
 ## 0.6.365 – BEFUND-06364: strenger Reihen-Beleg für Art „unbekannt“, Länderzusatz, deutscher Folgetitel; auf 0.6.364
 - H1: bei Zuordnung über die Originalfolge wurde der Folgetitel zum IMDb-Originaltitel („A Real Page Turner“), die Suche nach dem deutschen Titel fand die Folge nicht mehr. catalog.reihe_episode behält jetzt den Folgetitel des Angebots.
 - Haltegrund Galapagos „Verstecktes Paradies“, Mordshunger „Der Heiler“: catalog.reihe_episode lief nur für Art Film. Neu ``strict=True`` – auch für Art „unbekannt“, dann NUR der strenge Beleg (genau eine IMDb-Folge mit genau diesem Titel unter genau dieser Reihe), keine ungeprüfte Reihe, kein Filmeintrag der Reihe. catalog_service ruft ihn für unbekannte Werke ohne Wahl nach dem Mehrteiler-Weg auf (Ereignis catalog_reihe_episode, unknown_kind).
