@@ -365,6 +365,7 @@ BOT_PAUSES = (6 * 3600, 12 * 3600, 24 * 3600)
 # 0.6.349 (Air-Diagnose 0.6.337, Y3: seit 9.12. 09:39 alle 15 min ein Abo-Download mit „HTTP Error 403: Forbidden“, kein
 # Aussetzen, kein yt-dlp-Wechsel, 0 Abo-Downloads): wiederholte 403 zählen wie Bot-Prüfungen – eigene Zählung (hits403),
 # gleiche Pausenstufen, yt-dlp wird erneuert, eigener Text (keine Anmeldung verlangt).
+BOT_CALM = 24 * 3600
 FORBIDDEN_HITS = 4
 FORBIDDEN_WINDOW = 6 * 3600
 BOT_REASON = 'YouTube verlangt eine Anmeldung („kein Bot“); MediathekAtlas meldet sich nicht an'
@@ -400,8 +401,18 @@ def bot_failure(root, tool=None, now=None, refresh=None, kind='bot'):
     with _LOCK:
         state = bot_state(root)
         hits = [float(t) for t in state.get(key) or () if now - float(t) < window] + [now]
+        # 0.6.350 (BEFUND-06349 H1, seit 0.6.280): „since“ blieb für immer beim allerersten Treffer und „level“ sank nie –
+        # der Text nannte ein Datum von vor Tagen, nach drei Pausen war jede weitere sofort 24 h. Beginnt eine neue Serie
+        # (kein früherer Treffer im Fenster, keine laufende Pause), zählt „seit“ ab jetzt; liegt die letzte Pause länger
+        # als BOT_CALM zurück, beginnen die Stufen von vorn.
+        last = float(state.get('until') or 0)
+        fresh = len(hits) == 1 and last <= now and not any(
+            now - float(t) < w for k, w in (('hits', BOT_WINDOW), ('hits403', FORBIDDEN_WINDOW)) if k != key for t in state.get(k) or ())
+        if fresh or 'since' not in state:
+            state['since'] = now
+        if last and now - last > BOT_CALM:
+            state['level'] = 0
         state[key] = hits[-20:]
-        state.setdefault('since', now)
         if len(hits) < need:
             _save_bot(root, state)
             return 0.0, ''

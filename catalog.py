@@ -8011,6 +8011,79 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
     if event:event('catalog_foreign_identities_undone',works=n,part=part or 'all')
     return n
 
+# 0.6.350 (Mac-Probe PROBE-06350-ARTE-FASSUNGEN mit Handprüfung, 10.12.2026): ARTE führt dieselbe Sendung je Sprache als
+# eigenes Angebot (ARTE.DE/.FR/.EN/.ES/.IT/.PL) mit derselben Programmnummer in der Adresse („…/videos/123456-000-A/…“; die
+# letzten drei Ziffern sind die Folge). 153 Nummern/198 offene Werke hatten eine erkannte Schwesterfassung, 40 von 40
+# Beispielen dieselbe Sendung, auf die Minute gleich lang. Die offene Fassung übernimmt die Kennung der erkannten – nur wenn
+# alle erkannten Fassungen dieser Nummer dieselbe Kennung tragen, die Längen übereinstimmen und das offene Werk nur Angebote
+# dieser Nummer hat. Eine Reihen-Kennung an einer Nummer „-000“ ohne bestätigte Folge wird nicht weitergegeben (Fehlmuster der
+# Probe: „Culture Pop“/„Kino+“ an Spielfilmen).
+ARTE_NUMBER=re.compile(r'(?<!\d)(\d{6}-\d{3})-[A-Z]\b')
+ARTE_SIBLING_REASON='Kennung der ARTE-Sprachfassung mit gleicher Programmnummer übernommen'
+ARTE_SIBLING_PROVIDERS=('TVDB','TMDB','IMDb Offline','IMDb','OMDb')
+ARTE_SIBLING_SLACK=(120,.03)
+def arte_number(offer):
+    m=ARTE_NUMBER.search(str((offer or {}).get('url_website') or ''))
+    return m.group(1) if m else ''
+
+def arte_sibling_plan(c):
+    """Read only. {'adopt':[(offenes Werk, erkanntes Werk, Programmnummer)], 'clash':n, 'length':n, 'mixed':n, 'reihe':n}."""
+    by={};seen=collections.Counter()
+    for wid,payload in c.execute("""SELECT work_id,payload FROM offers WHERE active=1 AND json_valid(payload)
+            AND lower(json_extract(payload,'$.channel')) LIKE 'arte%'"""):
+        try:o=json.loads(payload)
+        except ValueError:continue
+        number=arte_number(o)
+        if not number:continue
+        seen[(wid,number)]+=1
+        try:length=int(o.get('duration') or 0)
+        except (TypeError,ValueError):length=0
+        by.setdefault(number,{}).setdefault(wid,[str(o.get('channel') or ''),length])
+    out={'adopt':[],'clash':0,'length':0,'mixed':0,'reihe':0}
+    for number,works in by.items():
+        if len(works)<2:continue
+        rows={}
+        for wid in works:
+            row=c.execute('SELECT id,kind,state,meta FROM works WHERE id=?',(wid,)).fetchone()
+            if not row:continue
+            try:m=json.loads(row['meta'] or '{}')
+            except ValueError:continue
+            rows[wid]=(row['state'],m)
+        open_ids=[w for w,(state,m) in rows.items() if state in ('review','retry') and m.get('state')!='user_confirmed' and not m.get('scan_requested')]
+        if not open_ids:continue
+        donors=[w for w,(state,m) in rows.items() if state in ('identified','matched','manual') and m.get('reference_id')
+                and m.get('provider') in ARTE_SIBLING_PROVIDERS and m.get('kind') in ('movie','series')]
+        if not donors:continue
+        keys={(rows[w][1].get('kind'),rows[w][1].get('provider'),str(rows[w][1].get('reference_id')),rows[w][1].get('season'),rows[w][1].get('episode')) for w in donors}
+        if len(keys)>1:out['clash']+=len(open_ids);continue
+        donor=sorted(donors,key=lambda w:({'manual':0,'matched':1}.get(rows[w][0],2),w))[0];dm=rows[donor][1]
+        if dm['kind']=='series' and number.endswith('-000') and not dm.get('episode_verified'):out['reihe']+=len(open_ids);continue
+        for wid in open_ids:
+            if c.execute('SELECT COUNT(*) FROM offers WHERE work_id=? AND active=1',(wid,)).fetchone()[0]!=seen[(wid,number)]:out['mixed']+=1;continue
+            a,b=works[wid][1],works[donor][1]
+            if not a or not b or abs(a-b)>max(ARTE_SIBLING_SLACK[0],ARTE_SIBLING_SLACK[1]*max(a,b)):out['length']+=1;continue
+            if foreign_identity(dm,works[wid][0]):continue
+            out['adopt'].append((wid,donor,number))
+    return out
+
+def adopt_arte_siblings(c,event=None,plan=None):
+    """Die offenen Sprachfassungen aus arte_sibling_plan bekommen die Kennung ihrer erkannten Schwester (save_metadata: gleiche
+    Filme/Folgen werden wie sonst zu einem Werk). Returns Anzahl."""
+    plan=arte_sibling_plan(c) if plan is None else plan
+    n=0;samples=[]
+    for wid,donor,number in plan['adopt']:
+        row=c.execute('SELECT state,meta,title FROM works WHERE id=?',(donor,)).fetchone()
+        mine=c.execute('SELECT state,title FROM works WHERE id=?',(wid,)).fetchone()
+        if not row or not mine or mine['state'] not in ('review','retry') or row['state'] not in ('identified','matched','manual'):continue
+        m={k:v for k,v in json.loads(row['meta']).items() if k not in ('suggestions','metadata_warnings','scan_requested')}
+        if m.get('state')=='user_confirmed':m['state']='auto_matched'
+        m['reason']=ARTE_SIBLING_REASON;m['arte_sibling']=number
+        save_metadata(c,wid,m,'identified' if row['state']=='identified' else 'matched')
+        n+=1
+        if len(samples)<10:samples.append([str(mine['title'] or '')[:50],str(m.get('title') or '')[:50]])
+    if event and n:event('catalog_arte_siblings_adopted',works=n,clash=plan['clash'],length=plan['length'],mixed=plan['mixed'],reihe=plan['reihe'],samples=samples)
+    return n
+
 def with_active_offer(c,ids):
     """0.6.348: die Werke aus ``ids`` (Reihenfolge bleibt), die ein aktives Angebot haben."""
     ids=list(ids);have=set()

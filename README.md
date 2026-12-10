@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.349
+# MediathekAtlas · 0.6.350
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.350: ARTE-Sprachfassungen teilen die Erkennung
+- Ist eine Sprachfassung einer ARTE-Sendung erkannt (z. B. die deutsche), übernehmen die noch offenen Fassungen (französisch, englisch, spanisch, italienisch, polnisch) mit derselben Programmnummer und derselben Länge ihre Kennung. Bei widersprüchlichen Kennungen bleibt alles offen.
+- Die YouTube-Pause nennt den Beginn der aktuellen Störung, und die Pausenstufen beginnen nach einem ruhigen Tag wieder bei sechs Stunden.
 
 ## Neu in 0.6.349: YouTube-Downloads pausieren bei wiederholtem HTTP 403
 - Verweigert YouTube viermal innerhalb von sechs Stunden die Videodaten (HTTP 403), pausieren alle YouTube-Downloads (6, dann 12, dann 24 Stunden) und MediathekAtlas holt eine neuere yt-dlp-Version, sobald es eine gibt. Bisher lief alle 15 Minuten ein vergeblicher Versuch.

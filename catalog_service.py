@@ -2385,6 +2385,7 @@ class Service:
             self.fs_episodes_hourly()
             self.db_episodes_hourly()
             self.sender_count_hourly()
+            self.arte_siblings_hourly()
             self.mark_series_films()
             try:self.film_heals()   # 0.6.138: returns at once after its Merker; waits there for the IMDb archive
             except sqlite3.OperationalError as e:
@@ -2738,6 +2739,20 @@ class Service:
         if n:
             diagnostics.event('catalog_sender_count_filed',works=n,shows=len(plan['shows']),skipped=plan['skipped'])
             catalog.invalidate_listings()
+        return n
+    def arte_siblings_hourly(self,force=False):
+        """0.6.350: offene ARTE-Sprachfassungen übernehmen die Kennung der erkannten Fassung mit gleicher Programmnummer
+        (catalog.arte_sibling_plan). Stündlich, weil die Fassungen zu verschiedenen Zeiten erkannt werden."""
+        if not force and time.monotonic()-getattr(self,'arte_siblings_at',-1e9)<self.FS_EVERY:return None
+        self.arte_siblings_at=time.monotonic()
+        try:
+            with self.db() as c:n=catalog.adopt_arte_siblings(c,diagnostics.event)
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('arte_siblings');return None
+        except Exception as e:
+            diagnostics.error('arte_siblings_failed',e);return None
+        if n:catalog.invalidate_listings()
         return n
     def sender_count_preview(self):
         with self.db() as c:
