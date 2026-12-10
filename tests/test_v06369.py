@@ -99,7 +99,7 @@ class Wiring(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         text = (root / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("if (not chosen and m.get('kind')=='unknown') or (not recognized and m.get('kind')=='series'):", text)
-        self.assertIn('reihe_title_v06369', text)
+        self.assertIn('reihe_title_v06370', text)
         self.assertIn("kind IN ('movie','unknown','series') AND state IN ('review','retry')", (root / 'catalog.py').read_text(encoding='utf-8'))
 
 

@@ -532,10 +532,10 @@ class Service:
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'reihe_title_v06369',False):return 0
+                if catalog.get_state(c,'reihe_title_v06370',False):return 0
                 ids=catalog.reihe_title_works(c)
                 ids=requeue_active(c,ids)
-                catalog.set_state(c,'reihe_title_v06369',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'reihe_title_v06370',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('reihe_title');return 0
@@ -1656,7 +1656,11 @@ class Service:
                 kept=c.execute('SELECT state,meta FROM works WHERE id=?',(dest,)).fetchone()
                 if kept and kept['state']=='identified':
                     outcome='identified';recognized.clear();recognized.update(json.loads(kept['meta']))
-            if recognized['kind']=='series' and not recognized.get('video_role_needs_review'):
+            # 0.6.370 (BEFUND-06369: „Abenteuer Alpen“ ging auf 248 Werke von SRF „DOK“ über, „Watzmann ermittelt“ auf „Krimi
+            # und Thriller“): ein Serienwerk, das nur über den Reihen-Beleg seines Angebotstitels erkannt ist, steht für
+            # sich – keine Vorlage fürs Thema, keine Übernahme auf die Kachel oder gleichnamige Werke
+            solo=bool(recognized.get('reihe_solo')) and m.get('kind')=='series'
+            if recognized['kind']=='series' and not recognized.get('video_role_needs_review') and not solo:
                 if (metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title'])
                         and catalog.template_topic(entry['source'].get('topic')) and not catalog.portal_identity(recognized)):
                     c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(catalog.key(entry['source']['topic']),recognized['provider'],recognized['reference_id'],json.dumps(recognized)))
@@ -1677,7 +1681,7 @@ class Service:
                         for key in ('title','year','provider','reference_id','poster','genres','genre_source','reference_runtime_seconds'):own[key]=recognized.get(key)
                         catalog.save_metadata(c,peer['id'],own,'identified')
             # Boost siblings only once their work identities have been propagated.
-            if (recognized['kind']=='series' and not recognized.get('video_role_needs_review')
+            if (recognized['kind']=='series' and not recognized.get('video_role_needs_review') and not solo
                 and self.settings().get('complete_series',True) and
                 recognized.get('reference_id') and
                 metadata.norm(entry['source'].get('topic'))==metadata.norm(recognized['title'])):
@@ -2338,6 +2342,7 @@ class Service:
                         # 0.6.192 (Mac-Prüfung 0.6.191: matched 33.895 → 33.831): eine vom Sender bestätigte Folge tritt nur bei,
                         # wenn IMDb sie in der Reihe bestätigt – sonst bleibt sie unter der Senderkennung erkannt (matched)
                         if joined and recognized.get('episode_verified') and not verified:joined=None
+                        solo=bool(recognized and recognized.get('reihe_solo'))
                         if joined:
                             recognized,chosen=joined,None
                             if verified:recognized=chosen=verified
@@ -2358,6 +2363,7 @@ class Service:
                                     recognized=led
                                     self.quiet_event('catalog_topic_majority_kept',(led.get('title'),led.get('reference_id')),
                                                      title=str(led.get('title') or '')[:90],reference_id=led.get('reference_id'))
+                        if solo and recognized:recognized['reihe_solo']=True   # 0.6.370: auch nach dem Beitritt zur Datenbank-Reihe
                         outcome,dest=self.store_outcome(c,row,entry,m,recognized,chosen,result,outcome)
                         # Only final provider results may be shared; transient errors stay local.
                         if outcome!='retry' and (recognized or not (result['warnings'] or result.get('deferred_providers'))):self.mesh_publish(c,'match.result',wid,dest,outcome,recognized or m,providers)

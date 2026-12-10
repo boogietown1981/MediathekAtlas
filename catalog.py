@@ -3934,7 +3934,14 @@ def reihe_episode(m,source,strict=False):
     if strict:
         if len(found)!=1:return None
         meta,cand=next(iter(found.values()))
-        return (meta,dict(cand,reihe_episode=True)) if m.get('kind') in ('unknown','series') else _reihe_result(m,meta,cand)
+        if m.get('kind')=='series':
+            # 0.6.370 (BEFUND-06369: Weltspiegel, Literaturclub, „daten der woche“ – die Sendung selbst bekam über EINE
+            # Folge eine andere Kennung): der Beleg gilt bei Art Serie nur für eine Reihe, die NICHT das Thema ist
+            # („Abenteuer Alpen“ unter „DOK“); die Sendung des Themas behält, was sie hat. Das Werk steht dann für sich
+            # (reihe_solo): seine Kennung geht nie auf das Thema, die Vorlage oder Geschwister über.
+            if key(source.get('topic')) in (key(meta.get('title')),key(cand.get('title'))):return None
+            return meta,dict(cand,reihe_episode=True,reihe_solo=True)
+        return (meta,dict(cand,reihe_episode=True)) if m.get('kind')=='unknown' else _reihe_result(m,meta,cand)
     if not found:
         # 0.6.190 (Probe 06188 A): „Der Prag-Krimi: Wasserleiche“ (IMDb-Folge heißt „Der Prag-Krimi - Wasserleiche“),
         # „Blutiger Schnee (1) – Mordach“ (IMDb „Blutiger Schnee – Teil 1“), dann Reihe ohne passenden Folgentitel
@@ -8453,7 +8460,13 @@ def reihe_title_works(c):
         source=best_source(c,wid) or {}
         # 0.6.369: Serienwerke nach ihrem Angebotstitel (im Werk steht das Thema), dreiteilige Titel auch ohne Reihen-Thema
         name=source.get('title') if kind=='series' else (m.get('title') or title)
-        if not reihe_title_pairs(name,source.get('topic')) and len(REIHE_SPLIT.split(str(name or '')))!=3:continue
+        if kind=='series':
+            # 0.6.370 (BEFUND-06369: 3.074 Werke neu gesucht, 1.731 von „prüfen“ auf „später erneut“): nur Titel, die selbst
+            # eine Reihe nennen, die nicht das Thema ist – nur dort kann der Beleg greifen
+            import metadata
+            shown=REIHE_DOT.sub(' – ',metadata.query_title(str(name or '')) or '')
+            if not any(key(s)!=key(source.get('topic')) for s,_ in reihe_pairs(shown)) and len(REIHE_SPLIT.split(shown))!=3:continue
+        elif not reihe_title_pairs(name,source.get('topic')) and len(REIHE_SPLIT.split(str(name or '')))!=3:continue
         try:
             if float(source.get('duration') or 0)<(40 if kind=='movie' else 20)*60:continue   # 0.6.365: unbekannt ab 20 min
         except (TypeError,ValueError):continue

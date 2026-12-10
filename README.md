@@ -1,8 +1,11 @@
-# MediathekAtlas · 0.6.369
+# MediathekAtlas · 0.6.370
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.369: „Reihe – Folge“ auch bei Serienwerken und mit Zusätzen
+## Neu in 0.6.370: der Reihen-Beleg gilt nur für das eine Werk
+0.6.369 wurde nicht ausgegeben: die Reihe einer einzelnen Folge („Abenteuer Alpen“) ging auf alle Beiträge derselben Sendung über („DOK“). Jetzt bekommt nur der eine Beitrag die Reihe und steht als eigene Serie; die Sendung, ihre übrigen Beiträge und ihre Kennung bleiben, wie sie sind.
+
+## Neu in 0.6.369 (nicht ausgegeben): „Reihe – Folge“ auch bei Serienwerken und mit Zusätzen
 Offene Serienwerke, deren Angebotstitel Reihe und Folge nennt („Wahnsinn am Everest – Die Sherpas (Staffel 8, Folge 4)“, „Geheimnisse des BND: Braune Schatten“), werden als Folge erkannt, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt – auch mit Zusatz in Klammern am Ende und bei dreiteiligen Titeln („Die Kanarischen Inseln - Teneriffa - Im Reich des Feuers“). Die Zählung des Senders entscheidet dabei nicht, nur der Titel.
 
 ## Neu in 0.6.368: sechs weitere fremde Kennungen zurückgenommen, Schlussklammern ergänzt
