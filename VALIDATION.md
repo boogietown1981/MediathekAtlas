@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.352 – Gesperrte Kennungen nicht als Vorschlag (10. Dezember 2026)
+- Cloud: test_v06352, volle Suite, Node-Tests.
+- Mac (Kopie nach vollem Lauf mit 0.6.351, dann 0.6.352): Zahl der Werke/Vorschläge des einmaligen Laufs (Erwartung um 411), danach kein offenes Werk mit gesperrter Kennung als Vorschlag beim gesperrten Sender; eine Neu-Suche eines REV-Werks speichert den Vorschlag nicht wieder; andere Sender behalten ihn; identified/matched unverändert.
+- Nicht ausgeführt: Klicktests (keine Oberflächenänderung), Suche mit Netz, Windows, Linux-Desktop, NAS.
+
 ## 0.6.351 – Reihenschlüssel bei der ARTE-Übernahme (10. Dezember 2026)
 - Cloud: test_v06350 (8 Tests) und Node-Tests. Die volle Suite lief auf 0.6.350 (4.041 grün) und nicht erneut – geändert ist nur catalog.adopt_arte_siblings.
 - Mac (Kopie nach vollem Lauf): ARTE-Übernahme wie in BEFUND-06350 (175), Doppelkacheln bleiben bei 73, „Agree to Disagree!“ eine Kachel; volle Suite.

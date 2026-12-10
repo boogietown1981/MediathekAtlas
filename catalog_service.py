@@ -294,6 +294,19 @@ class Service:
                 self.busy(label)
                 if self.stop.wait(2):return None
         return None
+    def drop_foreign_suggestions(self):
+        """0.6.352, einmal (Merker foreign_suggestions_v06352): gespeicherte Vorschläge mit einer als fremd bekannten Kennung
+        aus den offenen Werken nehmen (catalog.drop_foreign_suggestions). Kennungen und Zuordnungen bleiben unberührt."""
+        try:
+            with self.db() as c:
+                if catalog.get_state(c,'foreign_suggestions_v06352',False):return 0
+                n,removed=catalog.drop_foreign_suggestions(c)
+                catalog.set_state(c,'foreign_suggestions_v06352',{'works':n,'suggestions':removed,'at':time.time()})
+        except sqlite3.OperationalError as e:
+            if not sqlite_busy(e):raise
+            self.busy('foreign_suggestions');return 0
+        if n:diagnostics.event('catalog_foreign_suggestions_dropped',works=n,suggestions=removed)
+        return n
     def heal_stranded_pending(self):
         """0.6.348, einmal (Merker stranded_pending_v06348): Werke, die eine Neu-Suche vor 0.6.348 ohne aktives Angebot
         eingereiht hat, kommen zurück nach „prüfen“ (mit Vorschlägen) bzw. „später erneut“. Kennung, Titel, Art bleiben."""
@@ -758,7 +771,7 @@ class Service:
     def early_heals(self):
         """0.6.86: once-heals that change series identities, before any worker claims a work."""
         try:
-            self.heal_stranded_pending();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
+            self.heal_stranded_pending();self.drop_foreign_suggestions();self.requeue_query_noise();self.requeue_reihen();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.requeue_sender_series();self.reseed_non_films();self.reseed_numbered_episodes();self.reseed_pipe_episodes();self.file_multipart_parts();self.reseed_clip_films();self.reseed_short_name_series();self.reseed_portal();self.undo_clip_sendung();self.reset_generic_identities();self.heal_sendung_suggestions();self.heal_series_names();self.reopen_full_programmes()
         finally:
             gate=getattr(self,'heals_done',None)
             if gate is not None and not gate.is_set():
@@ -835,7 +848,7 @@ class Service:
         worker never picks state 'review'. Now they become first passes (pending, attempts 0) with the oldest
         next_try, so each film turn of the worker takes them before the ~5,000 other new works."""
         self.requeue_reihen()   # 0.6.177: wartet hier auf das IMDb-Archiv wie die Filmregeln
-        self.heal_stranded_pending();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
+        self.heal_stranded_pending();self.drop_foreign_suggestions();self.requeue_runtime();self.requeue_runtime_short();self.requeue_runtime_doc();self.requeue_director();self.requeue_short_film();self.requeue_director_part();self.requeue_exact_now();self.requeue_reihen_v06184();self.requeue_miniseries_v06190();self.requeue_multipart_unknown();self.requeue_sender_majority();self.requeue_placeholder_v06202();self.heal_topic_majority();self.requeue_reihen_v06198();self.reseed_short_name_series()  # 0.6.181, 0.6.183, 0.6.184, 0.6.190, 0.6.193, 0.6.246
         with self.db() as c:
             # Diagnose Air 23.11.2026: once more with the title year in matching (catalog.match_meta)
             # 0.6.124 (Diagnose Air 0.6.120): once more with title parts (metadata.film_part_candidates) and the new
@@ -1633,7 +1646,9 @@ class Service:
                 c.execute('UPDATE works SET next_try=? WHERE id=?',(time.time()+delay,dest))
         else:
             # 0.6.345: Vorschläge eines Anbieters, der diesmal nicht geantwortet hat, gehen nicht verloren
-            m['suggestions']=list(result['candidates'])+catalog.kept_suggestions(m,result);m['metadata_warnings']=result['warnings']
+            # 0.6.352 (PROBE-06352 H1): eine als fremd bekannte Kennung ist für diesen Sender auch kein Vorschlag – sonst steht
+            # sie in „Prüfen“ ganz oben und ein Klick bringt den zurückgenommenen Fehler zurück (411 Werke am Mac)
+            m['suggestions']=catalog.without_foreign(list(result['candidates'])+catalog.kept_suggestions(m,result),entry['source'].get('channel'));m['metadata_warnings']=result['warnings']
             if result.get('deferred_providers'):
                 m['deferred_providers']=list(dict.fromkeys(result['deferred_providers']))
             else:

@@ -7816,6 +7816,28 @@ def foreign_identity(m,channel=''):
         if hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])):return f
     return None
 
+def without_foreign(candidates,channel):
+    """0.6.352: Kandidaten/Vorschläge ohne die für diesen Sender als fremd bekannten Kennungen."""
+    return [x for x in candidates or [] if not (isinstance(x,dict) and foreign_identity(x,channel))]
+
+def drop_foreign_suggestions(c):
+    """0.6.352 (PROBE-06352 H1): offene Werke, deren gespeicherte Vorschläge eine für ihren Sender gesperrte Kennung nennen –
+    der Vorschlag geht weg, sonst ändert sich nichts (ein Werk in „prüfen“ ohne übrigen Vorschlag geht nach „später erneut“).
+    Returns (Werke, entfernte Vorschläge)."""
+    like=' OR '.join(["meta LIKE '%"+i+"%'" for i in sorted(FOREIGN_IDS)])
+    works=removed=0
+    for row in c.execute("SELECT id,state,meta,"+WORK_CHANNEL_SQL+" AS lead_channel FROM works WHERE state IN ('review','retry','pending') AND json_valid(meta) AND ("+like+")").fetchall():
+        try:m=json.loads(row['meta'] or '{}')
+        except ValueError:continue
+        old=m.get('suggestions') or []
+        if not old:continue
+        new=without_foreign(old,row['lead_channel'] or any_channel(c,row['id']))
+        if len(new)==len(old):continue
+        m['suggestions']=new
+        c.execute('UPDATE works SET meta=?,state=? WHERE id=?',(json.dumps(m),'retry' if row['state']=='review' and not new else row['state'],row['id']))
+        works+=1;removed+=len(old)-len(new)
+    return works,removed
+
 RETRACTION_TABLE='CREATE TABLE IF NOT EXISTS identity_retractions(work_id TEXT PRIMARY KEY,rule TEXT,before TEXT,at REAL)'
 def _retraction_before(c,row):
     return json.dumps({'title':row['title'],'kind':row['kind'],'year':row['year'],'show_key':row['show_key'],'state':row['state'],

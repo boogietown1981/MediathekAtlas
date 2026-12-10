@@ -1,3 +1,7 @@
+## 0.6.352 – PROBE-06352-OFFENE-GRUENDE H1; auf 0.6.351
+- H1 (wichtig): 411 zurückgenommene Werke standen offen mit der fremden Kennung als bestem Vorschlag (REV 192, Découverte 172, Starting Point 47 …) – die Sperre galt nur für die automatische Wahl. catalog.without_foreign nimmt gesperrte Kennungen in store_outcome auch aus den gespeicherten Vorschlägen (neue und von früher behaltene). Einmal drop_foreign_suggestions (Merker foreign_suggestions_v06352): offene Werke (prüfen/später/wartend) verlieren nur diesen Vorschlag; „prüfen“ ohne übrigen Vorschlag wird „später erneut“. Erkannte Werke, Kennungen und die Wahl von Hand (Suche in der Detailansicht) bleiben unberührt.
+- Tests: tests/test_v06352.py.
+
 ## 0.6.351 – BEFUND-06350 H1; auf 0.6.350
 - H1 (klein, „Agree to Disagree!“ bekam eine zweite Kachel mit einer Folge): catalog.adopt_arte_siblings behält bei Serien Reihenschlüssel (show_key) und Titel des erkannten Werks – save_metadata rechnet den Schlüssel aus der Kennung neu, die Reihe kann aber (Schreibweise, Jahr) unter einem anderen stehen. Gilt auch für Fassungen, die als eigenes Werk mit der Reihen-Kennung bleiben.
 - Test: tests/test_v06350.py (test_series_keeps_the_show_key_of_the_recognised_work).

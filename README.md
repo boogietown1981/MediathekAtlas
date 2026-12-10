@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.351
+# MediathekAtlas · 0.6.352
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.352: Zurückgenommene Kennungen stehen nicht mehr als Vorschlag da
+- Bei den berichtigten Sendungen und Filmen (REV, Découverte, Starting Point …) erschien die zurückgenommene fremde Kennung in „Prüfen“ weiter als bester Vorschlag. Sie wird für diese Sender nicht mehr vorgeschlagen; vorhandene Vorschläge dieser Art werden einmal entfernt.
 
 ## Neu in 0.6.351: Keine zweite Kachel nach der ARTE-Übernahme
 - Übernimmt eine ARTE-Sprachfassung die Kennung einer Serienfolge, bleibt die Folge in der Kachel ihrer Reihe (vorher konnte eine zweite Kachel mit nur einer Folge entstehen).
