@@ -3845,9 +3845,13 @@ def reihe_episode(m,source):
     """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None."""
     import imdb_archive,matching,metadata
     if (m or {}).get('kind')!='movie' or not getattr(imdb_archive.ACTIVE,'updated',0):return None
-    pairs=reihe_pairs(m.get('title'))
-    if not pairs:return None
     source=source or {}
+    # 0.6.360 (BEFUND-06359: „Junge Liebe · Der Ranger (5)“, „Tod einer Nonne – Die Diplomatin in Rom“ unter Sendung „Die
+    # Diplomatin“ – IMDb führt sie als Folgen der Serie): „·“ trennt, und die Sendung ist zusätzlich Reihe. Die Sendung
+    # zählt nur für den strengen Beleg (genau eine IMDb-Folge mit exaktem Titel), nicht für die ungeprüfte Reihe unten.
+    base=reihe_pairs(REIHE_DOT.sub(' – ',str(m.get('title') or '')))
+    pairs=base+[p for p in reihe_title_pairs(m.get('title'),source.get('topic')) if p not in base]
+    if not pairs:return None
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
          'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
     found={}
@@ -3862,7 +3866,7 @@ def reihe_episode(m,source):
         # „Blutiger Schnee (1) – Mordach“ (IMDb „Blutiger Schnee – Teil 1“), dann Reihe ohne passenden Folgentitel
         # („Offene Rechnungen – Mankells Wallander“, „Maria Wern, Kripo Gotland – Totenwache“: IMDb kennt nur die
         # schwedischen Folgentitel) → erkannt als Reihenfilm dieser Reihe, Folge ungeprüft
-        return _reihe_extended(m,row,pairs)
+        return _reihe_extended(m,row,base) if base else None
     if len(found)!=1:return None
     meta,cand=next(iter(found.values()))
     return _reihe_result(m,meta,cand)

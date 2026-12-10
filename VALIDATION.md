@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.360 – Reihenfilm als IMDb-Folge (10. Dezember 2026)
+- Cloud: test_v06360 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.358, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06360; die zehn Werke aus BEFUND-06359 jetzt als Folge (Ranger E1/E4–E8 von tt8792478, Masuren S4E2, Saarland S1E1, Diplomatin S1E8/E9)?; jede weitere neue Zuordnung von Hand – vor allem Filme, die über die SENDUNG als Reihe zur Folge wurden; Kacheln: fallen sie in die vorhandene Reihenkachel, keine neue Doppelkachel; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.359 – „·“ als Trenner, Sendung zusätzlich als Reihe (10. Dezember 2026)
 - Cloud: test_v06354–test_v06359, volle Suite, Node-Tests. Ohne IMDb-Archiv nicht nachspielbar, welche echten Werke treffen.
 - Mac (Kopie auf Stand 0.6.358, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06359; jede neue Zuordnung von Hand (erwartet: Der Ranger ×6, Masuren-Krimi, Saarland-Krimi, Die Diplomatin ×2 – sofern IMDb sie als „Reihe - Folge“ führt); die neun Fallen aus PROBE-06354 bleiben offen; erkannte Werke unverändert; Doppelkacheln.

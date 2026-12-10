@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.359
+# MediathekAtlas · 0.6.360
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.360: Reihenfilme, die die Filmdatenbank als Folge führt
+- „Junge Liebe · Der Ranger (5)“, „Mord in Galindien · Der Masuren-Krimi“ oder „Tod einer Nonne – Die Diplomatin in Rom“ werden als Folge ihrer Reihe erkannt (und bleiben wie bisher auch unter Filme sichtbar).
 
 ## Neu in 0.6.359: Mehr Reihenfilme („·“ im Titel, Reihe nur als Sendung genannt)
 - Reihenfilme wie „Junge Liebe · Der Ranger (5)“ oder „Tod einer Nonne – Die Diplomatin in Rom“ werden als Film erkannt, auch wenn der volle Reihenname nur als Sendung am Angebot steht.

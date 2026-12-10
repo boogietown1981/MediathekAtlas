@@ -1,3 +1,9 @@
+## 0.6.360 – BEFUND-06359: Reihenfilm als IMDb-Folge mit „·“ und Sendung als Reihe; auf 0.6.359
+- BEFUND-06359: 0.6.359 blieb ohne Wirkung – IMDb führt Der Ranger, Masuren-Krimi, Saarland-Krimi und Die Diplomatin als Serie mit Folgen, nicht als Filme „Reihe - Folge“.
+- catalog.reihe_episode (Weg seit 0.6.177: genau EINE IMDb-Folge mit exaktem Folgentitel unter exaktem Reihennamen): „·“ trennt jetzt wie ein Gedankenstrich, und die Sendung des Angebots ist zusätzlich Reihe (catalog.reihe_title_pairs). Die Sendung zählt nur für diesen strengen Beleg; die ungeprüfte Zuordnung „Reihe allein“ (0.6.190) bleibt den im Titel genannten Reihen vorbehalten.
+- Neu-Suche mit Merker reihe_title_v06360 (ersetzt v06359). metadata.SEARCH_REV v06360.
+- Tests: tests/test_v06360.py.
+
 ## 0.6.359 – PROBE-06359-OFFENE-TITEL: „·“ als Trenner, Sendung zusätzlich als Reihe; auf 0.6.358
 - catalog.reihe_title_pairs: „·“ trennt Folge und Reihe wie ein Gedankenstrich („Junge Liebe · Der Ranger (5)“, „Mord in Galindien · Der Masuren-Krimi“); bei Titeln aus zwei Teilen ist die Sendung des Angebots zusätzlich Reihe für jeden Teil, der nicht selbst (ein Stück von) ihr Name ist („Der Ranger - Paradies Heimat“ + „Junge Liebe“, „Die Diplomatin“ + „Tod einer Nonne“). Belege unverändert wie 0.6.354 (genau ein Film „Reihe - Folge“, Laufzeit, Jahr ±2, nie der Film, der nur wie Reihe oder Folge heißt).
 - Neu-Suche mit Merker reihe_title_v06359 (ersetzt v06356). metadata.SEARCH_REV v06359.
