@@ -8178,6 +8178,19 @@ def spelling_works(c):
         if any(r.get('title_spelling') for r in spelling_explained({k:v for k,v in m.items() if k!='suggestions'},source,rows)):out.append(wid)
     return out
 
+def contradicted_rival_works(c):
+    """0.6.358 (BEFUND-06357): offene Film-/unbekannte Werke mit aktivem Angebot, die ein gespeicherter Rivale mit
+    widersprechender Laufzeit festhielt (unanswered_rivals vor 0.6.357) – einmal neu suchen. Nichts wird zugeordnet."""
+    out=[]
+    for wid,meta in c.execute("""SELECT id,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0 AND meta LIKE '%"unanswered_rival"%'
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if any(isinstance(s,dict) and s.get('unanswered_rival') and (s.get('runtime_mismatch') or 'Laufzeit widersprüchlich' in (s.get('plausibility_issues') or []))
+               for s in m.get('suggestions') or []):out.append(wid)
+    return out
+
 def reihe_title_pairs(title,topic=None):
     """0.6.355: (Reihe, Folge) pairs for metadata.film_reihe_title_candidates – from the title, else the Sendung as Reihe."""
     import metadata

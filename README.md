@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.357
+# MediathekAtlas · 0.6.358
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.358: Nachlauf zu 0.6.357
+- Filme, die bisher an alten, unpassenden Vorschlägen hingen, werden gleich nach dem Update neu gesucht statt erst Tage später.
 
 ## Neu in 0.6.357: Alte, unpassende Vorschläge halten einen belegten Film nicht mehr auf
 - Ohne Netz blieb ein sicher erkannter Film offen, wenn früher gespeicherte Vorschläge anderer Filme gleichen Namens dastanden – auch wenn deren Laufzeit gar nicht passte. Solche Vorschläge zählen nicht mehr.

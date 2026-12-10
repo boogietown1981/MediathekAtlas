@@ -1,3 +1,7 @@
+## 0.6.358 – BEFUND-06357: Neu-Suche für Werke mit widerlegtem Rivalen; auf 0.6.357
+- catalog.contradicted_rival_works + einmalige Neu-Suche rivals_v06358: offene Film-/unbekannte Werke, deren gespeicherter Rivale (unanswered_rival) eine widersprechende Laufzeit trägt, werden sofort neu gesucht (am Mac kam „Unter einem Dach (3) · NEU“ sonst erst nach drei Tagen wieder dran). Nichts wird zugeordnet.
+- Geänderter Test (gewollt): test_v06348 zählt 23 statt 22 einmalige Neu-Suchen mit Angebots-Filter. Tests: tests/test_v06358.py.
+
 ## 0.6.357 – BEFUND-06356 H2: widerlegte Rivalen; auf 0.6.356
 - catalog.unanswered_rivals: ein gespeicherter Film-Vorschlag eines stummen Anbieters, dessen eigene Laufzeit dem Angebot widerspricht (runtime_mismatch oder Einwand „Laufzeit widersprüchlich“), ist kein Rivale mehr – aber nur, wenn der gewählte Film einen Laufzeitbeleg hat. Ohne Beleg bleibt die strenge Regel (Alhambra).
 - Keine neue Neu-Suche: das betroffene Werk steht in „prüfen“ und wird mit der nächsten Runde der vorhandenen Neu-Suchen bzw. mit Netz erfasst – am Mac prüfen, ob dafür ein Merker nötig ist.

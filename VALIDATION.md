@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.358 – Neu-Suche für Werke mit widerlegtem Rivalen (10. Dezember 2026)
+- Cloud: test_v06358, volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.356, ganze Startkette, ohne Netz): Zahl rivals_v06358 (Erwartung klein, mindestens „Unter einem Dach (3) · NEU“); dieses Werk danach tt38682329 und mit dem vorhandenen Werk in einer Kachel; sonst keine andere Zuordnung als in BEFUND-06357 nachgespielt.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.357 – widerlegte Rivalen (10. Dezember 2026)
 - Cloud: test_v06357, test_v06336, volle Suite, Node-Tests.
 - Mac (Kopie nach 0.6.356-Lauf, ohne Netz): „Unter einem Dach (3) · NEU“ gezielt neu suchen lassen – jetzt tt38682329 und mit dem vorhandenen Werk zusammen?; Gegenprobe Alhambra/Dinner for One bleiben offen; über alle offenen Film-/unbekannten Werke nachspielen, wo catalog_unanswered_rivals bisher hielt und jetzt nicht mehr – jede dieser Zuordnungen von Hand.
