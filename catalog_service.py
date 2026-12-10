@@ -532,10 +532,10 @@ class Service:
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'reihe_title_v06364',False):return 0
+                if catalog.get_state(c,'reihe_title_v06365',False):return 0
                 ids=catalog.reihe_title_works(c)
                 ids=requeue_active(c,ids)
-                catalog.set_state(c,'reihe_title_v06364',{'requeued':len(ids),'at':time.time()})
+                catalog.set_state(c,'reihe_title_v06365',{'requeued':len(ids),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('reihe_title');return 0
@@ -2298,6 +2298,14 @@ class Service:
                 # 0.6.194 (Mac-Prüfung 0.6.193: „Das weiße Haus am Rhein (2/2)“, „Die Dasslers (2/2)“ – Art unbekannt, nie
                 # als Mehrteiler gesucht): ein Spielfilm-langes Werk mit Teilnummer (k/n) wird als Mehrteiler-Teil geprüft
                 hit=catalog.miniseries_part(dict(m,kind='movie'),entry['source'])
+                if hit:
+                    judged,chosen=hit;recognized=chosen
+                    diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
+                                      season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
+                                      verified=True,unknown_kind=True)
+            if not chosen and m.get('kind')=='unknown':
+                # 0.6.365 (BEFUND-06364): „Reihe - Folge“ bei Art unbekannt – nur der strenge Beleg aus dem IMDb-Archiv
+                hit=catalog.reihe_episode(m,entry['source'],strict=True)
                 if hit:
                     judged,chosen=hit;recognized=chosen
                     diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),

@@ -1,3 +1,10 @@
+## 0.6.365 – BEFUND-06364: strenger Reihen-Beleg für Art „unbekannt“, Länderzusatz, deutscher Folgetitel; auf 0.6.364
+- H1: bei Zuordnung über die Originalfolge wurde der Folgetitel zum IMDb-Originaltitel („A Real Page Turner“), die Suche nach dem deutschen Titel fand die Folge nicht mehr. catalog.reihe_episode behält jetzt den Folgetitel des Angebots.
+- Haltegrund Galapagos „Verstecktes Paradies“, Mordshunger „Der Heiler“: catalog.reihe_episode lief nur für Art Film. Neu ``strict=True`` – auch für Art „unbekannt“, dann NUR der strenge Beleg (genau eine IMDb-Folge mit genau diesem Titel unter genau dieser Reihe), keine ungeprüfte Reihe, kein Filmeintrag der Reihe. catalog_service ruft ihn für unbekannte Werke ohne Wahl nach dem Mehrteiler-Weg auf (Ereignis catalog_reihe_episode, unknown_kind).
+- Länderzusatz (REIHE_COUNTRY_TAIL): „Villa d'Este (Italie)“, „La Roche Guyon (France)“ – Folgetitel ohne die Schlussklammer aus Wörtern als zweite Lesart, nur für den strengen Beleg; gezeigt wird weiter der Titel des Angebots.
+- catalog.reihe_title_works: unbekannte Werke schon ab 20 min. Neu-Suche mit Merker reihe_title_v06365 (ersetzt v06364); tests/test_v06363.py nennt den neuen Merker (bewusst angepasst).
+- Tests: tests/test_v06365.py.
+
 ## 0.6.364 – BEFUND-06363/PROBE-06364: Originalfolge aus dem Kopf der Beschreibung; auf 0.6.363
 - BEFUND-06363: Brokenwood „Mörderische Seiten“ blieb offen – IMDb führt die Folge nur als „A Real Page Turner“. PROBE-06364: wörtliche Suche nach IMDb-Folgentiteln im Beschreibungstext 7 von 15 richtig (Phrasen, Sendungs- und Personennamen) → NICHT gebaut.
 - catalog.reihe_original_episode / REIHE_ORIGINAL_HEAD: nur die Klammer direkt hinter dem Kopf „Gattung Land Jahr (Originalreihe - Originalfolge)“ am Anfang der Beschreibung liefert einen zusätzlichen Folgetitel für die schon genannten Reihen; catalog.reihe_episode ordnet weiter nur zu, wenn IMDb genau eine Folge mit diesem Titel unter dieser Reihe führt. Klammer ohne „ - “ (Originaltitel eines Films) zählt nicht.

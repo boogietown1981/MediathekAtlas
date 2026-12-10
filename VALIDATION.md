@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.365 – strenger Reihen-Beleg für Art „unbekannt“ (10. Dezember 2026)
+- Cloud: test_v06365 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.364, ganze Startkette mit IMDb-Archiv, ohne Netz): Galapagos, Mordshunger, Villa d'Este, La Roche Guyon als Folge; Brokenwood mit deutschem Folgetitel; JEDE neue Zuordnung unbekannter Werke von Hand; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.364 – Originalfolge aus dem Kopf der Beschreibung (10. Dezember 2026)
 - Cloud: test_v06364 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.363, ganze Startkette mit IMDb-Archiv, ohne Netz): Brokenwood „Mörderische Seiten“ als tt3640276 S6E2; jede weitere neue Zuordnung von Hand; erkannte Werke unverändert.

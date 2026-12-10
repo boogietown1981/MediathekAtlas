@@ -3874,10 +3874,14 @@ def reihe_original_episode(description):
     head,sep,ep=hit.group(1).rpartition(' - ')
     ep=ep.strip()
     return ep if sep and len(head.strip())>=3 and len(ep)>=3 else None
-def reihe_episode(m,source):
-    """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None."""
+REIHE_COUNTRY_TAIL=re.compile(r"\s*\(\s*[^\W\d_][^\W\d_' -]{2,28}\)\s*$")
+def reihe_episode(m,source,strict=False):
+    """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None.
+    0.6.365 ``strict`` (BEFUND-06364: „Galapagos - Verstecktes Paradies“, „Mordshunger … : Der Heiler“ – Art unbekannt, der
+    Beleg wurde nie versucht): auch für Art „unbekannt“, dann NUR der strenge Beleg (genau eine IMDb-Folge mit genau
+    diesem Titel unter genau dieser Reihe), keine ungeprüfte Reihe, kein Filmeintrag der Reihe."""
     import imdb_archive,matching,metadata
-    if (m or {}).get('kind')!='movie' or not getattr(imdb_archive.ACTIVE,'updated',0):return None
+    if (m or {}).get('kind') not in (('movie','unknown') if strict else ('movie',)) or not getattr(imdb_archive.ACTIVE,'updated',0):return None
     source=source or {}
     # 0.6.360 (BEFUND-06359: „Junge Liebe · Der Ranger (5)“, „Tod einer Nonne – Die Diplomatin in Rom“ unter Sendung „Die
     # Diplomatin“ – IMDb führt sie als Folgen der Serie): „·“ trennt, und die Sendung ist zusätzlich Reihe. Die Sendung
@@ -3889,9 +3893,18 @@ def reihe_episode(m,source):
     # Turner“; die ARD nennt den Originaltitel im Kopf der Beschreibung „Spielfilm Neuseeland 2019 (Brokenwood Mysteries -
     # A Real Page Turner)“): die Originalfolge aus genau dieser Klammerform zählt zusätzlich als Folgetitel der schon
     # genannten Reihen – nur für den strengen Beleg. Freie Suche im Beschreibungstext traf 8 von 15 falsch → nicht gebaut.
+    # 0.6.365 (BEFUND-06364 H1: die Kachel hieß „… – A Real Page Turner“, die Suche nach „Mörderische Seiten“ fand die Folge
+    # nicht mehr): ``shown`` merkt den Folgetitel des Angebots zu jeder zusätzlichen Lesart – er bleibt der gezeigte Titel
+    shown={}
     original=reihe_original_episode(source.get('description'))
     if original:
-        pairs=pairs+[p for p in dict.fromkeys((series,original) for series,_ in pairs) if p not in pairs]
+        for series,ep in list(pairs):
+            if (series,original) not in pairs:pairs.append((series,original));shown[(series,original)]=ep
+    # 0.6.365 (BEFUND-06364: „Jardins d'ici et d'ailleurs - Villa d'Este (Italie)“, „… La Roche Guyon (France)“ – IMDb führt
+    # die Folge ohne den Länderzusatz): Folgetitel ohne die Schlussklammer aus Wörtern als zweite Lesart, nur strenger Beleg
+    for series,ep in list(pairs):
+        bare=REIHE_COUNTRY_TAIL.sub('',ep).strip()
+        if bare!=ep and len(bare)>=4 and (series,bare) not in pairs:pairs.append((series,bare));shown[(series,bare)]=shown.get((series,ep),ep)
     row={'title':m.get('title'),'topic':source.get('topic') or '','duration':int(source.get('duration') or 0) or None,
          'timestamp':source.get('timestamp'),'source_title':source.get('title') or ''}
     found={}
@@ -3900,7 +3913,11 @@ def reihe_episode(m,source):
         meta=dict(m,kind='series',title=series,episode_title=ep,season=None,episode=None,year=None)
         for cand in imdb_archive.ACTIVE.candidates(row,meta):
             if cand.get('episode_verified') and matching.verified(meta,cand):
-                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(meta,cand))
+                found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),(dict(meta,episode_title=shown.get((series,ep),ep)),cand))
+    if strict:
+        if len(found)!=1:return None
+        meta,cand=next(iter(found.values()))
+        return (meta,dict(cand,reihe_episode=True)) if m.get('kind')=='unknown' else _reihe_result(m,meta,cand)
     if not found:
         # 0.6.190 (Probe 06188 A): „Der Prag-Krimi: Wasserleiche“ (IMDb-Folge heißt „Der Prag-Krimi - Wasserleiche“),
         # „Blutiger Schnee (1) – Mordach“ (IMDb „Blutiger Schnee – Teil 1“), dann Reihe ohne passenden Folgentitel
@@ -8283,7 +8300,7 @@ def reihe_title_works(c):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder
     Sendungsnamen – einmal neu suchen; 0.6.356: auch mit IMDb-Film als Vorschlag (ein fremder Folgetitel-Film stand im Weg) (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
     out=[]
-    for wid,title,meta in c.execute("""SELECT id,title,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+    for wid,title,meta,kind in c.execute("""SELECT id,title,meta,kind FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
             AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
             AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
         try:m=json.loads(meta or '{}')
@@ -8291,7 +8308,7 @@ def reihe_title_works(c):
         source=best_source(c,wid) or {}
         if not reihe_title_pairs(m.get('title') or title,source.get('topic')):continue
         try:
-            if float(source.get('duration') or 0)<40*60:continue
+            if float(source.get('duration') or 0)<(20 if kind=='unknown' else 40)*60:continue   # 0.6.365: unbekannt ab 20 min
         except (TypeError,ValueError):continue
         out.append(wid)
     return out

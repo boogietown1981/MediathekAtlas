@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.364
+# MediathekAtlas · 0.6.365
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.365: „Reihe - Folge“ auch bei Sendungen unbekannter Art
+Dokureihen und Serien, deren Angebot noch keiner Art zugeordnet ist, werden als Folge erkannt, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt – auch mit Länderzusatz in Klammern („Villa d'Este (Italie)“). Bei einer Zuordnung über den Originaltitel bleibt der deutsche Folgetitel stehen.
 
 ## Neu in 0.6.364: Originaltitel der Folge aus dem Kopf der Beschreibung
 Nennt die Beschreibung gleich zu Beginn „Spielfilm Land Jahr (Originalreihe - Originalfolge)“, wird die Folge auch über ihren Originaltitel gefunden (Brokenwood). Eine freie Suche im Beschreibungstext gibt es bewusst nicht.
