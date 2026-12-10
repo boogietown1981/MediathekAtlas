@@ -1,3 +1,10 @@
+## 0.6.363 – PROBE-06363-PORTALREIHE: mehrteilige Portaltitel von Krimi-Reihen; auf 0.6.362
+- PROBE-06363 (zehn Werke „nur Portal-Reihe“): der Suchtitel war der ganze Portaltitel, 0 IMDb-Kandidaten; der reine Folgetitel findet bei Brokenwood „Mörderische Seiten“, Wolfsland „Ewig Dein“ und Mord im Revier „Die tote Braut“ die Folge der richtigen Serie.
+- catalog.reihe_topic_rest / REIHE_ANY_SPLIT: Teile des Titels, die Stücke des Sendungsnamens sind, gehören zur Reihe; bleibt genau EIN Teil übrig, ist er der Folgetitel (auch bei drei Teilen und bei „ I “ als Trenner). catalog.reihe_title_pairs liefert diese Paare zusätzlich – für catalog.reihe_episode (streng: genau eine IMDb-Folge mit genau diesem Titel unter genau diesem Reihennamen) und metadata.film_reihe_title_candidates.
+- Bewusst nicht gelöst: Reihe steht nicht im Angebot (Tatort „Kinderlieb“), Folge fehlt im Archiv, nur fremde gleichnamige Folge (Prime Time, Dämonen) – bleiben offen.
+- Neu-Suche mit Merker reihe_title_v06363 (ersetzt v06360). metadata.SEARCH_REV v06363.
+- Tests: tests/test_v06363.py.
+
 ## 0.6.362 – BEFUND-06361: gleichnamige Serie rückte nach; auf 0.6.361 (nicht ausgegeben)
 - BEFUND-06361 (FREIGABE NEIN): nach dem Wegfall des Films über catalog.sendung_film gewann bei zehn Werken die gleichnamige Serie ohne Einwand – alle falsch (Hypnose, Menschen, Monique, Aids, Trainer, USA, Die Schule, Autobahn, Geld, Leonard).
 - catalog.sendung_film: eine Serie, deren Name der GANZE Beitragstitel ist (nicht die Sendung, nicht „Reihe - Folge“), bekommt unter denselben Bedingungen ``sendung_series_unproven`` (matching.SENDUNG_SERIES_ISSUE) und gilt nur mit bestätigter Folge. Reihen im Titel („Küchen der Welt - Türkei: Baklava“) bleiben unberührt.

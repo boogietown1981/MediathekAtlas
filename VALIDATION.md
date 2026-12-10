@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.363 – mehrteilige Portaltitel von Krimi-Reihen (10. Dezember 2026)
+- Cloud: test_v06363 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.362, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06363; Brokenwood „Mörderische Seiten“, Wolfsland „Ewig Dein“, Mord im Revier „Die tote Braut“ als Folge der richtigen Serie; jede weitere neue Zuordnung von Hand; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.362 – gleichnamige Serie rückt nicht nach (10. Dezember 2026)
 - Cloud: test_v06361, volle Suite, Node-Tests.
 - Mac (Kopie nach 0.6.360-Lauf, ohne Netz): werkzeuge/probe_06361_haltegrund.py aus dem 0.6.362-Checkout – „WÜRDE GEWÄHLT“ gegenüber 0.6.360 (231): heraus nur Bald, NICHTS neu hinein (die zehn Serien aus BEFUND-06361 bleiben offen), Küchen der Welt (166) unverändert drin; echte Suche an der Kopie: keine neue Serien-Zuordnung; erkannte Werke unverändert.

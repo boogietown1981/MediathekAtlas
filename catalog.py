@@ -8221,26 +8221,48 @@ def contradicted_rival_works(c):
     return out
 
 REIHE_DOT=re.compile(r'\s+·\s+')
+REIHE_ANY_SPLIT=re.compile(r'\s+[–|·-]\s*|\s*[–|·]\s+|:\s+|\s+I\s+')
+def reihe_topic_rest(name,topic):
+    """0.6.363 (PROBE-06363-PORTALREIHE: „Mörderische Seiten | Brokenwood – Mord in Neuseeland: Mörderische Seiten“, „Ewig Dein I
+    Wolfsland“ (großes I statt |), „Mord im Revier – Die tote Braut | Ein Ruhrpott-Krimi“): (Reihen-Namen, Folgetitel), wenn
+    der Titel nach Abzug aller Teile, die Stücke des Sendungsnamens sind, genau EINEN Teil übrig lässt; sonst None."""
+    tk=' '+key(topic)+' '
+    parts=[x.strip() for x in REIHE_ANY_SPLIT.split(name) if x.strip()]
+    own=[];rest=[]
+    for part in parts:
+        pk=key(part)
+        if not pk:continue
+        if ' '+pk+' ' in tk:
+            if part not in own:own.append(part)
+        elif pk not in [key(r) for r in rest]:rest.append(part)
+    if not own or len(rest)!=1 or len(rest[0])<3:return None
+    names=[]
+    for n in [topic]+reihe_names(topic)+own:
+        if len(n)>=4 and n not in names:names.append(n)
+    return names,rest[0]
 def reihe_title_pairs(title,topic=None):
     """0.6.355: (Reihe, Folge) pairs for metadata.film_reihe_title_candidates – from the title, else the Sendung as Reihe.
     0.6.359 (PROBE-06359-OFFENE-TITEL: „Junge Liebe · Der Ranger (5)“ unter Sendung „Der Ranger - Paradies Heimat“,
     „Gefährliche Lügen – Die Diplomatin in Rom“ unter „Die Diplomatin“): „·“ trennt wie ein Gedankenstrich, und die Sendung
     ist zusätzlich Reihe für jeden Titelteil, der nicht selbst (ein Stück von) ihr Name ist."""
     import metadata
-    name=REIHE_DOT.sub(' – ',metadata.query_title(title or ''));topic=str(topic or '').strip()
+    raw=metadata.query_title(title or '')
+    name=REIHE_DOT.sub(' – ',raw);topic=str(topic or '').strip()
     pairs=reihe_pairs(name)
     if not topic or not name or metadata.generic_topic(topic) or key(topic) in FORMAT_GENERIC:return pairs
     tk=key(topic)
+    rest=reihe_topic_rest(raw,topic)      # 0.6.363
+    extra=[(n,rest[1]) for n in rest[0]] if rest else []
     if not pairs:
-        return [(n,name) for n in reihe_names(topic)] if tk!=key(name) else []
+        return extra or ([(n,name) for n in reihe_names(topic)] if tk!=key(name) else [])
     parts=[x.strip() for x in REIHE_SPLIT.split(name) if x.strip()]
-    if len(parts)!=2:return pairs
-    for part in parts:
-        pk=key(part)
-        if not pk or pk==tk or tk.startswith(pk+' ') or pk.startswith(tk+' '):continue
-        for n in [topic]+reihe_names(topic):
-            if (n,part) not in pairs:pairs.append((n,part))
-    return pairs
+    if len(parts)==2:
+        for part in parts:
+            pk=key(part)
+            if not pk or pk==tk or tk.startswith(pk+' ') or pk.startswith(tk+' '):continue
+            for n in [topic]+reihe_names(topic):
+                if (n,part) not in pairs:pairs.append((n,part))
+    return pairs+[p for p in extra if p not in pairs]
 
 def reihe_title_works(c):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder
