@@ -100,7 +100,8 @@ class ActiveOnly(Sweep):
 
     def test_every_one_time_requeue_uses_the_filter(self):
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertEqual(src.count('ids=requeue_active(c,ids)'), 23)   # 0.6.353: + requeue_spelling, 0.6.354: + requeue_reihe_title, 0.6.358: + requeue_contradicted_rivals
+        self.assertEqual(src.count('ids=requeue_active(c,ids)'), 24)   # 0.6.375: + requeue_query_noise_v06375
+        #   # 0.6.353: + requeue_spelling, 0.6.354: + requeue_reihe_title, 0.6.358: + requeue_contradicted_rivals
         self.assertEqual(src.count('[(i-1e6,w) for i,w in enumerate(ids)]'), 1)
         self.assertEqual(src.count('self.heal_stranded_pending();'), 2)
 

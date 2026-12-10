@@ -625,6 +625,33 @@ FILM_TAIL_MULTIPART=re.compile(r'(?i)\s+[-–]\s+(?:zwei|drei|vier|fünf|sechs|m
 FILM_TAIL_CUT=re.compile(r"(?i)\s+[-–]\s+director[’']?s\s+cut\s*$")
 FILM_TAILS_V06330=(FILM_TAIL_YEAR,FILM_TAIL_BY,FILM_TAIL_COUNT,FILM_TAIL_MULTIPART,FILM_TAIL_CUT)
 QUERY_NOISE=QUERY_NOISE+FILM_TAILS_V06330
+# 0.6.375 (PROBE-06375-FILME-OHNE-VORSCHLAG: 259 offene Filme ohne jeden Vorschlag, Roh-Zeilen des Mac). Wieder nur Zusätze,
+# die sicher Beschreibung sind:
+#  „Breaking Surface - Tödliche Tiefen(swe)“, „Erwartung(dan)“: Sprachkürzel des ZDF, auch angeklebt
+FILM_TAIL_LANGCODE=re.compile(r'\s*\((?:swe|dan|nor|fin|isl|eng|fra|fre|ita|spa|nld|pol|ces|por|tur)\)\s*$')
+#  „Ein Sommer im Burgenland - Romanze, Deutschland/Österreich 2015“: Gattungen, die FILM_TAIL_YEAR nicht kennt – nur mit Land UND Jahr
+FILM_TAIL_YEAR2=re.compile(r'(?i)\s+[-–]\s+(?:eine?\s+)?(?:romanze|märchen|western|abenteuer|melodram|groteske|biopic|musical|roadmovie|liebesgeschichte)'
+                           r',?\s+[A-Za-zÄÖÜäöüß./-]{2,40}(?:\s+[A-Za-zÄÖÜäöüß./-]{2,30}){0,2}\s+((?:19|20)\d{2})\s*$')
+#  „ma nouvelle vie européenne - Mein Leben in Europa Kurzfilm, Deutschland 2019“: Gattung ohne Strich davor, mit Komma, Land, Jahr
+FILM_TAIL_YEAR3=re.compile(r'(?i)\s+(?:kurz|spiel|dokumentar|animations|fernseh)film,\s+[A-Za-zÄÖÜäöüß./-]{2,40}(?:\s+[A-Za-zÄÖÜäöüß./-]{2,30}){0,2}\s+((?:19|20)\d{2})\s*$')
+#  „Jung, Papa, Witwer – Ein Roadtrip - Film von Christian Blome“
+FILM_TAIL_FILM_BY=re.compile(r'(?i)\s+[-–]\s+(?:ein\s+)?film\s+von\s+[A-ZÄÖÜ]\S.*$')
+#  „Allmen und das Geheimnis der Libellen 1/4“: Teilzähler ohne Klammer, höchstens 8 Teile („Fahrenheit 9/11“, „24/7“ bleiben)
+FILM_TAIL_BARE_PART=re.compile(r'(?<=[a-zäöüß])\s+([1-8])/([2-8])\s*$')
+class _BarePart:
+    pattern=FILM_TAIL_BARE_PART.pattern
+    def search(self,text):
+        m=FILM_TAIL_BARE_PART.search(str(text or ''))
+        return m if m and int(m.group(1))<=int(m.group(2)) else None
+    def sub(self,repl,text):
+        m=self.search(text)
+        return text[:m.start()]+repl+text[m.end():] if m else text
+FILM_TAILS_V06375=(FILM_TAIL_LANGCODE,FILM_TAIL_YEAR2,FILM_TAIL_YEAR3,FILM_TAIL_FILM_BY,_BarePart())
+QUERY_NOISE=QUERY_NOISE+FILM_TAILS_V06375
+def query_noise_v06375(title):
+    """True, wenn 0.6.375 diesen Titel anders sucht als davor (einmal neu suchen, catalog.query_noise_works)."""
+    t=str(title or '')
+    return query_title(t)!=query_title(t,tuple(rx for rx in QUERY_NOISE if rx not in FILM_TAILS_V06375))
 def query_noise_v06330(title):
     """True, wenn 0.6.330 diesen Titel anders sucht als davor (einmal neu suchen, catalog.query_noise_works): anderer Suchtitel
     oder ein Jahr des Senders, das erst jetzt gelesen wird."""
@@ -651,7 +678,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06363'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06375'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -715,7 +742,7 @@ def film_suffix_year(title):
     if not m:
         bare=text
         for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
-        m=FILM_TAIL_YEAR.search(bare)   # 0.6.330
+        m=FILM_TAIL_YEAR.search(bare) or FILM_TAIL_YEAR2.search(bare) or FILM_TAIL_YEAR3.search(bare)   # 0.6.330, 0.6.375
         if not m:
             by=FILM_TAIL_BY.search(bare)
             m=re.search(r',\s*[^,]{2,60}?\s+((?:19|20)\d{2})\s*$',by.group(0)) if by else None

@@ -1,3 +1,10 @@
+## 0.6.375 – PROBE-06375-FILME-OHNE-VORSCHLAG: weitere sichere Zusätze im Film-Suchtitel; auf 0.6.374
+- 259 offene Filme ohne Vorschlag (Roh-Zeilen des Mac): die meisten sind Gespräche, Sendungsbeiträge oder Dokus ohne Datenbankeintrag; 7 suchen mit einem Zusatz des Senders.
+- metadata.FILM_TAILS_V06375: Sprachkürzel „(swe)“/„(dan)“ auch angeklebt; „- Romanze/Western/Märchen …, Land Jahr“; „Kurzfilm, Land Jahr“ ohne Strich; „- Film von Name“; Teilzähler „1/4“ ohne Klammer (höchstens 8 Teile, „Fahrenheit 9/11“ bleibt). film_suffix_year liest das Jahr der neuen Zusätze. Gegen 2.887 offene Titel (PROBE-06359-OFFENE-TITEL) gegengeprüft: keine weiteren Änderungen außer einem „Tag 2/2“.
+- Einmalige Neu-Suche Service.requeue_query_noise_v06375 (Merker query_noise_v06375, hinter requeue_contradicted_rivals); SEARCH_REV v06375. tests/test_v06348.py zählt die Neu-Suchen jetzt mit 24 (bewusst angepasst).
+- Nicht gebaut: „- Tag der Deutschen Einheit“, „Löwenzahn-Film: …“, Originaltitel in Klammern, Gruppe A der Probe 06374 (wartet nur auf TMDB).
+- Tests: tests/test_v06375.py.
+
 ## 0.6.374 – Air-Diagnose 0.6.366 G-P: Genre bleibt bei erneutem Speichern derselben Kennung; auf 0.6.373
 - Befund: rund 7.500 Werke (SWR Aktuell BW, Sport-Arena, Landesschau BW, buten un binnen, NDR Info; alle „erkannt“) wechselten während der Wiederholungsprüfung von Sachgenre nach „ohne Genre“; der Genre-Durchgang setzte sie beim nächsten Start wieder (seit 1.12. täglich 7–10 Tsd.). Am Mac ohne Netz nicht sichtbar (keine Wiederholungsprüfung).
 - Ursache: catalog.save_metadata ersetzt work_genres durch die Genres des gespeicherten Ergebnisses; nennt der Anbieter bei der Wiederholung kein Genre, war das abgeleitete Genre weg.

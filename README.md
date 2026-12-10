@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.374
+# MediathekAtlas · 0.6.375
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.375: weitere Sender-Zusätze stören die Filmsuche nicht mehr
+Filme mit Zusätzen wie „(swe)“, „- Romanze, Deutschland/Österreich 2015“, „- Film von …“ oder einem Teilzähler „1/4“ im Titel werden mit dem reinen Titel gesucht; offene Filme dieser Art werden einmal neu gesucht.
 
 ## Neu in 0.6.374: Genres gehen bei der Wiederholungsprüfung nicht mehr verloren
 Sendungen wie „SWR Aktuell“ oder „Sport-Arena“ verloren bei der regelmäßigen Wiederholungsprüfung ihr Genre und standen bis zum nächsten Genre-Durchgang unter „ohne Genre“. Das Genre bleibt jetzt erhalten, solange die Kennung dieselbe ist.

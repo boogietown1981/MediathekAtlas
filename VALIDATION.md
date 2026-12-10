@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.375 – weitere Zusätze im Film-Suchtitel (10. Dezember 2026)
+- Cloud: test_v06375, Gegenprobe an 2.887 offenen Titeln, volle Suite, Node-Tests.
+- Mac (Kopie, ganze Startkette, ohne Netz): Zahl der Neu-Suche; jede neue Zuordnung von Hand (erwartet u. a. Breaking Surface, Erwartung, Ein Sommer im Burgenland, Allmen); kein Kennungswechsel an erkannten Werken.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.374 – Genre bleibt bei der Wiederholungsprüfung (10. Dezember 2026)
 - Cloud: test_v06374, volle Suite, Node-Tests.
 - Mac (Kopie, ohne Netz): Startkette und drei Genre-Durchgänge gegen 0.6.373 – keine neuen Genre-Wechsel; ein erkanntes Werk mit „Sender (abgeleitet)“ über die Identitätssuche erneut speichern lassen (Vorlage oder gespeichertes Ergebnis), Genre bleibt.
