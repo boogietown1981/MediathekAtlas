@@ -1,3 +1,9 @@
+## 0.6.357 – BEFUND-06356 H2: widerlegte Rivalen; auf 0.6.356
+- catalog.unanswered_rivals: ein gespeicherter Film-Vorschlag eines stummen Anbieters, dessen eigene Laufzeit dem Angebot widerspricht (runtime_mismatch oder Einwand „Laufzeit widersprüchlich“), ist kein Rivale mehr – aber nur, wenn der gewählte Film einen Laufzeitbeleg hat. Ohne Beleg bleibt die strenge Regel (Alhambra).
+- Keine neue Neu-Suche: das betroffene Werk steht in „prüfen“ und wird mit der nächsten Runde der vorhandenen Neu-Suchen bzw. mit Netz erfasst – am Mac prüfen, ob dafür ein Merker nötig ist.
+- Offen (BEFUND-06356 H1): Film mit IMDb-Kennung und derselbe Film mit TMDB-Kennung bleiben zwei Werke („Küssen verboten“). Zusammenlegen über Anbieter braucht die Zuordnung TMDB↔IMDb (nur mit Netz) und ist eine Bestandsänderung – erst Vorschau und Björns Ja.
+- Tests: tests/test_v06357.py.
+
 ## 0.6.356 – BEFUND-06355 H1: Reihenfilm vor dem Folgetitel-Film; auf 0.6.355
 - metadata.reihe_title_first: die Reihenfilm-Suche (0.6.354/0.6.355) läuft jetzt auch, wenn das IMDb-Archiv schon einen Film mit dem Folgetitel kennt. Findet sie den einen belegten Film „Reihe - Folge“, ersetzt er die Film-Kandidaten, die nur wie der Folgetitel heißen. Ausnahme: ein gleichnamiger Film, zu dem Laufzeit UND Jahr des Senders passen, bleibt daneben stehen – das Werk bleibt dann offen.
 - catalog.reihe_title_works nimmt auch Werke mit IMDb-Film als Vorschlag; Neu-Suche mit Merker reihe_title_v06356 (ersetzt v06355). metadata.SEARCH_REV v06356.

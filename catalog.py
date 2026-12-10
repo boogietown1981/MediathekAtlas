@@ -2114,6 +2114,10 @@ def unanswered_rivals(meta,chosen,result):
         if not provider or provider in ('IMDb Offline','MediathekViewWeb') or provider==chosen.get('provider') or provider in answered:continue
         try:other=int(s.get('year') or 0)
         except (TypeError,ValueError):other=0
+        # 0.6.357 (BEFUND-06356 H2: „Unter einem Dach (3) · NEU“ – Reihenfilm mit Laufzeitbeleg blieb offen, weil drei
+        # gespeicherte TMDB-Filme „Unter einem Dach“ als Rivalen galten, obwohl ihre Laufzeit dem Angebot widerspricht):
+        # ein Vorschlag, dessen eigene Laufzeit widerspricht, ist kein Rivale eines Films MIT Laufzeitbeleg
+        if proven and (s.get('runtime_mismatch') or 'Laufzeit widersprüchlich' in (s.get('plausibility_issues') or [])):continue
         if other and abs(other-year)>near:out.append(dict(s,unanswered_rival=True))
         elif other and proven:agreeing.add(provider)
     return [s for s in out if s.get('provider') not in agreeing]

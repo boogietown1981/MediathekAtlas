@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.356
+# MediathekAtlas · 0.6.357
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.357: Alte, unpassende Vorschläge halten einen belegten Film nicht mehr auf
+- Ohne Netz blieb ein sicher erkannter Film offen, wenn früher gespeicherte Vorschläge anderer Filme gleichen Namens dastanden – auch wenn deren Laufzeit gar nicht passte. Solche Vorschläge zählen nicht mehr.
 
 ## Neu in 0.6.356: Reihenfilm vor gleichnamigem fremden Film
 - Heißt ein alter, fremder Film zufällig wie die Folge eines Reihenfilms („Unter einem Dach“), hält er die Erkennung nicht mehr auf: der belegte Reihenfilm geht vor.

@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.357 – widerlegte Rivalen (10. Dezember 2026)
+- Cloud: test_v06357, test_v06336, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.356-Lauf, ohne Netz): „Unter einem Dach (3) · NEU“ gezielt neu suchen lassen – jetzt tt38682329 und mit dem vorhandenen Werk zusammen?; Gegenprobe Alhambra/Dinner for One bleiben offen; über alle offenen Film-/unbekannten Werke nachspielen, wo catalog_unanswered_rivals bisher hielt und jetzt nicht mehr – jede dieser Zuordnungen von Hand.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.356 – Reihenfilm vor dem Folgetitel-Film (10. Dezember 2026)
 - Cloud: test_v06354–test_v06356, volle Suite, Node-Tests.
 - Mac (Kopie nach 0.6.355-Lauf, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06356; „Unter einem Dach (3) · NEU“ → tt38682329 und „Küssen verboten (5) · NEU“ → tt38682335 erkannt?; jede weitere neue Zuordnung von Hand; vor allem: wird irgendwo ein bisher als Vorschlag stehender RICHTIGER Film durch einen Reihenfilm ersetzt?; die neun Fallen bleiben offen; erkannte Werke unverändert; Doppelkacheln.
