@@ -8448,15 +8448,19 @@ def reihe_title_pairs(title,topic=None):
                 if (n,part) not in pairs:pairs.append((n,part))
     return pairs+[p for p in extra if p not in pairs]
 
-def reihe_title_works(c):
+def reihe_title_works(c,series=False):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder
     Sendungsnamen – einmal neu suchen; 0.6.356: auch mit IMDb-Film als Vorschlag (ein fremder Folgetitel-Film stand im Weg) (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
+    # 0.6.371 (BEFUND-06370: neu gesuchte Serienwerke fanden ohne Netz die IMDb-Serie des Themas, daraus wurde eine Vorlage
+    # und 441 erkannte Werke wechselten die Kennung – Weltspiegel, Literaturclub): Serienwerke werden NICHT neu gesucht.
+    # ``series=True`` nennt sie getrennt, für den reinen Beleg-Durchgang (Service.prove_reihe_series).
     out=[]
     for wid,title,meta,kind in c.execute("""SELECT id,title,meta,kind FROM works WHERE kind IN ('movie','unknown','series') AND state IN ('review','retry')
             AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
             AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
         try:m=json.loads(meta or '{}')
         except ValueError:continue
+        if (kind=='series')!=bool(series):continue
         source=best_source(c,wid) or {}
         # 0.6.369: Serienwerke nach ihrem Angebotstitel (im Werk steht das Thema), dreiteilige Titel auch ohne Reihen-Thema
         name=source.get('title') if kind=='series' else (m.get('title') or title)

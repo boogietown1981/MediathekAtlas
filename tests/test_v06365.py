@@ -91,7 +91,7 @@ class StrictReihe(unittest.TestCase):
         text = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("hit=catalog.reihe_episode(m,entry['source'],strict=True)", text)
         self.assertIn("if (not chosen and m.get('kind')=='unknown') or (not recognized and m.get('kind')=='series'):", text)
-        self.assertIn('reihe_title_v06370', text)   # 0.6.369: Merker erneuert
+        self.assertIn('reihe_title_v06371', text)   # 0.6.369: Merker erneuert
 
 
 if __name__ == '__main__':

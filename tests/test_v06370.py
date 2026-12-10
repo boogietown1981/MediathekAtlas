@@ -85,7 +85,8 @@ class Solo(unittest.TestCase):
             self.sibling(c, 'w1', 'review', {}, 'Weltspiegel: Reportage aus Kiew')
             c.execute("UPDATE works SET topic='Weltspiegel',title='Weltspiegel' WHERE id='w1'")
             c.execute("UPDATE offers SET payload=json_set(payload,'$.topic','Weltspiegel') WHERE id='o-w1'")
-            self.assertEqual(sorted(catalog.reihe_title_works(c)), ['d1', 'd5'])
+            self.assertEqual(sorted(catalog.reihe_title_works(c, series=True)), ['d1', 'd5'])
+            self.assertEqual(catalog.reihe_title_works(c), [])     # 0.6.371: Serienwerke werden nicht neu gesucht
 
 
 class TopicIsReihe(unittest.TestCase):
@@ -110,7 +111,7 @@ class Wiring(unittest.TestCase):
         text = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("solo=bool(recognized.get('reihe_solo')) and m.get('kind')=='series'", text)
         self.assertIn("if solo and recognized:recognized['reihe_solo']=True", text)
-        self.assertIn('reihe_title_v06370', text)
+        self.assertIn('reihe_title_v06371', text)
 
 
 if __name__ == '__main__':

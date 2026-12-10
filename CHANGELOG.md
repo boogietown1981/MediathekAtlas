@@ -1,3 +1,10 @@
+## 0.6.371 – BEFUND-06370 (FREIGABE NEIN): Serienwerke für den Reihen-Beleg nicht neu suchen; auf 0.6.370
+- Fehler in 0.6.370 (nie ausgegeben): die einmalige Neu-Suche reihte 2.049 Werke ein, darunter Serienwerke mit beliebigem „A – B“-Titel. Ohne Netz fand die gewöhnliche Suche die IMDb-Serie des Themas, legte eine Vorlage an und übertrug sie – 441 Kennungswechsel (Weltspiegel 266, Literaturclub 175), 6 neue Vorlagen, 1 falsch (ZDF „entweder-oder?“ → tt9731366).
+- catalog.reihe_title_works(c,series=False) nennt Serienwerke nur noch getrennt (series=True); sie werden nicht eingereiht.
+- catalog_service.Service.prove_reihe_series: für diese Werke nur der strenge Beleg (catalog.reihe_episode) – bei Beleg wie in 0.6.370 (nur das eine Werk, eigene Kachel, keine Vorlage), sonst bleibt das Werk unverändert (Zustand, Vorschläge, Fälligkeit). Ereignis catalog_reihe_series_proven. Merker reihe_title_v06371 (ersetzt v06370); tests/test_v06363/65/69/70 nennen den neuen Merker (bewusst angepasst).
+- Nicht geändert: allgemeine Vorlagen-Regel („Vorlage nur aus matched“, „keine Vorlage neben der eines anderen Anbieters“) – eigener Schritt nach Probe.
+- Tests: tests/test_v06371.py.
+
 ## 0.6.370 – BEFUND-06369 (FREIGABE NEIN): Reihen-Beleg eines Serienwerks gilt nur für dieses Werk; auf 0.6.369
 - Fehler in 0.6.369 (nie ausgegeben): store_outcome gab die über catalog.reihe_episode gefundene Reihe mit catalog.propagate_series an alle Werke der Kachel des Themas weiter (show_key des Werks = Thema) und legte bei Thema = Reihe eine Vorlage an – 1.724 Kennungswechsel an erkannten und format-Werken (SRF „DOK“ → „Abenteuer Alpen“, „Krimi und Thriller“ → „Watzmann ermittelt“, Weltspiegel TMDB → IMDb).
 - catalog.reihe_episode(strict) bei Art Serie: Kandidat trägt reihe_solo; ist die gefundene Reihe das Thema selbst (Weltspiegel, Literaturclub, „daten der woche“), gibt es keinen Beleg – die Sendung behält, was sie hat.

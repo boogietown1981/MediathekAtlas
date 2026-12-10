@@ -532,15 +532,49 @@ class Service:
         if not getattr(imdb_archive.ACTIVE,'updated',0):return 0
         try:
             with self.db() as c:
-                if catalog.get_state(c,'reihe_title_v06370',False):return 0
+                if catalog.get_state(c,'reihe_title_v06371',False):return 0
                 ids=catalog.reihe_title_works(c)
                 ids=requeue_active(c,ids)
-                catalog.set_state(c,'reihe_title_v06370',{'requeued':len(ids),'at':time.time()})
+                series=catalog.with_active_offer(c,catalog.reihe_title_works(c,series=True))
+                catalog.set_state(c,'reihe_title_v06371',{'requeued':len(ids),'series':len(series),'at':time.time()})
         except sqlite3.OperationalError as e:
             if not sqlite_busy(e):raise
             self.busy('reihe_title');return 0
         if ids:diagnostics.event('catalog_reihe_title_requeued',works=len(ids))
+        proven=Service.prove_reihe_series(self,series) if series else 0   # Tests rufen mit SimpleNamespace als self
+        if series:diagnostics.event('catalog_reihe_series_proven',works=len(series),proven=proven)
         return len(ids)
+    def prove_reihe_series(self,ids):
+        """0.6.371 (BEFUND-06370): offene Serienwerke werden für den Reihen-Beleg NICHT neu gesucht – eine Neu-Suche ohne Netz
+        fand die IMDb-Serie des Themas und machte sie zur Vorlage. Hier zählt nur der strenge Beleg aus dem Angebotstitel
+        (catalog.reihe_episode); ohne Beleg bleibt das Werk Byte für Byte, wie es ist. Returns Anzahl belegter Werke."""
+        proven=0
+        for wid in ids:
+            if self.stop.is_set():break
+            try:
+                with self.db() as c:
+                    row=c.execute("SELECT * FROM works WHERE id=? AND kind='series' AND state IN ('review','retry')",(wid,)).fetchone()
+                    if not row:continue
+                    source=catalog.best_source(c,wid)
+                    if not source:continue
+                    m=json.loads(row['meta'] or '{}')
+                    hit=catalog.reihe_episode(m,source,strict=True)
+                    if not hit:continue
+                    recognized=chosen=hit[1]
+                    joined=catalog.prefer_database_series(c,recognized,source,verified_ok=True)
+                    verified=self.join_episode(source,joined) if joined else None
+                    if joined and verified:recognized=chosen=dict(verified,reihe_solo=True)
+                    self.store_outcome(c,row,{'source':source},m,recognized,chosen,{'candidates':[],'warnings':[]},'review')
+                    proven+=1
+                    diagnostics.event('catalog_reihe_episode',title=str(source.get('title') or '')[:90],series=recognized.get('title'),
+                                      season=recognized.get('season'),episode=recognized.get('episode'),reference_id=recognized.get('reference_id'),
+                                      verified=True,series_kind=True)
+            except sqlite3.OperationalError as e:
+                if not sqlite_busy(e):raise
+                self.sqlite_busy_count+=1
+            except Exception as e:
+                diagnostics.error('reihe_series_failed',e,work_id=wid)
+        return proven
     def requeue_director_part(self):
         """0.6.344, einmal mit bereitem IMDb-Archiv: offene Filme „Titel - Untertitel …“ mit Regieangabe des Senders neu
         suchen (catalog.director_part_works). Nur Neu-Suche."""

@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.371 – Serienwerke: nur Beleg, keine Neu-Suche (10. Dezember 2026)
+- Cloud: test_v06371, betroffene Module, volle Suite, Node-Tests.
+- Mac (Kopie s368, ganze Startkette, ohne Netz, Vergleich mit 0.6.368): Kennungswechsel an erkannten und format-Werken = 0 (Weltspiegel, Literaturclub); series_templates unverändert; die Reihen-Belege aus BEFUND-06370 weiter da; Zahl neu gesuchter Werke und „prüfen“ → „später erneut“.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.370 – Reihen-Beleg nur für das eine Werk (10. Dezember 2026)
 - Cloud: test_v06370, test_v06369 (Nachspiel der 48 Mac-Zeilen: weiter 24 gefunden), volle Suite, Node-Tests.
 - Mac (Kopie s368, ganze Startkette, ohne Netz, Vergleich mit 0.6.368): Kennungswechsel an erkannten und format-Werken = 0; neue Zuordnungen nur an den Werken mit eigenem Beleg, jede von Hand; series_templates unverändert; Zahl der neu gesuchten Werke und der Wechsel „prüfen“ → „später erneut“; Kachel-Lauf danach zieht nichts zurück ins Thema.

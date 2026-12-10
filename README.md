@@ -1,8 +1,11 @@
-# MediathekAtlas · 0.6.370
+# MediathekAtlas · 0.6.371
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.370: der Reihen-Beleg gilt nur für das eine Werk
+## Neu in 0.6.371: Serienbeiträge werden für den Reihen-Beleg nicht neu gesucht
+0.6.370 wurde nicht ausgegeben: neu gesuchte Beiträge fanden ohne Netz eine andere Kennung für die ganze Sendung („Weltspiegel“, „Literaturclub“). Jetzt wird bei offenen Serienbeiträgen nur geprüft, ob ihr Titel Reihe und Folge belegt; alle anderen bleiben unverändert.
+
+## Neu in 0.6.370 (nicht ausgegeben): der Reihen-Beleg gilt nur für das eine Werk
 0.6.369 wurde nicht ausgegeben: die Reihe einer einzelnen Folge („Abenteuer Alpen“) ging auf alle Beiträge derselben Sendung über („DOK“). Jetzt bekommt nur der eine Beitrag die Reihe und steht als eigene Serie; die Sendung, ihre übrigen Beiträge und ihre Kennung bleiben, wie sie sind.
 
 ## Neu in 0.6.369 (nicht ausgegeben): „Reihe – Folge“ auch bei Serienwerken und mit Zusätzen
