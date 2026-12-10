@@ -362,6 +362,11 @@ def _not_available_streak(video, now=None):
 BOT_HITS = 3
 BOT_WINDOW = 24 * 3600
 BOT_PAUSES = (6 * 3600, 12 * 3600, 24 * 3600)
+# 0.6.349 (Air-Diagnose 0.6.337, Y3: seit 9.12. 09:39 alle 15 min ein Abo-Download mit „HTTP Error 403: Forbidden“, kein
+# Aussetzen, kein yt-dlp-Wechsel, 0 Abo-Downloads): wiederholte 403 zählen wie Bot-Prüfungen – eigene Zählung (hits403),
+# gleiche Pausenstufen, yt-dlp wird erneuert, eigener Text (keine Anmeldung verlangt).
+FORBIDDEN_HITS = 4
+FORBIDDEN_WINDOW = 6 * 3600
 BOT_REASON = 'YouTube verlangt eine Anmeldung („kein Bot“); MediathekAtlas meldet sich nicht an'
 
 
@@ -385,25 +390,31 @@ def _save_bot(root, state):
         pass
 
 
-def bot_failure(root, tool=None, now=None, refresh=None):
-    """Eine Bot-Prüfung zählen; ab BOT_HITS in BOT_WINDOW Pause für alle YouTube-Downloads. Returns (bis, Text) oder (0, '')."""
+def bot_failure(root, tool=None, now=None, refresh=None, kind='bot'):
+    """Eine Bot-Prüfung zählen; ab BOT_HITS in BOT_WINDOW Pause für alle YouTube-Downloads. 0.6.349: ``kind`` 'forbidden'
+    zählt HTTP 403 getrennt (FORBIDDEN_HITS in FORBIDDEN_WINDOW). Returns (bis, Text) oder (0, '')."""
     import download_retry
     now = time.time() if now is None else float(now)
+    forbidden = kind == 'forbidden'
+    key, need, window = ('hits403', FORBIDDEN_HITS, FORBIDDEN_WINDOW) if forbidden else ('hits', BOT_HITS, BOT_WINDOW)
     with _LOCK:
         state = bot_state(root)
-        hits = [float(t) for t in state.get('hits') or () if now - float(t) < BOT_WINDOW] + [now]
-        state['hits'] = hits[-20:]
+        hits = [float(t) for t in state.get(key) or () if now - float(t) < window] + [now]
+        state[key] = hits[-20:]
         state.setdefault('since', now)
-        if len(hits) < BOT_HITS:
+        if len(hits) < need:
             _save_bot(root, state)
             return 0.0, ''
         level = min(int(state.get('level') or 0), len(BOT_PAUSES) - 1)
         until = max(float(state.get('until') or 0), now + BOT_PAUSES[level])
-        state.update(level=level + 1, until=until, hits=[])
+        state.update(level=level + 1, until=until, kind=kind)
+        state[key] = []
         _save_bot(root, state)
-    text = ('YouTube verlangt seit %s Uhr eine Anmeldung („kein Bot“); alle YouTube-Downloads pausieren bis %s Uhr '
-            '(MediathekAtlas meldet sich nicht an)' % (time.strftime('%d.%m. %H:%M', time.localtime(state['since'])),
-                                                       time.strftime('%d.%m. %H:%M', time.localtime(until))))
+    stamps = (time.strftime('%d.%m. %H:%M', time.localtime(state['since'])), time.strftime('%d.%m. %H:%M', time.localtime(until)))
+    text = (('YouTube verweigert seit %s Uhr die Videodaten (HTTP 403); alle YouTube-Downloads pausieren bis %s Uhr, '
+             'MediathekAtlas holt eine neuere yt-dlp-Version, sobald es eine gibt') if forbidden else
+            ('YouTube verlangt seit %s Uhr eine Anmeldung („kein Bot“); alle YouTube-Downloads pausieren bis %s Uhr '
+             '(MediathekAtlas meldet sich nicht an)')) % stamps
     download_retry.block('youtube', until, text)
     try:
         newer = (refresh or refresh_for_challenge)(root, tool)
@@ -411,7 +422,7 @@ def bot_failure(root, tool=None, now=None, refresh=None):
         newer = ''
     try:
         import diagnostics
-        diagnostics.event('youtube_bot_pause', 'WARNING', level=state['level'], until=round(until), ytdlp_refreshed=newer or '')
+        diagnostics.event('youtube_bot_pause', 'WARNING', level=state['level'], until=round(until), ytdlp_refreshed=newer or '', kind=kind)
     except Exception:
         pass
     return until, text
@@ -424,7 +435,8 @@ def bot_restore(root, now=None):
     state = bot_state(root)
     until = float(state.get('until') or 0)
     if until > now and download_retry.blocked_until('youtube', now)[0] < until:
-        download_retry.block('youtube', until, 'YouTube verlangt eine Anmeldung („kein Bot“) seit %s Uhr' %
+        download_retry.block('youtube', until, ('YouTube verweigert die Videodaten (HTTP 403) seit %s Uhr' if state.get('kind') == 'forbidden'
+                                                else 'YouTube verlangt eine Anmeldung („kein Bot“) seit %s Uhr') %
                              time.strftime('%d.%m. %H:%M', time.localtime(float(state.get('since') or now))))
     return until if until > now else 0.0
 
@@ -708,6 +720,10 @@ def fetch(row, src, directory, update, cancelled, runner=None):
                 until, pause_text = bot_failure(root, tool)
                 if until:
                     message = pause_text
+            elif 'http error 403' in errors.lower() or '403: forbidden' in errors.lower():   # 0.6.349 (Y3)
+                until, pause_text = bot_failure(root, tool, kind='forbidden')
+                if until:
+                    message, block = pause_text, True
             if retry:
                 raise download_retry.RetryLater(message, block=block)
             raise ValueError(message)

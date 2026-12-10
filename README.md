@@ -1,6 +1,10 @@
-# MediathekAtlas · 0.6.348
+# MediathekAtlas · 0.6.349
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.349: YouTube-Downloads pausieren bei wiederholtem HTTP 403
+- Verweigert YouTube viermal innerhalb von sechs Stunden die Videodaten (HTTP 403), pausieren alle YouTube-Downloads (6, dann 12, dann 24 Stunden) und MediathekAtlas holt eine neuere yt-dlp-Version, sobald es eine gibt. Bisher lief alle 15 Minuten ein vergeblicher Versuch.
+- Die Diagnose nennt bei einer verdächtigen Serien-Kennung jetzt den Namen der Sendung.
 
 ## Neu in 0.6.348: Rücknahme getrennt, Neu-Suchen nur mit aktivem Angebot
 - Die Berichtigung der drei Filme und die der vier Sendungen lassen sich getrennt zurücknehmen (zwei Schaltflächen unter Einstellungen → Erkennung).

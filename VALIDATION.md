@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.349 – YouTube-Pause bei HTTP 403, Titel im Verdachts-Ereignis (10. Dezember 2026)
+- Cloud: test_v06349, test_v06280_y2, test_v06321, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac: Suite; ein YouTube-Abo-Download an einer Kopie geht weiter durch (kein Fehlalarm: ein einzelner 403 pausiert nichts); Text der Pause im Abo-Bereich lesbar. Die echte 403-Serie ist nur am Air beobachtbar (nächste Air-Diagnose).
+- Nicht ausgeführt: echter YouTube-Abruf aus der Cloud, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
 ## 0.6.348 – Rücknahme getrennt, Neu-Suchen nur mit aktivem Angebot (10. Dezember 2026)
 - Cloud: test_v06348, test_v06347, test_v06338, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
 - Mac (Kopie von Björns Stand, IMDb-Klon, ganze Startkette): nach dem Lauf kein Werk „pending“ ohne aktives Angebot; Film-Rücknahme stellt genau die drei Filme zurück, die Serien bleiben berichtigt (und umgekehrt); KiKA „Adventskalender“ bleibt offen; Zahlen der Neu-Suchen gegenüber 0.6.347.

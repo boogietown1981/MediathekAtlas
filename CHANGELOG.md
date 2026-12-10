@@ -1,3 +1,8 @@
+## 0.6.349 – Air-Diagnose 0.6.337 Y3 und D2; auf 0.6.348
+- Y3 (mittel): youtube_downloads.bot_failure(kind='forbidden') – „HTTP Error 403“ zählt getrennt von Bot-Prüfungen (hits403; FORBIDDEN_HITS 4 in FORBIDDEN_WINDOW 6 h), danach dieselben Pausenstufen (6/12/24 h, übersteht den Neustart), yt-dlp wird erneuert, eigener Text ohne „Anmeldung“. Ein erfolgreicher Download setzt wie bisher alles zurück. Ereignis youtube_bot_pause trägt kind.
+- D2 (niedrig): Ereignis identity_suspect schreibt den Sendungsnamen mit (title, höchstens 80 Zeichen; kein Dateiname).
+- Tests: tests/test_v06349.py.
+
 ## 0.6.348 – BEFUND-06347 H1–H3; auf 0.6.347
 - H3: catalog.undo_foreign_identities(part='series'|'films') – die Rücknahme der drei Filme (0.6.347) und die des Serien-/Genre-Laufs (0.6.338) sind getrennt; die Schaltfläche hob vorher beides auf (am Mac 5.926 Werke). Route /api/foreign-identities-undo nimmt „part“ (ohne Angabe nur Serien, nie beides), zweite Schaltfläche „Berichtigung der drei Filme zurücknehmen“, Übersicht mit films_restorable/films_undone; „restorable“ zählt nur noch Serien/Genre.
 - H2: catalog_service.requeue_active – alle 20 einmaligen Neu-Suchen reihen nur Werke mit aktivem Angebot ein (catalog.with_active_offer); die Identitätssuche holt andere nie ab, sie blieben dauerhaft „pending“ (120 am Mac). Einmal heal_stranded_pending (Merker stranded_pending_v06348): „pending“ mit negativem next_try ohne aktives Angebot → „prüfen“ (mit Vorschlägen) bzw. „später erneut“; auch direkt nach den Rücknahme-Läufen. Kennung, Titel und Art bleiben.

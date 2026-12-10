@@ -7443,7 +7443,8 @@ def _note_identity_suspect(c,cand,episodes,counts,now):
         set_state(c,'identity_suspects',suspects)
         if new:
             import diagnostics
-            diagnostics.event('identity_suspect',provider=cand['provider'],ref=str(cand['ref'])[:16],works=int(total),episodes=len(episodes))
+            # 0.6.349 (Air-Diagnose 0.6.337, D2): Sendungsname mitschreiben (kein Dateiname)
+            diagnostics.event('identity_suspect',provider=cand['provider'],ref=str(cand['ref'])[:16],works=int(total),episodes=len(episodes),title=str(cand.get('title') or '')[:80])
     elif key in suspects:
         suspects.pop(key);set_state(c,'identity_suspects',suspects)
 
