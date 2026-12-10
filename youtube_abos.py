@@ -129,6 +129,9 @@ def configure(db=None, settings=None):
         _SETTINGS = settings
 
 
+_BUDGET_SKIP_SEEN = {}   # 0.6.379: Abo → zuletzt gemeldete Auslassungen (je Programmlauf)
+
+
 def _notify(event, **details):
     try:
         import diagnostics
@@ -1163,9 +1166,14 @@ def _enqueue(root, db, abo, now, c=None, download_dir=None):
             db.execute("UPDATE youtube_abo_videos SET state=?,job_id=?,done_at=?,reason=CASE WHEN reason IN (?,?,?) THEN '' ELSE reason END WHERE abo_id=? AND video=?",
                        (state, result['id'], now if state == 'done' else 0, BUDGET_REASON, TOTAL_REASON, TOO_BIG_REASON, abo['id'], v['video']))
             queued += int(bool(result.get('created')))
-        if skipped or too_big:
+        # 0.6.379 (Air-Diagnose 0.6.375 Y4: dieselbe Meldung für dasselbe zu große Video alle 20 min, 344 Zeilen): nur melden,
+        # wenn sich für dieses Abo etwas geändert hat
+        mark=(tuple(skipped),tuple(too_big))
+        if (skipped or too_big) and _BUDGET_SKIP_SEEN.get(abo.get('id'))!=mark:
+            _BUDGET_SKIP_SEEN[abo.get('id')]=mark
             _notify('youtube_abo_budget_skip', abo=abo.get('id'), skipped=len(skipped), too_big=len(too_big),
                     budget_gb=abo.get('budget_gb'), samples=['%s %s GB' % x for x in skipped[:3]] + too_big[:3])
+        if not (skipped or too_big):_BUDGET_SKIP_SEEN.pop(abo.get('id'),None)
         db.commit()
         return queued, waiting
     if c is not None:

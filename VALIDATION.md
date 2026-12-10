@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.379 – Mehrteiler unter einem Folgetitel, Titelreste, Budget-Meldung (10. Dezember 2026)
+- Cloud: test_v06379, betroffene Module, volle Suite, Node-Tests.
+- Mac (Kopie, ohne Netz): Gegenprobe „Europas starke Frauen“ (Folge 1 → E3, Folge 3 → E1) und „Wahnsinn am Everest“; lesende Zählung, wie viele Werke im Bestand mehrere Angebote mit gleichem Titel und verschiedener Teilnummer unter einer Folge tragen; 0 Kennungswechsel an erkannten Werken.
+- Nicht ausgeführt: Suche mit Netz, echter YouTube-Abo-Lauf, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.378 – Filme mit häufigem Namen, Titelteil mit Senderjahr (10. Dezember 2026)
 - Cloud: test_v06378 (kleines IMDb-Archiv mit 26 gleichnamigen Filmen), betroffene Module, volle Suite, Node-Tests.
 - Mac (Kopie, ganze Startkette, ohne Netz): Zahl der Neu-Suche year_film_v06378; jede neue Zuordnung von Hand (erwartet Zero → tt14858664, Black Box → tt17055924, Sieben Tage ohne → tt2215511), auch Zuordnungen über alte Regeln; kein Kennungswechsel an erkannten Werken.

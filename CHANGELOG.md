@@ -1,3 +1,10 @@
+## 0.6.379 – Air-Diagnose 0.6.375 (A1, T2, Y4) und 0.6.366 (T1); auf 0.6.378
+- A1: catalog.reihe_part_twins – trägt in derselben Sendung ein anderes Werk mit aktivem Angebot denselben Titel mit einer anderen Teilnummer („Abenteuer Alpen – Die Skitour des Lebens (Staffel 2018, Folge 1/2/3)“), gilt der strenge Reihen-Beleg (catalog.reihe_episode) für keinen der Teile; geprüft an beiden Aufrufstellen (metadata_once, prove_reihe_series). Fassungen mit gleicher Nummer und dieselbe Folge in einer anderen Sendung zählen nicht. Schon falsch belegte Werke im Bestand bleiben unberührt (Rücknahme nur nach Vorschau und Björns Ja).
+- T2: der gezeigte Folgetitel verliert den Rest der Senderzählung („Das Heli-Business (, Folge)“ → „Das Heli-Business“; catalog.REIHE_COUNT_TAIL). Wirkt nur auf neue Belege.
+- T1: catalog.series_film_name nennt die Teile einer mehrteiligen Reihe nur einmal („Mord im Revier – Ein Ruhrpott-Krimi – Das Horrorhaus von Hünxe“). Wirkt nur auf neu gebildete Titel.
+- Y4: youtube_abo_budget_skip wird je Abo nur gemeldet, wenn sich die ausgelassenen Videos geändert haben (vorher alle 20 min dieselbe Zeile).
+- Tests: tests/test_v06379.py.
+
 ## 0.6.378 – PROBE-06378-TITELTEIL-FILM/-HALTEGRUND: viele gleichnamige Filme, Titelteil mit Senderjahr; auf 0.6.377
 - imdb_archive.Archive.candidates gab bei mehr als 20 gleichnamigen Treffern nichts zurück („Zero“, „Black Box“). Nennt der Sender das Jahr und wird nur nach Filmen gesucht, zählen jetzt die Filme dieses Jahres ±1 (Merkmal crowded_title); nur der einzige mit passender Laufzeit behält die volle Übereinstimmung, alle anderen bleiben Vorschlag. Ohne Jahr, für Art unbekannt/Serie und bei mehr als 20 Filmen im Jahr unverändert nichts.
 - metadata.film_part_year_candidates: ein Titelteil, der nicht die Sendung ist, führt zu genau einem IMDb-Film mit dem Jahr des Senders (gleiches Jahr) und passender Laufzeit, ab 40 min („Sieben Tage ohne – Die Dienstagsfrauen“). Probe: Titelteil + Jahr + Laufzeit 8 von 8 richtig; nur Laufzeit 8 von 25 fremd – nicht gebaut.

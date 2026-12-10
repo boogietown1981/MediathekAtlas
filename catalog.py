@@ -1032,7 +1032,14 @@ def series_film_name(reihe,film):
         pattern=r'(?i)^\W*'+r'[\s\-–—:,|·]+'.join(re.escape(w) for w in words[-n:])+r'(?!\w)[\s\-–—:,|·]*'
         m=re.match(pattern,film)
         if m and key(film[m.end():]):film=film[m.end():].strip();break
+    # 0.6.379 (Air-Diagnose 0.6.366 T1: „Mord im Revier – Ein Ruhrpott-Krimi – Mord im Revier – Das Horrorhaus von Hünxe –
+    # Ein Ruhrpott-Krimi“): besteht die Reihe aus mehreren Teilen, fallen dieselben Teile aus dem Filmnamen weg
+    own={key(p) for p in SERIES_FILM_PIECES.split(reihe) if key(p)}
+    if len(own)>1:
+        rest=[p.strip() for p in SERIES_FILM_PIECES.split(film) if key(p) and key(p) not in own]
+        if rest and len(rest)<len([p for p in SERIES_FILM_PIECES.split(film) if key(p)]):film=' – '.join(rest)
     return reihe if key(film)==key(reihe) else reihe+' – '+film
+SERIES_FILM_PIECES=re.compile(r'\s+[-–—|·]\s+')
 
 def series_film_core(name,reihe):
     """0.6.241: Schlüssel des Film-Namens ohne führende Wörter der Reihe („brokenwood mord in neuseeland blutiges pink“ und
@@ -3905,6 +3912,28 @@ def reihe_original_episode(description):
 REIHE_COUNTRY_TAIL=re.compile(r"\s*\(\s*[^\W\d_][^\W\d_' -]{2,28}\)\s*$")
 # 0.6.369 (PROBE-06369: „(mit Untertitel)“, „(Originalversion …)“, „(Staffel 2018, Folge 3)“): jede Schlussklammer
 REIHE_ANY_TAIL=re.compile(r"(?:\s*\([^()]{2,60}\))+\s*$")
+REIHE_COUNT_TAIL=re.compile(r'(?i)\s*\((?:[\s,]*(?:Staffel|Folge|Episode|Teil)(?:\s*\d+(?:\s*/\s*\d+)?)?)+[\s,]*\)?\s*$')
+REIHE_PART_NUMBER=re.compile(r'(?i)\b(?:Folge|Teil|Episode)\s*(\d{1,3})\b|\((\d{1,2})\s*/\s*\d{1,2}\)')
+def reihe_part_number(title):
+    found=REIHE_PART_NUMBER.findall(str(title or ''))
+    return int(found[-1][0] or found[-1][1]) if found else None
+def reihe_part_twins(c,wid,title):
+    """0.6.379 (Air-Diagnose 0.6.375 A1: „Abenteuer Alpen – Die Skitour des Lebens (Staffel 2018, Folge 1/2/3)“ – alle drei
+    Teile bekamen dieselbe IMDb-Folge S1/E1): True, wenn in derselben Sendung ein anderes Werk mit aktivem Angebot denselben
+    Titel mit einer ANDEREN Teilnummer trägt. Dann führt der Sender mehrere Teile unter einem Folgetitel, die Datenbank nur
+    eine Folge – der Titel allein belegt für keinen der Teile etwas."""
+    import metadata
+    own=reihe_part_number(title)
+    if own is None:return False
+    plain=lambda t:key(REIHE_ANY_TAIL.sub('',metadata.query_title(str(t or ''))))
+    base=plain(title)
+    row=c.execute('SELECT show_key FROM works WHERE id=?',(wid,)).fetchone()
+    if not base or not row or not row[0]:return False
+    for (other,) in c.execute("""SELECT json_extract(o.payload,'$.title') FROM works w JOIN offers o ON o.work_id=w.id AND o.active=1
+            WHERE w.show_key=? AND w.id!=? LIMIT 5000""",(row[0],wid)):
+        n=reihe_part_number(other)
+        if n is not None and n!=own and plain(other)==base:return True
+    return False
 def reihe_episode(m,source,strict=False):
     """(meta, candidate) of the one IMDb episode a film „Folge – Reihe“ is, or None.
     0.6.365 ``strict`` (BEFUND-06364: „Galapagos - Verstecktes Paradies“, „Mordshunger … : Der Heiler“ – Art unbekannt, der
@@ -3956,6 +3985,10 @@ def reihe_episode(m,source,strict=False):
         for cand in imdb_archive.ACTIVE.candidates(row,meta):
             if cand.get('episode_verified') and matching.verified(meta,cand):
                 keep=shown.get((series,ep))
+                # 0.6.379 (Air-Diagnose 0.6.375 T2: „Das Heli-Business (, Folge)“, „… (Staffel 2018, Folge)“): der Rest der
+                # Zählung des Senders gehört nicht in den gezeigten Folgetitel
+                tidy=REIHE_COUNT_TAIL.sub('',keep or ep).strip()
+                if tidy and tidy!=(keep or ep):keep=tidy
                 # 0.6.366 (BEFUND-06365: im Werk stand weiter „A Real Page Turner“): auch der Kandidat trägt den Folgetitel des Angebots
                 found.setdefault((cand.get('reference_id'),cand.get('season'),cand.get('episode')),
                                  (dict(meta,episode_title=keep or ep),dict(cand,episode_title=keep) if keep else cand))

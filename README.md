@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.378
+# MediathekAtlas · 0.6.379
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.379: Mehrteiler unter einem Folgetitel, sauberere Titel
+Führt ein Sender mehrere Teile unter demselben Folgetitel („… (Folge 1)“, „… (Folge 2)“), bekommen sie nicht mehr alle dieselbe Folge der Filmdatenbank. Folgetitel und Reihenfilm-Titel tragen keine Reste der Senderzählung und keinen doppelten Reihennamen mehr.
 
 ## Neu in 0.6.378: Filme mit häufigem Namen
 Filme, deren Name es sehr oft gibt („Zero“, „Black Box“), werden erkannt, wenn der Sender das Jahr nennt und genau ein Film dieses Jahres zur Laufzeit passt. Dasselbe gilt für Filme, deren Titel zusätzlich die Sendung nennt („Sieben Tage ohne – Die Dienstagsfrauen“).

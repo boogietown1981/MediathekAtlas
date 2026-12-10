@@ -605,6 +605,7 @@ class Service:
                     if not source:continue
                     m=json.loads(row['meta'] or '{}')
                     hit=catalog.reihe_episode(m,source,strict=True)
+                    if hit and catalog.reihe_part_twins(c,wid,source.get('title')):hit=None   # 0.6.379: mehrere Teile, ein Folgetitel
                     if not hit:continue
                     recognized=chosen=hit[1]
                     joined=catalog.prefer_database_series(c,recognized,source,verified_ok=True)
@@ -2391,6 +2392,9 @@ class Service:
                 # 0.6.365 (BEFUND-06364): „Reihe - Folge“ bei Art unbekannt – nur der strenge Beleg aus dem IMDb-Archiv
                 # 0.6.369 (PROBE-06369): ebenso für ein Serienwerk, das sonst ohne jede Zuordnung bliebe
                 hit=catalog.reihe_episode(m,entry['source'],strict=True)
+                if hit:
+                    with self.db() as c:
+                        if catalog.reihe_part_twins(c,wid,entry['source'].get('title')):hit=None   # 0.6.379: mehrere Teile, ein Folgetitel
                 if hit:
                     judged,chosen=hit;recognized=chosen
                     diagnostics.event('catalog_reihe_episode',title=str(m.get('title') or '')[:90],series=recognized.get('title'),
