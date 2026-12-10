@@ -1,3 +1,8 @@
+## 0.6.362 – BEFUND-06361: gleichnamige Serie rückte nach; auf 0.6.361 (nicht ausgegeben)
+- BEFUND-06361 (FREIGABE NEIN): nach dem Wegfall des Films über catalog.sendung_film gewann bei zehn Werken die gleichnamige Serie ohne Einwand – alle falsch (Hypnose, Menschen, Monique, Aids, Trainer, USA, Die Schule, Autobahn, Geld, Leonard).
+- catalog.sendung_film: eine Serie, deren Name der GANZE Beitragstitel ist (nicht die Sendung, nicht „Reihe - Folge“), bekommt unter denselben Bedingungen ``sendung_series_unproven`` (matching.SENDUNG_SERIES_ISSUE) und gilt nur mit bestätigter Folge. Reihen im Titel („Küchen der Welt - Türkei: Baklava“) bleiben unberührt.
+- Tests: tests/test_v06361.py erweitert.
+
 ## 0.6.361 – PROBE-06361-HALTEGRUND: Beitrag einer Sendung gegen gleichnamigen Film; auf 0.6.360
 - PROBE-06361 (ganze Prüfkette an den gespeicherten Vorschlägen, 231 Werke würden gewählt, Handprüfung 208 richtig + 20 Sender-Reihe, 2 unsicher, 1 falsch): die offenen Werke warten am Mac nur auf die Antwort von TMDB (ohne Netz) – keine Neu-Suche nötig.
 - catalog.sendung_film / matching.SENDUNG_FILM_ISSUE: ein Werk unbekannter Art unter einer benannten Sendung (Thema weder Rubrik noch Film-Rubrik noch der eigene Titel) wird nur mit Beleg (Laufzeit passt oder erklärt, Regie stimmt) zum gleichnamigen Film; sonst bleibt der Film ein Vorschlag. Trifft in der Probe „Bald“ (SRF nachtwach → Spielfilm 2024, falsch) und „Spiel ihres Lebens“ (ZDF Dokus, 31 min, unsicher).

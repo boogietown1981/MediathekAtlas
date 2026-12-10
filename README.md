@@ -1,8 +1,11 @@
-# MediathekAtlas · 0.6.361
+# MediathekAtlas · 0.6.362
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
 
-## Neu in 0.6.361: Sendungsbeitrag ist kein gleichnamiger Spielfilm
+## Neu in 0.6.362: Sendungsbeitrag ist weder gleichnamiger Spielfilm noch gleichnamige Serie
+- Wie 0.6.361 (nicht ausgegeben), zusätzlich: der Beitrag wird auch nicht zur gleichnamigen Serie („Hypnose“, „Menschen“, „Aids“), solange keine Folge bestätigt ist.
+
+## Neu in 0.6.361: Sendungsbeitrag ist kein gleichnamiger Spielfilm (nicht ausgegeben)
 - Eine Ausgabe einer Gesprächs- oder Magazinsendung, die zufällig wie ein Kinofilm heißt („Bald“ bei „nachtwach“), wird nicht mehr diesem Film zugeordnet, solange die Laufzeit das nicht belegt.
 
 ## Neu in 0.6.360: Reihenfilme, die die Filmdatenbank als Folge führt

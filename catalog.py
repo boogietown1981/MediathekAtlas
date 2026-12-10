@@ -2044,8 +2044,18 @@ def sendung_film(meta,source,rows):
     topic=str(source.get('topic') or '').strip();tk=key(topic);name=key(metadata.query_title(source.get('title') or meta.get('title') or ''))
     if not tk or not name or metadata.generic_topic(topic) or tk in FORMAT_GENERIC or SENDUNG_FILM_RUBRIC.search(topic):return rows
     if tk==name or name.startswith(tk+' ') or tk.startswith(name+' '):return rows
-    return [dict(r,sendung_film_unproven=True) if r.get('kind')=='movie' and not (r.get('runtime_agrees') and not r.get('runtime_mismatch'))
-            and not r.get('runtime_explained') and r.get('director_agrees') is not True else r for r in rows]
+    # 0.6.362 (BEFUND-06361: nach dem Wegfall des Films gewann die gleichnamige SERIE ohne Einwand – „Hypnose“ (DW) → IMDb-
+    # Serie 2007, „Menschen“ (SRF Fensterplatz) → 1982, „Aids“ (Schlips) → 2011, 10 von 10 falsch): eine Serie, die wie der
+    # BEITRAG heißt (nicht wie die Sendung), gilt ebenso nur mit bestätigter Folge
+    out=[]
+    for r in rows:
+        if (r.get('kind')=='movie' and not (r.get('runtime_agrees') and not r.get('runtime_mismatch'))
+                and not r.get('runtime_explained') and r.get('director_agrees') is not True):
+            r=dict(r,sendung_film_unproven=True)
+        elif r.get('kind')=='series' and not r.get('episode_verified') and key(r.get('title'))==name:   # nur der ganze Beitragstitel
+            r=dict(r,sendung_series_unproven=True)
+        out.append(r)
+    return out
 
 def director_explained(meta,source,rows):
     """0.6.341 (BEFUND-06340 H2: „Hirschfeld – Unbekannter Bekannter“, „Der Wettbewerb“ – Regie stimmt, das Jahr des Senders

@@ -42,6 +42,22 @@ class SendungFilm(unittest.TestCase):
         _, out = self.judge('Bald', 'nachtwach', [dict(film(), kind='series')])
         self.assertFalse(out[0].get('sendung_film_unproven'))
 
+    def test_same_named_series_does_not_win_instead(self):
+        # 0.6.362 (BEFUND-06361): „Hypnose“ (DW-Sendung) – Film fällt weg, die gleichnamige Serie darf nicht nachrücken
+        series = dict(film(title='Hypnose', provider='IMDb Offline', reference_id='tt1', year=2007), kind='series')
+        meta, out = self.judge('Hypnose', 'In Good Shape', [film(title='Hypnose'), series])
+        self.assertTrue(out[0].get('sendung_film_unproven') and out[1].get('sendung_series_unproven'))
+        self.assertIn(matching.SENDUNG_SERIES_ISSUE, matching.issues(meta, out[1]))
+        self.assertIsNone(catalog.auto_choice(meta, out) or catalog.work_choice(meta, out))
+        # die Sendung selbst als Serie und eine bestätigte Folge bleiben unberührt
+        own = dict(series, title='In Good Shape')
+        _, out = self.judge('Hypnose', 'In Good Shape', [own, dict(series, episode_verified=True)])
+        self.assertFalse(out[0].get('sendung_series_unproven') or out[1].get('sendung_series_unproven'))
+        # Reihe im Titel („Küchen der Welt - Türkei: Baklava“ unter einer ARTE-Rubrik) ist nicht der ganze Beitragstitel
+        kitchen = dict(series, title='Küchen der Welt', provider='TMDB')
+        meta, out = self.judge('Küchen der Welt - Türkei: Baklava', 'Entdeckung der Welt - Kulinarik', [kitchen], minutes=30)
+        self.assertFalse(out[0].get('sendung_series_unproven'))
+
     def test_rule_is_wired(self):
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
         self.assertIn("usable=catalog.sendung_film(judged,entry['source'],usable)", src)

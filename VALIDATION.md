@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.362 – gleichnamige Serie rückt nicht nach (10. Dezember 2026)
+- Cloud: test_v06361, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.360-Lauf, ohne Netz): werkzeuge/probe_06361_haltegrund.py aus dem 0.6.362-Checkout – „WÜRDE GEWÄHLT“ gegenüber 0.6.360 (231): heraus nur Bald, NICHTS neu hinein (die zehn Serien aus BEFUND-06361 bleiben offen), Küchen der Welt (166) unverändert drin; echte Suche an der Kopie: keine neue Serien-Zuordnung; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.361 – Beitrag einer Sendung gegen gleichnamigen Film (10. Dezember 2026)
 - Cloud: test_v06361, volle Suite, Node-Tests.
 - Mac (Kopie nach 0.6.360-Lauf, ohne Netz): werkzeuge/probe_06361_haltegrund.py erneut (spielt ab 0.6.361 den neuen Schritt mit) – welche der 231 Werke fallen aus „WÜRDE GEWÄHLT“ heraus (Erwartung: Bald, Spiel ihres Lebens, evtl. #uploading_holocaust ohne Laufzeitbeleg)? Kein richtiger Film darf herausfallen außer ohne Beleg; Startkette: erkannte Werke unverändert.
