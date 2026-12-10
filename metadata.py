@@ -649,7 +649,7 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06346'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06354'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -784,6 +784,28 @@ def film_part_director_candidates(row,meta):
     h=next(iter(found.values()))
     if not (h.get('runtime_agrees') and not h.get('runtime_mismatch')):h.update(similarity=.9,confidence='possible')
     return [h]
+REIHE_TITLE_REASON='IMDb führt den Reihenfilm als „%s“; Laufzeit passt'
+def film_reihe_title_candidates(row,meta):
+    """0.6.354 (PROBE-06354-REIHENFILME, Handprüfung: 34 von 36 richtig, kein fremder): die ARD nennt Reihenfilme
+    „Der Wikinger – Die Toten am Meer“, IMDb führt den Fernsehfilm als „Die Toten am Meer - Der Wikinger“. Der in IMDb-
+    Reihenfolge zusammengesetzte Titel führt zu genau EINEM Film mit passender Laufzeit (ohne IMDb-Laufzeit: gleiches Jahr),
+    Jahr ±2, Regie widerspricht nicht. Der Film, der nur wie die Reihe heißt, ist der erste Teil und zählt nie („Neu in
+    unserer Familie“, „Die Dienstagsfrauen“). Der Folgetitel allein belegt nichts (9 von 40 fremd) – nicht gebaut."""
+    import catalog,imdb_archive
+    if (row.get('duration') or 0)<40*60:return []
+    year=meta.get('year') if isinstance(meta.get('year'),int) and not isinstance(meta.get('year'),bool) else None
+    found={}
+    for series,ep in catalog.reihe_pairs(meta.get('title')):
+        if len(series)<4 or len(ep)<3 or generic_topic(series) or norm(series)==norm(ep):continue
+        alone={h['reference_id'] for name in (series,ep) for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':name})}
+        joined='%s - %s'%(series,ep)
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':joined}):
+            if h.get('kind')!='movie' or h['reference_id'] in alone or h.get('director_agrees') is False:continue
+            if h.get('runtime_mismatch'):continue
+            if year and h.get('year') and abs(h['year']-year)>2:continue
+            if not h.get('runtime_agrees') and not (year and h.get('year')==year and not h.get('imdb_runtime_seconds')):continue
+            found.setdefault(h['reference_id'],dict(h,title=meta.get('title'),reason=REIHE_TITLE_REASON%joined,reihe_title=joined))
+    return list(found.values()) if len(found)==1 else []
 DOUBLE_TITLE_SPLIT=re.compile(r'\s+[-–]\s+')
 DOUBLE_TITLE_REASON='Originaltitel und zweiter Titel führen im lokalen IMDb-Archiv zum selben Film, Laufzeit passt'
 def double_title_shape(title):
@@ -1037,6 +1059,8 @@ def _candidates(row,meta,settings):
                 local.extend(film_double_title_candidates(row,meta))
             if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_part_director_candidates(row,meta))   # 0.6.344: Titelteil + Regie des Senders
+            if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_reihe_title_candidates(row,meta))   # 0.6.354: Reihenfilm in IMDb-Reihenfolge
             if meta.get('kind') not in ('movie','series') and row.get('topic') and row['topic']!=meta.get('title'):
                 local.extend(imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'series','title':row['topic']}))
             out.extend(local)

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.353
+# MediathekAtlas · 0.6.354
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.354: Reihenfilme mit vertauschtem Titel
+- Fernsehfilme einer Reihe, die der Sender „Der Wikinger – Die Toten am Meer“ nennt, werden als Film erkannt, wenn die Filmdatenbank sie als „Die Toten am Meer - Der Wikinger“ führt (Schule am Meer, Der Flensburg-Krimi, Die großen und die kleinen Wünsche …). Nur bei genau einem Film mit passender Laufzeit; der Folgetitel allein reicht nicht.
 
 ## Neu in 0.6.353: Filme, die nur anders geschrieben sind
 - Ein Film wird jetzt auch erkannt, wenn Sender und Filmdatenbank ihn nur verschieden schreiben: mit oder ohne Artikel („Mädchen aus dem Regenwald“ / „Das Mädchen …“), andere Satzzeichen („Filmstunde 23“ / „Filmstunde_23“), „Rock & Roll“ / „Rock’n’Roll“, Fortsetzungszahl nur auf einer Seite. Nur wenn die Laufzeit passt und es genau einen solchen Film gibt.

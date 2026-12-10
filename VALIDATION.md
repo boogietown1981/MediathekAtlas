@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.354 – Reihenfilm in IMDb-Reihenfolge (10. Dezember 2026)
+- Cloud: test_v06354 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06354; welche Werke werden neu zugeordnet (Erwartung: die „K passt“-Fälle der Probe mit Art movie/tvMovie, rund 30) – jede Zuordnung von Hand prüfen; „Neu in unserer Familie“ (1)/(2), „Die Tote in den Dünen“, Kundschafter, Dällebach Kari, Tanja müssen offen bleiben; Kacheln: keine neue Doppelkachel; Gegenprobe: kein bisher erkanntes Werk ändert sich.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.353 – Schreibweise des Filmtitels (10. Dezember 2026)
 - Cloud: test_v06353, volle Suite, Node-Tests; Nachspiel an PROBE-06352-OFFENE-TITEL.jsonl (vorher/nachher: +8, keine andere Änderung).
 - Mac (Kopie nach vollem Lauf): Zahl spelling_v06353 (Erwartung 8), ohne Netz keine neue Zuordnung und keine verlorenen Vorschläge; Regel an den gespeicherten Vorschlägen nachspielen (catalog.spelling_explained + auto_choice) – welche Werke würden zugeordnet, von Hand prüfen; Gegenprobe an ERKANNTEN Filmen: wie viele haben einen zweiten Kandidaten, den die Regel jetzt zuließe (darf die Wahl nicht ändern).

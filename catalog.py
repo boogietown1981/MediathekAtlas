@@ -8174,6 +8174,24 @@ def spelling_works(c):
         if any(r.get('title_spelling') for r in spelling_explained({k:v for k,v in m.items() if k!='suggestions'},source,rows)):out.append(wid)
     return out
 
+def reihe_title_works(c):
+    """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ und ohne
+    IMDb-Film als Vorschlag – einmal neu suchen (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""
+    out=[]
+    for wid,title,meta in c.execute("""SELECT id,title,meta FROM works WHERE kind IN ('movie','unknown') AND state IN ('review','retry')
+            AND json_valid(meta) AND COALESCE(json_extract(meta,'$.scan_requested'),0)=0
+            AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=works.id AND o.active=1)""").fetchall():
+        try:m=json.loads(meta or '{}')
+        except ValueError:continue
+        if any(isinstance(s,dict) and s.get('kind')=='movie' and s.get('provider')=='IMDb Offline' for s in m.get('suggestions') or []):continue
+        if not reihe_pairs(m.get('title') or title):continue
+        source=best_source(c,wid) or {}
+        try:
+            if float(source.get('duration') or 0)<40*60:continue
+        except (TypeError,ValueError):continue
+        out.append(wid)
+    return out
+
 def with_active_offer(c,ids):
     """0.6.348: die Werke aus ``ids`` (Reihenfolge bleibt), die ein aktives Angebot haben."""
     ids=list(ids);have=set()
