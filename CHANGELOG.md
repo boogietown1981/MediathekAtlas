@@ -1,3 +1,9 @@
+## 0.6.374 – Air-Diagnose 0.6.366 G-P: Genre bleibt bei erneutem Speichern derselben Kennung; auf 0.6.373
+- Befund: rund 7.500 Werke (SWR Aktuell BW, Sport-Arena, Landesschau BW, buten un binnen, NDR Info; alle „erkannt“) wechselten während der Wiederholungsprüfung von Sachgenre nach „ohne Genre“; der Genre-Durchgang setzte sie beim nächsten Start wieder (seit 1.12. täglich 7–10 Tsd.). Am Mac ohne Netz nicht sichtbar (keine Wiederholungsprüfung).
+- Ursache: catalog.save_metadata ersetzt work_genres durch die Genres des gespeicherten Ergebnisses; nennt der Anbieter bei der Wiederholung kein Genre, war das abgeleitete Genre weg.
+- catalog.save_metadata: gleiche Kennung (Titel, Art, Jahr, Anbieter, Kennung unverändert), nicht von Hand, Ergebnis ohne Genre → Genres und genre_source des Werks bleiben. Bei anderer Kennung wie bisher.
+- Tests: tests/test_v06374.py.
+
 ## 0.6.373 – Air-Diagnose 0.6.366 B1c: Découverte (ARTE) auch über TVDB 266730 gesperrt; auf 0.6.372
 - catalog.FOREIGN_ALSO 'Découverte': TVDB 266730 (am Mac bestätigt: ICI Radio-Canada, imdb tt4651048). Wirkt über foreign_identity in Suche, Vorlage (series_template_candidate, auch aus dem Zwischenspeicher – B1e), save_metadata, Vorschlägen und im ARTE-Geschwisterlauf (arte_sibling_plan prüft den Spender).
 - Nur Sperre. Der Bestand (am Air rund 176 Werke, dazu REV 197 und Starting Point 98 über TVDB) bleibt bis zu einer Vorschau und Björns Ja unberührt.

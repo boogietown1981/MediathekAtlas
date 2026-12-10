@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.373
+# MediathekAtlas · 0.6.374
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.374: Genres gehen bei der Wiederholungsprüfung nicht mehr verloren
+Sendungen wie „SWR Aktuell“ oder „Sport-Arena“ verloren bei der regelmäßigen Wiederholungsprüfung ihr Genre und standen bis zum nächsten Genre-Durchgang unter „ohne Genre“. Das Genre bleibt jetzt erhalten, solange die Kennung dieselbe ist.
 
 ## Neu in 0.6.373: „Découverte“ bei ARTE auch über die zweite Kennung gesperrt
 Die fremde kanadische Sendung „Découverte“ wird für ARTE auch über ihre zweite Kennung nicht mehr angenommen und nicht an andere Sprachfassungen weitergegeben. Am Bestand ändert das nichts.

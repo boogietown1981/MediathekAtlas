@@ -1489,6 +1489,14 @@ def save_metadata(c,wid,m,state='manual'):
         m.pop('fanart',None);m.pop('artwork_provider',None)
         for field in ('networks','studios','ratings','imdb_id','discovery_enriched','show_description'):
             if m.get(field)==previous.get(field):m.pop(field,None)
+    elif (state!='manual' and not normalized_genres(m.get('genres')) and normalized_genres(previous.get('genres'))
+          and previous.get('reference_id') and str(previous.get('state') or '')!='format'):
+        # 0.6.374 (Air-Diagnose 0.6.366 G-P: rund 7.500 Werke – SWR Aktuell, Sport-Arena, Landesschau – verloren bei der
+        # Wiederholungsprüfung ihr Genre und bekamen es erst beim nächsten Genre-Durchgang wieder, etwa täglich seit 1.12.):
+        # dieselbe Kennung wird erneut gespeichert, der Anbieter nennt diesmal kein Genre – das vorhandene Genre und seine
+        # Quelle bleiben. Bei anderer Kennung, Art oder anderem Titel gilt wie bisher nur, was die neue Kennung mitbringt.
+        m['genres']=list(previous['genres'])
+        if previous.get('genre_source'):m['genre_source']=previous['genre_source']
     spelled=broadcaster_spelling(m.get('title'),row['topic'] if 'topic' in row.keys() else '') if m.get('kind')=='series' else None
     if spelled:m['title']=spelled
     original_dest=canonical(m) or wid
