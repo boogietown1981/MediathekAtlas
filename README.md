@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.358
+# MediathekAtlas · 0.6.359
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.359: Mehr Reihenfilme („·“ im Titel, Reihe nur als Sendung genannt)
+- Reihenfilme wie „Junge Liebe · Der Ranger (5)“ oder „Tod einer Nonne – Die Diplomatin in Rom“ werden als Film erkannt, auch wenn der volle Reihenname nur als Sendung am Angebot steht.
 
 ## Neu in 0.6.358: Nachlauf zu 0.6.357
 - Filme, die bisher an alten, unpassenden Vorschlägen hingen, werden gleich nach dem Update neu gesucht statt erst Tage später.

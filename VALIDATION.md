@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.359 – „·“ als Trenner, Sendung zusätzlich als Reihe (10. Dezember 2026)
+- Cloud: test_v06354–test_v06359, volle Suite, Node-Tests. Ohne IMDb-Archiv nicht nachspielbar, welche echten Werke treffen.
+- Mac (Kopie auf Stand 0.6.358, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06359; jede neue Zuordnung von Hand (erwartet: Der Ranger ×6, Masuren-Krimi, Saarland-Krimi, Die Diplomatin ×2 – sofern IMDb sie als „Reihe - Folge“ führt); die neun Fallen aus PROBE-06354 bleiben offen; erkannte Werke unverändert; Doppelkacheln.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.358 – Neu-Suche für Werke mit widerlegtem Rivalen (10. Dezember 2026)
 - Cloud: test_v06358, volle Suite, Node-Tests.
 - Mac (Kopie auf Stand 0.6.356, ganze Startkette, ohne Netz): Zahl rivals_v06358 (Erwartung klein, mindestens „Unter einem Dach (3) · NEU“); dieses Werk danach tt38682329 und mit dem vorhandenen Werk in einer Kachel; sonst keine andere Zuordnung als in BEFUND-06357 nachgespielt.

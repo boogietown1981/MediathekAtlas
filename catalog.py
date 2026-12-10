@@ -8191,14 +8191,28 @@ def contradicted_rival_works(c):
                for s in m.get('suggestions') or []):out.append(wid)
     return out
 
+REIHE_DOT=re.compile(r'\s+·\s+')
 def reihe_title_pairs(title,topic=None):
-    """0.6.355: (Reihe, Folge) pairs for metadata.film_reihe_title_candidates – from the title, else the Sendung as Reihe."""
+    """0.6.355: (Reihe, Folge) pairs for metadata.film_reihe_title_candidates – from the title, else the Sendung as Reihe.
+    0.6.359 (PROBE-06359-OFFENE-TITEL: „Junge Liebe · Der Ranger (5)“ unter Sendung „Der Ranger - Paradies Heimat“,
+    „Gefährliche Lügen – Die Diplomatin in Rom“ unter „Die Diplomatin“): „·“ trennt wie ein Gedankenstrich, und die Sendung
+    ist zusätzlich Reihe für jeden Titelteil, der nicht selbst (ein Stück von) ihr Name ist."""
     import metadata
-    pairs=reihe_pairs(title)
-    name=metadata.query_title(title or '');topic=str(topic or '').strip()
-    if not pairs and topic and name and not metadata.generic_topic(topic) and key(topic)!=key(name) and key(topic) not in FORMAT_GENERIC:
-        pairs=[(n,name) for n in reihe_names(topic)]
+    name=REIHE_DOT.sub(' – ',metadata.query_title(title or ''));topic=str(topic or '').strip()
+    pairs=reihe_pairs(name)
+    if not topic or not name or metadata.generic_topic(topic) or key(topic) in FORMAT_GENERIC:return pairs
+    tk=key(topic)
+    if not pairs:
+        return [(n,name) for n in reihe_names(topic)] if tk!=key(name) else []
+    parts=[x.strip() for x in REIHE_SPLIT.split(name) if x.strip()]
+    if len(parts)!=2:return pairs
+    for part in parts:
+        pk=key(part)
+        if not pk or pk==tk or tk.startswith(pk+' ') or pk.startswith(tk+' '):continue
+        for n in [topic]+reihe_names(topic):
+            if (n,part) not in pairs:pairs.append((n,part))
     return pairs
+
 def reihe_title_works(c):
     """0.6.354: offene Film-/unbekannte Werke ab 40 min mit aktivem Angebot, Titel „Folge – Reihe“ / „Reihe: Folge“ oder
     Sendungsnamen – einmal neu suchen; 0.6.356: auch mit IMDb-Film als Vorschlag (ein fremder Folgetitel-Film stand im Weg) (metadata.film_reihe_title_candidates). Nichts wird zugeordnet."""

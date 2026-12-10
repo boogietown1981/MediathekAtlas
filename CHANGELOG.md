@@ -1,3 +1,9 @@
+## 0.6.359 – PROBE-06359-OFFENE-TITEL: „·“ als Trenner, Sendung zusätzlich als Reihe; auf 0.6.358
+- catalog.reihe_title_pairs: „·“ trennt Folge und Reihe wie ein Gedankenstrich („Junge Liebe · Der Ranger (5)“, „Mord in Galindien · Der Masuren-Krimi“); bei Titeln aus zwei Teilen ist die Sendung des Angebots zusätzlich Reihe für jeden Teil, der nicht selbst (ein Stück von) ihr Name ist („Der Ranger - Paradies Heimat“ + „Junge Liebe“, „Die Diplomatin“ + „Tod einer Nonne“). Belege unverändert wie 0.6.354 (genau ein Film „Reihe - Folge“, Laufzeit, Jahr ±2, nie der Film, der nur wie Reihe oder Folge heißt).
+- Neu-Suche mit Merker reihe_title_v06359 (ersetzt v06356). metadata.SEARCH_REV v06359.
+- Doppelkacheln (PROBE-06359-DOPPELKACHELN/-GRUENDE): bewusst nichts gebaut – mit den Regeln bis 0.6.358 fällt die Zahl nach dem Kachel-Lauf von 82 auf 65; „Gastgeber nach Gesamtgröße“ würde TATsache (ORF) in die funk-Kachel ziehen.
+- Tests: tests/test_v06359.py.
+
 ## 0.6.358 – BEFUND-06357: Neu-Suche für Werke mit widerlegtem Rivalen; auf 0.6.357
 - catalog.contradicted_rival_works + einmalige Neu-Suche rivals_v06358: offene Film-/unbekannte Werke, deren gespeicherter Rivale (unanswered_rival) eine widersprechende Laufzeit trägt, werden sofort neu gesucht (am Mac kam „Unter einem Dach (3) · NEU“ sonst erst nach drei Tagen wieder dran). Nichts wird zugeordnet.
 - Geänderter Test (gewollt): test_v06348 zählt 23 statt 22 einmalige Neu-Suchen mit Angebots-Filter. Tests: tests/test_v06358.py.
