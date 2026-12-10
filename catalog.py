@@ -8072,13 +8072,18 @@ def adopt_arte_siblings(c,event=None,plan=None):
     plan=arte_sibling_plan(c) if plan is None else plan
     n=0;samples=[]
     for wid,donor,number in plan['adopt']:
-        row=c.execute('SELECT state,meta,title FROM works WHERE id=?',(donor,)).fetchone()
+        row=c.execute('SELECT state,meta,title,show_key,kind FROM works WHERE id=?',(donor,)).fetchone()
         mine=c.execute('SELECT state,title FROM works WHERE id=?',(wid,)).fetchone()
         if not row or not mine or mine['state'] not in ('review','retry') or row['state'] not in ('identified','matched','manual'):continue
         m={k:v for k,v in json.loads(row['meta']).items() if k not in ('suggestions','metadata_warnings','scan_requested')}
         if m.get('state')=='user_confirmed':m['state']='auto_matched'
         m['reason']=ARTE_SIBLING_REASON;m['arte_sibling']=number
-        save_metadata(c,wid,m,'identified' if row['state']=='identified' else 'matched')
+        dest=save_metadata(c,wid,m,'identified' if row['state']=='identified' else 'matched')
+        if row['kind']=='series' and row['show_key'] and dest:
+            # 0.6.351 (BEFUND-06350 H1, „Agree to Disagree!“): save_metadata rechnet den Reihenschlüssel aus der Kennung neu –
+            # die Reihe des erkannten Werks kann (Schreibweise, Jahr) unter einem anderen Schlüssel stehen; dann entstand eine
+            # zweite Kachel mit einer Folge. Reihenschlüssel und Titel des erkannten Werks behalten.
+            c.execute("UPDATE works SET show_key=?,title=? WHERE id=? AND kind='series'",(row['show_key'],row['title'],dest))
         n+=1
         if len(samples)<10:samples.append([str(mine['title'] or '')[:50],str(m.get('title') or '')[:50]])
     if event and n:event('catalog_arte_siblings_adopted',works=n,clash=plan['clash'],length=plan['length'],mixed=plan['mixed'],reihe=plan['reihe'],samples=samples)

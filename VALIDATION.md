@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.351 – Reihenschlüssel bei der ARTE-Übernahme (10. Dezember 2026)
+- Cloud: test_v06350 (8 Tests) und Node-Tests. Die volle Suite lief auf 0.6.350 (4.041 grün) und nicht erneut – geändert ist nur catalog.adopt_arte_siblings.
+- Mac (Kopie nach vollem Lauf): ARTE-Übernahme wie in BEFUND-06350 (175), Doppelkacheln bleiben bei 73, „Agree to Disagree!“ eine Kachel; volle Suite.
+- Nicht ausgeführt: volle Suite in der Cloud, Klicktests, Suche mit Netz, Windows, Linux-Desktop, NAS.
+
 ## 0.6.350 – ARTE-Sprachfassungen, YouTube-Pause beginnt neu (10. Dezember 2026)
 - Cloud: test_v06350, test_v06349, test_v06280_y2, volle Suite, Node-Tests.
 - Mac (Kopie von Björns Stand nach vollem Lauf, IMDb-Klon): Zahl der übernommenen Werke (Erwartung um 198 abzüglich Schutzfälle), 40 davon von Hand, kein Werk mit widersprüchlicher Schwester zugeordnet, die 8 bekannten Fehltreffer breiten sich nicht aus (Culture Pop, Kino+, Ça reste entre nous, Red River), zweiter Lauf 0, Dauer des Laufs.

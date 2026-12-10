@@ -109,6 +109,23 @@ class ArteSiblings(unittest.TestCase):
             self.assertEqual((ref, state), ('333843', 'matched'))
             self.assertEqual(c.execute('SELECT state FROM works WHERE id=?', (mixed,)).fetchone()[0], 'retry')
 
+    def test_series_keeps_the_show_key_of_the_recognised_work(self):
+        # 0.6.351 (BEFUND-06350 H1): die Reihe steht unter einem anderen Schlüssel als showkey(meta) – der bleibt
+        with self.db() as c:
+            ep = {'title': 'Agree to Disagree', 'kind': 'series', 'year': 2021, 'provider': 'TMDB', 'reference_id': '325208', 'season': 2, 'episode': 2,
+                  'episode_verified': True, 'state': 'auto_matched'}
+            donor = self.add(c, 'Agree to Disagree! - Folge 2', 'ARTE.DE', '118858-003', minutes=30, state='matched', meta=ep, topic='Agree to Disagree!')
+            c.execute("UPDATE works SET show_key='reihe-schluessel',title='Agree to Disagree!' WHERE id=?", (donor,))
+            self.add(c, 'Les questions qui fâchent - 2', 'ARTE.FR', '118858-003', minutes=30, topic='Les questions qui fâchent')
+            und = {'title': 'Kurzschluss', 'kind': 'series', 'provider': 'TVDB', 'reference_id': '77', 'state': 'work_identified'}
+            d2 = self.add(c, 'Kurzschluss - Ausgabe 20', 'ARTE.DE', '128693-020', minutes=50, state='identified', meta=und, topic='Kurzschluss')
+            c.execute("UPDATE works SET show_key='kurz-schluessel' WHERE id=?", (d2,))
+            self.add(c, 'Court-circuit 20', 'ARTE.FR', '128693-020', minutes=50, topic='Court-circuit')
+            self.assertEqual(catalog.adopt_arte_siblings(c), 2)
+            self.assertEqual(c.execute("SELECT DISTINCT show_key,title FROM works WHERE json_extract(meta,'$.reference_id')='325208'").fetchall()[0][:],
+                             ('reihe-schluessel', 'Agree to Disagree!'))
+            self.assertEqual([r[0] for r in c.execute("SELECT show_key FROM works WHERE json_extract(meta,'$.reference_id')='77'")], ['kurz-schluessel'] * 2)
+
     def test_foreign_identity_is_not_passed_on_and_run_is_wired(self):
         with self.db() as c:
             bad = {'title': 'Découverte', 'kind': 'series', 'provider': 'IMDb Offline', 'reference_id': 'tt4651048', 'season': 1, 'episode': 2, 'episode_verified': True}

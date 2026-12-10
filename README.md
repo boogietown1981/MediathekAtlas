@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.350
+# MediathekAtlas · 0.6.351
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.351: Keine zweite Kachel nach der ARTE-Übernahme
+- Übernimmt eine ARTE-Sprachfassung die Kennung einer Serienfolge, bleibt die Folge in der Kachel ihrer Reihe (vorher konnte eine zweite Kachel mit nur einer Folge entstehen).
 
 ## Neu in 0.6.350: ARTE-Sprachfassungen teilen die Erkennung
 - Ist eine Sprachfassung einer ARTE-Sendung erkannt (z. B. die deutsche), übernehmen die noch offenen Fassungen (französisch, englisch, spanisch, italienisch, polnisch) mit derselben Programmnummer und derselben Länge ihre Kennung. Bei widersprüchlichen Kennungen bleibt alles offen.
