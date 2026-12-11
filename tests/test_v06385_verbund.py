@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import catalog
 import meshjournal
+import metadata
 import version
 from tests.test_v0656_mesh_share import Node, ServiceTests, event_data
 
@@ -121,15 +122,15 @@ class ServiceRulesTests(ServiceTests):
     def _publish(self, node, wid, meta, rules):
         with node.db() as c:
             dest = catalog.save_metadata(c, wid, dict(meta, state='auto_matched'), 'matched') or wid
-            with patch.object(version, 'VERSION', rules):
+            with patch.object(metadata, 'RULES_REV', rules):
                 node.service.mesh_publish(c, 'match.result', wid, dest, 'matched', meta, ['TMDB'])
         node.sync()
 
     def test_event_carries_rules(self):
         wid = self._shared_film()
-        self._publish(self.a, wid, {'title': 'Der Film', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '9'}, version.VERSION)
+        self._publish(self.a, wid, {'title': 'Der Film', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '9'}, metadata.RULES_REV)
         with self.a.db() as c: event = json.loads(c.execute('SELECT payload FROM mesh_results').fetchone()[0])
-        self.assertEqual(event['data']['rules'], version.VERSION)
+        self.assertEqual(event['data']['rules'], metadata.RULES_REV)
 
     def test_result_of_older_version_is_not_adopted(self):
         wid = self._shared_film()
@@ -143,13 +144,13 @@ class ServiceRulesTests(ServiceTests):
             row = c.execute('SELECT * FROM works WHERE id=?', (wid,)).fetchone()
             self.assertFalse(self.b.service.mesh_adopt_stored(c, row))
         # gleiche Version: wird übernommen (bisheriges Verhalten)
-        self._publish(self.a, wid, {'title': 'Neuer Treffer', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '10'}, version.VERSION)
+        self._publish(self.a, wid, {'title': 'Neuer Treffer', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '10'}, metadata.RULES_REV)
         self.b.sync()
         self.assertIn('Neuer Treffer', titles(self.b))
 
     def test_older_version_does_not_replace_newer_result(self):
         wid = self._shared_film()
-        self._publish(self.a, wid, {'title': 'Neu', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '10'}, version.VERSION)
+        self._publish(self.a, wid, {'title': 'Neu', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '10'}, metadata.RULES_REV)
         self.b.sync()
         self._publish(self.b, wid, {'title': 'Alt', 'kind': 'movie', 'year': 2001, 'provider': 'TMDB', 'reference_id': '9'}, '0.6.300')
         self.a.sync()
@@ -166,7 +167,7 @@ class ServiceRulesTests(ServiceTests):
         foreign = {'title': 'Rev.', 'kind': 'series', 'year': 2010, 'provider': 'IMDb Offline', 'reference_id': 'tt1588221', 'imdb_id': 'tt1588221'}
         with self.a.db() as c:
             self.assertTrue(catalog.work_foreign_identity(c, wid, foreign))
-            with patch.object(version, 'VERSION', version.VERSION):
+            with patch.object(metadata, 'RULES_REV', metadata.RULES_REV):
                 self.a.service.mesh_publish(c, 'match.result', wid, wid, 'identified', foreign, ['TMDB'])
         self.a.sync(); self.b.sync()
         state, meta = self.b.work(wid)
@@ -246,3 +247,10 @@ class SecretRouteTests(unittest.TestCase):
                 status, body, _ = api({'action': 'show'}); self.assertEqual(status, 400, body)
             finally:
                 p.terminate(); p.wait(10)
+
+
+class RulesRevTests(unittest.TestCase):
+    def test_rules_rev_is_a_version_not_newer_than_the_app(self):
+        n = meshjournal.rules_number(metadata.RULES_REV)
+        self.assertGreater(n, 0)
+        self.assertLessEqual(n, meshjournal.rules_number(version.VERSION))

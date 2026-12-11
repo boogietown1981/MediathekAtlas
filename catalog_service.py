@@ -3826,7 +3826,7 @@ class Service:
         # 0.6.385 (Björn 11.12.2026, Variante A): ein automatisches Ergebnis eines älteren Regel-Stands (ältere App-Version,
         # Ereignisse vor 0.6.385 ohne Angabe) wird gemerkt, aber nicht übernommen – dieses System sucht dann selbst nach seinen
         # neueren Regeln. Sonst überstimmte ein nicht aktualisiertes Gerät Neu-Suchen und Berichtigungen.
-        if d['outcome']!='manual' and meshjournal.event_rules(event)<meshjournal.rules_number(version.VERSION):
+        if d['outcome']!='manual' and meshjournal.event_rules(event)<meshjournal.rules_number(metadata.RULES_REV):
             self.mesh_saved['older_rules']=self.mesh_saved.get('older_rules',0)+1;return False
         # Unknown provenance of an equal local result (from before the mesh): keep it.
         if rank<local or (rank==local and not known):return False
@@ -3993,7 +3993,7 @@ class Service:
         with self.mesh_lock:journal=self.mesh
         if journal is None:return None
         meta=meshjournal.share_meta(meta,outcome)
-        data={'work':wid,'dest':dest,'outcome':outcome,'meta':meta,'providers':[p for p in providers if p in ('TMDB','TVDB','OMDb')],'rules':version.VERSION}
+        data={'work':wid,'dest':dest,'outcome':outcome,'meta':meta,'providers':[p for p in providers if p in ('TMDB','TVDB','OMDb')],'rules':metadata.RULES_REV}
         try:
             try:event=journal.append(kind,data)
             except ValueError:
