@@ -233,6 +233,14 @@ def mesh_snapshot_rows(svc,now):
         for wid,until,archive,sender,origin in c.execute('SELECT work_id,until,archive,sender,node FROM mesh_episodes WHERE until>?',(now,)):
             yield {'v':1,'id':'%s:hs'%origin,'node':origin,'seq':0,'hlc':0,'type':meshjournal.EPISODE,
                    'data':{'works':[wid],'dest':wid,'outcome':'unresolved','until':int(until),'archive':int(archive or 0),'sender':bool(sender)}}
+        # 0.6.393: fertige Downloads (download.done) – sonst lüde ein neues Gerät Titel erneut, die ein anderes schon geholt hat;
+        # Vormerkungen (claim/release) laufen nach 2 h ab und gehören nicht hinein
+        for key,origin,hlc,path,size,works in c.execute("SELECT key,node,hlc,path,size,works FROM mesh_downloads WHERE state='done'"):
+            try:works=[w for w in json.loads(works or '[]') if isinstance(w,str)][:8]
+            except ValueError:works=[]
+            event={'v':1,'id':'%s:hs'%origin,'node':origin,'seq':0,'hlc':int(hlc or 0),'type':'download.done',
+                   'data':{'key':key,'works':works,'path':path,'size':int(size or 0)}}
+            if meshjournal.valid_event(event,origin):yield event
         items=[]
         for wid,src in c.execute("SELECT id,json_extract(meta,'$.genre_source') FROM works WHERE json_valid(meta) AND json_extract(meta,'$.genre_source') IN (%s)"%','.join('?'*len(_snapshot_genre_sources())),_snapshot_genre_sources()):
             genres=[g for (g,) in c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY genre',(wid,))][:12]

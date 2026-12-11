@@ -165,6 +165,20 @@ class PruneServiceTests(ServiceTests):
         self.assertEqual(self.c3.service.mesh_status['waiting'], [])
         self.assertEqual(self.count_matched(self.c3), 15)
 
+    def test_finished_downloads_travel_in_the_snapshot(self):
+        self.join()
+        self.results(12)
+        with self.a.db() as c:
+            c.execute("INSERT INTO mesh_downloads VALUES('dl-key',?,'A','done',0,'Filme/x.mp4',1234,77,NULL,'[\"w1\"]')", (self.a.service.mesh.node,))
+            c.execute("INSERT INTO mesh_downloads VALUES('dl-claim',?,'A','claim',?,NULL,NULL,78,NULL,'[]')", (self.a.service.mesh.node, int(time.time()) + 3600))
+        catalog_service.mesh_snapshot_write(self.a.service)
+        self.c3 = Node(self.base / 'c', self.shared)
+        self.c3.sync(); self.c3.sync()
+        self.assertTrue(self.c3.service.mesh_status['hauptstand'].get('loaded'))
+        with self.c3.db() as c:
+            self.assertEqual([tuple(r) for r in c.execute('SELECT key,state,path,size FROM mesh_downloads')], [('dl-key', 'done', 'Filme/x.mp4', 1234)])
+            self.assertEqual(sorted(r[0] for r in c.execute('SELECT identity FROM downloaded_items')), ['dl-key', 'w1'])
+
     def test_switch_off_and_direct_connections_block(self):
         self.join()
         self.a.config['mesh_prune'] = False
