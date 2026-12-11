@@ -628,6 +628,10 @@ def real_poster(url):
 def without_placeholder(meta):
     if isinstance(meta,dict) and meta.get('poster') and not real_poster(meta.get('poster')):
         meta=dict(meta);meta.pop('poster')
+    # 0.6.399 (BEFUND-06398: auf 10 Serienseiten noch in den Vorschlägen): auch Vorschläge zeigen ihn nicht
+    if isinstance(meta,dict) and any(isinstance(s,dict) and s.get('poster') and not real_poster(s.get('poster')) for s in meta.get('suggestions') or []):
+        meta=dict(meta,suggestions=[{k:v for k,v in s.items() if k!='poster'} if isinstance(s,dict) and s.get('poster') and not real_poster(s.get('poster')) else s
+                                    for s in meta['suggestions']])
     return meta
 
 def item(c,w):

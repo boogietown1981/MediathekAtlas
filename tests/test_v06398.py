@@ -40,6 +40,9 @@ class Placeholder(t96.TilePoster):
         self.assertEqual(catalog.real_poster('https://image.tmdb.org/t/p/w500/a.jpg'), 'https://image.tmdb.org/t/p/w500/a.jpg')
         m = {'title': 'x'}
         self.assertIs(catalog.without_placeholder(m), m)
+        m = {'title': 'x', 'suggestions': [{'title': 'a', 'poster': MISSING}, {'title': 'b', 'poster': 'https://image.tmdb.org/t/p/w500/b.jpg'}]}
+        self.assertEqual(catalog.without_placeholder(m)['suggestions'], [{'title': 'a'}, {'title': 'b', 'poster': 'https://image.tmdb.org/t/p/w500/b.jpg'}])
+        self.assertEqual(m['suggestions'][0]['poster'], MISSING)    # das Original bleibt
 
     def test_lookup_result_with_placeholder_is_not_stored(self):
         m = {'title': 'x', 'kind': 'series'}

@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.399 – Serienkacheln ohne Bild, Teil 3: Seitenbilder (11. Dezember 2026)
+- Cloud: test_v06399, test_v06397, test_v06398, test_v06242, test_v06243, volle Suite, Node-Tests. Kein echter Abruf (Sender in der Cloud gesperrt).
+- Mac: ohne Netz – Kandidaten und Zuordnung Kachel → Seite je Sender, Host-Listen, works unverändert; mit Netz (Björns „seitenprobe ja“ deckt Abrufe öffentlicher Seiten dieser Sender; je Sender höchstens 5 Kacheln) – Bild gefunden?, Bild wird über /api/sender-image ausgeliefert und in der Kachel gezeigt, ARTE-Bild ohne Titeltext lädt, SRF-Weiterleitungen, 404-Seiten bleiben ohne Bild und ohne Pause, zweiter Durchgang fragt nicht erneut.
+- Nicht ausgeführt: voller Durchlauf (rund 2.200 Kacheln, etwa 30 Stunden), Air, Windows, NAS.
+
 ## 0.6.398 – Platzhalterbild zählt nicht (11. Dezember 2026)
 - Cloud: test_v06398, test_v06396, test_v06397, volle Suite, Node-Tests.
 - Mac (DB-Kopie, ohne Netz, im Browser): Kacheln mit Platzhalterbild vorher/nachher (Erwartung: keine Kachel zeigt ihn mehr; die 23 leihenden Kacheln zeigen ein echtes Bild oder den Buchstaben); Kinderecke: die 9 genannten Kacheln haben ein Bild; tile_candidates-Zahl steigt um die Gruppen nur mit Platzhalter; works-Tabelle unverändert; Serienseite und Detail ohne Platzhalter.

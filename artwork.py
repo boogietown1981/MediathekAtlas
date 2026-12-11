@@ -4,7 +4,7 @@ from pathlib import Path
 import core,diagnostics,metadata
 import broadcaster
 from archive_core import fanart_client
-HOSTS={'assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','images.justwatch.com'}|broadcaster.IMAGE_HOSTS
+HOSTS={'assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','images.justwatch.com'}|broadcaster.IMAGE_HOSTS|{'il.srgssr.ch','api-tvthek.orf.at','api-cdn.arte.tv','www.3sat.de','www.kika.de'}   # 0.6.399: site_pictures.IMAGE_HOSTS
 # Portal artwork (0.5.42): Pluto TV and Netzkino deliver their covers from these hosts.
 PORTAL_HOST=re.compile(r'^(?:[a-z0-9-]+\.)*(?:pluto\.tv|netzkino\.de|cloudfront\.net|rakuten\.tv|wuaki\.tv|ytimg\.com|joyn\.de|toggo\.de|imgix\.net|crunchyroll\.com|plex\.tv|servustv\.com|redbull\.com|redbull\.tv|rtlde\.bedrock\.tech|disco-api\.com|loma-cms\.com|dmax\.de|tlc\.de|filmwerte-vod\.b-cdn\.net|dailyme\.de|selocon\.com|daygent\.de|hgtv\.com)$')
 def valid(url):
@@ -323,11 +323,17 @@ TILE_OFFERS=2
 TILE_RETRY=7*86400
 TILE_SCAN_EVERY=6*3600
 TILE_QUEUE={'at':None,'keys':[]}
+TILE_CHECKS_MARK='tile_checks_v06399'
 TILE_OFFER_SQL="(o.payload LIKE '%ardmediathek.de/%' OR o.payload LIKE '%://www.zdf.de/%' OR o.payload LIKE '%://zdf.de/%')"
 
 def tile_candidates(c,now):
     """show_key aller Serienkacheln, in denen kein Werk ein Bild trägt und deren letzter Versuch abgelaufen ist (große zuerst)."""
     c.execute('CREATE TABLE IF NOT EXISTS tile_picture_checks(show_key TEXT PRIMARY KEY,next_try REAL)')
+    import catalog
+    if not catalog.get_state(c,TILE_CHECKS_MARK,None):
+        # 0.6.399: Vermerke aus 0.6.397/0.6.398 („kein ARD-/ZDF-Angebot“, 7 Tage) einmal verwerfen – die Kacheln von SRF, ORF,
+        # ARTE, 3sat und KiKA haben jetzt einen Bildweg
+        c.execute('DELETE FROM tile_picture_checks');catalog.set_state(c,TILE_CHECKS_MARK,True)
     return [r[0] for r in c.execute("""SELECT w.show_key FROM works w LEFT JOIN tile_picture_checks t ON t.show_key=w.show_key
         WHERE w.kind='series' AND w.show_key<>'' AND (t.next_try IS NULL OR t.next_try<?) GROUP BY w.show_key
         HAVING SUM(CASE WHEN json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.poster'),'')<>''
@@ -335,8 +341,9 @@ def tile_candidates(c,now):
         ORDER BY COUNT(*) DESC,w.show_key""",(now,))]
 
 def tile_offers(c,show):
-    """[(Werk, Angebot)] – aktive ARD-/ZDF-Angebote der Kachel, die sich abfragen lassen."""
-    import broadcaster
+    """[(Werk, Angebot)] – aktive ARD-/ZDF-Angebote der Kachel, die sich abfragen lassen; 0.6.399: gibt es keines, die
+    Angebote mit einer Seite bei SRF, ORF, ARTE, 3sat oder KiKA (site_pictures)."""
+    import broadcaster,site_pictures
     out=[]
     for wid,payload in c.execute('SELECT o.work_id,o.payload FROM offers o JOIN works w ON w.id=o.work_id WHERE w.show_key=? AND o.active=1 AND '
                                  +TILE_OFFER_SQL+' ORDER BY o.rank DESC,o.id LIMIT 12',(show,)):
@@ -344,11 +351,18 @@ def tile_offers(c,show):
         except ValueError:continue
         if isinstance(row,dict) and (broadcaster.reference(row) or broadcaster.zdf_page(row)):out.append((wid,row))
         if len(out)>=TILE_OFFERS:break
+    if out:return out
+    for wid,payload in c.execute('SELECT o.work_id,o.payload FROM offers o JOIN works w ON w.id=o.work_id WHERE w.show_key=? AND o.active=1 AND '
+                                 +site_pictures.OFFER_SQL+' ORDER BY o.seen DESC,o.id LIMIT 12',(show,)):
+        try:row=json.loads(payload)
+        except ValueError:continue
+        if isinstance(row,dict) and site_pictures.site(row):out.append((wid,row))
+        if len(out)>=TILE_OFFERS:break
     return out
 
 def tile_pictures(service,now=None,batch=None):
     """Ein Durchgang; gibt (gefunden, gefragt, angehalten) zurück."""
-    import broadcaster
+    import broadcaster,site_pictures
     now=time.time() if now is None else now;batch=TILE_BATCH if batch is None else batch
     if not service.settings().get('auto_metadata',True):return 0,0,False
     if not TILE_QUEUE['keys'] and (TILE_QUEUE['at'] is None or now-TILE_QUEUE['at']>=TILE_SCAN_EVERY):
@@ -361,7 +375,9 @@ def tile_pictures(service,now=None,batch=None):
             offers=tile_offers(c,show)
         url='';tried=False;owner=None
         for wid,row in offers:
-            try:url,did,_=broadcaster.picture_limited(row,series=True)
+            try:
+                if site_pictures.site(row):url,did=site_pictures.picture_limited(row)
+                else:url,did,_=broadcaster.picture_limited(row,series=True)
             except broadcaster.Unavailable:
                 stopped=True;break
             except Exception:

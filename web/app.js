@@ -1,5 +1,5 @@
 // 0.6.242: Senderbilder (ARD/ZDF) über den eigenen Zwischenspeicher (sender_images.py)
-window.atlasArtUrl=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['img.ardmediathek.de','api.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'].includes(u.hostname)?'/api/sender-image?u='+encodeURIComponent(url)+'&token='+encodeURIComponent(document.querySelector('meta[name=atlas-token]')?.content||''):url;}catch{return url;}};
+window.atlasArtUrl=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['img.ardmediathek.de','api.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de','il.srgssr.ch','api-tvthek.orf.at','api-cdn.arte.tv','www.3sat.de','www.kika.de'].includes(u.hostname)?'/api/sender-image?u='+encodeURIComponent(url)+'&token='+encodeURIComponent(document.querySelector('meta[name=atlas-token]')?.content||''):url;}catch{return url;}};
 // 0.5.57: script errors are sent to the local diagnosis, so a view that stays empty can be explained.
 (()=>{let sent=0;const report=(message,source,line)=>{if(sent>=5)return;sent+=1;try{fetch('/api/client-error',{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Token':document.querySelector('meta[name=atlas-token]')?.content||''},body:JSON.stringify({message:String(message||''),source:String(source||'').split('/').pop(),line:String(line||''),view:String(window.atlasCurrentView?.()||'')})}).catch(()=>{});}catch(e){}};
 window.atlasReportError=m=>report(m,'','');
@@ -662,7 +662,7 @@ function renderImdb(s={}){
 }
 $('imdb-update').onclick=e=>busy(e.target,async()=>{const d=await api('imdb-update',{});notice(d.queued?'IMDb-Aktualisierung angefordert.':'IMDb-Aktualisierung läuft bereits.');await refresh();});
 
-function safeArt(url){try{const u=new URL(url);return u.protocol==='https:'&&['assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'].includes(u.hostname);}catch{return false;}}
+function safeArt(url){try{const u=new URL(url);return u.protocol==='https:'&&['assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de','il.srgssr.ch','api-tvthek.orf.at','api-cdn.arte.tv','www.3sat.de','www.kika.de'].includes(u.hostname);}catch{return false;}}
 let completedRevision='';
 const openJobDetails=new Set();
 function fileUrl(j,inline){return '/api/download-file?'+new URLSearchParams({id:j.id,token,inline:inline?'1':'0'});}

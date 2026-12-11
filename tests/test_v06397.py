@@ -59,7 +59,7 @@ class TilePictures(unittest.TestCase):
     def test_tile_without_any_picture_takes_the_show_picture(self):
         ids = self.tile('Abenteuer', [ARD % 1, ARD % 2])
         with_picture = self.tile('Hat Bild', [ARD % 3, ARD % 4], poster='https://img.example/own.jpg')
-        other = self.tile('SRF Sendung', ['https://www.srf.ch/play/tv/x/video/y?urn=1'])
+        other = self.tile('SRF Sendung', ['https://www.phoenix.de/sendungen/dokumentationen/x/y-a-1.html'])   # 0.6.399: srf.ch hat jetzt einen Bildweg, phoenix nicht
         asked = []
 
         def lookup(row, purpose='recognition'):

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.398
+# MediathekAtlas · 0.6.399
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.399: Bilder für Serien von SRF, ORF, ARTE, 3sat und KiKA
+Serien ohne Bild bekommen nach und nach das Vorschaubild ihrer öffentlichen Seite beim Sender (meist das Bild einer Folge, bei KiKA das der Sendung). Das läuft gedrosselt im Hintergrund und nur, wenn „Metadaten automatisch“ an ist. phoenix und SR liefern auf diesem Weg kein Bild.
 
 ## Neu in 0.6.398: Kein graues Platzhalterbild mehr
 Das Einheitsbild „kein Bild“ von TheTVDB zählt nicht mehr als Bild: Kacheln zeigen stattdessen ein echtes Bild einer anderen Folge, das Senderbild oder den Anfangsbuchstaben.
