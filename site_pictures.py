@@ -32,29 +32,42 @@ ARTE_SIZE = '940x530'
 _PICTURE_FILE = re.compile(r'(?i)\.(?:jpe?g|png|webp)$')
 
 
+_SAFE = "/%:@!$&()*+,;=~-._"
+
+
 def site(row):
-    """(Seiten-Host, Anbietername, Adresse) für ein Angebot einer der festen Seiten, sonst None."""
-    url = str((row or {}).get('url_website') or '')
-    if len(url) > 1000 or re.search(r'[\s<>"\']', url):
+    """(Seiten-Host, Anbietername, Adresse) für ein Angebot einer der festen Seiten, sonst None. Die Adresse ist immer
+    https und ASCII: 0.6.401 (BEFUND-06399) – Umlaute im Pfad (258 SRF-Adressen brachen vor dem Senden mit
+    UnicodeEncodeError ab und galten als gefragt) und Apostrophe (883 SRF-Adressen) werden kodiert, http-Adressen dieser
+    festen Hosts (3sat 811, ARTE 665 Angebote) als https gefragt."""
+    url = str((row or {}).get('url_website') or '').strip()
+    if len(url) > 1000 or re.search(r'[\s<>"\\]', url):
         return None
     try:
         p = urllib.parse.urlsplit(url)
         host, port = (p.hostname or '').lower(), p.port
     except ValueError:
         return None
-    if p.scheme != 'https' or host not in SITES or p.username or p.password or port not in (None, 443):
+    if p.scheme not in ('https', 'http') or host not in SITES or p.username or p.password:
+        return None
+    if port not in (None, 443 if p.scheme == 'https' else 80):
         return None
     if len([x for x in p.path.split('/') if x]) < 2:
         return None
-    return host, SITES[host][0], url
+    path = urllib.parse.quote(p.path, safe=_SAFE)
+    query = urllib.parse.quote(p.query, safe=_SAFE + '?')
+    return host, SITES[host][0], 'https://' + host + path + ('?' + query if query else '')
 
 
 def pages(host, url):
-    """Seiten, die nacheinander gefragt werden. KiKA: erst die Sendungsseite /<sendung> (Sendungsbild), dann die Folge."""
+    """Seiten, die nacheinander gefragt werden: die Seite der Folge; bei KiKA danach die Staffelseite
+    /<sendung>/<staffel>, falls die Folge nicht mehr da ist. 0.6.401 (BEFUND-06399 H1): nicht mehr die Sendungsseite
+    /<sendung> zuerst – 180 Kacheln teilten sich 90 Seiten (team-timster 46, die-wg 22), /filme, /videos, /erwachsene,
+    /kika-live sind Sammelseiten, und „Abenteuer Griechenland“ bekam das Bild einer anderen Staffel."""
     if host == 'www.kika.de':
-        first = [x for x in urllib.parse.urlsplit(url).path.split('/') if x][0]
-        if re.fullmatch(r'[a-z0-9][a-z0-9-]{1,80}', first):
-            return ['https://www.kika.de/' + first, url]
+        parts = [x for x in urllib.parse.urlsplit(url).path.split('/') if x]
+        if len(parts) >= 4 and parts[2] == 'videos' and all(re.fullmatch(r'[a-z0-9][a-z0-9-]{1,80}', x) for x in parts[:2]):
+            return [url, 'https://www.kika.de/%s/%s' % (parts[0], parts[1])]
     return [url]
 
 

@@ -1,3 +1,10 @@
+## 0.6.401 – BEFUND-06399 H1–H3 (Seitenbilder); auf 0.6.399 (0.6.400 ist für die Folgen ohne Nummer reserviert)
+- H1 KiKA: site_pictures.pages fragt die Seite der Folge zuerst und nur danach die Staffelseite /<sendung>/<staffel>; die Sendungsseite /<sendung> entfällt (180 Kacheln teilten sich 90 Seiten, Sammelseiten wie /filme, falsches Staffelbild bei „Abenteuer Griechenland“). Bewusste Testanpassung in tests/test_v06399.py.
+- H2: site_pictures.site liefert die Adresse immer als https und ASCII – Umlaute im Pfad (258 SRF-Adressen scheiterten vor dem Senden und galten als gefragt) und Apostrophe (883 SRF-Adressen wurden gar nicht genommen) werden kodiert; http-Adressen der festen Hosts (3sat, ARTE) werden als https gefragt.
+- H3: das TVDB-Platzhalterbild fällt auch aus meta.unknown_before.suggestions[].poster heraus (nur in der API sichtbar).
+- 0.6.399 wurde nicht ausgegeben; der echte Abruf bei den fünf Sendern ist weiter nur mit nachgestellten Antworten geprüft.
+- RULES_REV unverändert.
+
 ## 0.6.399 – Serienkacheln ohne Bild, Teil 3: Vorschaubild der Sendungsseite (Björn 11.12.2026 19:38, Entscheidungskarte „Ja, Vorschaubild der Sendungsseite“); auf 0.6.398
 - Neu site_pictures.py: für Kacheln ganz ohne Bild und ohne ARD-/ZDF-Angebot ruft die Kachel-Bildsuche (artwork.tile_pictures) die öffentliche Seite eines aktiven Angebots bei SRF (www.srf.ch), ORF (on.orf.at), ARTE (www.arte.tv), 3sat (www.3sat.de) oder KiKA (www.kika.de) ab und nimmt deren Vorschaubild (og:image/twitter:image, HTML ohne JavaScript). KiKA: zuerst die Sendungsseite /<sendung> (Sendungsbild), dann die Folge. ARTE: Bild ohne den eingebrannten Titel und in 940x530. ARD-/ZDF-Angebote einer Kachel gehen weiter vor.
 - Grundlage PROBE-06398-SEITENBILDER (41 Abrufe am Mac nach Björns „seitenprobe ja“): 2.203 der 2.471 betroffenen Kacheln liegen bei diesen fünf Sendern. Nicht dabei: phoenix (Bild erst per JavaScript), SR (alte Adressen 404), DW und BR (nicht Teil der Karte).

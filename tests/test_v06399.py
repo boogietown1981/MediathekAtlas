@@ -27,7 +27,7 @@ def og(url, name='og:image'):
 class Addresses(unittest.TestCase):
     def test_only_the_fixed_sites(self):
         self.assertEqual(site_pictures.site({'url_website': ORF})[:2], ('on.orf.at', 'ORF Seite'))
-        for bad in ('http://on.orf.at/video/1/x', 'https://on.orf.at/', 'https://on.orf.at:8443/video/1/x', 'https://u@on.orf.at/video/1/x',
+        for bad in ('ftp://on.orf.at/video/1/x', 'http://on.orf.at:8080/video/1/x', 'https://on.orf.at/', 'https://on.orf.at:8443/video/1/x', 'https://u@on.orf.at/video/1/x',
                     'https://evil.example/on.orf.at/video/1', 'https://www.phoenix.de/sendungen/a/b', 'https://on.orf.at.evil.example/video/1/x', ''):
             self.assertIsNone(site_pictures.site({'url_website': bad}), bad)
 
@@ -56,9 +56,20 @@ class Addresses(unittest.TestCase):
             for host in site_pictures.IMAGE_HOSTS:self.assertIn("'%s'" % host, line)
         self.assertTrue(artwork.valid(ORF_IMG));self.assertTrue(sender_images.allowed(ORF_IMG))
 
-    def test_kika_asks_the_show_page_first(self):
-        self.assertEqual(site_pictures.pages('www.kika.de', KIKA), ['https://www.kika.de/durch-die-wildnis', KIKA])
+    def test_kika_asks_the_episode_first_then_the_season(self):
+        # 0.6.401 (BEFUND-06399 H1): bewusst geändert – nicht mehr die Sendungsseite zuerst
+        self.assertEqual(site_pictures.pages('www.kika.de', KIKA), [KIKA, 'https://www.kika.de/durch-die-wildnis/griechenland'])
+        self.assertEqual(site_pictures.pages('www.kika.de', 'https://www.kika.de/filme/ein-film-100'), ['https://www.kika.de/filme/ein-film-100'])
         self.assertEqual(site_pictures.pages('on.orf.at', ORF), [ORF])
+
+    def test_address_is_ascii_https(self):
+        # 0.6.401 (BEFUND-06399 H2): Umlaute und Apostroph kodiert, http als https gefragt
+        self.assertEqual(site_pictures.site({'url_website': "https://www.srf.ch/play/tv/glanz-und-gloria/video/zürich's-gäste?urn=urn:srf:video:1-a"})[2],
+                         'https://www.srf.ch/play/tv/glanz-und-gloria/video/z%C3%BCrich%27s-g%C3%A4ste?urn=urn:srf:video:1-a')
+        self.assertEqual(site_pictures.site({'url_website': 'http://www.3sat.de/film/x/y-100.html'})[2], 'https://www.3sat.de/film/x/y-100.html')
+        self.assertEqual(site_pictures.site({'url_website': 'https://www.arte.tv/de/videos/012345-000-A/schon%20kodiert/'})[2],
+                         'https://www.arte.tv/de/videos/012345-000-A/schon%20kodiert/')
+        site_pictures.site({'url_website': 'https://www.srf.ch/play/tv/a/video/ä'})[2].encode('ascii')
 
 
 class Fetch(unittest.TestCase):
@@ -72,8 +83,8 @@ class Fetch(unittest.TestCase):
         self.assertEqual(fetch.call_count, 1);charge.assert_called_once_with('ORF Seite', 'pictures')
         self.assertEqual(fetch.call_args.args[:2], ('ORF Seite', ORF))
 
-    def test_kika_show_page_then_episode(self):
-        answers = {'https://www.kika.de/durch-die-wildnis': og('https://www.kika.de/static/logo.png'), KIKA: og(KIKA_SHOW)}
+    def test_kika_episode_then_season_page(self):
+        answers = {KIKA: None, 'https://www.kika.de/durch-die-wildnis/griechenland': og(KIKA_SHOW)}
         with mock.patch.object(broadcaster, '_fetch', side_effect=lambda provider, url, **kw: answers[url]) as fetch, mock.patch.object(broadcaster, '_charge'):
             self.assertEqual(site_pictures.picture_limited({'url_website': KIKA}), (KIKA_SHOW, True))
         self.assertEqual(fetch.call_count, 2)

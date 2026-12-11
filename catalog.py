@@ -632,6 +632,10 @@ def without_placeholder(meta):
     if isinstance(meta,dict) and any(isinstance(s,dict) and s.get('poster') and not real_poster(s.get('poster')) for s in meta.get('suggestions') or []):
         meta=dict(meta,suggestions=[{k:v for k,v in s.items() if k!='poster'} if isinstance(s,dict) and s.get('poster') and not real_poster(s.get('poster')) else s
                                     for s in meta['suggestions']])
+    # 0.6.401 (BEFUND-06399 H3): auch die zurückgestellten Vorschläge (unknown_before.suggestions, 1.390 Werke)
+    if isinstance(meta,dict) and isinstance(meta.get('unknown_before'),dict):
+        inner=without_placeholder(meta['unknown_before'])
+        if inner is not meta['unknown_before']:meta=dict(meta,unknown_before=inner)
     return meta
 
 def item(c,w):

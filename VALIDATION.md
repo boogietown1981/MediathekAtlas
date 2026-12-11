@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.401 – Seitenbilder, Nachbesserung (11. Dezember 2026)
+- Cloud: test_v06399, test_v06398, test_v06397, volle Suite, Node-Tests.
+- Mac ohne Netz: Zuordnung Kachel → Seite je Sender (SRF mit Umlaut/Apostroph jetzt dabei, 3sat/ARTE http), KiKA Folge zuerst; Stub-Lauf. Mit Netz nach Björns Freigabe: je Sender höchstens 5 Kacheln – Bild gefunden und passend, Auslieferung über /api/sender-image, 404 ohne Pause, zweiter Durchgang ohne Doppelabruf.
+- Nicht ausgeführt: voller Durchlauf, Air, Windows, NAS.
+
 ## 0.6.399 – Serienkacheln ohne Bild, Teil 3: Seitenbilder (11. Dezember 2026)
 - Cloud: test_v06399, test_v06397, test_v06398, test_v06242, test_v06243, volle Suite, Node-Tests. Kein echter Abruf (Sender in der Cloud gesperrt).
 - Mac: ohne Netz – Kandidaten und Zuordnung Kachel → Seite je Sender, Host-Listen, works unverändert; mit Netz (Björns „seitenprobe ja“ deckt Abrufe öffentlicher Seiten dieser Sender; je Sender höchstens 5 Kacheln) – Bild gefunden?, Bild wird über /api/sender-image ausgeliefert und in der Kachel gezeigt, ARTE-Bild ohne Titeltext lädt, SRF-Weiterleitungen, 404-Seiten bleiben ohne Bild und ohne Pause, zweiter Durchgang fragt nicht erneut.
