@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.385 – Verbund Stufe 1 (11. Dezember 2026)
+- Cloud: test_v06385_verbund, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread zusätzlich mesh_two_nodes.cjs und click_all.cjs (Chromium) auf dem Stand vor dem Merge.
+- Mac (zwei Datenordner an DB-Kopien, gemeinsamer Testordner als Verbund, ohne Netz): (1) Ergebnis eines Knotens mit älterer VERSION wird nicht übernommen, saved.older_rules zählt; (2) REV/Starting-Point-Kennung aus dem Verbund bleibt geblockt, saved.foreign_blocked, das Werk wird selbst gesucht; (3) Schlüssel auf A erzeugen, auf B einfügen → Status „Verschlüsselt“, neue Dateien beginnen mit MAENC1, B übernimmt weiter; falscher/fehlender Schlüssel → wartet; Schlüssel steht nicht in Diagnose/Log; (4) Zeit fürs Entschlüsseln eines 8-MB-Segments.
+- Nicht ausgeführt: echter Cloud-Ordner (iCloud/OneDrive), zwei echte Geräte, Air M1, Windows, NAS.
+
 ## 0.6.384 – Nachtrag ARTE-Korrektur, Rücknahme überführter Werke (11. Dezember 2026)
 - Cloud: test_v06384, test_v06383, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
 - Mac (frische Kopie, ohne Netz, ganze Startkette; einmal von 0.6.382 aus, einmal von einem 0.6.383-Endstand aus): Runde 4 wie in BEFUND-06383, Nachtrag nimmt tt40931792 an „Ça reste entre nous“ zurück (von 0.6.382 aus: entsteht sie gar nicht erst?) und wohin der Film dann geht; Rücknahme round4 von 0.6.382 aus jetzt 57 von 57 exakt, auch die 13 überführten (Zielwerke unverändert bzw. entfernt); von 0.6.383 aus wie bisher 44; „Kurzschluss – Das Magazin“ nicht mehr dauerhaft wartend; sonst 0 Kennungswechsel; zweiter Start keine Läufe.
