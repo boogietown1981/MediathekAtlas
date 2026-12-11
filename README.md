@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.391
+# MediathekAtlas · 0.6.392
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.392: Verbund – getrennte Einträge bleiben überall getrennt
+Einträge, die ein Gerät getrennt führt, werden auf anderen Geräten nicht mehr über ihre gemeinsame Herkunft zusammengelegt. Ein neuer Hauptstand entsteht höchstens wöchentlich, gezählt ab dem neuesten im Verbundordner.
 
 ## Neu in 0.6.391: Verbund – neue Geräte holen schnell auf
 Das rechnende Gerät legt höchstens wöchentlich einen Hauptstand im Verbundordner ab. Ein neues oder lange nicht genutztes Gerät spielt ihn statt aller einzelnen Ereignisse ein und liest danach nur noch das Neue. Der Fortschritt steht in der Verbund-Anzeige. Es wird nichts gelöscht.

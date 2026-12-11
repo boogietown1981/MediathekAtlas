@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.392 – Verbund: getrennte Werke, Wochenfrist des Hauptstands (11. Dezember 2026)
+- Cloud: test_v06391_hauptstand, volle Suite, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs.
+- Mac: Lauf wie BEFUND-06391 – Werkzahl B = A nach dem Einspielen (Backfill und Hauptstand), kein zweiter Hauptstand von B; übrige Punkte a–g wie 0.6.391; ohne Verbund 0 Abweichungen gegenüber 0.6.390.
+- Nicht ausgeführt: echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
+
 ## 0.6.391 – Verbund Stufe 3, Hauptstand (11. Dezember 2026)
 - Cloud: test_v06391_hauptstand, test_v06390, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs.
 - Mac (DB-Kopie mit rund 700.000 Werken, Testverbund): (a) mesh_snapshot_write – Größe und Zeit, mit und ohne Schlüssel, läuft die Erkennung dabei weiter; (b) frische Kopie einhängen – Ladezeit, Stichprobe 50 Werke gegen das Leitgerät, danach liest sie nur noch Neues; (c) falscher Schlüssel – gesperrt, nichts übernommen; (d) ein zurückgenommenes fremdes Werk (Rev./Culture Pop) steht nicht im Hauptstand und kommt beim Einspielen nicht zurück; (e) 0.6.390 im selben Ordner läuft unverändert; (f) ohne Verbund 0 Abweichungen gegenüber 0.6.390, im Verbundordner wird nichts gelöscht.

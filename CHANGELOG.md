@@ -1,3 +1,10 @@
+## 0.6.392 – BEFUND-06391 B1, B2 (Verbund); auf 0.6.391
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit d461536ff, per Merge).
+- B1: catalog_service.mesh_origin_separate(c,wid,dest) – eine Ursprungs-Kennung wid eines Werks dest, die dieses System selbst als eigenes Werk führt (z. B. nach dem Trennlauf) oder die über work_aliases in ein anderes bestehendes Werk gewandert ist, wird nicht mehr als Ergebnis wid→dest geteilt: beim Nachtragen früherer Ergebnisse (mesh_backfill), beim Veröffentlichen der Folgensuche und im Hauptstand (_snapshot_keeps). Vorher legte ein anderes System beide Werke zusammen (160 Werke weniger nach dem Einspielen; der Effekt bestand über die Backfill-Ereignisse schon vor dem Hauptstand). Echte Zusammenlegungen (wid aufgelöst nach dest) werden weiter geteilt. Empfangsseite unverändert; schon gelesene alte Ereignisse bleiben wirksam.
+- B2: die Wochenfrist für einen neuen Hauptstand zählt ab dem neuesten Hauptstand im Verbundordner, gleich von wem – ein Gerät, das nach dem Einspielen Leitgerät wird, schreibt nicht sofort einen eigenen.
+- RULES_REV unverändert.
+- Tests: test_v06391_hauptstand (Klasse SeparatedWorksTests).
+
 ## 0.6.391 – Verbund Stufe 3 (Hauptstand), BEFUND-06390 H1; auf 0.6.390
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit f28a853d5, per Merge 20678ad11).
 - Hauptstand: das Leitgerät schreibt höchstens wöchentlich (SNAPSHOT_EVERY) und erst ab 10 veröffentlichten Segmenten den Endstand je Werk nach <Verbundordner>/hauptstand/<Knoten>-<Zeit>.jsonl.gz (meshjournal.write_snapshot, atomar; mit Verbund-Schlüssel versiegelt, wenn die Verschlüsselung an ist; eigener Faden mesh_snapshot). Enthalten: das beste Ergebnis je Werk aus mesh_results, noch geltende episode.result-Einträge, Genres aus Netzquellen und die Cursor je Knoten. Aufgenommen wird nur, was das Leitgerät selbst noch so am Werk trägt (nichts Zurückgenommenes, keine als fremd bekannte Kennung; von Hand Bestätigtes nur, wenn es hier von Hand bestätigt ist).
