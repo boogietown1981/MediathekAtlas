@@ -7,7 +7,9 @@ folder sync) never produces conflict copies. The SQLite catalog stays local.
 Segments are appended as events-NNNNNN.jsonl.partial (skipped by MeshSync) and
 published by an atomic rename. Published segments are immutable.
 """
-import gzip, hashlib, json, math, os, platform, re, secrets, shutil, subprocess, sys, threading, time
+import gzip
+import hmac
+import hashlib, json, math, os, platform, re, secrets, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
 FORMAT = 'mediathekatlas-events-v1'
@@ -59,8 +61,74 @@ def segment_path(directory, number):
     return None
 
 
+# 0.6.385 (Björn 11.12.2026, Variante A): Ereignisdateien mit einem gemeinsamen Verbund-Schlüssel verschlüsseln, damit der
+# Cloud-Anbieter (iCloud, OneDrive, …) nur unlesbare Dateien sieht. Nur Python-Standardbibliothek (auch alte NAS):
+# Schlüsselstrom SHAKE-256(Schlüssel ‖ Nonce), Echtheit HMAC-SHA256 über Kopf, Nonce und Geheimtext (encrypt-then-MAC).
+SEALED = b'MAENC1\n'
+SECRET_PREFIX = 'MAV1-'
+_SECRETS = {}                 # Fingerabdruck → Schlüssel; gesetzt vom Dienst (set_secrets), gelesen von segment_lines
+
+
+class Locked(OSError):
+    """Verschlüsselte Datei, zu der hier kein (passender) Verbund-Schlüssel eingetragen ist."""
+
+
+def parse_secret(text):
+    """Verbund-Schlüssel aus dem angezeigten Code (MAV1-…, 64 Hex-Zeichen, Bindestriche/Leerzeichen egal) oder None."""
+    t = re.sub(r'[\s-]', '', str(text or '')).lower()
+    if t.startswith(SECRET_PREFIX.lower().rstrip('-')): t = t[len(SECRET_PREFIX) - 1:]
+    return bytes.fromhex(t) if re.fullmatch(r'[0-9a-f]{64}', t) else None
+
+
+def show_secret(key):
+    h = key.hex().upper()
+    return SECRET_PREFIX + '-'.join(h[i:i + 8] for i in range(0, 64, 8))
+
+
+def new_secret():
+    return secrets.token_bytes(32)
+
+
+def _derive(key, label):
+    return hmac.new(key, b'mediathekatlas-verbund:' + label, hashlib.sha256).digest()
+
+
+def fingerprint(key):
+    """Kurze öffentliche Kennung des Schlüssels (verrät ihn nicht), steht als enc:<fp> in node.json."""
+    return _derive(key, b'id')[:8].hex()
+
+
+def _xor(data, stream):
+    n = len(data)
+    return (int.from_bytes(data, 'big') ^ int.from_bytes(stream, 'big')).to_bytes(n, 'big') if n else b''
+
+
+def seal(key, data):
+    fp = bytes.fromhex(fingerprint(key)); nonce = secrets.token_bytes(16)
+    body = _xor(data, hashlib.shake_256(_derive(key, b'enc') + nonce).digest(len(data)))
+    head = SEALED + fp + nonce
+    return head + body + hmac.new(_derive(key, b'mac'), head + body, hashlib.sha256).digest()
+
+
+def unseal(data, keys=None):
+    """Klartext einer verschlüsselten Datei; Locked ohne passenden Schlüssel, ValueError bei verfälschtem Inhalt."""
+    if len(data) < len(SEALED) + 8 + 16 + 32: raise ValueError('Verschlüsselte Datei unvollständig')
+    fp = data[len(SEALED):len(SEALED) + 8].hex(); key = (_SECRETS if keys is None else keys).get(fp)
+    if key is None: raise Locked('Verbund-Schlüssel fehlt')
+    head, body, tag = data[:len(SEALED) + 24], data[len(SEALED) + 24:-32], data[-32:]
+    if not hmac.compare_digest(tag, hmac.new(_derive(key, b'mac'), head + body, hashlib.sha256).digest()):
+        raise ValueError('Verschlüsselte Datei verfälscht')
+    return _xor(body, hashlib.shake_256(_derive(key, b'enc') + head[-16:]).digest(len(body)))
+
+
+def set_secrets(keys):
+    """Schlüssel, mit denen dieses System lesen kann (der eigene, bei einem Wechsel auch der vorige)."""
+    _SECRETS.clear(); _SECRETS.update({fingerprint(k): k for k in keys if k})
+
+
 def segment_lines(path):
     data = path.read_bytes()
+    if data.startswith(SEALED): data = unseal(data)
     if path.name.endswith('.gz'):
         with gzip.GzipFile(fileobj=__import__('io').BytesIO(data)) as f: data = f.read(64 * 1024 * 1024)
     return data.splitlines()
@@ -225,9 +293,36 @@ def owners(members):
     return [i for i in ids for _ in range(quota[i])]
 
 
-def order(rank, providers, hlc, node):
-    """Total order of competing results; every node converges to the maximum."""
-    return (int(rank), len(providers or []), int(hlc), str(node))
+TIER = {4: 2, 3: 1, 2: 1, 1: 0}   # 0.6.385: manuell > automatisch erkannt (bestätigt/erkannt) > „nichts gefunden“ (review)
+
+
+def rules_number(text):
+    """0.6.385: Regel-Stand eines Ergebnisses = App-Version, die es berechnet hat ('0.6.385' → 6385); 0 = unbekannt
+    (Ereignisse älterer Versionen tragen keinen)."""
+    m = re.fullmatch(r'(\d{1,2})\.(\d{1,3})\.(\d{1,4})', str(text or '').strip())
+    return int(m.group(1)) * 10 ** 7 + int(m.group(2)) * 10 ** 4 + int(m.group(3)) if m else 0
+
+
+def order(rank, providers, hlc, node, rules=None):
+    """Total order of competing results; every node converges to the maximum.
+
+    0.6.385: innerhalb derselben Stufe (manuell / automatisch / review) gewinnt der neuere Regel-Stand vor Rang, Anbieterzahl
+    und Zeit – ein Gerät mit alter Version überstimmt kein Ergebnis einer neueren mehr, und eine Neu-Suche nach neuen Regeln
+    ersetzt ein altes „bestätigt“. Die erste Stelle bleibt eine Zahl (Spalte mesh_results.rank)."""
+    rank = int(rank)
+    return (TIER.get(rank, 0) * 10 ** 10 + rules_number(rules) * 10 + rank, len(providers or []), int(hlc), str(node))
+
+
+def stored_order(row):
+    """Reihenfolge einer gespeicherten Zeile (rank, providers, hlc, node); Zeilen vor 0.6.385 trugen nur den Rang 1–4."""
+    rank, providers, hlc, node = row
+    rank = int(rank or 0)
+    if rank < 10: rank = TIER.get(rank, 0) * 10 ** 10 + rank
+    return (rank, int(providers or 0), int(hlc or 0), str(node or ''))
+
+
+def event_rules(event):
+    return rules_number((event.get('data') or {}).get('rules')) if isinstance(event, dict) else 0
 
 
 def _plain(value, depth=0):
@@ -335,6 +430,7 @@ def valid_event(event, node):
     if not isinstance(d.get('work'), str) or not 0 < len(d['work']) <= 64: return False
     if d.get('outcome') not in RANK or clean_meta(d.get('meta')) is None: return False
     if d.get('dest') is not None and (not isinstance(d['dest'], str) or len(d['dest']) > 64): return False
+    if d.get('rules') is not None and (not isinstance(d['rules'], str) or len(d['rules']) > 20): return False
     return isinstance(d.get('providers', []), list)
 
 
@@ -350,8 +446,10 @@ class Journal:
         self.staging = Path(staging) if staging else None
         if self.staging: self.staging.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock(); self.seq = 0; self.hlc = 0; self.opened = 0
-        self.segment = 1; self.size = 0; self.gaps = {}; self.waiting = {}
+        self.segment = 1; self.size = 0; self.gaps = {}; self.waiting = {}; self.locked = {}
         self.compress = False   # set by the service once every node of the folder reads .gz (0.6.56)
+        self.secret = None      # 0.6.385: Verbund-Schlüssel dieses Systems (bytes) oder None
+        self.encrypt = False    # 0.6.385: vom Dienst gesetzt, sobald jedes System im Ordner denselben Schlüssel meldet
         self._recover()
 
     def _published(self):
@@ -389,8 +487,13 @@ class Journal:
         elif published:
             self.segment = published[-1] + 1
         if last is None and published:
-            lines = segment_lines(segment_path(self.dir, published[-1]))
+            try: lines = segment_lines(segment_path(self.dir, published[-1]))
+            except (Locked, ValueError): lines = []   # 0.6.385: eigenes verschlüsseltes Segment ohne Schlüssel – Zähler aus node.json
             last = lines[-1] if lines else None
+            if last is None:
+                try: info = json.loads((self.dir / 'node.json').read_text(encoding='utf-8'))
+                except (OSError, ValueError): info = {}
+                if isinstance(info, dict) and isinstance(info.get('seq'), int): self.seq = info['seq']; self.hlc = int(time.time() * 1000)
         if last:
             try: event = json.loads(last); self.seq = int(event['seq']); self.hlc = int(event['hlc'])
             except (ValueError, KeyError, TypeError): pass
@@ -422,11 +525,14 @@ class Journal:
         """Size of the open segment before it is published. Cloud folders (iCloud & Co.) handle a few larger
         files better than hundreds of small ones; uncompressed or written straight into the shared folder
         (NAS, MeshSync) segments stay at 2 MB, which also bounds what a direct connection transfers."""
-        return STAGED_GZ_BYTES if self.compress and self.staging else SEGMENT_BYTES
+        return STAGED_GZ_BYTES if (self.compress or self.encrypt) and self.staging else SEGMENT_BYTES
 
     def _publish(self):
         partial = self._partial(); raw = partial.read_bytes()
-        if self.compress:
+        if self.encrypt and self.secret:
+            # 0.6.385: verschlüsselt immer komprimiert (Endung .gz bleibt, der Inhalt beginnt mit SEALED)
+            _write_atomic(self.dir / ('events-%06d.jsonl.gz' % self.segment), seal(self.secret, gzip.compress(raw, 6, mtime=0))); partial.unlink()
+        elif self.compress:
             _write_atomic(self.dir / ('events-%06d.jsonl.gz' % self.segment), gzip.compress(raw, 6, mtime=0)); partial.unlink()
         elif self.staging:
             _write_atomic(self.dir / ('events-%06d.jsonl' % self.segment), raw); partial.unlink()
@@ -497,7 +603,7 @@ class Journal:
         are requested and waited for the same way."""
         now = time.time() if now is None else now
         events = []; cursors = {k: list(v) for k, v in (cursors or {}).items()}; invalid = 0; seen = 0
-        self.waiting = {}
+        self.waiting = {}; self.locked = {}
         for d in sorted((self.root / 'nodes').iterdir()):
             nid = d.name
             if nid == self.node or not _NODE.match(nid) or d.is_symlink() or not d.is_dir(): continue
@@ -519,8 +625,11 @@ class Journal:
                 # 0.6.61: evicted files (macOS 14+: dataless under the same name) are fetched with a time
                 # limit; a slow or failed download is waited for (status "wartet") and tried again next round.
                 try: rows = fetch_lines(segment_path(d, number))
-                except (OSError, EOFError, TypeError, AttributeError, gzip.BadGzipFile):
-                    self.waiting[nid] = number; break
+                except (OSError, EOFError, TypeError, AttributeError, gzip.BadGzipFile, ValueError) as e:
+                    # 0.6.385: verschlüsselt ohne passenden Schlüssel (Locked) oder verfälscht: wartet, nichts wird übersprungen
+                    self.waiting[nid] = number
+                    if isinstance(e, (Locked, ValueError)): self.locked[nid] = number
+                    break
                 for raw in rows[line:]:
                     line += 1
                     try: event = json.loads(raw) if len(raw) <= MAX_LINE else None

@@ -137,7 +137,7 @@ def _settings_payload():
     return payload
 def settings():
     stored=json.loads(_settings_payload())
-    diagnostics.register_secrets(stored.get('tmdb'),stored.get('omdb'),stored.get('youtube'),stored.get('tvdb'),stored.get('tvdb_pin'),stored.get('fanart'),stored.get('fanart_personal'),stored.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(stored)])
+    diagnostics.register_secrets(stored.get('tmdb'),stored.get('omdb'),stored.get('youtube'),stored.get('tvdb'),stored.get('tvdb_pin'),stored.get('fanart'),stored.get('fanart_personal'),stored.get('mesh_key'),stored.get('mesh_secret'),stored.get('mesh_secret_previous'),*[p['key'] for p in meshpeer.peer_list(stored)])
     return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':True,'live_subtitles':False,'fernsehserien':True,'fs_episodes':True,'db_episodes':True,'sender_count':False,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
 
 # 0.5.53: the YouTube catalogue reads the API key from the settings on each run (never cached on disk elsewhere).
@@ -3014,6 +3014,36 @@ def post_settings(self,path,d):
 def get_mesh_setup(self,path):
     s=settings()
     return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts()})
+
+@ROUTES.post('/api/mesh-secret')
+def post_mesh_secret(self,path,d):
+    """0.6.385 (Björn 11.12.2026): Verbund-Schlüssel für verschlüsselte Ereignisdateien. Auf einem Gerät erzeugen, auf den
+    anderen den angezeigten Code einfügen. Der Schlüssel verlässt das Gerät nur über diese Anzeige, nie über den Verbundordner."""
+    s=settings();action=d.get('action');old=meshjournal.parse_secret(s.get('mesh_secret'))
+    if action=='create':
+        if old and d.get('confirmed') is not True:
+            raise ValueError('Neuen Schlüssel bestätigen: Alle anderen Geräte brauchen danach den neuen Code, bis dahin wird nicht verschlüsselt.')
+        key=meshjournal.new_secret()
+    elif action=='set':
+        key=meshjournal.parse_secret(d.get('code'))
+        if not key:raise ValueError('Bitte den vollständigen Verbund-Schlüssel einfügen (beginnt mit MAV1-, 64 Zeichen).')
+    elif action=='show':
+        if not old:raise ValueError('Auf diesem Gerät ist noch kein Verbund-Schlüssel eingetragen.')
+        return self.send({'ok':True,'code':meshjournal.show_secret(old),'fingerprint':meshjournal.fingerprint(old)})
+    elif action=='remove':
+        if d.get('confirmed') is not True:raise ValueError('Entfernen bestätigen: Danach schreibt kein Gerät des Verbunds mehr verschlüsselt.')
+        key=None
+    else:raise ValueError('Unbekannte Aktion')
+    if old and old!=key:s['mesh_secret_previous']=old.hex()   # schon verschlüsselte Dateien bleiben lesbar
+    if key:s['mesh_secret']=key.hex()
+    else:s.pop('mesh_secret',None)
+    _save_settings(s)
+    diagnostics.register_secrets(s.get('mesh_secret'),s.get('mesh_secret_previous'))
+    diagnostics.event('mesh_secret_changed',action=action)
+    threading.Thread(target=SERVICE.mesh_tick,daemon=True,name='mesh_apply').start()
+    out={'ok':True,'fingerprint':meshjournal.fingerprint(key) if key else ''}
+    if action=='create':out['code']=meshjournal.show_secret(key)
+    return self.send(out)
 
 @ROUTES.post('/api/mesh-conflict')
 def post_mesh_conflict(self,path,d):

@@ -3708,14 +3708,22 @@ class Service:
                 rate=(self.checked-self.mesh_mark[1])*60/elapsed;self.mesh_rate=rate if not self.mesh_rate else self.mesh_rate*.7+rate*.3;self.mesh_mark=(time.monotonic(),self.checked)
             recognizing=bool(config.get('auto_metadata',True))
             providers=[p for p,k in [('TMDB','tmdb'),('TVDB','tvdb'),('OMDb','omdb')] if config.get(k)]
+            # 0.6.385: Verbund-Schlüssel (Einstellung mesh_secret); ein geänderter Schlüssel meldet sich sofort mit neuem Lebenszeichen
+            secret=meshjournal.parse_secret(config.get('mesh_secret'));fp=meshjournal.fingerprint(secret) if secret else ''
+            meshjournal.set_secrets([secret,meshjournal.parse_secret(config.get('mesh_secret_previous'))])
+            if journal.secret!=secret:journal.secret=secret;self.mesh_beat=0
             if time.time()-self.mesh_beat>=meshjournal.HEARTBEAT:
-                journal.heartbeat({'version':core.UA.rsplit('/',1)[-1],'recognizing':recognizing,'rate':round(self.mesh_rate,2),'providers':providers,'host':meshjournal.host_id(self.mesh_salt()),'shares':list(self.MESH_SHARES)});self.mesh_beat=time.time()
+                journal.heartbeat({'version':core.UA.rsplit('/',1)[-1],'recognizing':recognizing,'rate':round(self.mesh_rate,2),'providers':providers,'host':meshjournal.host_id(self.mesh_salt()),'shares':list(self.MESH_SHARES)+(['enc:'+fp] if fp else [])});self.mesh_beat=time.time()
             # 0.6.56: compressed segments only when every other system in the folder reads them; decided before
             # anything of this round is written (also the backlog of earlier results).
             known=journal.nodes()
             try:dirs={d.name for d in (journal.root/'nodes').iterdir() if meshjournal._NODE.match(d.name)}
             except OSError:dirs=set()
             journal.compress=all('gzip' in (known.get(n,{}).get('shares') or []) for n in dirs-{journal.node})
+            # 0.6.385: verschlüsselt wird erst, wenn jedes System im Ordner denselben Schlüssel meldet – sonst könnte es nicht
+            # mehr lesen; wer fehlt, steht im Status (encryption.missing)
+            enc_missing=[n for n in sorted(dirs-{journal.node}) if 'enc:'+fp not in (known.get(n,{}).get('shares') or [])] if fp else []
+            journal.encrypt=bool(fp) and journal.compress and not enc_missing
             if time.monotonic()-self.mesh_usage.get('at',-1e9)>=self.MESH_USAGE_SECONDS or self.mesh_usage.get('segment')!=journal.segment:
                 self.mesh_usage={**journal.usage(),'at':time.monotonic(),'segment':journal.segment}
             # Results from before joining the Verbund are shared once, in batches.
@@ -3739,7 +3747,8 @@ class Service:
                 self.mesh_filter=None if len(parts)==meshjournal.PARTS else parts
                 self.mesh_episode_filter=None if len(episode_parts)==meshjournal.PARTS else episode_parts
                 current=time.time() if now is None else now
-                self.mesh_status={'enabled':True,'folder':folder,'node':journal.node,'name':journal.name,'partitions':len(parts),'media_shared':bool(meshjournal.sync_root(config.get('download_dir') or '')),'imported':self.mesh_imported,'invalid':self.mesh_invalid,'direct':direct,'peers':list(self.mesh_peers.values()),'backlog':self.mesh_backlog,'importing':self.mesh_pending,'episode_partitions':len(episode_parts),'saved':dict(self.mesh_saved),'conflicts':conflicts,'waiting':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.waiting)],'staged':journal.staging is not None,'compressed':journal.compress,'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
+                self.mesh_status={'enabled':True,'folder':folder,'node':journal.node,'name':journal.name,'partitions':len(parts),'media_shared':bool(meshjournal.sync_root(config.get('download_dir') or '')),'imported':self.mesh_imported,'invalid':self.mesh_invalid,'direct':direct,'peers':list(self.mesh_peers.values()),'backlog':self.mesh_backlog,'importing':self.mesh_pending,'episode_partitions':len(episode_parts),'saved':dict(self.mesh_saved),'conflicts':conflicts,'waiting':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.waiting)],'staged':journal.staging is not None,'compressed':journal.compress,
+                    'encryption':{'key':bool(fp),'on':journal.encrypt,'fingerprint':fp,'missing':[self.mesh_names.get(n,n[:8]) for n in enc_missing],'locked':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.locked)]},'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
                     'nodes':[{'node':n,'name':str(i.get('name') or n[:8])[:80],'self':n==journal.node,'active':n in members,'recognizing':i.get('recognizing') is True,'rate':i.get('rate'),'version':str(i.get('version',''))[:20],'age':max(0,int(current-float(i.get('time') or 0))),'episodes':n==journal.node or 'episodes' in (i.get('shares') or [])} for n,i in sorted(nodes.items())]}
         except (meshjournal.MeshError,OSError) as e:
             # Standalone fallback: a missing mount never blocks local recognition.
@@ -3786,14 +3795,14 @@ class Service:
             if time.monotonic()-started>=self.MESH_IMPORT_SECONDS:self.mesh_pending=True;break
     def mesh_better(self,c,wid,key):
         old=c.execute('SELECT rank,providers,hlc,node FROM mesh_results WHERE work_id=?',(wid,)).fetchone()
-        return old is None or key>tuple(old),old is not None
+        return old is None or key>meshjournal.stored_order(tuple(old)),old is not None
     def mesh_apply(self,c,event):
         if event['type'] in meshjournal.DOWNLOAD_TYPES:return self.mesh_download_apply(c,event)
         # 0.5.95: signed proof of an Archive.org copy on another system; kept in its own database, checked there.
         if event['type']==meshjournal.RECEIPT:return archive_receipts.accept(self.root,event['node'],event['data'])
         if event['type']==meshjournal.EPISODE:return self.mesh_episode_store(c,event)
         d=event['data'];rank=meshjournal.RANK[d['outcome']]
-        key=meshjournal.order(rank,d.get('providers'),event['hlc'],event['node'])
+        key=meshjournal.order(rank,d.get('providers'),event['hlc'],event['node'],d.get('rules'))
         better,known=self.mesh_better(c,d['work'],key)
         if not better:
             # 0.6.56: a differing manual assignment is shown even when the own one sorts first.
@@ -3814,10 +3823,19 @@ class Service:
             # even by a manual one there. A different manual choice is kept as a visible conflict instead.
             if d['outcome']=='manual':self.mesh_conflict(c,row,event)
             return False
+        # 0.6.385 (Björn 11.12.2026, Variante A): ein automatisches Ergebnis eines älteren Regel-Stands (ältere App-Version,
+        # Ereignisse vor 0.6.385 ohne Angabe) wird gemerkt, aber nicht übernommen – dieses System sucht dann selbst nach seinen
+        # neueren Regeln. Sonst überstimmte ein nicht aktualisiertes Gerät Neu-Suchen und Berichtigungen.
+        if d['outcome']!='manual' and meshjournal.event_rules(event)<meshjournal.rules_number(version.VERSION):
+            self.mesh_saved['older_rules']=self.mesh_saved.get('older_rules',0)+1;return False
         # Unknown provenance of an equal local result (from before the mesh): keep it.
         if rank<local or (rank==local and not known):return False
         meta=meshjournal.clean_meta(d['meta'])
         if meta is None:return False
+        if d['outcome']!='manual' and catalog.work_foreign_identity(c,row['id'],{**meta,'kind':meta.get('kind') or row['kind']}):
+            # 0.6.385: eine hier als fremd bekannte (zurückgenommene) Kennung kommt auch über den Verbund nicht zurück. Ohne
+            # diese Prüfung meldete die Übernahme Erfolg, save_metadata verwarf sie, und das Werk wurde nie selbst gesucht.
+            self.mesh_saved['foreign_blocked']=self.mesh_saved.get('foreign_blocked',0)+1;return False
         if d['outcome']!='review':meta=self.mesh_merge(row,meta)
         if d['outcome']=='review':
             # A weaker instance's "nothing found" must not stop a better equipped one.
@@ -3975,14 +3993,14 @@ class Service:
         with self.mesh_lock:journal=self.mesh
         if journal is None:return None
         meta=meshjournal.share_meta(meta,outcome)
-        data={'work':wid,'dest':dest,'outcome':outcome,'meta':meta,'providers':[p for p in providers if p in ('TMDB','TVDB','OMDb')]}
+        data={'work':wid,'dest':dest,'outcome':outcome,'meta':meta,'providers':[p for p in providers if p in ('TMDB','TVDB','OMDb')],'rules':version.VERSION}
         try:
             try:event=journal.append(kind,data)
             except ValueError:
                 meta.pop('suggestions',None);event=journal.append(kind,data)
         except (OSError,ValueError) as e:
             diagnostics.error('mesh_publish_failed',e,work_id=wid);return None
-        key=meshjournal.order(meshjournal.RANK[outcome],data['providers'],event['hlc'],journal.node)
+        key=meshjournal.order(meshjournal.RANK[outcome],data['providers'],event['hlc'],journal.node,data['rules'])
         if self.mesh_better(c,wid,key)[0]:c.execute('INSERT OR REPLACE INTO mesh_results VALUES(?,?,?,?,?,?)',(wid,*key,json.dumps(event)))
         return event
     def mesh_manual(self,c,wid,dest,meta):
