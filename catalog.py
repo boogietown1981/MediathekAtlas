@@ -7345,7 +7345,7 @@ def fs_episode_candidates(c,limit,found_days=90,missing_days=30,now=None):
         if len(out)>=limit:break
     return out
 
-def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
+def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None,confirmed=None):
     """Folgen einer Sendung über den Episodenführer bestätigen. Nur Werke dieser Sendung im Zustand „Folgen passen nicht“
     oder „ohne Treffer“; eigene und schon bestätigte bleiben. Keine Bestätigung, wenn unter derselben Kennung schon ein anderes
     Werk mit dieser Staffel/Folge und anderem Titel steht oder das IMDb-Archiv dort einen anderen Folgentitel führt.
@@ -7395,7 +7395,8 @@ def fs_episode_apply(c,cand,path,episodes,why,now=None,archive=None):
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match='fernsehserien',fs_path=path,fs_episode={k:e.get(k) for k in ('season','episode','title','date')},
                       reason={fs.FIRST_REASON:FS_EPISODE_SOURCE,fs.PREVIEW_REASON:FS_EPISODE_PREVIEW_SOURCE}.get(reason,FS_EPISODE_REPEAT_SOURCE))
-        save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+        dest=save_metadata(c,wid,verified,'matched') or wid;counts['confirmed']+=1
+        if confirmed is not None:confirmed.append((wid,dest))   # 0.6.388: für den Verbund (catalog_service.mesh_publish_confirmed)
     return counts
 
 # 0.6.281 (Björn 7.12. „ja ich stimme zu“): Testlauf der Folgenbestätigung über fernsehserien.de ist an (Einstellung
@@ -7451,6 +7452,50 @@ def fs_episode_undo(c,now=None):
         trial['undone']=int(trial.get('undone') or 0)+undone;trial['undone_at']=now
         set_state(c,'fs_episode_trial',trial)
     return undone
+
+def mesh_genres_undo(c):
+    """0.6.388: vom Verbund übernommene Genres (genre_via='verbund') wieder entfernen – das Werk ist danach wie vorher ohne Genre
+    und wird beim nächsten eigenen Nachtrag neu beurteilt. Returns Anzahl."""
+    rows=c.execute("SELECT id FROM works WHERE json_valid(meta) AND json_extract(meta,'$.genre_via')='verbund'").fetchall()
+    for (wid,) in rows:
+        c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+        c.execute("UPDATE works SET meta=json_remove(meta,'$.genres','$.genre_source','$.genre_via') WHERE id=?",(wid,))
+    return len(rows)
+
+# 0.6.388 (Verbund Stufe 2): Folgen, die das Leitgerät über fernsehserien.de oder TVDB/TMDB-Folgenlisten bestätigt hat, übernimmt
+# ein anderes System mit denselben Schutzprüfungen wie lokal (_fs_episode_conflict) und demselben Vorher-Stand, damit die
+# Rücknahme-Knöpfe auch dort wirken.
+MESH_EPISODE_SOURCES={'fernsehserien':('fs_before',('fs_path','fs_episode'))}
+def _mesh_episode_sources():
+    out=dict(MESH_EPISODE_SOURCES)
+    for match in DB_EPISODE_SOURCE:out[match]=('db_before',('episode_list_ref',))
+    return out
+
+def mesh_episode_adopt(c,row,shared,archive=None):
+    """Bestätigte Folge ``shared`` (aus dem Verbund) auf das Serienwerk ``row`` übernehmen. Returns (True, dest) oder (False, Grund).
+    Nur für Quellen mit Rücknahme (fernsehserien.de, TVDB/TMDB-Folgenliste); andere Folgen wie bisher."""
+    sources=_mesh_episode_sources()
+    match=shared.get('episode_match')
+    if match not in sources:return False,'andere Quelle'
+    before_key,extra=sources[match]
+    try:m=json.loads(row['meta'] or '{}')
+    except ValueError:return False,'Werk unlesbar'
+    if m.get(before_key):return False,'schon bestätigt'
+    e={'season':shared.get('season'),'episode':shared.get('episode'),'title':shared.get('episode_title') or '',
+       **{k:v for k,v in (shared.get('fs_episode') or {}).items() if k in ('title','date') and v}}
+    try:e['season']=int(e['season']);e['episode']=int(e['episode'])
+    except (TypeError,ValueError):return False,'Nummer fehlt'
+    why=_fs_episode_conflict(c,row['id'],m,e,archive,own=m.get('episode_title'))
+    if why:return False,why
+    before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
+    verified=dict(m,season=e['season'],episode=e['episode'],episode_verified=True,state='auto_matched',episode_match=match,
+                  episode_title=m.get('episode_title') or shared.get('episode_title'),reason=str(shared.get('reason') or '')[:200] or None,
+                  **{before_key:before},**{k:shared[k] for k in extra if shared.get(k) is not None})
+    if verified.get('reason') is None:verified.pop('reason',None)
+    dest=save_metadata(c,row['id'],verified,'matched') or row['id']
+    kept=c.execute('SELECT state FROM works WHERE id=?',(dest,)).fetchone()
+    if not kept or kept[0]!='matched':return False,'Zusammenführung abgelehnt'
+    return True,dest
 
 def db_episode_overview(c):
     """0.6.284 (BEFUND-06283 H1): Zähler des Laufs plus works_now = Werke, die eine Rücknahme jetzt zurücksetzen würde (die Zähler
@@ -7531,7 +7576,7 @@ def db_episode_candidates(c,limit,providers,now=None):
     out.sort(key=lambda x:-x['n'])
     return out[:limit]
 
-def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None):
+def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None,confirmed=None):
     """Ruhende Folgen einer Sendung über die Folgenliste ihrer Kennung bestätigen. Returns {'confirmed','checked',Grund: Zahl}."""
     import metadata
     import fernsehserien as fs
@@ -7569,7 +7614,8 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None)
         verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',db_before=before,
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
                       episode_match=match,episode_list_ref=str(list_ref or cand['ref']),reason=DB_EPISODE_SOURCE[match])
-        save_metadata(c,wid,verified,'matched');counts['confirmed']+=1
+        dest=save_metadata(c,wid,verified,'matched') or wid;counts['confirmed']+=1
+        if confirmed is not None:confirmed.append((wid,dest))   # 0.6.388: für den Verbund (catalog_service.mesh_publish_confirmed)
     # 0.6.292 (BEFUND-06291 H1): reine Nummern erst NACH dem Titelgang prüfen – die Gegenprobe stützt sich auf die Werke, die eben
     # über „Folge N“ bestätigt wurden; sonst greift die Regel beim ersten Lauf nie und die Reihe ruht danach 30 Tage.
     bare_rows=[]

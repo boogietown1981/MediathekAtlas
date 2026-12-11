@@ -25,7 +25,10 @@ READ_LIMIT = 5000           # events per import round, keeps weak NAS responsive
 HEARTBEAT = 300
 RECEIPT = 'archive.receipt'   # 0.5.95: signed proof of an Archive.org copy (archive_receipts); older versions skip the unknown type
 EPISODE = 'episode.result'    # 0.6.56: "no episode found until …" from another system; older versions skip the unknown type
-TYPES = ('match.result', 'match.manual', 'download.claim', 'download.done', 'download.release', RECEIPT, EPISODE)
+GENRE = 'genre.result'        # 0.6.387: Genre-Nachtrag des Leitgeräts (TMDB, Wikidata, fernsehserien.de, ARD); ältere Versionen überspringen ihn
+TYPES = ('match.result', 'match.manual', 'download.claim', 'download.done', 'download.release', RECEIPT, EPISODE, GENRE)
+LEAD_FRESH = 24 * 3600       # 0.6.387: Leitgerät/rechnendes Gerät gilt so lange nach seinem letzten Lebenszeichen
+GENRE_ITEMS = 50
 QUIET = 30 * 86400            # 0.6.386: ein Knoten ohne Lebenszeichen seit 30 Tagen hält die Verschlüsselung nicht mehr auf
 GAP_WAIT = 6 * 3600           # 0.6.56: a missing earlier segment (still syncing) holds back later ones this long
 ICLOUD_SUFFIX = '.icloud'     # evicted iCloud Drive file on macOS ≤ 13: ".<name>.icloud"
@@ -358,7 +361,8 @@ def clean_meta(meta):
 SHARE_FIELDS = ('title', 'kind', 'year', 'provider', 'reference_id', 'imdb_id', 'imdb_series_id', 'season', 'episode',
                 'episode_title', 'episode_reference_id', 'episode_verified', 'episode_match', 'genres', 'genre_source',
                 'reference_runtime_seconds', 'state', 'video_role', 'video_role_needs_review', 'format_grouping',
-                'deferred_providers', 'sender_provider', 'sender_page_id', 'sender_item_verified')
+                'deferred_providers', 'sender_provider', 'sender_page_id', 'sender_item_verified',
+                'fs_path', 'fs_episode', 'episode_list_ref')   # 0.6.388: Folgen des Leitgeräts mit Rücknahme-Angaben
 SUGGESTION_FIELDS = ('provider', 'reference_id', 'kind', 'title', 'year', 'similarity', 'imdb_id')
 SHARE_TEXT = 300
 SUGGESTIONS_SHARED = 3
@@ -426,6 +430,54 @@ def valid_episode(d):
     return d.get('dest') is None or (isinstance(d['dest'], str) and len(d['dest']) <= 64)
 
 
+def valid_genre(d):
+    items = d.get('items')
+    if not isinstance(items, list) or not 0 < len(items) <= GENRE_ITEMS: return False
+    for i in items:
+        if not isinstance(i, dict) or not isinstance(i.get('work'), str) or not 0 < len(i['work']) <= 64: return False
+        g = i.get('genres')
+        if not isinstance(g, list) or not 0 < len(g) <= 12 or not all(isinstance(x, str) and 0 < len(x) <= 40 for x in g): return False
+        if i.get('source') is not None and (not isinstance(i['source'], str) or len(i['source']) > 40): return False
+    return d.get('rules') is None or (isinstance(d['rules'], str) and len(d['rules']) <= 20)
+
+
+def fresh(info, now=None, limit=LEAD_FRESH):
+    now = time.time() if now is None else now
+    try: return isinstance(info, dict) and now - float(info.get('time') or 0) <= limit
+    except (TypeError, ValueError): return False
+
+
+def computing(info):
+    """Knoten, der als „rechnet mit“ eingestellt ist und erkennt – nur solche halten ein „übernimmt nur“-Gerät vom Rechnen ab
+    (zwei „übernimmt nur“-Geräte im Rückfall schalten sich so nicht gegenseitig ab)."""
+    return isinstance(info, dict) and info.get('recognizing') is True and info.get('role', 'compute') != 'follow'
+
+
+def leader(nodes, now=None):
+    """0.6.387: Leitgerät für die Tagesläufe (fernsehserien.de, Folgenlisten, Genre-Nachtrag über Netzquellen) = rechnender
+    Knoten mit Lebenszeichen in den letzten 24 h und höchstem (Regel-Stand, Anbieterzahl, Knoten); None ohne solchen."""
+    best = None
+    for nid, info in (nodes or {}).items():
+        # rechnet gerade (auch ein „übernimmt nur“-Gerät im Rückfall); „übernimmt nur“ im Normalfall meldet recognizing=False
+        if not isinstance(info, dict) or info.get('recognizing') is not True or not fresh(info, now): continue
+        key = (rules_number(info.get('rules')), len(info.get('providers') or []), str(nid))
+        if best is None or key > best[0]: best = (key, nid)
+    return best[1] if best else None
+
+
+def budget_others(nodes, own, now=None):
+    """0.6.388: Summe der Tagesbudgets (node.json „budget“: {Art: {Datum: n}}) der anderen Systeme mit Lebenszeichen in 24 h."""
+    out = {}
+    for nid, info in (nodes or {}).items():
+        if nid == own or not fresh(info, now) or not isinstance(info.get('budget'), dict): continue
+        for kind, days in info['budget'].items():
+            if not isinstance(days, dict): continue
+            for day, n in days.items():
+                if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 10000:
+                    out.setdefault(str(kind), {})[str(day)] = out.get(str(kind), {}).get(str(day), 0) + n
+    return out
+
+
 def valid_event(event, node):
     if not isinstance(event, dict) or event.get('v') != 1 or event.get('node') != node: return False
     if event.get('type') not in TYPES or not isinstance(event.get('data'), dict): return False
@@ -436,6 +488,7 @@ def valid_event(event, node):
         import archive_receipts
         return archive_receipts.valid_data(d)
     if event['type'] == EPISODE: return valid_episode(d)
+    if event['type'] == GENRE: return valid_genre(d)
     if not isinstance(d.get('work'), str) or not 0 < len(d['work']) <= 64: return False
     if d.get('outcome') not in RANK or clean_meta(d.get('meta')) is None: return False
     if d.get('dest') is not None and (not isinstance(d['dest'], str) or len(d['dest']) > 64): return False

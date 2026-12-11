@@ -84,6 +84,96 @@ class _Skip(Exception):
     """Durchlauf auslassen (kein Fehler)."""
 
 
+
+# 0.6.388 (Verbund Stufe 2): Modulfunktionen, weil Tests Service-Methoden auch mit einfachen Objekten als self aufrufen
+def mesh_leads(svc):
+    """Darf ``svc`` die Tagesläufe mit Netzquellen fahren? Ohne Verbund immer, sonst nur das Leitgerät (oder ohne Leitgerät)."""
+    journal=getattr(svc,'mesh',None)
+    if journal is None:return True
+    leader=getattr(svc,'mesh_leader',None)
+    return leader is None or leader==journal.node
+
+def mesh_budget_used(svc,kind,today):
+    """Heute von anderen Systemen verbrauchtes Tagesbudget ``kind`` ('fs'/'db'); 0 ohne Verbund."""
+    if getattr(svc,'mesh',None) is None:return 0
+    return int((getattr(svc,'mesh_budget_others',{}) or {}).get(kind,{}).get(today,0))
+
+GENRE_WATCH_SQL="""SELECT id FROM works w WHERE w.state IN ('identified','matched','manual')
+    AND NOT EXISTS(SELECT 1 FROM work_genres g WHERE g.work_id=w.id)"""
+def mesh_genre_watch(svc):
+    """Werke ohne Genre vor einem Nachtrag über Netzquellen (None ohne Verbund)."""
+    if getattr(svc,'mesh',None) is None:return None
+    try:
+        with svc.db() as c:return {r[0] for r in c.execute(GENRE_WATCH_SQL)}
+    except sqlite3.Error as e:
+        diagnostics.error('mesh_genre_watch_failed',e);return None
+
+def mesh_genre_publish(svc,before):
+    """Genre-Funde des Leitgeräts für die Werke aus ``before`` als genre.result in den Verbund. Returns Anzahl Werke."""
+    with svc.mesh_lock:journal=svc.mesh
+    if journal is None or not before:return 0
+    items=[];ids=sorted(before)
+    try:
+        with svc.db() as c:
+            for start in range(0,len(ids),500):
+                part=ids[start:start+500]
+                genres={}
+                for wid,g in c.execute('SELECT work_id,genre FROM work_genres WHERE work_id IN (%s) ORDER BY work_id,genre'%','.join('?'*len(part)),part):
+                    genres.setdefault(wid,[]).append(str(g)[:40])
+                if not genres:continue
+                for wid,src in c.execute("SELECT id,json_extract(meta,'$.genre_source') FROM works WHERE id IN (%s) AND json_valid(meta)"%','.join('?'*len(genres)),list(genres)):
+                    items.append({'work':wid,'genres':genres[wid][:12],**({'source':str(src)[:40]} if src else {})})
+    except sqlite3.Error as e:
+        diagnostics.error('mesh_genre_publish_failed',e);return 0
+    sent=0
+    for start in range(0,len(items),meshjournal.GENRE_ITEMS):
+        chunk=items[start:start+meshjournal.GENRE_ITEMS]
+        try:journal.append(meshjournal.GENRE,{'items':chunk,'rules':metadata.RULES_REV});sent+=len(chunk)
+        except (OSError,ValueError) as e:
+            diagnostics.error('mesh_publish_failed',e);break
+    if sent:diagnostics.event('mesh_genres_published',works=sent)
+    return sent
+
+
+def mesh_publish_confirmed(svc,c,confirmed):
+    """0.6.388: vom Leitgerät bestätigte Folgen (fernsehserien.de, Folgenliste) wie Folgen der Folgensuche in den Verbund."""
+    if getattr(svc,'mesh',None) is None or not confirmed:return 0
+    n=0
+    for wid,dest in confirmed:
+        row=c.execute('SELECT state,meta FROM works WHERE id=?',(dest,)).fetchone()
+        if not row or row['state']!='matched':continue
+        meta=json.loads(row['meta'] or '{}')
+        for origin in sorted({wid,*catalog.origin_ids(c,dest)}):
+            if svc.mesh_publish(c,'match.result',origin,dest,'matched',dict(meta),[]):n+=1
+    return n
+
+def mesh_genre_store(svc,c,event):
+    """genre.result eines anderen Systems: Genres nur für Werke ohne jedes Genre (nichts Lokales, auch nichts aus Sender/Rubrik
+    Abgeleitetes wird überschrieben), nur gleicher oder neuerer Regel-Stand. Markiert mit genre_via='verbund' (Rücknahme:
+    catalog.mesh_genres_undo). Returns Anzahl übernommener Werke."""
+    d=event['data']
+    if meshjournal.rules_number(d.get('rules'))<meshjournal.rules_number(metadata.RULES_REV):
+        svc.mesh_saved['older_rules']=svc.mesh_saved.get('older_rules',0)+1;return 0
+    n=0
+    for item in d['items']:
+        wid=item['work']
+        row=c.execute('SELECT id,meta FROM works WHERE id=?',(wid,)).fetchone()
+        if not row:
+            alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(wid,)).fetchone()
+            row=c.execute('SELECT id,meta FROM works WHERE id=?',(alias[0],)).fetchone() if alias else None
+        if not row or c.execute('SELECT 1 FROM work_genres WHERE work_id=? LIMIT 1',(row[0],)).fetchone():continue
+        genres=catalog.normalized_genres(item['genres'])
+        if not genres:continue
+        for g in genres:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(row[0],g))
+        c.execute("UPDATE works SET meta=json_set(meta,'$.genres',json(?),'$.genre_source',?,'$.genre_via','verbund') WHERE id=? AND json_valid(meta)",
+                  (json.dumps(genres),str(item.get('source') or 'Verbund'),row[0]))
+        n+=1
+    if n:
+        svc.mesh_saved['genres']=svc.mesh_saved.get('genres',0)+n
+        svc.mesh_genres_changed=True
+    return n
+
+
 class Service:
     # 0.6.274 (Mac-Befund 0.6.273 W1: nach Neustart sofort wieder zwei 429 binnen 8 s): die Wikidata-Pause (Retry-After,
     # mind. 1 h, höchstens 1 Tag) liegt in catalog_state und übersteht einen Neustart; Knopf und Hintergrundlauf lesen dieselbe
@@ -104,7 +194,7 @@ class Service:
         try:
             with self.db() as c:catalog.set_state(c,self.WIKIDATA_PAUSE_KEY,until)
         except Exception as e:diagnostics.error('wikidata_pause_save_failed',e)
-    def __init__(self,db,settings,stop,root):self.db=db;self.settings=settings;self.stop=stop;self.root=root;self.wake=threading.Event();self.restart=threading.Event();self.current={};self.last_log=0;self.metadata_status={};self.reclassification={};self.turn=0;self.checked=0;self.artwork_checked=0;self.metadata_wake=threading.Event();self.format_wake=threading.Event();self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_saved={'results':0,'episodes':0,'episodes_skipped':0};self.mesh_waiting={};self.mesh_usage={};self.mesh_status={'enabled':False};self.mesh_lock=threading.RLock();self.mesh_names={};self.mesh_running=threading.Lock();self.mesh_peers={};self.mesh_backlog={};self.mesh_pending=False;self.mesh_backfill_at=0.0;self.mesh_rate=0.0;self.mesh_mark=(time.monotonic(),0);self.mesh_beat=0;self.mesh_imported=0;self.mesh_invalid=0;self.first_pass_checks=0;self.repeat_checks=0;self.template_hits=0;self.news_shortcuts=0;self.recent_first=deque();self.started_at=time.monotonic();self.worker_lock=threading.RLock();self.active_checks=0;self.active_work={};self.provider_slots=threading.BoundedSemaphore(2);self.quality_counts={'matched':0,'identified':0,'review':0,'retry':0};self.sqlite_busy_count=0;self.subscription_wake=threading.Event();self.lease_gc_at=0;self.episode_checked=0;self.episode_matched=0;self.episode_unresolved=0;self.episode_suspected=0;self.episode_extras=0;self.episode_retried=0;self.episode_resets=0;self.episode_active=0;self.episode_last_count=(0,0,0);self.episode_sender_imported=0;self.episode_sender_items=0;self.episode_sender_matched=0;self.episode_sender_deferred=0;self.episode_sender_budget=0;self.episode_series_deferred=0;self.episode_editions=0;self.episode_segments=0;self.episode_samples=0;self.sqlite_busy_by_label={};self.episode_show_skipped=0
+    def __init__(self,db,settings,stop,root):self.db=db;self.settings=settings;self.stop=stop;self.root=root;self.wake=threading.Event();self.restart=threading.Event();self.current={};self.last_log=0;self.metadata_status={};self.reclassification={};self.turn=0;self.checked=0;self.artwork_checked=0;self.metadata_wake=threading.Event();self.format_wake=threading.Event();self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_saved={'results':0,'episodes':0,'episodes_skipped':0};self.mesh_waiting={};self.mesh_usage={};self.mesh_status={'enabled':False};self.mesh_follow=False;self.mesh_leader=None;self.mesh_budget_others={};self.mesh_lock=threading.RLock();self.mesh_names={};self.mesh_running=threading.Lock();self.mesh_peers={};self.mesh_backlog={};self.mesh_pending=False;self.mesh_backfill_at=0.0;self.mesh_rate=0.0;self.mesh_mark=(time.monotonic(),0);self.mesh_beat=0;self.mesh_imported=0;self.mesh_invalid=0;self.first_pass_checks=0;self.repeat_checks=0;self.template_hits=0;self.news_shortcuts=0;self.recent_first=deque();self.started_at=time.monotonic();self.worker_lock=threading.RLock();self.active_checks=0;self.active_work={};self.provider_slots=threading.BoundedSemaphore(2);self.quality_counts={'matched':0,'identified':0,'review':0,'retry':0};self.sqlite_busy_count=0;self.subscription_wake=threading.Event();self.lease_gc_at=0;self.episode_checked=0;self.episode_matched=0;self.episode_unresolved=0;self.episode_suspected=0;self.episode_extras=0;self.episode_retried=0;self.episode_resets=0;self.episode_active=0;self.episode_last_count=(0,0,0);self.episode_sender_imported=0;self.episode_sender_items=0;self.episode_sender_matched=0;self.episode_sender_deferred=0;self.episode_sender_budget=0;self.episode_series_deferred=0;self.episode_editions=0;self.episode_segments=0;self.episode_samples=0;self.sqlite_busy_by_label={};self.episode_show_skipped=0
     HEAL_WAIT=600.0
     def start(self):
         # 0.6.86 (Diagnose Air 22.11.2026): the episode search started 21 s before the Planet Schule healing and still
@@ -1389,6 +1479,7 @@ class Service:
              AND NOT EXISTS(SELECT 1 FROM metadata_leases l WHERE l.work_id=w.id AND l.expires>?)'''
              +scope+''' ORDER BY q.next_try ASC LIMIT 1''',(now,now)+params).fetchone()
         if row:return row
+        if getattr(self,'mesh_follow',False):return None   # 0.6.388: „übernimmt nur“
         rows=c.execute(query+scope+" ORDER BY q.next_try ASC LIMIT 48",
                        (now,now)+params).fetchall() if parts is None or parts else []
         if not rows and parts is not None:
@@ -1528,6 +1619,8 @@ class Service:
             start=self.turn%3;kinds=kinds[start:]+kinds[:start]
         self.turn+=1
         parts=self.mesh_filter
+        # 0.6.388: „übernimmt nur“ – keine eigene Suche neben Prüfaufträgen, solange ein rechnendes Gerät lebt
+        if getattr(self,'mesh_follow',False):return None
         scopes=[('',(),'ASC')] if parts is None else (
             ([(' AND substr(w.id,1,2) IN (%s)'%','.join('?'*len(parts)),
                tuple('%02x'%p for p in sorted(parts)),'ASC')] if parts else [])
@@ -2626,7 +2719,9 @@ class Service:
                 with self.db() as c:pairs,twins,tw_samples=catalog.film_episode_genres(c)
                 if pairs:diagnostics.event('catalog_film_episode_twins',pairs=pairs,works=twins,samples=tw_samples)
             except Exception as e:diagnostics.error('film_episode_twins_failed',e)
-            tmdb=self.backfill_tmdb_genres()
+            # 0.6.388: Netzquellen (TMDB, Wikidata, ARD) im Verbund nur auf dem Leitgerät; deren Funde gehen als genre.result an alle
+            leads=mesh_leads(self);watch=mesh_genre_watch(self) if leads else None
+            tmdb=self.backfill_tmdb_genres() if leads else 0
             try:twins+=self.backfill_sender_series(archive) or 0
             except Exception as e:diagnostics.error('sender_series_genres_failed',e)
             # 0.6.318: erkannter Film einer Filmreihe ohne Genre – nach TMDB, damit eine eigene Angabe vorgeht
@@ -2636,10 +2731,12 @@ class Service:
             except Exception as e:diagnostics.error('film_series_genres_failed',e)
             # 0.6.262 (Björn 1.12.: Wikipedia/Wikidata und ARD-Sendungsseite als Rückfall): offene Quellen, gedrosselt
             wiki=ard=0
-            try:wiki=self.backfill_wikidata_genres()
-            except Exception as e:diagnostics.error('wikidata_genres_failed',e)
-            try:ard=self.backfill_ard_kids();self.ard_kids_at=time.monotonic()
-            except Exception as e:diagnostics.error('ard_kids_failed',e)
+            if leads:
+                try:wiki=self.backfill_wikidata_genres()
+                except Exception as e:diagnostics.error('wikidata_genres_failed',e)
+                try:ard=self.backfill_ard_kids();self.ard_kids_at=time.monotonic()
+                except Exception as e:diagnostics.error('ard_kids_failed',e)
+            if watch is not None:mesh_genre_publish(self,watch)
             if done and done[0]:
                 diagnostics.event('catalog_genres_backfilled',works=done[0],samples=done[1][:10],rules=stats,seconds=seconds)
             if (done and done[0]) or tmdb or wiki or ard or twins:
@@ -2759,12 +2856,15 @@ class Service:
     # FS_SHOWS Reihen (je 1–3 Seiten, 3 s Abstand, Stundenlimit im Modul), abschaltbar (Einstellung „fernsehserien“)
     FS_EVERY=3600;FS_SHOWS=50
     def fernsehserien_hourly(self,force=False):
+        if not force and not mesh_leads(self):return None   # 0.6.388: im Verbund nur das Leitgerät
         if not force and time.monotonic()-getattr(self,'fs_at',-1e9)<self.FS_EVERY:return None
         self.fs_at=time.monotonic()
         if (self.settings() or {}).get('fernsehserien',True) is False:return None
+        watch=mesh_genre_watch(self)
         try:n=self.backfill_fernsehserien()
         except Exception as e:
             diagnostics.error('fernsehserien_failed',e);return None
+        if watch is not None and n:mesh_genre_publish(self,watch)
         if n:
             catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
             for hook in list(AFTER_GENRES):
@@ -2804,6 +2904,7 @@ class Service:
     # Episodenführer von fernsehserien.de bestätigen (Titel + Erstausstrahlung ±1 Tag, eindeutig). Erst nach Björns Ja:
     # Einstellung „fs_episodes“ (Standard aus) und „fernsehserien“ an; höchstens catalog.FS_EPISODE_SHOWS_PER_DAY Sendungen je Tag.
     def fs_episodes_hourly(self,force=False,opener=None,archive=None):
+        if not force and not mesh_leads(self):return None   # 0.6.388: im Verbund nur das Leitgerät
         if not force and time.monotonic()-getattr(self,'fs_ep_at',-1e9)<self.FS_EVERY:return None
         self.fs_ep_at=time.monotonic()
         config=self.settings() or {}
@@ -2818,6 +2919,7 @@ class Service:
     DB_SHOWS=12
     DB_TRIES=2;DB_RETRY_WAIT=5;DB_NET_FAILS=3   # 0.6.304: Netzfehler – Sendung einmal wiederholen, nach 3 Sendungen in Folge Lauf beenden
     def db_episodes_hourly(self,force=False,fetch=None,find=None,archive=None,now=None):
+        if not force and not mesh_leads(self):return None   # 0.6.388: im Verbund nur das Leitgerät
         if not force and time.monotonic()-getattr(self,'db_ep_at',-1e9)<self.FS_EVERY:return None
         self.db_ep_at=time.monotonic()
         config=self.settings() or {}
@@ -2836,7 +2938,7 @@ class Service:
         find=find or (lambda imdb:metadata.tmdb_tv_for_imdb(imdb,config))
         with self.db() as c:
             used=(catalog.get_state(c,'db_episode_day',{}) or {}).get(today,0)
-            left=catalog.DB_EPISODE_SHOWS_PER_DAY-int(used)
+            left=catalog.DB_EPISODE_SHOWS_PER_DAY-int(used)-mesh_budget_used(self,'db',today)   # 0.6.388: Budget gilt für den Verbund
             todo=catalog.db_episode_candidates(c,min(left,self.DB_SHOWS),providers,now) if left>0 else []
         if not todo:return None
         archive=archive if archive is not None else imdb_archive.ACTIVE
@@ -2871,7 +2973,9 @@ class Service:
                     stopped=core.safe_error(e)[:120];break
             failed_in_row=0
             with self.db() as c:
-                counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive)
+                confirmed=[]
+                counts=catalog.db_episode_apply(c,cand,episodes,complete,list_ref,now,archive,confirmed)
+                mesh_publish_confirmed(self,c,confirmed)
                 day=catalog.get_state(c,'db_episode_day',{}) or {}
                 catalog.set_state(c,'db_episode_day',{today:int(day.get(today,0))+1})
             out['shows']+=1
@@ -2968,7 +3072,7 @@ class Service:
         today=time.strftime('%Y-%m-%d',time.localtime(now))
         with self.db() as c:
             used=(catalog.get_state(c,'fs_episode_day',{}) or {}).get(today,0)
-            left=catalog.FS_EPISODE_SHOWS_PER_DAY-int(used)
+            left=catalog.FS_EPISODE_SHOWS_PER_DAY-int(used)-mesh_budget_used(self,'fs',today)   # 0.6.388: Budget gilt für den Verbund
             todo=catalog.fs_episode_candidates(c,min(left,self.FS_SHOWS),fs.FOUND_DAYS,fs.MISSING_DAYS,now) if left>0 else []
         if not todo:return None
         archive=archive if archive is not None else imdb_archive.ACTIVE
@@ -2982,7 +3086,9 @@ class Service:
             except fs.Paused as e:
                 paused=str(e);break
             with self.db() as c:
-                counts=catalog.fs_episode_apply(c,cand,path,episodes,why if not ok else ('' if episodes else 'kein Episodenführer'),now,archive)
+                confirmed=[]
+                counts=catalog.fs_episode_apply(c,cand,path,episodes,why if not ok else ('' if episodes else 'kein Episodenführer'),now,archive,confirmed)
+                mesh_publish_confirmed(self,c,confirmed)
                 day=catalog.get_state(c,'fs_episode_day',{}) or {}
                 catalog.set_state(c,'fs_episode_day',{today:int(day.get(today,0))+1})
                 # Sendungen ohne verwertbaren Episodenführer zählen mit Grund (Messung des Testlaufs)
@@ -3111,11 +3217,14 @@ class Service:
     # gedauert): zwischen den Genre-Nachträgen stündlich ein Durchgang
     ARD_KIDS_EVERY=3600
     def ard_kids_hourly(self):
+        if not mesh_leads(self):return None   # 0.6.388: im Verbund nur das Leitgerät
         if time.monotonic()-getattr(self,'ard_kids_at',-1e9)<self.ARD_KIDS_EVERY:return None
         self.ard_kids_at=time.monotonic()
+        watch=mesh_genre_watch(self)
         try:n=self.backfill_ard_kids()
         except Exception as e:
             diagnostics.error('ard_kids_failed',e);return None
+        if watch is not None and n:mesh_genre_publish(self,watch)
         if n:
             catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
             for hook in list(AFTER_GENRES):
@@ -3653,7 +3762,14 @@ class Service:
                 try:self.mesh.flush(force=True)
                 except OSError:pass
     def mesh_off(self,**state):
-        with self.mesh_lock:self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_status={'enabled':False,**state}
+        with self.mesh_lock:self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_follow=False;self.mesh_leader=None;self.mesh_budget_others={};self.mesh_status={'enabled':False,**state}
+    def mesh_leads(self):return mesh_leads(self)
+    MESH_BUDGETS=(('fs','fs_episode_day'),('db','db_episode_day'))
+    def mesh_budget_own(self):
+        """Heute verbrauchte Tagesbudgets dieses Systems ({'fs': {Datum: n}, 'db': …}) für node.json."""
+        try:
+            with self.db() as c:return {k:{d:int(n) for d,n in (catalog.get_state(c,key,{}) or {}).items()} for k,key in self.MESH_BUDGETS}
+        except (sqlite3.Error,TypeError,ValueError,AttributeError):return {}
     def mesh_salt(self,c=None):
         if getattr(self,'_mesh_salt',None):return self._mesh_salt
         def run(c):
@@ -3706,14 +3822,18 @@ class Service:
             elapsed=time.monotonic()-self.mesh_mark[0]
             if elapsed>=60:
                 rate=(self.checked-self.mesh_mark[1])*60/elapsed;self.mesh_rate=rate if not self.mesh_rate else self.mesh_rate*.7+rate*.3;self.mesh_mark=(time.monotonic(),self.checked)
-            recognizing=bool(config.get('auto_metadata',True))
+            # 0.6.388 (Verbund Stufe 2): Rolle „übernimmt nur“ – rechnet nicht mit, solange ein rechnendes Gerät lebt (24 h)
+            role='follow' if config.get('mesh_role')=='follow' else 'compute'
+            recognizing=bool(config.get('auto_metadata',True)) and not getattr(self,'mesh_follow',False)
             providers=[p for p,k in [('TMDB','tmdb'),('TVDB','tvdb'),('OMDb','omdb')] if config.get(k)]
             # 0.6.385: Verbund-Schlüssel (Einstellung mesh_secret); ein geänderter Schlüssel meldet sich sofort mit neuem Lebenszeichen
             secret=meshjournal.parse_secret(config.get('mesh_secret'));fp=meshjournal.fingerprint(secret) if secret else ''
             meshjournal.set_secrets([secret,meshjournal.parse_secret(config.get('mesh_secret_previous'))])
             if journal.secret!=secret:journal.secret=secret;self.mesh_beat=0
-            if time.time()-self.mesh_beat>=meshjournal.HEARTBEAT:
-                journal.heartbeat({'version':core.UA.rsplit('/',1)[-1],'recognizing':recognizing,'rate':round(self.mesh_rate,2),'providers':providers,'host':meshjournal.host_id(self.mesh_salt()),'shares':list(self.MESH_SHARES)+(['enc:'+fp] if fp else [])});self.mesh_beat=time.time()
+            def beat(recognizing):
+                journal.heartbeat({'version':core.UA.rsplit('/',1)[-1],'recognizing':recognizing,'rate':round(self.mesh_rate,2),'providers':providers,'host':meshjournal.host_id(self.mesh_salt()),'shares':list(self.MESH_SHARES)+(['enc:'+fp] if fp else []),
+                                   'role':role,'rules':metadata.RULES_REV,'budget':self.mesh_budget_own()});self.mesh_beat=time.time()
+            if time.time()-self.mesh_beat>=meshjournal.HEARTBEAT:beat(recognizing)
             # 0.6.56: compressed segments only when every other system in the folder reads them; decided before
             # anything of this round is written (also the backlog of earlier results).
             known=journal.nodes()
@@ -3737,7 +3857,21 @@ class Service:
             self.mesh_receipts(journal,folder)
             self.mesh_peer_sync(config,journal)
             nodes=journal.nodes();members=journal.members(nodes,now)
-            if recognizing:members.setdefault(journal.node,self.mesh_rate)
+            # 0.6.388: Rolle und Leitgerät; „übernimmt nur“ rechnet selbst, wenn seit 24 h kein rechnendes Gerät lebt
+            current_time=time.time() if now is None else now
+            others=[n for n,i in nodes.items() if n!=journal.node and meshjournal.computing(i) and meshjournal.fresh(i,current_time)]
+            follow=role=='follow' and bool(others)
+            changed=follow!=getattr(self,'mesh_follow',False)
+            self.mesh_follow=follow
+            if changed:
+                # gleich melden, damit die anderen Systeme die Bereiche sofort neu verteilen
+                diagnostics.event('mesh_role',follow=follow,role=role);beat(bool(config.get('auto_metadata',True)) and not follow)
+            mine=dict(nodes.get(journal.node) or {},recognizing=bool(config.get('auto_metadata',True)) and not follow,role=role,
+                      rules=metadata.RULES_REV,providers=providers,time=current_time)
+            self.mesh_leader=meshjournal.leader({**nodes,journal.node:mine},current_time)
+            self.mesh_budget_others=meshjournal.budget_others(nodes,journal.node,current_time)
+            if follow:members.pop(journal.node,None)
+            elif recognizing or (role=='follow' and config.get('auto_metadata',True)):members.setdefault(journal.node,self.mesh_rate)
             parts=journal.assignment(members)
             # 0.6.56: episodes are split only with systems that share their episode results; a node of an
             # older version keeps its partitions for works, but its episodes are still searched here.
@@ -3751,6 +3885,7 @@ class Service:
                 self.mesh_episode_filter=None if len(episode_parts)==meshjournal.PARTS else episode_parts
                 current=time.time() if now is None else now
                 self.mesh_status={'enabled':True,'folder':folder,'node':journal.node,'name':journal.name,'partitions':len(parts),'media_shared':bool(meshjournal.sync_root(config.get('download_dir') or '')),'imported':self.mesh_imported,'invalid':self.mesh_invalid,'direct':direct,'peers':list(self.mesh_peers.values()),'backlog':self.mesh_backlog,'importing':self.mesh_pending,'episode_partitions':len(episode_parts),'saved':dict(self.mesh_saved),'conflicts':conflicts,'waiting':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.waiting)],'staged':journal.staging is not None,'compressed':journal.compress,
+                    'role':role,'follow':self.mesh_follow,'leader':self.mesh_names.get(self.mesh_leader,(self.mesh_leader or '')[:8]) if self.mesh_leader else '','leading':self.mesh_leads(),
                     'encryption':{'key':bool(fp),'on':journal.encrypt,'fingerprint':fp,'missing':[self.mesh_names.get(n,n[:8]) for n in enc_missing],'quiet':[self.mesh_names.get(n,n[:8]) for n in enc_quiet],'locked':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.locked)]},'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
                     'nodes':[{'node':n,'name':str(i.get('name') or n[:8])[:80],'self':n==journal.node,'active':n in members,'recognizing':i.get('recognizing') is True,'rate':i.get('rate'),'version':str(i.get('version',''))[:20],'age':max(0,int(current-float(i.get('time') or 0))),'episodes':n==journal.node or 'episodes' in (i.get('shares') or [])} for n,i in sorted(nodes.items())]}
         except (meshjournal.MeshError,OSError) as e:
@@ -3796,6 +3931,14 @@ class Service:
             self.mesh_invalid+=invalid
             if len(events)<self.MESH_IMPORT_BATCH:break
             if time.monotonic()-started>=self.MESH_IMPORT_SECONDS:self.mesh_pending=True;break
+        if getattr(self,'mesh_genres_changed',False):
+            # 0.6.388: getrennt von catalog_genres_backfilled gemeldet, damit lokaler Nachtrag und Übernahme unterscheidbar bleiben
+            self.mesh_genres_changed=False
+            diagnostics.event('mesh_genres_adopted',works_total=self.mesh_saved.get('genres',0))
+            catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+            for hook in list(AFTER_GENRES):
+                try:hook()
+                except Exception as e:diagnostics.error('after_genres_hook_failed',e)
     def mesh_better(self,c,wid,key):
         old=c.execute('SELECT rank,providers,hlc,node FROM mesh_results WHERE work_id=?',(wid,)).fetchone()
         return old is None or key>meshjournal.stored_order(tuple(old)),old is not None
@@ -3804,6 +3947,7 @@ class Service:
         # 0.5.95: signed proof of an Archive.org copy on another system; kept in its own database, checked there.
         if event['type']==meshjournal.RECEIPT:return archive_receipts.accept(self.root,event['node'],event['data'])
         if event['type']==meshjournal.EPISODE:return self.mesh_episode_store(c,event)
+        if event['type']==meshjournal.GENRE:return mesh_genre_store(self,c,event)>0
         d=event['data'];rank=meshjournal.RANK[d['outcome']]
         key=meshjournal.order(rank,d.get('providers'),event['hlc'],event['node'],d.get('rules'))
         better,known=self.mesh_better(c,d['work'],key)
@@ -3851,6 +3995,17 @@ class Service:
             if not entry:return False
             suggestions=meta.get('suggestions') if isinstance(meta.get('suggestions'),list) else []
             recognized=meta if d['outcome'] in ('matched','identified') else None
+            if (d['outcome']=='matched' and row['state']=='identified' and row['kind']=='series' and meshjournal.episode_meta(meta)
+                    and meta.get('episode_match') in catalog._mesh_episode_sources()):
+                # 0.6.388: Folge des Leitgeräts (fernsehserien.de, TVDB/TMDB-Folgenliste) – Schutzprüfungen wie lokal, Vorher-Stand
+                # für die Rücknahme; abgelehnt sucht dieses System selbst weiter
+                import imdb_archive
+                ok,why=catalog.mesh_episode_adopt(c,row,meta,imdb_archive.ACTIVE)
+                if not ok:
+                    self.mesh_saved['episodes_refused']=self.mesh_saved.get('episodes_refused',0)+1;return False
+                self.mesh_saved['episodes']+=1
+                c.execute('DELETE FROM metadata_priority WHERE work_id=?',(row['id'],))
+                return True
             if d['outcome']=='matched' and row['state']=='identified' and row['kind']=='series' and meshjournal.episode_meta(meta):
                 # 0.6.56: an episode confirmed on another system (IMDb archive / sender page); the series
                 # itself is known here already, so nothing else is recalculated or propagated.

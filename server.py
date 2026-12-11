@@ -3013,7 +3013,7 @@ def post_settings(self,path,d):
 @ROUTES.get('/api/mesh-setup')
 def get_mesh_setup(self,path):
     s=settings()
-    return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts()})
+    return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts(),'role':'follow' if s.get('mesh_role')=='follow' else 'compute'})
 
 @ROUTES.post('/api/mesh-secret')
 def post_mesh_secret(self,path,d):
@@ -3044,6 +3044,15 @@ def post_mesh_secret(self,path,d):
     out={'ok':True,'fingerprint':meshjournal.fingerprint(key) if key else ''}
     if action=='create':out['code']=meshjournal.show_secret(key)
     return self.send(out)
+
+@ROUTES.post('/api/mesh-genres-undo')
+def post_mesh_genres_undo(self,path,d):
+    """0.6.388: vom Verbund übernommene Genres zurücknehmen (Werke danach wieder ohne Genre, eigener Nachtrag beurteilt neu)."""
+    if d.get('confirmed') is not True:raise ValueError('Rücknahme bestätigen')
+    with db() as c:n=catalog.mesh_genres_undo(c)
+    catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+    diagnostics.event('mesh_genres_undone',works=n)
+    return self.send({'ok':True,'works':n})
 
 @ROUTES.post('/api/mesh-conflict')
 def post_mesh_conflict(self,path,d):
@@ -3092,6 +3101,10 @@ def post_mesh_direct(self,path,d):
         name=str(d.get('name') or '').strip()[:80]
         if name:s['mesh_name']=name
     elif action=='folder-off':s['mesh_dir']=''
+    elif action=='role':
+        # 0.6.388 (Verbund Stufe 2): „rechnet mit“ oder „übernimmt nur“ (z. B. Air M1 unterwegs)
+        if d.get('role') not in ('compute','follow'):raise ValueError('Unbekannte Rolle')
+        s['mesh_role']=d['role']
     else:raise ValueError('Unbekannte Aktion')
     _save_settings(s)
     diagnostics.register_secrets(s.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(s)])
