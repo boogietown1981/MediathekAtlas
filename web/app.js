@@ -483,6 +483,7 @@ function renderMeshSecret(m={}){const e=m.encryption||{};const el2=$('mesh-secre
  else if(!e.key)t='Nicht verschlüsselt: auf diesem Gerät ist kein Schlüssel eingetragen.';
  else if(e.on)t='Verschlüsselt (Kennung '+e.fingerprint+'). Alle Geräte im Verbund haben denselben Schlüssel.';
  else t='Noch nicht verschlüsselt (Kennung '+e.fingerprint+'): '+((e.missing||[]).length?'Schlüssel fehlt noch auf '+e.missing.map(n=>'„'+n+'“').join(', ')+'.':'wartet auf das nächste Lebenszeichen der anderen Geräte.');
+ if((e.quiet||[]).length)t+=' Nicht berücksichtigt (seit über 30 Tagen still): '+e.quiet.map(n=>'„'+n+'“').join(', ')+'.';
  if((e.locked||[]).length)t+=' Nicht lesbar (anderer oder fehlender Schlüssel): '+e.locked.map(n=>'„'+n+'“').join(', ')+' – dort den Code dieses Geräts einfügen.';
  el2.textContent=t;}
 $('mesh-secret-create').onclick=e=>busy(e.target,async()=>{const again=!$('mesh-secret-show').hidden;if(again&&!confirm('Neuen Verbund-Schlüssel erzeugen?\n\nAlle anderen Geräte brauchen danach den neuen Code. Bis dahin wird nicht verschlüsselt; schon verschlüsselte Dateien bleiben hier lesbar.'))return;const d=await api('mesh-secret',{action:'create',confirmed:again});showMeshSecret(d.code);notice('Verbund-Schlüssel erzeugt. Code kopieren und auf jedem anderen Gerät unter „Schlüssel eines anderen Geräts einfügen“ übernehmen.');await refresh();});

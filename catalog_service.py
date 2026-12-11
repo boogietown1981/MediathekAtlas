@@ -3719,10 +3719,13 @@ class Service:
             known=journal.nodes()
             try:dirs={d.name for d in (journal.root/'nodes').iterdir() if meshjournal._NODE.match(d.name)}
             except OSError:dirs=set()
-            journal.compress=all('gzip' in (known.get(n,{}).get('shares') or []) for n in dirs-{journal.node})
+            journal.compress=all('gzip' in (known.get(n,{}).get('shares') or []) for n in dirs-{journal.node} if not meshjournal.quiet(known.get(n),now))
             # 0.6.385: verschlüsselt wird erst, wenn jedes System im Ordner denselben Schlüssel meldet – sonst könnte es nicht
             # mehr lesen; wer fehlt, steht im Status (encryption.missing)
-            enc_missing=[n for n in sorted(dirs-{journal.node}) if 'enc:'+fp not in (known.get(n,{}).get('shares') or [])] if fp else []
+            # 0.6.386 (BEFUND-06385 H1): Knoten, die sich seit 30 Tagen nicht gemeldet haben, zählen nicht mit (Status „quiet“);
+            # meldet sich so ein Gerät wieder ohne Schlüssel, steht es unter „missing“ und es wird wieder unverschlüsselt geschrieben
+            enc_quiet=[n for n in sorted(dirs-{journal.node}) if meshjournal.quiet(known.get(n),now)]
+            enc_missing=[n for n in sorted(dirs-{journal.node}) if n not in enc_quiet and 'enc:'+fp not in (known.get(n,{}).get('shares') or [])] if fp else []
             journal.encrypt=bool(fp) and journal.compress and not enc_missing
             if time.monotonic()-self.mesh_usage.get('at',-1e9)>=self.MESH_USAGE_SECONDS or self.mesh_usage.get('segment')!=journal.segment:
                 self.mesh_usage={**journal.usage(),'at':time.monotonic(),'segment':journal.segment}
@@ -3748,7 +3751,7 @@ class Service:
                 self.mesh_episode_filter=None if len(episode_parts)==meshjournal.PARTS else episode_parts
                 current=time.time() if now is None else now
                 self.mesh_status={'enabled':True,'folder':folder,'node':journal.node,'name':journal.name,'partitions':len(parts),'media_shared':bool(meshjournal.sync_root(config.get('download_dir') or '')),'imported':self.mesh_imported,'invalid':self.mesh_invalid,'direct':direct,'peers':list(self.mesh_peers.values()),'backlog':self.mesh_backlog,'importing':self.mesh_pending,'episode_partitions':len(episode_parts),'saved':dict(self.mesh_saved),'conflicts':conflicts,'waiting':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.waiting)],'staged':journal.staging is not None,'compressed':journal.compress,
-                    'encryption':{'key':bool(fp),'on':journal.encrypt,'fingerprint':fp,'missing':[self.mesh_names.get(n,n[:8]) for n in enc_missing],'locked':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.locked)]},'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
+                    'encryption':{'key':bool(fp),'on':journal.encrypt,'fingerprint':fp,'missing':[self.mesh_names.get(n,n[:8]) for n in enc_missing],'quiet':[self.mesh_names.get(n,n[:8]) for n in enc_quiet],'locked':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.locked)]},'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
                     'nodes':[{'node':n,'name':str(i.get('name') or n[:8])[:80],'self':n==journal.node,'active':n in members,'recognizing':i.get('recognizing') is True,'rate':i.get('rate'),'version':str(i.get('version',''))[:20],'age':max(0,int(current-float(i.get('time') or 0))),'episodes':n==journal.node or 'episodes' in (i.get('shares') or [])} for n,i in sorted(nodes.items())]}
         except (meshjournal.MeshError,OSError) as e:
             # Standalone fallback: a missing mount never blocks local recognition.
