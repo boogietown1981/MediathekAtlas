@@ -2,7 +2,7 @@
 
 ## 0.6.386 – Regel-Stand RULES_REV, Verweise nach Rücknahme (11. Dezember 2026)
 - Cloud: test_v06384, test_v06385_verbund, volle Suite, Node-Tests.
-- Mac: wie 0.6.385, zusätzlich: Ergebnis eines Knotens mit anderer App-Version, aber gleichem RULES_REV wird übernommen; mit älterem RULES_REV nicht; nach undo round4 (von 0.6.382 aus) zeigen die zwei eingehenden Verweise wieder auf das wiederhergestellte Werk.
+- Mac: wie 0.6.385, zusätzlich: ein Knotenordner ohne Lebenszeichen seit über 30 Tagen (oder ohne node.json) hält die Verschlüsselung nicht auf und steht unter encryption.quiet, ein frischer Knoten ohne Schlüssel weiterhin unter missing; Ergebnis eines Knotens mit anderer App-Version, aber gleichem RULES_REV wird übernommen; mit älterem RULES_REV nicht; nach undo round4 (von 0.6.382 aus) zeigen die zwei eingehenden Verweise wieder auf das wiederhergestellte Werk.
 - Nicht ausgeführt: echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
 
 ## 0.6.385 – Verbund Stufe 1 (11. Dezember 2026)

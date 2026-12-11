@@ -1,5 +1,6 @@
-## 0.6.386 – Regel-Stand des Verbunds, BEFUND-06384 K1; auf 0.6.385
+## 0.6.386 – Regel-Stand des Verbunds, BEFUND-06385 H1, BEFUND-06384 K1; auf 0.6.385
 - Verbund (Commit 4defdc3d0 aus dem Thread „Erkennung im Geräteverbund teilen“, per Merge): data.rules und der Vergleich bei der Übernahme nutzen metadata.RULES_REV ('0.6.385') statt der App-Version. RULES_REV steigt nur, wenn sich Suche, Abgleich, Rücknahmen oder Sperrlisten ändern – sonst rechnete nach jeder neuen Version das neuere Gerät alles selbst. Pflege: bei jeder solchen Version auf deren Nummer setzen (Test: nicht größer als die App-Version).
+- Verbund (Commit 498addd83, BEFUND-06385 H1): Knoten ohne node.json oder ohne Lebenszeichen seit 30 Tagen (meshjournal.QUIET, meshjournal.quiet) zählen weder für die Verschlüsselung noch für die Komprimierung mit – ein alter Knotenordner verhinderte die Verschlüsselung sonst dauerhaft. Status encryption.quiet nennt sie; meldet sich so ein Gerät wieder, zählt es sofort wieder.
 - K1: retract_foreign_round merkt sich die Verweise früherer Werk-Kennungen auf das Werk (aliases_in); undo_foreign_identities richtet sie nach dem Wiederanlegen eines überführten Werks wieder auf dieses. Gilt für Läufe ab 0.6.386.
 - Nicht gebaut: K2 (ein schon bestehendes Zielwerk behält die Angaben aus der ARTE-Geschwister-Übernahme, teils den Titel – sein Stand davor ist nicht bekannt); H3 „Ponyhof“ (Einzelfall, work_choice-Regel nicht auf Verdacht ändern).
 - Tests: test_v06384 (test_incoming_alias_returns), test_v06385_verbund (RulesRevTests).
