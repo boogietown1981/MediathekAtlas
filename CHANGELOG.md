@@ -1,3 +1,9 @@
+## 0.6.386 – Regel-Stand des Verbunds, BEFUND-06384 K1; auf 0.6.385
+- Verbund (Commit 4defdc3d0 aus dem Thread „Erkennung im Geräteverbund teilen“, per Merge): data.rules und der Vergleich bei der Übernahme nutzen metadata.RULES_REV ('0.6.385') statt der App-Version. RULES_REV steigt nur, wenn sich Suche, Abgleich, Rücknahmen oder Sperrlisten ändern – sonst rechnete nach jeder neuen Version das neuere Gerät alles selbst. Pflege: bei jeder solchen Version auf deren Nummer setzen (Test: nicht größer als die App-Version).
+- K1: retract_foreign_round merkt sich die Verweise früherer Werk-Kennungen auf das Werk (aliases_in); undo_foreign_identities richtet sie nach dem Wiederanlegen eines überführten Werks wieder auf dieses. Gilt für Läufe ab 0.6.386.
+- Nicht gebaut: K2 (ein schon bestehendes Zielwerk behält die Angaben aus der ARTE-Geschwister-Übernahme, teils den Titel – sein Stand davor ist nicht bekannt); H3 „Ponyhof“ (Einzelfall, work_choice-Regel nicht auf Verdacht ändern).
+- Tests: test_v06384 (test_incoming_alias_returns), test_v06385_verbund (RulesRevTests).
+
 ## 0.6.385 – Verbund Stufe 1 (Björn 11.12.2026 „ok“ zu Variante A, berichte/vorschlag-verbund-erkennung-2026-12-11.md); auf 0.6.384
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit f33f2f87e, per Merge eingereiht).
 - Regel-Stand: jedes Verbund-Ergebnis trägt data.rules (App-Version, die es berechnet hat). meshjournal.order(...,rules) – innerhalb derselben Stufe (manuell / automatisch / „nichts gefunden“) gewinnt der neuere Regel-Stand vor Rang, Anbieterzahl und Zeit; meshjournal.stored_order liest Zeilen von vor 0.6.385. Ein automatisches Ergebnis eines älteren Regel-Stands (auch Ereignisse ohne Angabe) wird gemerkt, aber nicht übernommen – dieses System sucht selbst (mesh_status.saved.older_rules). Folge: solange Geräte verschiedene Versionen haben, übernimmt nur das ältere vom neueren.

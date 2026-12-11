@@ -8299,7 +8299,9 @@ def retract_foreign_round(c,event=None,now=None,round=None):
         # 0.6.384 (BEFUND-06383 H2): die Neu-Suche kann das Werk in ein anderes überführen (gleiche Kennung) – dann fehlte es
         # bei der Rücknahme. Seine Angebote und die übrigen Spalten reisen jetzt mit (undo_foreign_identities legt es wieder an).
         before=json.dumps(dict(json.loads(before),topic=row['topic'],updated=row['updated'],
-                               offers=[o for (o,) in c.execute('SELECT id FROM offers WHERE work_id=? ORDER BY id',(wid,))]))
+                               offers=[o for (o,) in c.execute('SELECT id FROM offers WHERE work_id=? ORDER BY id',(wid,))],
+                               # 0.6.386 (BEFUND-06384 K1): Verweise früherer Werk-Kennungen auf dieses Werk
+                               aliases_in=[o for (o,) in c.execute('SELECT old_id FROM work_aliases WHERE new_id=? ORDER BY old_id',(wid,))]))
         # 0.6.377 (BEFUND-06376 H1): die Tabelle hat je Werk EINEN Eintrag – der eines früheren Laufs (0.6.338) wurde hier
         # überschrieben und kam mit der Rücknahme dieser Runde nicht zurück. Er reist jetzt mit und wird dann wieder eingesetzt.
         earlier=c.execute('SELECT rule,before,at FROM identity_retractions WHERE work_id=? AND rule!=?',(wid,rule)).fetchone()
@@ -8458,6 +8460,8 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
                       (wid,b['title'],b['kind'],b['year'],b['show_key'],b['meta'],b['state'],b.get('updated') or now,b.get('attempts') or 0,b.get('next_try') or 0,b.get('topic') or ''))
             for oid in homes:c.execute('UPDATE offers SET work_id=? WHERE id=?',(wid,oid))
             c.execute('DELETE FROM work_aliases WHERE old_id=?',(wid,))
+            # 0.6.386 (BEFUND-06384 K1): Verweise, die vorher auf dieses Werk zeigten, zogen beim Überführen zum Zielwerk mit
+            for old in b.get('aliases_in') or []:c.execute('UPDATE work_aliases SET new_id=? WHERE old_id=? AND new_id IN (%s)'%','.join('?'*len(set(homes.values()))),(wid,old,*sorted(set(homes.values()))))
             for other in sorted(set(homes.values())):
                 if (c.execute('SELECT 1 FROM offers WHERE work_id=?',(other,)).fetchone()
                         or c.execute('SELECT 1 FROM downloaded_items WHERE identity=?',(other,)).fetchone()):continue

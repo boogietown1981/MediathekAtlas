@@ -96,6 +96,17 @@ class Ueberfuehrt(Base):
             for t in ('offers', 'work_genres', 'work_aliases'):self.assertEqual(after[t], before[t], t)
             self.assertEqual(sorted(r[:7] for r in after['works']), sorted(r[:7] for r in before['works']))
 
+    def test_incoming_alias_returns(self):
+        """0.6.386 (BEFUND-06384 K1): ein Verweis einer früheren Werk-Kennung auf das Werk zeigt nach der Rücknahme wieder dorthin."""
+        with self.db() as c:
+            c.execute('INSERT OR REPLACE INTO work_aliases VALUES(?,?)', ('a' * 40, self.ids['river']))
+            before = dump(c)
+            catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND4)
+            wid, target = self.moved(c, 'river', True)
+            c.execute('UPDATE work_aliases SET new_id=? WHERE old_id=?', (target, 'a' * 40))   # wie save_metadata beim Zusammenlegen
+            catalog.undo_foreign_identities(c, part='round4')
+            self.assertEqual(dump(c)['work_aliases'], before['work_aliases'])
+
     def test_manual_target_keeps_offer(self):
         with self.db() as c:
             catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND4)

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.385
+# MediathekAtlas · 0.6.386
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.386: Verbund teilt Ergebnisse auch zwischen verschiedenen Versionen
+Geräte im Verbund übernehmen Ergebnisse voneinander, solange sich an den Erkennungsregeln nichts geändert hat – auch wenn sie verschiedene Versionen haben.
 
 ## Neu in 0.6.385: Verbund sicherer, Dateien im Cloud-Ordner verschlüsselbar
 Im Verbund überstimmt ein Gerät mit älterer Version keine neueren Ergebnisse mehr; seine Ergebnisse werden hier neu gesucht. Als fremd bekannte Kennungen kommen über den Verbund nicht zurück. Neu unter „Einstellungen → Verbund“: ein Verbund-Schlüssel. Die Dateien im Cloud-Ordner werden verschlüsselt, sobald alle Geräte denselben Schlüssel haben.

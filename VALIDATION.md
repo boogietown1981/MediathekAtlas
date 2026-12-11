@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.386 – Regel-Stand RULES_REV, Verweise nach Rücknahme (11. Dezember 2026)
+- Cloud: test_v06384, test_v06385_verbund, volle Suite, Node-Tests.
+- Mac: wie 0.6.385, zusätzlich: Ergebnis eines Knotens mit anderer App-Version, aber gleichem RULES_REV wird übernommen; mit älterem RULES_REV nicht; nach undo round4 (von 0.6.382 aus) zeigen die zwei eingehenden Verweise wieder auf das wiederhergestellte Werk.
+- Nicht ausgeführt: echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
+
 ## 0.6.385 – Verbund Stufe 1 (11. Dezember 2026)
 - Cloud: test_v06385_verbund, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread zusätzlich mesh_two_nodes.cjs und click_all.cjs (Chromium) auf dem Stand vor dem Merge.
 - Mac (zwei Datenordner an DB-Kopien, gemeinsamer Testordner als Verbund, ohne Netz): (1) Ergebnis eines Knotens mit älterer VERSION wird nicht übernommen, saved.older_rules zählt; (2) REV/Starting-Point-Kennung aus dem Verbund bleibt geblockt, saved.foreign_blocked, das Werk wird selbst gesucht; (3) Schlüssel auf A erzeugen, auf B einfügen → Status „Verschlüsselt“, neue Dateien beginnen mit MAENC1, B übernimmt weiter; falscher/fehlender Schlüssel → wartet; Schlüssel steht nicht in Diagnose/Log; (4) Zeit fürs Entschlüsseln eines 8-MB-Segments.
