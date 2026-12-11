@@ -10,6 +10,7 @@
 import gzip
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -211,6 +212,23 @@ class ServiceEncryptionTests(ServiceTests):
 if __name__ == '__main__':
     unittest.main()
 
+
+    def test_quiet_old_node_does_not_block_encryption(self):
+        # BEFUND-06385 H1: ein alter Knotenordner ohne Lebenszeichen hielt die Verschlüsselung dauerhaft auf
+        key = meshjournal.new_secret().hex()
+        self.a.config['mesh_secret'] = key; self.b.config['mesh_secret'] = key
+        old = self.shared / 'nodes' / ('c' * 32); old.mkdir(parents=True)
+        (old / 'node.json').write_text(json.dumps({'format': meshjournal.FORMAT, 'node': 'c' * 32, 'name': 'Altes Gerät',
+                                                   'time': int(time.time()) - 40 * 86400, 'shares': ['episodes']}))
+        self.join()
+        st = self.a.service.mesh_status['encryption']
+        self.assertTrue(st['on'], st); self.assertEqual(st['missing'], []); self.assertEqual(st['quiet'], ['Altes Gerät'])
+        self.assertTrue(self.a.service.mesh.compress)
+        # meldet es sich wieder (ohne Schlüssel), wird wieder unverschlüsselt geschrieben
+        info = json.loads((old / 'node.json').read_text()); info['time'] = int(time.time()); (old / 'node.json').write_text(json.dumps(info))
+        self.a.sync()
+        st = self.a.service.mesh_status['encryption']
+        self.assertFalse(st['on']); self.assertEqual(st['missing'], ['Altes Gerät'])
 
 class SecretRouteTests(unittest.TestCase):
     """Echter HTTP-Weg /api/mesh-secret (Lehre 29.11.: Server-Routen nicht nur über Funktionen testen)."""

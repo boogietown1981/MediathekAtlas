@@ -26,6 +26,7 @@ HEARTBEAT = 300
 RECEIPT = 'archive.receipt'   # 0.5.95: signed proof of an Archive.org copy (archive_receipts); older versions skip the unknown type
 EPISODE = 'episode.result'    # 0.6.56: "no episode found until …" from another system; older versions skip the unknown type
 TYPES = ('match.result', 'match.manual', 'download.claim', 'download.done', 'download.release', RECEIPT, EPISODE)
+QUIET = 30 * 86400            # 0.6.386: ein Knoten ohne Lebenszeichen seit 30 Tagen hält die Verschlüsselung nicht mehr auf
 GAP_WAIT = 6 * 3600           # 0.6.56: a missing earlier segment (still syncing) holds back later ones this long
 ICLOUD_SUFFIX = '.icloud'     # evicted iCloud Drive file on macOS ≤ 13: ".<name>.icloud"
 DOWNLOAD_TYPES = TYPES[2:5]
@@ -319,6 +320,14 @@ def stored_order(row):
     rank = int(rank or 0)
     if rank < 10: rank = TIER.get(rank, 0) * 10 ** 10 + rank
     return (rank, int(providers or 0), int(hlc or 0), str(node or ''))
+
+
+def quiet(info, now=None):
+    """0.6.386 (BEFUND-06385 H1): Knoten ohne node.json oder ohne Lebenszeichen seit QUIET – ein alter, nicht mehr genutzter
+    Knotenordner im Verbundordner verhinderte sonst die Verschlüsselung dauerhaft."""
+    now = time.time() if now is None else now
+    try: return not isinstance(info, dict) or now - float(info.get('time') or 0) > QUIET
+    except (TypeError, ValueError): return True
 
 
 def event_rules(event):
