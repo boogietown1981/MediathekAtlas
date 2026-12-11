@@ -1,3 +1,14 @@
+## 0.6.393 – Verbund: Aufräumen alter Segmente (Björn 11.12.2026 16:10, Entscheidungskarte „Ja, nach 30 Tagen aufräumen“); auf 0.6.392
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commits 1907eda6f und 150d83498, per Merge).
+- meshjournal.prune_plan/prune, Service.mesh_prune_due (höchstens täglich, höchstens 200 Dateien je Lauf, Schalter mesh_prune – Standard an, Einstellungen → Verbund): jedes Gerät löscht nur eigene veröffentlichte Segmente (exakt events-NNNNNN.jsonl(.gz) im eigenen Knotenordner, keine Verknüpfungen, nie .partial oder node.json, das jüngste Segment bleibt) – und nur, wenn (a) der jüngste lesbare Hauptstand, der mindestens 30 Tage alt ist (Zeit aus dem Dateinamen), und alle jüngeren lesbaren sie über ihren Cursor abdecken und (b) jeder nicht stille Knoten im Ordner sie laut node.json gelesen hat. Fehlt die Angabe (ältere Version, node.json fehlt oder unlesbar), wird nichts gelöscht. Nicht bei Direktverbindungen. Eigene ältere Hauptstände entfallen bis auf die zwei neuesten lesbaren und den Bezug.
+- node.json meldet 'read' = bis zu welchem Segment dieses System die anderen gelesen hat.
+- Ein System, dem die nächsten Segmente eines Knotens fehlen (aufgeräumt), spielt den Hauptstand ein, auch bei weniger als 10 Segmenten Rückstand – sonst hinge das Lesen an der Lücke.
+- Vor dem Löschen Diagnose mesh_prune (Zahl, Bytes); ein Fehler bricht den Lauf ab (mesh_prune_failed). Status mesh_status.prune: letzter Lauf bzw. Haltegrund mit Gerätenamen. Nach einem Lauf werden die Archive.org-Belege neu angesagt (stehen nicht im Hauptstand).
+- Der Hauptstand enthält auch fertige Downloads (download.done), damit neue Geräte nichts erneut laden; Vormerkungen gehören nicht hinein.
+- Keine Rücknahme möglich (gelöschte Dateien); der Inhalt steht im Hauptstand.
+- RULES_REV unverändert.
+- Tests: tests/test_v06393_aufraeumen.py.
+
 ## 0.6.392 – BEFUND-06391 B1, B2 (Verbund); auf 0.6.391
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit d461536ff, per Merge).
 - B1: catalog_service.mesh_origin_separate(c,wid,dest) – eine Ursprungs-Kennung wid eines Werks dest, die dieses System selbst als eigenes Werk führt (z. B. nach dem Trennlauf) oder die über work_aliases in ein anderes bestehendes Werk gewandert ist, wird nicht mehr als Ergebnis wid→dest geteilt: beim Nachtragen früherer Ergebnisse (mesh_backfill), beim Veröffentlichen der Folgensuche und im Hauptstand (_snapshot_keeps). Vorher legte ein anderes System beide Werke zusammen (160 Werke weniger nach dem Einspielen; der Effekt bestand über die Backfill-Ereignisse schon vor dem Hauptstand). Echte Zusammenlegungen (wid aufgelöst nach dest) werden weiter geteilt. Empfangsseite unverändert; schon gelesene alte Ereignisse bleiben wirksam.

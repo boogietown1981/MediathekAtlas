@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.392
+# MediathekAtlas · 0.6.393
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.393: Verbundordner räumt sich auf
+Alte Verbund-Dateien eines Geräts werden gelöscht, sobald ein mindestens 30 Tage alter Hauptstand sie abdeckt und alle aktiven Geräte sie gelesen haben. Der Schalter steht unter „Einstellungen → Verbund“ (Standard an); dort steht auch, was zuletzt gelöscht wurde oder was das Aufräumen gerade aufhält. Ein Gerät, das später zurückkommt, spielt den Hauptstand ein.
 
 ## Neu in 0.6.392: Verbund – getrennte Einträge bleiben überall getrennt
 Einträge, die ein Gerät getrennt führt, werden auf anderen Geräten nicht mehr über ihre gemeinsame Herkunft zusammengelegt. Ein neuer Hauptstand entsteht höchstens wöchentlich, gezählt ab dem neuesten im Verbundordner.

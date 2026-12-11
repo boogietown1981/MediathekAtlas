@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.393 – Verbund: Aufräumen alter Segmente (11. Dezember 2026)
+- Cloud: test_v06393_aufraeumen, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs und click_all.cjs.
+- Mac (Testverbund an DB-Kopien, nur im Testordner): (a) Hauptstand 31 Tage alt, zwei Knoten: Zahl und Bytes gelöscht, Werkzahl beider gleich, Erkennung unverändert; (b) ein Knoten mit 0.6.390 (meldet kein 'read'): nichts gelöscht, Status nennt ihn; (c) Rückkehr mit altem Cursor nach dem Aufräumen: lädt Hauptstand, wartet nicht, liest Neues; (d) falscher/fehlender Schlüssel: nichts gelöscht; (e) fremde Knotenordner, .partial, node.json, Verknüpfungen unberührt, jüngstes Segment bleibt; (f) Schalter aus: nichts gelöscht; (g) ohne Verbund 0 Abweichungen gegenüber 0.6.392; (h) fertiger Download auf A ist auf einer frischen B nach dem Einspielen des Hauptstands bekannt, B lädt ihn nicht erneut.
+- Nicht ausgeführt: echter Cloud-Ordner (iCloud/OneDrive: Löschen synchronisiert auf alle Geräte), zwei echte Geräte, Windows, NAS.
+
 ## 0.6.392 – Verbund: getrennte Werke, Wochenfrist des Hauptstands (11. Dezember 2026)
 - Cloud: test_v06391_hauptstand, volle Suite, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs.
 - Mac: Lauf wie BEFUND-06391 – Werkzahl B = A nach dem Einspielen (Backfill und Hauptstand), kein zweiter Hauptstand von B; übrige Punkte a–g wie 0.6.391; ohne Verbund 0 Abweichungen gegenüber 0.6.390.
