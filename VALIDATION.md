@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.381 – Acht zusammengelegte Film-Einträge lösen (11. Dezember 2026)
+- Cloud: test_v06381, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
+- Mac (frische Kopie, ohne Netz): genau die acht Werke/152 Angebote gelöst, kein anderes Werk berührt; wohin die Angebote gehen (ARTE-Teile an die richtige Serie, Hungry/The Team offen, Im Schatten der Macht ohne tt0091785, Neu in unserer Familie als zwei Filme?); Rücknahme stellt Werke, Angebote, Genres und Aliase genau wieder her; echte Zweiteiler unverändert.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit lokal, Windows, Linux-Desktop, NAS.
+
 ## 0.6.380 – Serienfolge ist kein gleichnamiger Film; Folgetitel + Teilnummer (10. Dezember 2026)
 - Cloud: test_v06380, betroffene Module, volle Suite, Node-Tests.
 - Mac (Rohzustand, ganze Startkette, ohne Netz, Vorher/Nachher gegen 0.6.379): welche Film-Zuordnungen fallen weg (erwartet nur Angebote „(n/N)“ mit N ≥ 3), und WAS wird aus diesen Werken – bleibt offen oder gewinnt eine gleichnamige Serie (richtig/fremd von Hand)? Echte Mehrteiler unverändert. Abenteuer Alpen Folge 2/3 → E2/E3.

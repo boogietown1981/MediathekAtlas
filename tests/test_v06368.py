@@ -187,8 +187,8 @@ class Brackets(Base):
     def test_wiring(self):
         root = Path(__file__).resolve().parents[1]
         self.assertIn('bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event))', (root / 'catalog.py').read_text(encoding='utf-8'))
-        self.assertIn("part if part in ('films','round','round2','round3','brackets') else 'series'", (root / 'catalog_service.py').read_text(encoding='utf-8'))
-        self.assertIn("part if part in ('films','round','round2','round3','brackets') else 'series'", (root / 'server.py').read_text(encoding='utf-8'))
+        self.assertIn("part if part in ('films','round','round2','round3','brackets','merged') else 'series'", (root / 'catalog_service.py').read_text(encoding='utf-8'))
+        self.assertIn("part if part in ('films','round','round2','round3','brackets','merged') else 'series'", (root / 'server.py').read_text(encoding='utf-8'))
         for name in ('foreign-round-undo', 'episode-brackets-undo', 'foreign-round-status'):
             self.assertIn('id="%s"' % name, (root / 'web' / 'index.html').read_text(encoding='utf-8'))
 

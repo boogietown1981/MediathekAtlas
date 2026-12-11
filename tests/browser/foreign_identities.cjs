@@ -41,6 +41,9 @@ test_v06372.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUN
 # 0.6.376: REV, Starting Point, Découverte über die weiteren Kennungen
 import test_v06376
 test_v06376.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND3)
+# 0.6.381: drei zusammengelegte Film-Einträge gelöst
+import test_v06381
+test_v06381.fill(c); catalog.dissolve_merged_films(c)
 c.commit(); c.close()
 `;
 const READ = `
@@ -87,6 +90,14 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
       .catch(async () => problems.push('Rücknahme Starting Point meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
     const r2 = await page.evaluate(async () => await window.api('foreign-identities'));
     if (!(r2.round2.undone === 2 && r2.round2.restorable === 0 && r2.round.restorable === 7 && r2.brackets.restorable === 1 && r2.restorable === 6)) problems.push('Rücknahme 0.6.372 hat andere Läufe berührt: ' + JSON.stringify(r2));
+    // 0.6.381: gelöste Film-Einträge – eigene Schaltfläche, berührt die anderen Läufe nicht
+    if (!(r2.merged && r2.merged.dissolved === 3 && r2.merged.offers === 7 && r2.merged.restorable === 3)) problems.push('Übersicht 0.6.381 falsch: ' + JSON.stringify(r2.merged));
+    if (!/Zusammengelegte Film-Einträge: 3 gelöst \(7 Angebote neu eingelesen\), noch zurücksetzbar: 3\./.test(await page.evaluate(() => { foreignIdentitiesStatus(); return new Promise(r => setTimeout(() => r(document.getElementById('foreign-round-status').textContent), 1500)); }))) problems.push('Status 0.6.381 fehlt: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent));
+    await page.evaluate(() => document.getElementById('merged-films-undo').click());
+    await page.waitForFunction(() => /Lösen der Film-Einträge zurückgenommen: 3 Einträge/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme der Film-Einträge meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    const mf = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(mf.merged.undone === 3 && mf.merged.restorable === 0 && mf.round3.restorable === 4 && mf.round.restorable === 7 && mf.restorable === 6)) problems.push('Rücknahme 0.6.381 hat andere Läufe berührt: ' + JSON.stringify(mf));
     // 0.6.376: Runde 3 – eigene Schaltfläche
     const r3a = await page.evaluate(async () => await window.api('foreign-identities'));
     if (!(r3a.round3 && r3a.round3.retracted === 4 && r3a.round3.restorable === 4)) problems.push('Übersicht 0.6.376 falsch: ' + JSON.stringify(r3a.round3));

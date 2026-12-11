@@ -7980,6 +7980,11 @@ FOREIGN_FILM_IDENTITIES=(
     {'name':'Sie sind unter uns','provider':'','reference':'','imdb':'tt0289361','channels':('br',)},
     # 0.6.368 (Karte wie oben): PHOENIX-Beitrag (16 min) → kanadischer Actionfilm; bleibt danach offen
     {'name':'Immigration Game','provider':'','reference':'','imdb':'tt7966706','channels':('phoenix',),'round':'v06368'},
+    # 0.6.381 (Björn 11.12.2026 8:08, Entscheidungskarte „Ja, alle acht lösen“; PROBE-06380-SERIE-ALS-FILM): NDR-Zweiteiler über
+    # Willy Brandt (2003) → US-Film „Blind Trust“ 1986; ORF-Krimiserie „The Team“ → türkischer Film „Takim“ 2015. Hier nur die
+    # Sperre; den Bestand löst dissolve_merged_films.
+    {'name':'Im Schatten der Macht','provider':'','reference':'','imdb':'tt0091785','channels':('ndr',),'round':'v06381'},
+    {'name':'The Team','provider':'','reference':'','imdb':'tt5074648','channels':('orf',),'round':'v06381'},
 )
 FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (0.6.347); neu erkennen'
 FOREIGN_ROUND='v06368'
@@ -8360,6 +8365,11 @@ def foreign_identities_overview(c):
     try:left3=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule=?',('foreign_'+FOREIGN_ROUND3,)).fetchone()[0]
     except sqlite3.OperationalError:left3=0
     out['round3']=dict({k:r3[k] for k in ('retracted','by_name','undone') if k in r3},done=bool(r3),restorable=left3)
+    # 0.6.381: die acht gelösten Film-Einträge
+    mf=get_state(c,MERGED_FILMS_MARK,None) or {}
+    try:left_mf=c.execute('SELECT COUNT(*) FROM merged_film_splits').fetchone()[0]
+    except sqlite3.OperationalError:left_mf=0
+    out['merged']=dict({k:mf[k] for k in ('dissolved','offers','new_works','by_name','skipped','undone','too_many') if k in mf},done=bool(mf),restorable=left_mf)
     return out
 
 def undo_foreign_identities(c,event=None,now=None,part=None):
@@ -8416,6 +8426,143 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
         films=get_state(c,'foreign_films_v06347',None) or {}
         set_state(c,'foreign_films_v06347',dict(films,undone=n,undone_at=now))
     if event:event('catalog_foreign_identities_undone',works=n,part=part or 'all')
+    return n
+
+# 0.6.381 (Björn 11.12.2026 8:08, Entscheidungskarte „Ja, alle acht lösen“; PROBE-06380-SERIE-ALS-FILM und BEFUND-06380 mit
+# Handprüfung am Mac): acht Film-Einträge tragen die Angebote mehrerer Folgen oder zweier Filme unter EINER Film-Kennung – fünf
+# ARTE-Serien (alle Folgen als ein gleichnamiger Film), die ORF-Serie „The Team“, der NDR-Zweiteiler „Im Schatten der Macht“
+# (fremder Film) und zwei ARD-Filme „Neu in unserer Familie“. Der Eintrag wird gelöst: jedes Angebot bekommt das Werk, das es
+# beim Einlesen bekäme, und wird neu gesucht; der Film-Eintrag entfällt. Was davor war, steht in merged_film_splits
+# (undo_merged_films). ``counted``: nur wenn JEDES Angebot des Werks eine Teilzählung „(n/N)“ trägt – ein echter Film unter
+# derselben Kennung bleibt. Weitere Einträge nur nach Mac-Vorschau und Björns Ja.
+MERGED_FILMS=(
+    {'name':"Everything's Gonna Be Okay",'provider':'TMDB','reference':'528946','channels':('arte',),'counted':True},
+    {'name':'Mum','provider':'TMDB','reference':'1594876','channels':('arte',),'counted':True},
+    {'name':'Trigonometry','provider':'IMDb','reference':'tt14584606','channels':('arte',),'counted':True},
+    {'name':'Canis familiaris','provider':'TMDB','reference':'537594','channels':('arte',),'counted':True},
+    {'name':'Hungry','provider':'TMDB','reference':'1242855','channels':('arte',),'counted':True},
+    {'name':'The Team','provider':'IMDb','reference':'tt5074648','channels':('orf',),'counted':True},
+    {'name':'Im Schatten der Macht','provider':'IMDb','reference':'tt0091785','channels':('ndr',),'counted':True},
+    {'name':'Neu in unserer Familie','provider':'IMDb','reference':'tt5201714','channels':('ard',),'counted':False},
+)
+MERGED_FILMS_MARK='merged_films_v06381'
+MERGED_FILMS_MAX_OFFERS=600   # Sicherung: die Vorschau zählte 152 Angebote – bei einem Vielfachen nichts lösen, nur melden
+MERGED_TABLE='CREATE TABLE IF NOT EXISTS merged_film_splits(work_id TEXT PRIMARY KEY,name TEXT,before TEXT,at REAL)'
+MERGED_IMDB_PROVIDERS=('IMDb Offline','IMDb','OMDb')
+def merged_film_entry(m):
+    """Eintrag aus MERGED_FILMS, wenn ``m`` (Film) genau dessen Kennung als eigene Kennung trägt."""
+    if not m or m.get('kind')!='movie':return None
+    provider=str(m.get('provider') or '');ref=str(m.get('reference_id') or '')
+    for f in MERGED_FILMS:
+        if ref==f['reference'] and (provider in MERGED_IMDB_PROVIDERS if f['provider']=='IMDb' else provider==f['provider']):return f
+    return None
+
+def merged_film_plan(c):
+    """Vorschau, nur lesen: ([{'work_id','name','offers':[(Angebot, Titel, Sender)]}], übersprungen). Ein Werk zählt nur, wenn
+    es ein Film mit der Kennung eines Eintrags ist, nicht von Hand bestätigt wurde, ALLE Angebote vom Sender des Eintrags
+    stammen, kein Download daran hängt und – bei ``counted`` – jedes Angebot eine Teilzählung „(n/N)“ trägt."""
+    like=' OR '.join(["meta LIKE '%"+f['reference']+"%'" for f in MERGED_FILMS])
+    out=[];skipped=0
+    for row in c.execute("SELECT id,state,meta FROM works WHERE kind='movie' AND json_valid(meta) AND ("+like+") ORDER BY id").fetchall():
+        try:m=json.loads(row['meta'] or '{}')
+        except ValueError:continue
+        f=merged_film_entry(m)
+        if not f:continue
+        offers=[]
+        for oid,payload in c.execute('SELECT id,payload FROM offers WHERE work_id=? ORDER BY id',(row['id'],)).fetchall():
+            try:p=json.loads(payload or '{}')
+            except ValueError:p={}
+            offers.append((oid,str(p.get('title') or ''),str(p.get('channel') or '')))
+        if not offers:continue
+        ok=(row['state']!='manual' and m.get('state')!='user_confirmed'
+            and all(ch.strip().lower().startswith(f['channels']) for _,_,ch in offers)
+            and (not f['counted'] or all(SERIES_PARTS.search(t) for _,t,_ in offers))
+            and not c.execute('SELECT 1 FROM downloaded_items WHERE identity=?',(row['id'],)).fetchone())
+        if not ok:skipped+=1;continue
+        out.append({'work_id':row['id'],'name':f['name'],'offers':offers})
+    return out,skipped
+
+def dissolve_merged_films(c,event=None,now=None):
+    """Einmal (Merker merged_films_v06381): die Film-Einträge aus merged_film_plan lösen. Jedes Angebot zieht in das Werk, das
+    ingest ihm heute gäbe (identity aus dem Angebot; ein neues Werk startet wie frisch eingelesen und wird gesucht), der
+    geleerte Film-Eintrag und die Verweise alter Werk-Kennungen auf ihn entfallen. Returns Zahl gelöster Einträge."""
+    if get_state(c,MERGED_FILMS_MARK,False):return 0
+    now=time.time() if now is None else now
+    c.execute(MERGED_TABLE)
+    plan,skipped=merged_film_plan(c)
+    total=sum(len(p['offers']) for p in plan)
+    if total>MERGED_FILMS_MAX_OFFERS:
+        set_state(c,MERGED_FILMS_MARK,{'dissolved':0,'too_many':total,'skipped':skipped,'at':now})
+        if event:event('catalog_merged_films_skipped',offers=total,limit=MERGED_FILMS_MAX_OFFERS)
+        return 0
+    by={};moved=made=0;families={}
+    for p in plan:
+        wid=p['work_id']
+        work=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
+        if not work:continue
+        before={'work':{k:work[k] for k in work.keys()},
+                'genres':[g for (g,) in c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY genre',(wid,))],
+                'aliases':[[a,b] for a,b in c.execute('SELECT old_id,new_id FROM work_aliases WHERE new_id=? ORDER BY old_id',(wid,))],
+                'offers':[],'created':[]}
+        c.execute('DELETE FROM work_aliases WHERE new_id=?',(wid,))
+        for oid,_,_ in p['offers']:
+            row=json.loads(c.execute('SELECT payload FROM offers WHERE id=?',(oid,)).fetchone()[0]);row['_id']=oid
+            m,template=origin_meta(c,row,families)
+            new=identity(row,m)
+            if new==wid:continue
+            cur=c.execute('INSERT OR IGNORE INTO works(id,title,kind,year,show_key,meta,updated,topic) VALUES(?,?,?,?,?,?,?,?)',
+                          (new,m['title'],m['kind'],m.get('year'),showkey(m),json.dumps(m),now,row.get('topic','')))
+            if cur.rowcount:
+                update_film_hint(c,new,m,row)
+                if m.get('video_role'):c.execute("UPDATE works SET state='format' WHERE id=?",(new,))
+                elif template:c.execute("UPDATE works SET state='identified' WHERE id=?",(new,))
+                for genre in m['genres']:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(new,genre))
+                before['created'].append(new);made+=1
+            c.execute('UPDATE offers SET work_id=? WHERE id=? AND work_id=?',(new,oid,wid))
+            before['offers'].append(oid);moved+=1
+        if not c.execute('SELECT 1 FROM offers WHERE work_id=?',(wid,)).fetchone():
+            for table in ('work_genres','film_hints','episode_queue'):c.execute('DELETE FROM '+table+' WHERE work_id=?',(wid,))
+            c.execute('DELETE FROM works WHERE id=?',(wid,))
+        c.execute('INSERT OR REPLACE INTO merged_film_splits VALUES(?,?,?,?)',(wid,p['name'],json.dumps(before),now))
+        by[p['name']]=by.get(p['name'],0)+1
+    n=sum(by.values())
+    set_state(c,MERGED_FILMS_MARK,{'dissolved':n,'offers':moved,'new_works':made,'by_name':by,'skipped':skipped,'at':now})
+    if event and (n or skipped):event('catalog_merged_films_dissolved',works=n,offers=moved,new_works=made,by_name=by,skipped=skipped)
+    return n
+
+def undo_merged_films(c,event=None,now=None):
+    """Rücknahme: der Film-Eintrag kommt mit allen Spalten und Genres von davor zurück, seine Angebote ziehen wieder zu ihm
+    (auch wenn sie inzwischen neu erkannt wurden; ein von Hand bestätigtes Werk behält seine Angebote), dabei geleerte Werke
+    entfallen, die Verweise alter Werk-Kennungen kommen wieder. Der Merker bleibt. Returns Zahl wiederhergestellter Einträge."""
+    now=time.time() if now is None else now
+    try:rows=c.execute('SELECT work_id,before FROM merged_film_splits ORDER BY work_id').fetchall()
+    except sqlite3.OperationalError:return 0
+    if not rows:return 0
+    n=0
+    for wid,before in rows:
+        b=json.loads(before);cols=list(b['work'])
+        cur=c.execute('SELECT state FROM works WHERE id=?',(wid,)).fetchone()
+        if not (cur and cur[0]=='manual'):
+            c.execute('INSERT OR REPLACE INTO works(%s) VALUES(%s)'%(','.join(cols),','.join('?'*len(cols))),[b['work'][k] for k in cols])
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+            for g in b.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+        left=set()
+        for oid in b.get('offers') or []:
+            at=c.execute('SELECT o.work_id,w.state FROM offers o LEFT JOIN works w ON w.id=o.work_id WHERE o.id=?',(oid,)).fetchone()
+            if not at or at[0]==wid or at[1]=='manual':continue
+            c.execute('UPDATE offers SET work_id=? WHERE id=?',(wid,oid));left.add(at[0])
+        for other in sorted(left|set(b.get('created') or [])):   # auch ein vom Lauf angelegtes Werk, das inzwischen leer ist
+            if (c.execute('SELECT 1 FROM offers WHERE work_id=?',(other,)).fetchone()
+                    or c.execute('SELECT 1 FROM downloaded_items WHERE identity=?',(other,)).fetchone()):continue
+            for table in ('work_genres','film_hints','episode_queue'):c.execute('DELETE FROM '+table+' WHERE work_id=?',(other,))
+            c.execute('DELETE FROM work_aliases WHERE new_id=?',(other,))
+            c.execute("DELETE FROM works WHERE id=? AND state!='manual'",(other,))
+        for old,new in b.get('aliases') or []:c.execute('INSERT OR REPLACE INTO work_aliases VALUES(?,?)',(old,new))
+        n+=1
+    c.execute('DELETE FROM merged_film_splits')
+    done=get_state(c,MERGED_FILMS_MARK,None) or {}
+    set_state(c,MERGED_FILMS_MARK,dict(done,undone=n,undone_at=now))
+    if event:event('catalog_merged_films_undone',works=n)
     return n
 
 # 0.6.350 (Mac-Probe PROBE-06350-ARTE-FASSUNGEN mit Handprüfung, 10.12.2026): ARTE führt dieselbe Sendung je Sprache als
@@ -9088,7 +9235,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:

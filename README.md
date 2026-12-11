@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.380
+# MediathekAtlas · 0.6.381
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.381: Acht falsch zusammengelegte Film-Einträge gelöst
+Unter acht Film-Einträgen lagen die Folgen einer Serie oder zwei verschiedene Filme. Sie werden einmal gelöst, jedes Angebot wird neu gesucht. Unter „Einstellungen“ lässt sich das zurücknehmen.
 
 ## Neu in 0.6.380: Serienfolgen werden nicht mehr zum gleichnamigen Film
 Zählt ein Sender „Teil 3 von 10“, ist das eine Serienfolge. Solche Folgen werden nicht mehr dem gleichnamigen Film zugeordnet und landen nicht mehr gemeinsam in einem einzigen Film-Eintrag. Echte Zweiteiler bleiben, wie sie sind.
