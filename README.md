@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.389
+# MediathekAtlas · 0.6.390
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.390: Teil 1 und Teil 2 einer Folge bleiben getrennt
+Führt die Folgenliste unter einem Namen mehrere Teile („Umzug“, „Umzug (II)“), wird ein Beitrag mit anderer Teilnummer nicht mehr derselben Folge zugeordnet.
 
 ## Neu in 0.6.389: Verbund übernimmt Folgen aus Folgenlisten zuverlässig
 Folgen, die ein Gerät über die Folgenlisten von TVDB/TMDB bestätigt hat, wurden auf den anderen Geräten teils fälschlich abgelehnt (z. B. „Die Pfefferkörner“). Geteilt wird nur noch die bestätigte Folge selbst, getrennte Fassungen bleiben überall getrennt.

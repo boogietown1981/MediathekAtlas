@@ -682,7 +682,7 @@ SEARCH_REV='v06378'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Mä
 # 0.6.385 (Verbund): Regel-Stand der Erkennung = Version, in der sich Suche, Abgleich, Rücknahmen oder Sperrlisten zuletzt
 # geändert haben. Nur dann erhöhen (nicht bei jeder Version): Verbund-Ergebnisse eines älteren Regel-Stands werden nicht
 # übernommen (catalog_service.mesh_adopt), Ergebnisse gleichen Regel-Stands schon – auch zwischen verschiedenen App-Versionen.
-RULES_REV='0.6.385'
+RULES_REV='0.6.390'
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
