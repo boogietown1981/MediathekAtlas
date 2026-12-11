@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.384 – Nachtrag ARTE-Korrektur, Rücknahme überführter Werke (11. Dezember 2026)
+- Cloud: test_v06384, test_v06383, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
+- Mac (frische Kopie, ohne Netz, ganze Startkette; einmal von 0.6.382 aus, einmal von einem 0.6.383-Endstand aus): Runde 4 wie in BEFUND-06383, Nachtrag nimmt tt40931792 an „Ça reste entre nous“ zurück (von 0.6.382 aus: entsteht sie gar nicht erst?) und wohin der Film dann geht; Rücknahme round4 von 0.6.382 aus jetzt 57 von 57 exakt, auch die 13 überführten (Zielwerke unverändert bzw. entfernt); von 0.6.383 aus wie bisher 44; „Kurzschluss – Das Magazin“ nicht mehr dauerhaft wartend; sonst 0 Kennungswechsel; zweiter Start keine Läufe.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit lokal, Windows, Linux-Desktop, NAS.
+
 ## 0.6.383 – ARTE-Fehlzuordnungen, fünf Film-Paare (11. Dezember 2026)
 - Cloud: test_v06383, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
 - Mac (frische Kopie, ohne Netz, ganze Startkette): Zahl und Liste der zurückgenommenen Werke je Name (erwartet 25 Culture Pop, 24–29 Kino+, je 1 Film), nur ARTE; wohin die Werke nach der neuen Suche gehen und ob eine der Kennungen über einen anderen Weg (Vorlage, Geschwister, TVDB/TMDB derselben Sendung) zurückkommt; fünf Paare zusammengelegt, Grüffelo in Richtung des von Hand bestätigten Eintrags, Download-Vermerk bleibt; beide Rücknahmen genau; 0 Kennungswechsel sonst.

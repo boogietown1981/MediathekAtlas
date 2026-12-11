@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.383
+# MediathekAtlas · 0.6.384
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.384: Rücknahme der ARTE-Korrektur vollständig
+Ein ARTE-Film, der nach der Korrektur eine andere falsche Kennung bekam, wird erneut gelöst. „Rückgängig“ stellt jetzt auch Beiträge wieder her, die inzwischen einem anderen Eintrag zugeordnet wurden. Ein Kurzbeitrag bleibt nach der Korrektur nicht mehr dauerhaft „wartend“.
 
 ## Neu in 0.6.383: Falsch zugeordnete ARTE-Beiträge gelöst, fünf doppelte Filme zusammengelegt
 ARTE-Beiträge, die die Kennung der fremden Magazine „Culture Pop“ oder „Kino+“ trugen, und drei falsch zugeordnete Filme werden einmal gelöst und neu gesucht. Fünf Filme, die doppelt in der Liste standen, sind je ein Eintrag. Beides lässt sich unter „Einstellungen“ zurücknehmen.

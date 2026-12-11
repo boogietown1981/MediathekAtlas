@@ -8008,6 +8008,9 @@ FOREIGN_FILM_IDENTITIES=(
     {'name':'Ça reste entre nous','provider':'','reference':'','imdb':'tt0120564','channels':('arte',),'round':'v06383'},
     {'name':'Red River','provider':'','reference':'','imdb':'tt1498568','channels':('arte',),'round':'v06383'},
     {'name':'Hungry Heart','provider':'TMDB','reference':'1701999','imdb':'tt3838758','channels':('arte',),'round':'v06383'},
+    # 0.6.384 (BEFUND-06383 H1): nach der Rücknahme wählte die Neu-Suche für denselben ARTE-Film (89 min) den gleichnamigen
+    # Dokumentarfilm von 2026 ohne Laufzeit – ebenfalls fremd (richtig wäre tt28106915, dessen Titel das Archiv nicht findet)
+    {'name':'Ça reste entre nous (2026)','provider':'','reference':'','imdb':'tt40931792','channels':('arte',),'round':'v06384'},
 )
 FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (0.6.347); neu erkennen'
 FOREIGN_ROUND='v06368'
@@ -8052,6 +8055,7 @@ def foreign_identity(m,channel='',title=None):
 # Découverte kamen am Air nach der Rücknahme von 0.6.338 über eine weitere Kennung derselben fremden Reihe zurück (rund 470
 # Werke). Runde 3 nimmt genau die Werke mit einer FOREIGN_ALSO-Kennung dieser drei Namen beim genannten Sender zurück.
 FOREIGN_ROUND3='v06376'
+FOREIGN_ROUND4B='v06384'   # 0.6.384: Nachtrag zur Runde 4 (ein Film); Regel 'foreign_v06384', Rücknahme gemeinsam mit part='round4'
 FOREIGN_ROUND4='v06383'   # 0.6.383: Culture Pop, Kino+ und drei Filme bei ARTE; Regel 'foreign_v06383', Rücknahme part='round4'
 FOREIGN_ROUND3_NAMES=('REV','Starting Point','Découverte')
 def foreign_also(m,channel=''):
@@ -8285,6 +8289,10 @@ def retract_foreign_round(c,event=None,now=None,round=None):
         if not row or not source:continue
         fresh=seed(source);fresh['reason']=FOREIGN_ROUND_REASON.replace('0.6.368','0.6.'+round[3:])
         before=_retraction_before(c,row)
+        # 0.6.384 (BEFUND-06383 H2): die Neu-Suche kann das Werk in ein anderes überführen (gleiche Kennung) – dann fehlte es
+        # bei der Rücknahme. Seine Angebote und die übrigen Spalten reisen jetzt mit (undo_foreign_identities legt es wieder an).
+        before=json.dumps(dict(json.loads(before),topic=row['topic'],updated=row['updated'],
+                               offers=[o for (o,) in c.execute('SELECT id FROM offers WHERE work_id=? ORDER BY id',(wid,))]))
         # 0.6.377 (BEFUND-06376 H1): die Tabelle hat je Werk EINEN Eintrag – der eines früheren Laufs (0.6.338) wurde hier
         # überschrieben und kam mit der Rücknahme dieser Runde nicht zurück. Er reist jetzt mit und wird dann wieder eingesetzt.
         earlier=c.execute('SELECT rule,before,at FROM identity_retractions WHERE work_id=? AND rule!=?',(wid,rule)).fetchone()
@@ -8295,6 +8303,9 @@ def retract_foreign_round(c,event=None,now=None,round=None):
         c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
         for g in fresh.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
         c.execute('DELETE FROM episode_queue WHERE work_id=?',(wid,))
+        # 0.6.384 (BEFUND-06383 H4): ein Beitrag der Art „other“ wird von der Suche nie abgeholt – er gehört in den
+        # Sendungs-Durchgang (assign_formats), sonst bliebe er dauerhaft „wartend“
+        if fresh['kind']=='other':c.execute('INSERT OR IGNORE INTO format_dirty VALUES(?)',(wid,))
         by[name]+=1;n+=1
     templates=[]
     for topic,provider,ref,meta in c.execute('SELECT topic,provider,reference,meta FROM series_templates').fetchall():
@@ -8393,9 +8404,13 @@ def foreign_identities_overview(c):
     out['round3']=dict({k:r3[k] for k in ('retracted','by_name','undone') if k in r3},done=bool(r3),restorable=left3)
     # 0.6.383: Culture Pop, Kino+ und drei Filme bei ARTE; die fünf zusammengelegten Film-Paare
     r4=get_state(c,'foreign_round_'+FOREIGN_ROUND4,None) or {}
-    try:left4=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule=?',('foreign_'+FOREIGN_ROUND4,)).fetchone()[0]
+    try:left4=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule IN (?,?)',('foreign_'+FOREIGN_ROUND4,'foreign_'+FOREIGN_ROUND4B)).fetchone()[0]
     except sqlite3.OperationalError:left4=0
     out['round4']=dict({k:r4[k] for k in ('retracted','by_name','skipped','undone') if k in r4},done=bool(r4),restorable=left4)
+    r4b=get_state(c,'foreign_round_'+FOREIGN_ROUND4B,None) or {}   # 0.6.384: der Nachtrag zählt in derselben Zeile mit
+    if r4b.get('retracted'):
+        out['round4']['retracted']=int(out['round4'].get('retracted') or 0)+int(r4b['retracted'])
+        out['round4']['by_name']=dict(out['round4'].get('by_name') or {},**(r4b.get('by_name') or {}))
     fp=get_state(c,FILM_PAIRS_MARK,None) or {}
     try:left_fp=c.execute('SELECT COUNT(*) FROM film_pair_merges').fetchone()[0]
     except sqlite3.OperationalError:left_fp=0
@@ -8415,7 +8430,7 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
     now=time.time() if now is None else now
     where={'films':" WHERE rule='foreign_film'",'series':" WHERE rule IN ('foreign','musical')",
            'round':" WHERE rule='"+FOREIGN_ROUND_RULE+"'",'round2':" WHERE rule='foreign_"+FOREIGN_ROUND2+"'",
-           'round3':" WHERE rule='foreign_"+FOREIGN_ROUND3+"'",'round4':" WHERE rule='foreign_"+FOREIGN_ROUND4+"'"}.get(part,'')   # 0.6.372: 'round2'   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
+           'round3':" WHERE rule='foreign_"+FOREIGN_ROUND3+"'",'round4':" WHERE rule IN ('foreign_"+FOREIGN_ROUND4+"','foreign_"+FOREIGN_ROUND4B+"')"}.get(part,'')   # 0.6.372: 'round2'   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
     try:rows=c.execute('SELECT work_id,before FROM identity_retractions'+where).fetchall()
     except sqlite3.OperationalError:return 0
     if not rows:return 0
@@ -8424,6 +8439,26 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
         b=json.loads(before)
         if part and b.get('earlier'):earlier.append((wid,*b['earlier']))   # 0.6.377: Eintrag eines früheren Laufs kommt zurück
         cur=c.execute('SELECT state FROM works WHERE id=?',(wid,)).fetchone()
+        if not cur and 'offers' in b:
+            # 0.6.384 (BEFUND-06383 H2): das Werk ging inzwischen in ein anderes über – wieder anlegen, seine Angebote von
+            # damals zurückholen (ein von Hand bestätigtes Werk behält sie), den Verweis lösen, ein dabei geleertes Werk entfernen
+            homes={}
+            for oid in b['offers']:
+                at=c.execute('SELECT o.work_id,w.state FROM offers o LEFT JOIN works w ON w.id=o.work_id WHERE o.id=?',(oid,)).fetchone()
+                if at and at[0]!=wid and at[1]!='manual':homes[oid]=at[0]
+            if not homes:continue
+            c.execute('INSERT INTO works(id,title,kind,year,show_key,meta,state,updated,attempts,next_try,topic) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                      (wid,b['title'],b['kind'],b['year'],b['show_key'],b['meta'],b['state'],b.get('updated') or now,b.get('attempts') or 0,b.get('next_try') or 0,b.get('topic') or ''))
+            for oid in homes:c.execute('UPDATE offers SET work_id=? WHERE id=?',(wid,oid))
+            c.execute('DELETE FROM work_aliases WHERE old_id=?',(wid,))
+            for other in sorted(set(homes.values())):
+                if (c.execute('SELECT 1 FROM offers WHERE work_id=?',(other,)).fetchone()
+                        or c.execute('SELECT 1 FROM downloaded_items WHERE identity=?',(other,)).fetchone()):continue
+                for table in ('work_genres','film_hints','episode_queue'):c.execute('DELETE FROM '+table+' WHERE work_id=?',(other,))
+                c.execute('DELETE FROM work_aliases WHERE new_id=?',(other,))
+                c.execute("DELETE FROM works WHERE id=? AND state!='manual'",(other,))
+            for g in b.get('genres') or []:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            n+=1;continue
         if not cur or cur[0]=='manual':continue
         c.execute('UPDATE works SET title=?,kind=?,year=?,show_key=?,meta=?,state=?,attempts=?,next_try=? WHERE id=?',
                   (b['title'],b['kind'],b['year'],b['show_key'],b['meta'],b['state'],b.get('attempts') or 0,b.get('next_try') or 0,wid))
@@ -9002,6 +9037,15 @@ def heal_stranded_pending(c,now=None):
         c.execute('UPDATE works SET state=?,next_try=? WHERE id=?',('review' if m.get('suggestions') else 'retry',now,wid));n+=1
     return n
 
+def heal_stranded_clips(c):
+    """0.6.384, einmal (Merker stranded_clips_v06384; BEFUND-06383 H4): Beiträge der Art „other“, die eine Rücknahme auf
+    „wartend“ gesetzt hat (negatives next_try), holt die Suche nie ab – sie gehen in den Sendungs-Durchgang (assign_formats).
+    Am Werk selbst ändert sich nichts. Returns Anzahl."""
+    if get_state(c,'stranded_clips_v06384',False):return 0
+    n=c.execute("INSERT OR IGNORE INTO format_dirty SELECT id FROM works WHERE kind='other' AND state='pending' AND next_try<0").rowcount
+    set_state(c,'stranded_clips_v06384',{'works':n,'at':time.time()})
+    return n
+
 def split_mixed_works_undo(c):
     """Rücknahme der Trennung: Angebote zurück ins Ursprungswerk, neue Werke entfernen (nur solange sie noch so heißen)."""
     undo=get_state(c,'split_mixed_v06306',[]) or [];n=0
@@ -9377,7 +9421,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)) | bool(dissolve_merged_films(c,event,mark=MERGED_FILMS_MARK2,names=MERGED_FILMS_AGAIN)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND4)) | bool(merge_film_pairs(c,event)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)) | bool(dissolve_merged_films(c,event,mark=MERGED_FILMS_MARK2,names=MERGED_FILMS_AGAIN)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND4)) | bool(merge_film_pairs(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND4B)) | bool(heal_stranded_clips(c)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:
