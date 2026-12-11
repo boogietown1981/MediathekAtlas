@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.382
+# MediathekAtlas · 0.6.383
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.383: Falsch zugeordnete ARTE-Beiträge gelöst, fünf doppelte Filme zusammengelegt
+ARTE-Beiträge, die die Kennung der fremden Magazine „Culture Pop“ oder „Kino+“ trugen, und drei falsch zugeordnete Filme werden einmal gelöst und neu gesucht. Fünf Filme, die doppelt in der Liste standen, sind je ein Eintrag. Beides lässt sich unter „Einstellungen“ zurücknehmen.
 
 ## Neu in 0.6.382: Zwei Filme bleiben getrennt, Folgen stehen nicht mehr unter Filme
 „Neu in unserer Familie“ besteht aus zwei Filmen, die nun getrennte Einträge behalten. Gewöhnliche Serienfolgen unter 60 Minuten erscheinen nicht mehr zusätzlich als Reihenfilm in der Filmliste.

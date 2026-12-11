@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.383 – ARTE-Fehlzuordnungen, fünf Film-Paare (11. Dezember 2026)
+- Cloud: test_v06383, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
+- Mac (frische Kopie, ohne Netz, ganze Startkette): Zahl und Liste der zurückgenommenen Werke je Name (erwartet 25 Culture Pop, 24–29 Kino+, je 1 Film), nur ARTE; wohin die Werke nach der neuen Suche gehen und ob eine der Kennungen über einen anderen Weg (Vorlage, Geschwister, TVDB/TMDB derselben Sendung) zurückkommt; fünf Paare zusammengelegt, Grüffelo in Richtung des von Hand bestätigten Eintrags, Download-Vermerk bleibt; beide Rücknahmen genau; 0 Kennungswechsel sonst.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit lokal, Windows, Linux-Desktop, NAS.
+
 ## 0.6.382 – Zwei Filme getrennt, Reihenfilm erst ab 60 min (11. Dezember 2026)
 - Cloud: test_v06382, betroffene Module, volle Suite, Node-Tests.
 - Mac (frische Kopie, ohne Netz, ganze Startkette, auch von einem Stand NACH 0.6.381 aus): Neu in unserer Familie = zwei Einträge? Welche Reihenfilme von 40–59 min verlieren den Filmeintrag (Liste, von Hand: Folge oder Film)? 0 Kennungswechsel sonst.

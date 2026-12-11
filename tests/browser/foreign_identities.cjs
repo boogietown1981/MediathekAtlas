@@ -44,6 +44,10 @@ test_v06376.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUN
 # 0.6.381: drei zusammengelegte Film-Einträge gelöst
 import test_v06381
 test_v06381.fill(c); catalog.dissolve_merged_films(c)
+# 0.6.383: Runde 4 (ARTE) und zwei zusammengelegte Film-Paare
+import test_v06383
+test_v06383.fill(c); catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND4)
+test_v06383.fill_pairs(c); catalog.merge_film_pairs(c)
 c.commit(); c.close()
 `;
 const READ = `
@@ -98,6 +102,16 @@ print(json.dumps(sorted([json.loads(m).get('reference_id') or '-', s] for m, s i
       .catch(async () => problems.push('Rücknahme der Film-Einträge meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
     const mf = await page.evaluate(async () => await window.api('foreign-identities'));
     if (!(mf.merged.undone === 3 && mf.merged.restorable === 0 && mf.round3.restorable === 4 && mf.round.restorable === 7 && mf.restorable === 6)) problems.push('Rücknahme 0.6.381 hat andere Läufe berührt: ' + JSON.stringify(mf));
+    // 0.6.383: Runde 4 (ARTE) und Film-Paare – je eigene Schaltfläche
+    if (!(mf.round4 && mf.round4.retracted === 6 && mf.round4.restorable === 6 && mf.pairs && mf.pairs.merged === 2 && mf.pairs.restorable === 2)) problems.push('Übersicht 0.6.383 falsch: ' + JSON.stringify([mf.round4, mf.pairs]));
+    await page.evaluate(() => document.getElementById('foreign-round4-undo').click());
+    await page.waitForFunction(() => /Berichtigung der ARTE-Beiträge zurückgenommen: 6 Werke/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme Runde 4 meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    await page.evaluate(() => document.getElementById('film-pairs-undo').click());
+    await page.waitForFunction(() => /Zusammenlegen der Film-Paare zurückgenommen: 2 Paare/.test(document.getElementById('foreign-round-status').textContent), null, { timeout: 20000 })
+      .catch(async () => problems.push('Rücknahme der Film-Paare meldet nichts: ' + await page.evaluate(() => document.getElementById('foreign-round-status').textContent)));
+    const r4 = await page.evaluate(async () => await window.api('foreign-identities'));
+    if (!(r4.round4.undone === 6 && r4.round4.restorable === 0 && r4.pairs.undone === 2 && r4.pairs.restorable === 0 && r4.round3.restorable === 4 && r4.round.restorable === 7 && r4.restorable === 6)) problems.push('Rücknahme 0.6.383 hat andere Läufe berührt: ' + JSON.stringify(r4));
     // 0.6.376: Runde 3 – eigene Schaltfläche
     const r3a = await page.evaluate(async () => await window.api('foreign-identities'));
     if (!(r3a.round3 && r3a.round3.retracted === 4 && r3a.round3.restorable === 4)) problems.push('Übersicht 0.6.376 falsch: ' + JSON.stringify(r3a.round3));

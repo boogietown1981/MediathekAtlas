@@ -101,7 +101,7 @@ class SecondRun(unittest.TestCase):
 class CountedSibling(ArteSiblings):
     def test_no_film_identity_for_a_counted_episode(self):
         with self.db() as c:
-            film = dict(FILM, title='Hungry Heart', reference_id='1701999', provider='TMDB')
+            film = dict(FILM, title='Hungry Heart', reference_id='1701990', provider='TMDB')   # nicht die seit 0.6.383 gesperrte Kennung
             self.add(c, 'Hungry - Staffel 2 (6/6) - Heart', 'ARTE.DE', '111111-006', minutes=15, state='matched', meta=film)
             self.add(c, 'Hungry - Stagione 2 (6/6) (Originalversion mit Untertitel)', 'ARTE.IT', '111111-006', minutes=15)
             # Zweiteiler und Film ohne Zählung wie bisher

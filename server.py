@@ -1754,12 +1754,14 @@ def post_foreign_identities_undo(self,path,d):
     # 0.6.348 (BEFUND-06347 H3): Serien/Genre (0.6.338) und Filme (0.6.347) getrennt – ohne Angabe nur der Serien-Lauf
     # 0.6.368: 'round' = die sechs Kennungen vom 10.12.2026, 'brackets' = die ergänzten Schlussklammern der Folgetitel
     part=(d or {}).get('part')
-    part=part if part in ('films','round','round2','round3','brackets','merged') else 'series'   # 0.6.372: 'round2' = „Starting Point“ (KiKA) über TMDB
+    part=part if part in ('films','round','round2','round3','brackets','merged','round4','pairs') else 'series'   # 0.6.372: 'round2' = „Starting Point“ (KiKA) über TMDB
     n=SERVICE.foreign_identities_undo(part)
     texts={'films':'Film-Berichtigung zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
            'round':'Berichtigung der sechs Sendungen zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
            'round2':'Berichtigung von „Starting Point“ zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
            'round3':'Berichtigung von REV, Starting Point und Découverte zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'round4':'Berichtigung der ARTE-Beiträge zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'pairs':'Zusammenlegen der Film-Paare zurückgenommen: %s Paare stehen wieder als je zwei Einträge da.',
            'merged':'Lösen der Film-Einträge zurückgenommen: %s Einträge stehen wieder wie vorher.',
            'brackets':'Schlussklammern zurückgenommen: %s Folgetitel stehen wieder wie vorher.',
            'series':'Berichtigung zurückgenommen: %s Werke tragen wieder Kennung und Genre von vorher.'}

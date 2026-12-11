@@ -97,7 +97,7 @@ class Round2(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertIn('bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) |', (root / 'catalog.py').read_text(encoding='utf-8'))
         for f in ('catalog_service.py', 'server.py'):
-            self.assertIn("part if part in ('films','round','round2','round3','brackets','merged') else 'series'", (root / f).read_text(encoding='utf-8'))
+            self.assertIn("part if part in ('films','round','round2','round3','brackets','merged','round4','pairs') else 'series'", (root / f).read_text(encoding='utf-8'))
         self.assertIn('id="foreign-round2-undo"', (root / 'web' / 'index.html').read_text(encoding='utf-8'))
         self.assertIn("foreignUndoButton('foreign-round2-undo','round2'", (root / 'web' / 'app.js').read_text(encoding='utf-8'))
 

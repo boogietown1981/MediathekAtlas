@@ -7974,6 +7974,12 @@ FOREIGN_IDENTITIES=(
     # 0.6.372 (Björn 10.12.2026 11:49, Entscheidungskarte „Ja, die 47 zurücknehmen“; PROBE-06367-FREMDE-REIHEN): dieselbe
     # fremde US-Serie „Starting Point“ wie oben, bei 47 KiKA-Werken über die TMDB-Kennung – eigener Lauf, eigene Rücknahme
     {'name':'Starting Point','provider':'TMDB','reference':'58266','imdb':'','channels':('kika',),'round':'v06372'},
+    # 0.6.383 (Björn 11.12.2026 9:23, Entscheidungskarte „Ja, beides“; PROBE-06350-ARTE-FASSUNGEN, PROBE-06383-VIERZEHN mit
+    # Handprüfung am Mac): zwei fremde Magazine als Kennung beliebiger ARTE-Beiträge – „Culture Pop“ (2013) an 25 Werken von
+    # ARTE.FR (Tracks, Soundbreaking, Personne ne bouge !, Sugar man …), „Kino+“ (2014) an ARTE.DE-Kurzfilmen und -Filmen
+    # (Vier Nächte mit Anna, Père Ubu, Zimmer 108 …). Runde 4, eigene Rücknahme (part='round4').
+    {'name':'Culture Pop','provider':'','reference':'','imdb':'tt3168934','channels':('arte',),'round':'v06383'},
+    {'name':'Kino+','provider':'','reference':'','imdb':'tt14622282','channels':('arte',),'round':'v06383'},
 )
 FOREIGN_REASON='Kennung einer gleichnamigen fremden Reihe zurückgenommen (0.6.338); neu erkennen'
 # 0.6.347 (Björn 9.12.2026 17:43, Entscheidungskarte „Ja, die drei zurücknehmen“; PROBE-06340-FILM-VON und BEFUND-06340 mit
@@ -7995,6 +8001,13 @@ FOREIGN_FILM_IDENTITIES=(
     # Titel des ANDEREN ARD-Films „… – Zwei Eltern zu viel“ als deutschen Alternativtitel – nach dem Lösen fielen beide wieder
     # zusammen. ``title``: die Sperre gilt nur für Angebote, deren Titel diese Worte trägt; „Ein Baby für alle“ behält die Kennung.
     {'name':'Neu in unserer Familie','provider':'','reference':'','imdb':'tt5201714','channels':('ard',),'round':'v06382','title':'zwei eltern zu viel'},
+    # 0.6.383 (Karte wie oben, Runde 4): ARTE-Fernsehfilm „Ça reste entre nous“ (2023, IMDb tt28106915 mit falsch geschriebenem
+    # Alternativtitel) → gleichnamiger Kinofilm 1998; ARTE-Dokumentarfilm „Red River“ (IMDb „Rio Rojo“ 2023) → Film von 2011;
+    # Serienfolge „Hungry - Staffel 2 (6/6) - Heart“ → Film „Hungry Heart“ 2014. Die neue Suche wählte die ersten beiden wieder
+    # (PROBE-06383-VIERZEHN) – deshalb die Sperre für ARTE.
+    {'name':'Ça reste entre nous','provider':'','reference':'','imdb':'tt0120564','channels':('arte',),'round':'v06383'},
+    {'name':'Red River','provider':'','reference':'','imdb':'tt1498568','channels':('arte',),'round':'v06383'},
+    {'name':'Hungry Heart','provider':'TMDB','reference':'1701999','imdb':'tt3838758','channels':('arte',),'round':'v06383'},
 )
 FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (0.6.347); neu erkennen'
 FOREIGN_ROUND='v06368'
@@ -8009,7 +8022,7 @@ FOREIGN_ALSO={'REV':(('TVDB','172361'),('TMDB','32539')),'Starting Point':(('TVD
               # 0.6.373 (Air-Diagnose 0.6.366 B1c; Mac BEFUND-06372: TVDB 266730 = ICI Radio-Canada, imdb tt4651048): am Air
               # kam „Découverte“ 47 s nach der Rücknahme über TVDB zurück und ging über ARTE-Geschwister weiter
               'Découverte':(('TVDB','266730'),)}   # 0.6.369 (BEFUND-06368 H2): TMDB „Wölfe“ 2015 ohne imdb_id   # am Mac bestätigt (PROBE-06367-FREMDE-REIHEN)
-FOREIGN_IDS=frozenset([f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES]+[f['reference'] for f in FOREIGN_IDENTITIES if f['reference']]
+FOREIGN_IDS=frozenset([f['imdb'] or f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES]+[f['reference'] for f in FOREIGN_IDENTITIES+FOREIGN_FILM_IDENTITIES if f['reference']]
                       # 0.6.376: auch die weiteren Kennungen – die letzte Sperre in save_metadata (Verbund, Import, Geschwister) sah sie nicht
                       +[ref for pairs in FOREIGN_ALSO.values() for _,ref in pairs])
 _FOREIGN_SEEN={}
@@ -8039,6 +8052,7 @@ def foreign_identity(m,channel='',title=None):
 # Découverte kamen am Air nach der Rücknahme von 0.6.338 über eine weitere Kennung derselben fremden Reihe zurück (rund 470
 # Werke). Runde 3 nimmt genau die Werke mit einer FOREIGN_ALSO-Kennung dieser drei Namen beim genannten Sender zurück.
 FOREIGN_ROUND3='v06376'
+FOREIGN_ROUND4='v06383'   # 0.6.383: Culture Pop, Kino+ und drei Filme bei ARTE; Regel 'foreign_v06383', Rücknahme part='round4'
 FOREIGN_ROUND3_NAMES=('REV','Starting Point','Découverte')
 def foreign_also(m,channel=''):
     """Name aus FOREIGN_ROUND3_NAMES, wenn ``m`` (Serie) eine FOREIGN_ALSO-Kennung dieses Namens trägt und der Sender zum Eintrag
@@ -8377,6 +8391,15 @@ def foreign_identities_overview(c):
     try:left3=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule=?',('foreign_'+FOREIGN_ROUND3,)).fetchone()[0]
     except sqlite3.OperationalError:left3=0
     out['round3']=dict({k:r3[k] for k in ('retracted','by_name','undone') if k in r3},done=bool(r3),restorable=left3)
+    # 0.6.383: Culture Pop, Kino+ und drei Filme bei ARTE; die fünf zusammengelegten Film-Paare
+    r4=get_state(c,'foreign_round_'+FOREIGN_ROUND4,None) or {}
+    try:left4=c.execute('SELECT COUNT(*) FROM identity_retractions WHERE rule=?',('foreign_'+FOREIGN_ROUND4,)).fetchone()[0]
+    except sqlite3.OperationalError:left4=0
+    out['round4']=dict({k:r4[k] for k in ('retracted','by_name','skipped','undone') if k in r4},done=bool(r4),restorable=left4)
+    fp=get_state(c,FILM_PAIRS_MARK,None) or {}
+    try:left_fp=c.execute('SELECT COUNT(*) FROM film_pair_merges').fetchone()[0]
+    except sqlite3.OperationalError:left_fp=0
+    out['pairs']=dict({k:fp[k] for k in ('merged','by_name','skipped','undone') if k in fp},done=bool(fp),restorable=left_fp)
     # 0.6.381: die acht gelösten Film-Einträge
     mf=get_state(c,MERGED_FILMS_MARK,None) or {}
     try:left_mf=c.execute('SELECT COUNT(*) FROM merged_film_splits').fetchone()[0]
@@ -8392,7 +8415,7 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
     now=time.time() if now is None else now
     where={'films':" WHERE rule='foreign_film'",'series':" WHERE rule IN ('foreign','musical')",
            'round':" WHERE rule='"+FOREIGN_ROUND_RULE+"'",'round2':" WHERE rule='foreign_"+FOREIGN_ROUND2+"'",
-           'round3':" WHERE rule='foreign_"+FOREIGN_ROUND3+"'"}.get(part,'')   # 0.6.372: 'round2'   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
+           'round3':" WHERE rule='foreign_"+FOREIGN_ROUND3+"'",'round4':" WHERE rule='foreign_"+FOREIGN_ROUND4+"'"}.get(part,'')   # 0.6.372: 'round2'   # 0.6.368: 'round' = die sechs Kennungen vom 10.12.
     try:rows=c.execute('SELECT work_id,before FROM identity_retractions'+where).fetchall()
     except sqlite3.OperationalError:return 0
     if not rows:return 0
@@ -8427,7 +8450,13 @@ def undo_foreign_identities(c,event=None,now=None,part=None):
         set_state(c,'foreign_round_templates_'+FOREIGN_ROUND3,[])
         done=get_state(c,'foreign_round_'+FOREIGN_ROUND3,None) or {}
         set_state(c,'foreign_round_'+FOREIGN_ROUND3,dict(done,undone=n,undone_at=now))
-    if part in ('round','round2','round3'):pass
+    if part in (None,'round4') and get_state(c,'foreign_round_'+FOREIGN_ROUND4,None):   # 0.6.383
+        for topic,provider,ref,meta in get_state(c,'foreign_round_templates_'+FOREIGN_ROUND4,[]) or []:
+            c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
+        set_state(c,'foreign_round_templates_'+FOREIGN_ROUND4,[])
+        done=get_state(c,'foreign_round_'+FOREIGN_ROUND4,None) or {}
+        set_state(c,'foreign_round_'+FOREIGN_ROUND4,dict(done,undone=n,undone_at=now))
+    if part in ('round','round2','round3','round4'):pass
     elif part!='films':
         for topic,provider,ref,meta in get_state(c,'foreign_identities_templates',[]) or []:
             c.execute('INSERT OR REPLACE INTO series_templates VALUES(?,?,?,?)',(topic,provider,ref,meta))
@@ -8586,6 +8615,92 @@ def undo_merged_films(c,event=None,now=None):
     done=get_state(c,MERGED_FILMS_MARK,None) or {}
     set_state(c,MERGED_FILMS_MARK,dict(done,undone=n,undone_at=now))
     if event:event('catalog_merged_films_undone',works=n)
+    return n
+
+# 0.6.383 (Björn 11.12.2026 9:23, Entscheidungskarte „Ja, beides“; BEFUND-06357 H1, PROBE-06383-VIERZEHN): derselbe Film liegt
+# in zwei Einträgen – einer über die IMDb-Nummer, einer über die TMDB-Kennung, die dieselbe IMDb-Nummer als Beigabe trägt.
+# save_metadata legt sie nicht zusammen (canonical bildet die Zielkennung aus Anbieter und Kennung). Diese fünf Paare werden
+# einmal zusammengelegt; es bleibt der von Hand bestätigte Eintrag („Der Grüffelo“, mit Download), sonst wie bei
+# _merge_confirmed_movie. Die frühere Werk-Kennung verweist danach auf den bleibenden Eintrag (work_aliases), neue Angebote
+# desselben Films kommen so von selbst dorthin. Der Stand davor steht in film_pair_merges (undo_film_pairs).
+FILM_PAIRS=(
+    {'name':'The Beatles: Eight Days a Week','imdb':'tt2531318','tmdb':'391698'},
+    {'name':'Sturm auf das Kapitol','imdb':'tt15520020','tmdb':'879535'},
+    {'name':'Darling Companion','imdb':'tt1730687','tmdb':'89325'},
+    {'name':'Das falsche Versprechen vom Aufstieg','imdb':'tt35673141','tmdb':'1430184'},
+    {'name':'Der Grüffelo','imdb':'tt1461418','tmdb':'28118'},
+)
+FILM_PAIRS_MARK='film_pairs_v06383'
+FILM_PAIRS_TABLE='CREATE TABLE IF NOT EXISTS film_pair_merges(work_id TEXT PRIMARY KEY,name TEXT,before TEXT,at REAL)'
+def film_pair_plan(c):
+    """Vorschau, nur lesen: ([(Name, IMDb-Werk, TMDB-Werk)], übersprungen). Ein Paar zählt nur, wenn es je GENAU EIN Film-Werk
+    mit der IMDb-Nummer als Kennung und mit der TMDB-Kennung samt derselben IMDb-Nummer als Beigabe gibt, beide erkannt
+    (matched/manual/identified) und nicht beide von Hand bestätigt."""
+    out=[];skipped=0
+    for f in FILM_PAIRS:
+        a=[];b=[]
+        for row in c.execute("SELECT id,state,meta FROM works WHERE kind='movie' AND state IN ('matched','manual','identified') AND json_valid(meta) AND meta LIKE ? ORDER BY id",('%'+f['imdb']+'%',)).fetchall():
+            try:m=json.loads(row['meta'] or '{}')
+            except ValueError:continue
+            provider=str(m.get('provider') or '');ref=str(m.get('reference_id') or '')
+            if provider in MERGED_IMDB_PROVIDERS and ref==f['imdb']:a.append(row)
+            elif provider=='TMDB' and ref==f['tmdb'] and str(m.get('imdb_id') or '')==f['imdb']:b.append(row)
+        if not a and not b or (a and not b) or (b and not a):continue
+        if len(a)!=1 or len(b)!=1 or (a[0]['state']=='manual' and b[0]['state']=='manual'):skipped+=1;continue
+        out.append((f['name'],a[0]['id'],b[0]['id']))
+    return out,skipped
+
+def _pair_side(c,wid):
+    row=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
+    return {'work':{k:row[k] for k in row.keys()},
+            'genres':[g for (g,) in c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY genre',(wid,))],
+            'offers':[o for (o,) in c.execute('SELECT id FROM offers WHERE work_id=? ORDER BY id',(wid,))],
+            'aliases':[[a,b] for a,b in c.execute('SELECT old_id,new_id FROM work_aliases WHERE new_id=? OR old_id=? ORDER BY old_id',(wid,wid))],
+            'downloads':[list(r) for r in c.execute('SELECT identity,path,finished FROM downloaded_items WHERE identity=?',(wid,))]}
+
+def merge_film_pairs(c,event=None,now=None):
+    """Einmal (Merker film_pairs_v06383). Returns Zahl zusammengelegter Paare."""
+    if get_state(c,FILM_PAIRS_MARK,False):return 0
+    now=time.time() if now is None else now
+    c.execute(FILM_PAIRS_TABLE)
+    plan,skipped=film_pair_plan(c);by={}
+    for name,a,b in plan:
+        sides=[_pair_side(c,a),_pair_side(c,b)]
+        ev=[{'row':c.execute('SELECT * FROM works WHERE id=?',(w,)).fetchone()} for w in (a,b)]
+        for e in ev:e['meta']=json.loads(e['row']['meta'] or '{}')
+        target=_merge_confirmed_movie(c,ev[0],ev[1])
+        c.execute('INSERT OR REPLACE INTO film_pair_merges VALUES(?,?,?,?)',(target,name,json.dumps({'sides':sides,'gone':b if target==a else a}),now))
+        by[name]=1
+    set_state(c,FILM_PAIRS_MARK,{'merged':len(by),'by_name':by,'skipped':skipped,'at':now})
+    if event and (by or skipped):event('catalog_film_pairs_merged',works=len(by),by_name=by,skipped=skipped)
+    return len(by)
+
+def undo_film_pairs(c,event=None,now=None):
+    """Rücknahme: beide Einträge stehen wieder da wie davor (alle Spalten, Genres, Angebote, Verweise alter Werk-Kennungen,
+    Download-Vermerke). Angebote, die erst nach dem Zusammenlegen dazukamen, bleiben beim bleibenden Eintrag. Der Merker
+    bleibt. Returns Zahl wiederhergestellter Paare."""
+    now=time.time() if now is None else now
+    try:rows=c.execute('SELECT work_id,before FROM film_pair_merges ORDER BY work_id').fetchall()
+    except sqlite3.OperationalError:return 0
+    if not rows:return 0
+    n=0
+    for target,before in rows:
+        b=json.loads(before);ids=[s['work']['id'] for s in b['sides']]
+        c.execute('DELETE FROM work_aliases WHERE old_id=? AND new_id=?',(b['gone'],target))
+        for s in b['sides']:
+            wid=s['work']['id'];cols=list(s['work'])
+            c.execute('INSERT OR REPLACE INTO works(%s) VALUES(%s)'%(','.join(cols),','.join('?'*len(cols))),[s['work'][k] for k in cols])
+            c.execute('DELETE FROM work_genres WHERE work_id=?',(wid,))
+            for g in s['genres']:c.execute('INSERT OR IGNORE INTO work_genres VALUES(?,?)',(wid,g))
+            for oid in s['offers']:c.execute('UPDATE offers SET work_id=? WHERE id=? AND work_id IN (?,?)',(wid,oid,ids[0],ids[1]))
+            for old,new in s['aliases']:c.execute('INSERT OR REPLACE INTO work_aliases VALUES(?,?)',(old,new))
+            c.execute('DELETE FROM downloaded_items WHERE identity=?',(wid,))
+            for row in s['downloads']:c.execute('INSERT OR REPLACE INTO downloaded_items VALUES(?,?,?)',row)
+        n+=1
+    c.execute('DELETE FROM film_pair_merges')
+    done=get_state(c,FILM_PAIRS_MARK,None) or {}
+    set_state(c,FILM_PAIRS_MARK,dict(done,undone=n,undone_at=now))
+    if event:event('catalog_film_pairs_undone',works=n)
     return n
 
 # 0.6.350 (Mac-Probe PROBE-06350-ARTE-FASSUNGEN mit Handprüfung, 10.12.2026): ARTE führt dieselbe Sendung je Sprache als
@@ -9262,7 +9377,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)) | bool(dissolve_merged_films(c,event,mark=MERGED_FILMS_MARK2,names=MERGED_FILMS_AGAIN)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)) | bool(dissolve_merged_films(c,event,mark=MERGED_FILMS_MARK2,names=MERGED_FILMS_AGAIN)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND4)) | bool(merge_film_pairs(c,event)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:

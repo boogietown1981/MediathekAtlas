@@ -2927,10 +2927,11 @@ class Service:
         """0.6.338: Rücknahme der einmaligen Berichtigung fremder Kennungen und des Genres „Musical“. 0.6.348 (BEFUND-06347
         H3): getrennt – ``part`` 'series' (Serien und Genre) oder 'films' (die drei Filme von 0.6.347)."""
         # 0.6.368: 'round' = die sechs Kennungen vom 10.12., 'brackets' = die ergänzten Schlussklammern der Folgetitel
-        part=part if part in ('films','round','round2','round3','brackets','merged') else 'series'   # 0.6.372: 'round2' = „Starting Point“ über TMDB
+        part=part if part in ('films','round','round2','round3','brackets','merged','round4','pairs') else 'series'   # 0.6.372: 'round2' = „Starting Point“ über TMDB
         with self.db() as c:
             # 0.6.381: 'merged' = die acht gelösten Film-Einträge
             n=(catalog.undo_episode_brackets(c,diagnostics.event) if part=='brackets' else catalog.undo_merged_films(c,diagnostics.event) if part=='merged'
+               else catalog.undo_film_pairs(c,diagnostics.event) if part=='pairs'   # 0.6.383
                else catalog.undo_foreign_identities(c,diagnostics.event,part=part))
         if n:
             import kids_catalog,unified_index
