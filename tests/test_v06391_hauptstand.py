@@ -120,5 +120,77 @@ class SnapshotServiceTests(ServiceTests):
         self.assertEqual([n for _, n, _ in meshjournal.snapshots(self.shared)], [self.a.service.mesh.node])
         self.assertFalse(self.a.service.mesh_snapshot_due(self.a.service.mesh))
 
+
+LONG = 'Eine ausreichend lange Beschreibung desselben Beitrags, damit beide Angebote eine Herkunft haben.'
+
+
+class SeparatedWorksTests(ServiceTests):
+    """0.6.392 (BEFUND-06391 B1): Ursprungs-Werk, das ein System getrennt führt (Trennlauf), legt auf anderen Systemen nichts zusammen."""
+    def _split(self, node):
+        srcs = [dict(film('https://example.org/s%d.mp4' % i, 'Homöopathie im Eigenbau'), description=LONG, duration=1500 + 600 * i) for i in (1, 2)]
+        with node.db() as c:
+            catalog.ingest(c, srcs)
+            (wid,) = {r[0] for r in c.execute('SELECT work_id FROM offers')}
+            cols = [r[1] for r in c.execute('PRAGMA table_info(works)')]
+            c.execute('INSERT INTO works(%s) SELECT %s FROM works WHERE id=?' % (','.join(cols), ','.join("'split-1'" if k == 'id' else k for k in cols)), (wid,))
+            c.execute("UPDATE offers SET work_id='split-1' WHERE json_extract(payload,'$.url_video')=?", (srcs[1]['url_video'],))
+        return wid
+
+    def _match(self, node, wid, ref, title):
+        with node.db() as c:
+            meta = {'title': title, 'kind': 'movie', 'year': 2017, 'provider': 'TMDB', 'reference_id': ref, 'state': 'auto_matched'}
+            return catalog.save_metadata(c, wid, meta, 'matched') or wid
+
+    def _count(self, node):
+        with node.db() as c: return c.execute('SELECT COUNT(*) FROM works').fetchone()[0]
+
+    def _prepare(self):
+        wid = self._split(self.a); self.assertEqual(self._split(self.b), wid)
+        self._match(self.a, wid, '500', 'Homöopathie im Eigenbau')
+        self._match(self.a, 'split-1', '600', 'Homöopathie im Eigenbau 2')
+        self.assertEqual(self._count(self.a), 2)
+        return wid
+
+    def test_backfill_does_not_merge_on_the_other_system(self):
+        wid = self._prepare()
+        with self.a.db() as c:
+            origins = {d: catalog.origin_ids(c, d) for (d,) in c.execute('SELECT id FROM works')}
+        self.assertEqual(sorted(origins.values()), [[wid], [wid]])         # beide Werke haben dieselbe Herkunft
+        self.join(); self.a.sync(); self.b.sync(); self.b.sync()
+        self.assertEqual(self._count(self.b), self._count(self.a))
+        with self.b.db() as c:
+            refs = sorted(json.loads(m).get('reference_id') or '' for (m,) in c.execute('SELECT meta FROM works'))
+        self.assertIn('500', refs); self.assertNotIn('600', refs)
+
+    def test_snapshot_leaves_out_separated_origins(self):
+        wid = self._prepare()
+        self.join()
+        with self.a.db() as c:   # Altbestand: ein früherer Backfill hatte die Herkunft beider Werke geteilt
+            target = c.execute('SELECT new_id FROM work_aliases WHERE old_id=?', (wid,)).fetchone()[0]
+            other = c.execute('SELECT id FROM works WHERE id!=?', (target,)).fetchone()[0]
+            for d in (target, other):
+                meta = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (d,)).fetchone()[0])
+                self.a.service.mesh_publish(c, 'match.result', wid, d, 'matched', meta, ['TMDB'])
+            self.assertTrue(catalog_service.mesh_origin_separate(c, wid, other))
+            self.assertFalse(catalog_service.mesh_origin_separate(c, wid, target))
+            c.execute('UPDATE mesh_results SET payload=? WHERE work_id=?', (json.dumps({'type': 'match.result', 'node': 'n', 'hlc': 1,
+                      'data': {'work': wid, 'dest': other, 'outcome': 'matched', 'meta': json.loads(c.execute('SELECT meta FROM works WHERE id=?', (other,)).fetchone()[0])}}), wid))
+        rows = [r for r in catalog_service.mesh_snapshot_rows(self.a.service, time.time()) if r['type'] == 'match.result']
+        self.assertEqual([r for r in rows if r['data']['work'] == wid], [])
+        self.assertGreaterEqual(self.a.service.mesh_snapshot_stats['skipped'], 1)
+
+    def test_week_counts_from_the_newest_snapshot_of_any_node(self):
+        self.b.config['mesh_role'] = 'follow'
+        self.join(); self.a.sync()
+        meshjournal.write_snapshot(self.shared, 'f' * 32, {'cursors': {}}, iter([{'x': 1}]), None, int(time.time()) - 3600)
+        with self.a.db() as c: c.execute("INSERT INTO mesh_results VALUES('x',1,'[]',1,'n','{}')")
+        with patch.object(catalog_service, 'SNAPSHOT_BEHIND', 0):
+            self.assertFalse(self.a.service.mesh_snapshot_due(self.a.service.mesh))   # ein anderer schrieb vor 1 h
+            with patch.object(catalog_service, 'SNAPSHOT_EVERY', 600):
+                self.assertTrue(self.a.service.mesh_snapshot_due(self.a.service.mesh))
+        for _ in range(100):
+            if not self.a.service.mesh_snapshot_running.locked(): break
+            time.sleep(.05)
+
 if __name__ == '__main__':
     unittest.main()

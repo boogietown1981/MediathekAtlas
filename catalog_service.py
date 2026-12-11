@@ -135,6 +135,15 @@ def mesh_genre_publish(svc,before):
     return sent
 
 
+def mesh_origin_separate(c,wid,dest):
+    """0.6.392 (BEFUND-06391 B1): Ursprungs-Kennung wid eines Werks dest, die dieses System selbst als eigenes Werk führt (z. B.
+    nach dem Trennlauf). Ein Ergebnis wid→dest legte auf anderen Systemen beide Werke zusammen – es wird nicht geteilt."""
+    if not wid or not dest or wid==dest:return False
+    if c.execute('SELECT 1 FROM works WHERE id=?',(wid,)).fetchone():return True
+    # ins Ziel eines anderen Werks gewandert (work_aliases), dest hat nur einen abgetrennten Teil seiner Angebote
+    alias=c.execute('SELECT new_id FROM work_aliases WHERE old_id=?',(wid,)).fetchone()
+    return bool(alias and alias[0]!=dest and c.execute('SELECT 1 FROM works WHERE id=?',(alias[0],)).fetchone())
+
 def mesh_publish_confirmed(svc,c,confirmed):
     """0.6.388: vom Leitgerät bestätigte Folgen (fernsehserien.de, Folgenliste) wie Folgen der Folgensuche in den Verbund."""
     if getattr(svc,'mesh',None) is None or not confirmed:return 0
@@ -190,6 +199,7 @@ def _snapshot_keeps(c,event):
     nicht als fremd gilt."""
     d=event.get('data') or {}
     if event.get('type')==meshjournal.EPISODE:return True
+    if mesh_origin_separate(c,d.get('work'),d.get('dest')):return False
     row=next((r for r in (c.execute('SELECT id,state,kind,meta FROM works WHERE id=?',(i,)).fetchone() for i in (d.get('dest'),d.get('work')) if i) if r),None)
     if row is None:return False
     try:m=json.loads(row['meta'] or '{}')
@@ -2422,7 +2432,9 @@ class Service:
                 else:
                     # 0.6.56: the other systems of the Verbund take over the confirmed episode.
                     providers=[m['provider']] if m.get('provider') in ('TMDB','TVDB','OMDb') else []
-                    for wid in sorted({selected_id,*catalog.origin_ids(c,dest)}):self.mesh_publish(c,'match.result',wid,dest,'matched',dict(verified),providers)
+                    for wid in sorted({selected_id,*catalog.origin_ids(c,dest)}):
+                        if wid!=selected_id and mesh_origin_separate(c,wid,dest):continue
+                        self.mesh_publish(c,'match.result',wid,dest,'matched',dict(verified),providers)
             else:
                 enriched=dict(m)
                 if suspicion:
@@ -3934,6 +3946,9 @@ class Service:
         if running.locked():return False
         with self.db() as c:
             last=catalog.get_state(c,'mesh_snapshot_written',None) or {}
+            # 0.6.392 (BEFUND-06391 B2): die Woche zählt ab dem neuesten Hauptstand im Ordner, gleich von wem
+            newest=meshjournal.snapshots(journal.root) if getattr(journal,'root',None) else []
+            if newest:last={'at':max(float(last.get('at') or 0),float(newest[0][0]))}
             if not c.execute('SELECT 1 FROM mesh_results LIMIT 1').fetchone():return False
         if time.time()-float(last.get('at') or 0)<SNAPSHOT_EVERY:return False
         if mesh_segment_count(journal)<SNAPSHOT_BEHIND:return False   # kleiner Verbund: Ereignisse sind schneller als ein Hauptstand
@@ -4301,6 +4316,7 @@ class Service:
                 providers=[meta['provider']] if meta.get('provider') in ('TMDB','TVDB','OMDb') else []
                 kind='match.manual' if row['state']=='manual' else 'match.result'
                 for wid in catalog.origin_ids(c,row['id']):
+                    if mesh_origin_separate(c,wid,row['id']):continue
                     if self.mesh_publish(c,kind,wid,row['id'],row['state'],meta,providers):published+=1
             catalog.set_state(c,state,cursor if rows else 'complete')
             if rows:
