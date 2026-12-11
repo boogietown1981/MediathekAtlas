@@ -4445,6 +4445,26 @@ class Service:
         if r['state']=='done' and r['path']:
             return 'Bereits auf „%s“ geladen'%r['name']+(' und hier vorhanden.' if r['local'] else '; MeshSync überträgt die Datei.')
         return None
+    def mesh_download_elsewhere(self,c,meta,work_id=None):
+        """0.6.394 (Björn 11.12.2026 „Abo überspringen, Hinweis zeigen“): Name des Geräts, das diesen Titel fertig geladen hat,
+        ohne dass die Datei über einen geteilten Ordner hierher kommt (download.done ohne Pfad), sonst None. Hart gesperrt wird
+        nicht: nur automatische Abo-Downloads lassen den Titel aus."""
+        with self.mesh_lock:journal=self.mesh
+        if journal is None:return None
+        r=catalog.mesh_download_row(c,meta,work_id)
+        if not r or r['node']==journal.node or r['state']!='done' or r['path']:return None
+        return r['name'] or r['node'][:8]
+    def mesh_abo_skip(self,c,job,work_id=None):
+        """Abo-Auftrag (Mediathek-Abo, YouTube-Abo, nicht von Hand wiederholt), dessen Titel ein anderes Gerät fertig hat: Auftrag
+        auf 'remote' mit Hinweis setzen. Returns True, wenn übersprungen."""
+        if job.get('force_now') or not (job.get('subscription_id') or job.get('youtube_abo')):return False
+        elsewhere=self.mesh_download_elsewhere(c,job['metadata'],work_id)
+        if not elsewhere:return False
+        job.update(state='remote',note='Auf „%s“ schon geladen – das Abo lädt den Titel hier nicht. „Erneut“ lädt ihn trotzdem.'%elsewhere,
+                   mesh_skipped=elsewhere)
+        c.execute('UPDATE jobs SET payload=?,state=? WHERE id=?',(json.dumps(job),'remote',job['id']))
+        diagnostics.event('mesh_abo_skipped',job_id=job['id'],origin=job.get('origin') or 'mediathek')
+        return True
     def mesh_download_publish(self,kind,job,**extra):
         with self.mesh_lock:journal=self.mesh
         if journal is None:return None
