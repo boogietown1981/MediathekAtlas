@@ -135,6 +135,49 @@ class SharedFindingsTests(ServiceTests):
             self.assertEqual(c.execute('SELECT state FROM works WHERE id=?', (wb,)).fetchone()[0], 'identified')
             self.assertEqual(catalog.mesh_episode_adopt(c, row, dict(shared, episode_match='imdb'))[0], False)
 
+    def test_db_episode_checked_with_the_list_title(self):
+        # BEFUND-06388 H1: „12. Das Johannisfest“ im Folgentitel, „Das Johannisfest“ in der Folgenliste
+        wb = self.b.series('Folge 12: Das Johannisfest', 'Die Pfefferkörner', 'x7')
+        self.join()
+        shared = {'title': 'Die Pfefferkörner', 'kind': 'series', 'provider': 'TMDB', 'reference_id': '77', 'season': 1, 'episode': 12,
+                  'episode_verified': True, 'episode_match': 'tmdb_find', 'episode_title': '12. Das Johannisfest', 'episode_list_ref': '77',
+                  'db_episode': {'season': 1, 'episode': 12, 'title': 'Das Johannisfest'}}
+        if 'tmdb_find' not in catalog.DB_EPISODE_SOURCE: shared['episode_match'] = sorted(catalog.DB_EPISODE_SOURCE)[0]
+        seen = []
+        real = catalog._fs_episode_conflict
+        def spy(c, wid, m, e, *a, **k):
+            seen.append(e['title']); return real(c, wid, m, e, *a, **k)
+        with self.b.db() as c:
+            row = c.execute('SELECT * FROM works WHERE id=?', (wb,)).fetchone()
+            with patch.object(catalog, '_fs_episode_conflict', side_effect=spy):
+                ok, dest = catalog.mesh_episode_adopt(c, row, shared)
+            self.assertTrue(ok, dest)
+            m = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (dest,)).fetchone()[0])
+        self.assertEqual(seen, ['Das Johannisfest'])
+        self.assertEqual(m['db_episode']['title'], 'Das Johannisfest'); self.assertIn('db_before', m)
+        with self.b.db() as c: self.assertEqual(catalog.db_episode_undo(c), 1)
+        with self.b.db() as c:
+            m = json.loads(c.execute('SELECT meta FROM works WHERE id=?', (dest,)).fetchone()[0])
+        self.assertNotIn('db_episode', m); self.assertNotIn('db_before', m)
+        # ohne Listen-Eintrag (Ereignis von 0.6.388): wie bisher mit dem Folgentitel, kein freies Abschneiden
+        shared.pop('db_episode'); seen.clear()
+        with self.b.db() as c:
+            row = c.execute('SELECT * FROM works WHERE id=?', (dest,)).fetchone()
+            with patch.object(catalog, '_fs_episode_conflict', side_effect=spy):catalog.mesh_episode_adopt(c, row, shared)
+        self.assertEqual(seen, ['12. Das Johannisfest'])
+
+    def test_only_the_confirmed_work_is_published(self):
+        # BEFUND-06388 B1: frühere Ursprungs-Werke des Ziels gehen nicht mit (B legte sonst getrennte Fassungen zusammen)
+        wa = self.a.series('Folge 3: Gebärdensprache', 'Find me in Paris', 'x6')
+        self.join()
+        with self.a.db() as c:
+            with patch.object(catalog, 'origin_ids', return_value=['f' * 28, 'e' * 28]):
+                c.execute("UPDATE works SET state='matched' WHERE id=?", (wa,))
+                published = []
+                with patch.object(self.a.service, 'mesh_publish', side_effect=lambda c, kind, wid, *a: published.append(wid) or {'ok': 1}):
+                    self.assertEqual(catalog_service.mesh_publish_confirmed(self.a.service, c, [(wa, wa)]), 1)
+        self.assertEqual(published, [wa])
+
     def _film(self, url):
         src = {'title': 'Spielfilm', 'channel': 'ARD', 'topic': 'Spielfilm', 'description': 'Spielfilm Deutschland, lange Beschreibung', 'duration': 5400, 'url_video': url}
         for n in (self.a, self.b):

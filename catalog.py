@@ -7468,7 +7468,7 @@ def mesh_genres_undo(c):
 MESH_EPISODE_SOURCES={'fernsehserien':('fs_before',('fs_path','fs_episode'))}
 def _mesh_episode_sources():
     out=dict(MESH_EPISODE_SOURCES)
-    for match in DB_EPISODE_SOURCE:out[match]=('db_before',('episode_list_ref',))
+    for match in DB_EPISODE_SOURCE:out[match]=('db_before',('episode_list_ref','db_episode'))
     return out
 
 def mesh_episode_adopt(c,row,shared,archive=None):
@@ -7481,8 +7481,11 @@ def mesh_episode_adopt(c,row,shared,archive=None):
     try:m=json.loads(row['meta'] or '{}')
     except ValueError:return False,'Werk unlesbar'
     if m.get(before_key):return False,'schon bestätigt'
+    # 0.6.389 (BEFUND-06388 H1): geprüft wird mit dem Eintrag, mit dem das Leitgerät geprüft hat (fs_episode bzw. db_episode);
+    # ohne ihn (Ereignis von 0.6.388) wie bisher mit dem Folgentitel – kein freies Abschneiden von Nummern („1. Mai“)
+    listed=shared.get('fs_episode') if match=='fernsehserien' else shared.get('db_episode')
     e={'season':shared.get('season'),'episode':shared.get('episode'),'title':shared.get('episode_title') or '',
-       **{k:v for k,v in (shared.get('fs_episode') or {}).items() if k in ('title','date') and v}}
+       **{k:v for k,v in (listed if isinstance(listed,dict) else {}).items() if k in ('title','date') and v}}
     try:e['season']=int(e['season']);e['episode']=int(e['episode'])
     except (TypeError,ValueError):return False,'Nummer fehlt'
     why=_fs_episode_conflict(c,row['id'],m,e,archive,own=m.get('episode_title'))
@@ -7511,7 +7514,7 @@ def db_episode_overview(c):
 
 def db_episode_undo(c,now=None):
     """0.6.283 (BEFUND-06282): alle über TVDB/TMDB-Folgenlisten (db_episodes) bestätigten Folgen zurücknehmen (db_before)."""
-    undone=episode_source_undo(c,tuple(DB_EPISODE_SOURCE),'db_before',('episode_list_ref',),now)
+    undone=episode_source_undo(c,tuple(DB_EPISODE_SOURCE),'db_before',('episode_list_ref','db_episode'),now)
     stats=get_state(c,'db_episode_stats',None)
     if stats:
         stats['undone']=int(stats.get('undone') or 0)+undone;set_state(c,'db_episode_stats',stats)
@@ -7613,7 +7616,10 @@ def db_episode_apply(c,cand,episodes,complete,list_ref='',now=None,archive=None,
         before={k:m.get(k) for k in FS_EPISODE_BEFORE_FIELDS if k in m}
         verified=dict(m,season=int(e['season']),episode=int(e['episode']),episode_verified=True,state='auto_matched',db_before=before,
                       episode_title=metadata.episode_title(str(p.get('title') or ''),str(cand['title'] or '')) or e['title'],
-                      episode_match=match,episode_list_ref=str(list_ref or cand['ref']),reason=DB_EPISODE_SOURCE[match])
+                      episode_match=match,episode_list_ref=str(list_ref or cand['ref']),reason=DB_EPISODE_SOURCE[match],
+                      # 0.6.389 (BEFUND-06388 H1): Eintrag der Folgenliste, mit dem geprüft wurde – ein anderes System prüft im Verbund
+                      # mit genau diesem Titel (der Folgentitel des Angebots trägt oft ein Nummernpräfix: „12. Das Johannisfest“)
+                      db_episode={'season':int(e['season']),'episode':int(e['episode']),'title':str(e.get('title') or '')[:200]})
         dest=save_metadata(c,wid,verified,'matched') or wid;counts['confirmed']+=1
         if confirmed is not None:confirmed.append((wid,dest))   # 0.6.388: für den Verbund (catalog_service.mesh_publish_confirmed)
     # 0.6.292 (BEFUND-06291 H1): reine Nummern erst NACH dem Titelgang prüfen – die Gegenprobe stützt sich auf die Werke, die eben

@@ -143,8 +143,9 @@ def mesh_publish_confirmed(svc,c,confirmed):
         row=c.execute('SELECT state,meta FROM works WHERE id=?',(dest,)).fetchone()
         if not row or row['state']!='matched':continue
         meta=json.loads(row['meta'] or '{}')
-        for origin in sorted({wid,*catalog.origin_ids(c,dest)}):
-            if svc.mesh_publish(c,'match.result',origin,dest,'matched',dict(meta),[]):n+=1
+        # 0.6.389 (BEFUND-06388 B1): nur das bestätigte Werk selbst, nicht seine früheren Ursprungs-Werke – sonst legte ein anderes
+        # System Werke zusammen, die hier getrennt stehen (Fassungen mit gleichem Folgentitel), und die Rücknahme trennte sie nicht
+        if svc.mesh_publish(c,'match.result',wid,dest,'matched',dict(meta),[]):n+=1
     return n
 
 def mesh_genre_store(svc,c,event):

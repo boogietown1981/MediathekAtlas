@@ -362,7 +362,7 @@ SHARE_FIELDS = ('title', 'kind', 'year', 'provider', 'reference_id', 'imdb_id', 
                 'episode_title', 'episode_reference_id', 'episode_verified', 'episode_match', 'genres', 'genre_source',
                 'reference_runtime_seconds', 'state', 'video_role', 'video_role_needs_review', 'format_grouping',
                 'deferred_providers', 'sender_provider', 'sender_page_id', 'sender_item_verified',
-                'fs_path', 'fs_episode', 'episode_list_ref')   # 0.6.388: Folgen des Leitgeräts mit Rücknahme-Angaben
+                'fs_path', 'fs_episode', 'episode_list_ref', 'db_episode')   # 0.6.388: Folgen des Leitgeräts mit Rücknahme-Angaben
 SUGGESTION_FIELDS = ('provider', 'reference_id', 'kind', 'title', 'year', 'similarity', 'imdb_id')
 SHARE_TEXT = 300
 SUGGESTIONS_SHARED = 3
