@@ -1492,9 +1492,7 @@ def save_metadata(c,wid,m,state='manual'):
     if state!='manual' and m.get('state')!='user_confirmed' and FOREIGN_IDS&{str(m.get('reference_id') or ''),str(m.get('imdb_id') or '')}:
         # 0.6.338: letzte Sperre für alle Wege (Vorlage, Geschwister, Verbund, Import) – eine als fremd bekannte Kennung
         # wird für diesen Sender nicht gespeichert; das Werk bleibt, wie es ist. Von Hand gewählt bleibt erlaubt.
-        lead=c.execute('SELECT '+WORK_CHANNEL_SQL+' FROM works WHERE id=?',(wid,)).fetchone()
-        titles=' | '.join(str(t or '') for (t,) in c.execute("SELECT json_extract(payload,'$.title') FROM offers WHERE work_id=? AND json_valid(payload)",(wid,)))
-        if foreign_identity(m,(lead[0] if lead else '') or any_channel(c,wid),titles):
+        if work_foreign_identity(c,wid,m):
             _foreign_blocked_event(m);return
     previous=json.loads(row['meta'])
     if any(previous.get(k)!=m.get(k) for k in ('title','kind','year','reference_id','provider')):
@@ -8035,6 +8033,15 @@ def _foreign_blocked_event(m):
         import diagnostics
         diagnostics.event('catalog_foreign_identity_blocked',provider=str(m.get('provider') or ''),reference_id=ref,title=str(m.get('title') or '')[:80])
     except Exception:pass
+def work_foreign_identity(c,wid,m):
+    """Eintrag aus FOREIGN_IDENTITIES/FOREIGN_FILM_IDENTITIES, wenn ``m`` für das Werk ``wid`` (Sender und Angebotstitel aus
+    seinen Angeboten) eine als fremd bekannte Kennung trägt; sonst None. Gemeinsame Prüfung von save_metadata und – seit
+    0.6.385 – der Übernahme aus dem Verbund (mesh_adopt)."""
+    if not FOREIGN_IDS&{str(m.get('reference_id') or ''),str(m.get('imdb_id') or '')}:return None
+    lead=c.execute('SELECT '+WORK_CHANNEL_SQL+' FROM works WHERE id=?',(wid,)).fetchone()
+    titles=' | '.join(str(t or '') for (t,) in c.execute("SELECT json_extract(payload,'$.title') FROM offers WHERE work_id=? AND json_valid(payload)",(wid,)))
+    return foreign_identity(m,(lead[0] if lead else '') or any_channel(c,wid),titles)
+
 def foreign_identity(m,channel='',title=None):
     """Eintrag aus FOREIGN_IDENTITIES, wenn ``m`` eine dort genannte fremde Serien-Kennung trägt und der Sender passt.
     0.6.347: ebenso für Filme aus FOREIGN_FILM_IDENTITIES."""
