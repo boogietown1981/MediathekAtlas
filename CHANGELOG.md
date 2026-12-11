@@ -1,3 +1,9 @@
+## 0.6.390 – BEFUND-06389 H1; auf 0.6.389
+- fernsehserien.title_hit (Folgenbestätigung über fernsehserien.de und TVDB/TMDB-Folgenlisten): führt die Liste unter demselben Namen mehrere Teile (part_base gleich, z. B. „Umzug“ und „Umzug (II)“), muss die Teilnummer des Angebots („(1)“, „(II)“, keine) zu der des Listeneintrags passen, sonst Grund „Teilnummer passt nicht“ (part_number, part_base, part_mismatch). Vorher ließ episode_key „(1)“ fallen: „Eisbär, Affe & Co.“ „Folge 83: Umzug“ und „Folge 63: Umzug (1)“ wurden beide S02/E09 und zu einem Werk zusammengelegt. Führt die Liste den Namen nur einmal, bleibt alles wie bisher.
+- metadata.RULES_REV = '0.6.390' (Abgleich geändert; Verbund-Ergebnisse älterer Stände werden nicht mehr übernommen).
+- Kein Einmal-Lauf: schon so zusammengelegte Werke im Bestand bleiben (erst Zählung am Mac, dann Björns Entscheidung).
+- Tests: tests/test_v06390.py.
+
 ## 0.6.389 – BEFUND-06388 H1, B1 (Verbund); auf 0.6.388
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit 53c9d90c8, per Merge).
 - H1: db_episode_apply legt am bestätigten Werk zusätzlich db_episode {season, episode, title aus der Folgenliste} ab (reist über meshjournal.SHARE_FIELDS mit; db_episode_undo entfernt es). catalog.mesh_episode_adopt prüft mit dem Eintrag, mit dem das Leitgerät geprüft hat (fs_episode bzw. db_episode) – vorher mit dem Folgentitel des Angebots, der oft ein Nummernpräfix trägt („12. Das Johannisfest“): 677 Übernahmen fälschlich abgelehnt. Ereignisse aus 0.6.388 ohne das Feld werden wie bisher geprüft; kein freies Abschneiden von Nummern. Schon bestätigte Werke tragen db_episode erst ab der nächsten Bestätigung (kein Einmal-Lauf).

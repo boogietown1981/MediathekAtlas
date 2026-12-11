@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.390 – Teilnummer bei der Folgenbestätigung (11. Dezember 2026)
+- Cloud: test_v06390, volle Suite, Node-Tests.
+- Mac (frische Kopie, ohne Netz, Folgenliste wie in BEFUND-06389 aus dem IMDb-Archiv): „Eisbär, Affe & Co.“ – „Umzug“ wird S02/E09, „Umzug (1)“ bleibt offen, keine Zusammenlegung; Zahl der Bestätigungen gegenüber 0.6.389 (welche fallen weg, sind sie zu Recht weg?); lesende Zählung im Bestand: Werke mit bestätigter Folge über fs/db, deren Angebote verschiedene Teilnummern tragen.
+- Nicht ausgeführt: echte TMDB/TVDB-Listen, fernsehserien.de, Windows, NAS.
+
 ## 0.6.389 – Verbund: Folgenlisten-Titel, nur bestätigtes Werk (11. Dezember 2026)
 - Cloud: test_v06388_verbund_rollen, volle Suite, Node-Tests.
 - Mac: Lauf wie BEFUND-06388 c) – Folgen aus tmdb_find (Die Pfefferkörner) werden auf B übernommen, wenn A neu bestätigt; keine der 33 Zusammenlegungen mehr; Rücknahme-Knöpfe auf B; Folgensuche mehrere Runden; ohne Verbund 0 Abweichungen gegenüber 0.6.386.
