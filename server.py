@@ -3013,7 +3013,7 @@ def post_settings(self,path,d):
 @ROUTES.get('/api/mesh-setup')
 def get_mesh_setup(self,path):
     s=settings()
-    return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts(),'role':'follow' if s.get('mesh_role')=='follow' else 'compute'})
+    return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts(),'role':'follow' if s.get('mesh_role')=='follow' else 'compute','prune':s.get('mesh_prune',True) is not False})
 
 @ROUTES.post('/api/mesh-secret')
 def post_mesh_secret(self,path,d):
@@ -3105,6 +3105,9 @@ def post_mesh_direct(self,path,d):
         # 0.6.388 (Verbund Stufe 2): „rechnet mit“ oder „übernimmt nur“ (z. B. Air M1 unterwegs)
         if d.get('role') not in ('compute','follow'):raise ValueError('Unbekannte Rolle')
         s['mesh_role']=d['role']
+    elif action=='prune':
+        # 0.6.393 (Björn 11.12.2026): alte, vom Hauptstand abgedeckte eigene Verbund-Dateien nach 30 Tagen löschen (Standard an)
+        s['mesh_prune']=bool(d.get('on'))
     else:raise ValueError('Unbekannte Aktion')
     _save_settings(s)
     diagnostics.register_secrets(s.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(s)])

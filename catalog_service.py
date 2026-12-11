@@ -272,12 +272,17 @@ def mesh_segment_count(journal):
     try:return sum(1 for d in (Path(root)/'nodes').iterdir() if d.is_dir() for f in d.iterdir() if meshjournal._SEGMENT.match(f.name))
     except OSError:return 0
 
-def _behind(head,cursors,own):
+def _behind(head,cursors,own,root=None):
     for nid,cur in (head.get('cursors') or {}).items():
         if nid==own or not isinstance(cur,list) or not cur:continue
         mine=(cursors.get(nid) or [0,0])[0]
         try:
             if int(cur[0])-int(mine)>=SNAPSHOT_BEHIND:return True
+            # 0.6.393: die nächsten Segmente dieses Knotens sind schon aufgeräumt – nur der Hauptstand hilft weiter (sonst
+            # hinge das Lesen an der Lücke, GAP_WAIT)
+            if root is not None and int(cur[0])>int(mine) and meshjournal._NODE.match(str(nid)):
+                first=meshjournal.own_segments(Path(root)/'nodes'/nid)
+                if first and first[0][0]>max(int(mine),1):return True
         except (TypeError,ValueError):continue
     return False
 
@@ -304,7 +309,7 @@ def mesh_snapshot_load(svc,journal,seconds=None):
                 locked[path.name]=time.time();svc.mesh_snapshot_status={'locked':path.name};continue
             except (OSError,ValueError,EOFError) as e:
                 diagnostics.error('mesh_snapshot_unreadable',e);seen.add(path.name);continue
-            if not _behind(head,cursors,journal.node):
+            if not _behind(head,cursors,journal.node,root):
                 seen.add(path.name);break   # der neueste lesbare reicht nicht weiter als die Ereignisse
             state=svc.mesh_snapshot={'name':path.name,'head':head,'rows':rows,'applied':0,'read':0,'started':time.time()}
             diagnostics.event('mesh_snapshot_loading',name=path.name[:8])
@@ -3959,6 +3964,57 @@ class Service:
         threading.Thread(target=run,daemon=True,name='mesh_snapshot').start()
         return True
     MESH_BUDGETS=(('fs','fs_episode_day'),('db','db_episode_day'))
+    def mesh_read_cursors(self):
+        """0.6.393: bis zu welchem Segment dieses System die anderen gelesen hat ({Knoten: Segment}) – für node.json; die anderen
+        löschen eigene Segmente erst, wenn alle sie gelesen haben."""
+        try:
+            with self.db() as c:cursors=catalog.get_state(c,'mesh_cursors',{}) or {}
+            return {n:int(v[0]) for n,v in cursors.items() if meshjournal._NODE.match(str(n)) and isinstance(v,list) and v}
+        except (sqlite3.Error,TypeError,ValueError,AttributeError):return {}
+    def mesh_snapshot_head(self,path):
+        """Kopf eines Hauptstands (zwischengespeichert je Dateiname) oder None, wenn er mit dem aktuellen Schlüssel nicht lesbar ist."""
+        cache=self.__dict__.setdefault('mesh_snapshot_heads',{})
+        if path.name not in cache:
+            try:cache[path.name]=meshjournal.read_snapshot(path)[0]
+            except (meshjournal.Locked,OSError,ValueError,EOFError):return None   # nicht merken: ein Schlüssel kann nachkommen
+        return cache[path.name]
+    def mesh_prune_view(self):
+        status=dict(getattr(self,'mesh_prune_status',None) or {})
+        reason=str(status.get('blocked') or '')
+        if ':' in reason:
+            kind,nid=reason.split(':',1);status['blocked']=kind;status['device']=self.mesh_names.get(nid,nid[:8])
+        return status
+    MESH_PRUNE_EVERY=86400
+    def mesh_prune_due(self,journal,now=None):
+        """0.6.393 (Björn 11.12.2026 „Ja, nach 30 Tagen aufräumen“): höchstens täglich eigene Segmente und alte eigene Hauptstände
+        löschen, die ein mindestens 30 Tage alter Hauptstand abdeckt und alle aktiven Geräte gelesen haben. Schalter mesh_prune.
+        Returns den Status ({'blocked': …} oder {'files', 'bytes', …})."""
+        now=time.time() if now is None else now
+        root=getattr(journal,'root',None)
+        if root is None:return {}
+        if self.settings().get('mesh_prune',True) is False:status={'blocked':'off'}
+        elif self.mesh_peers:status={'blocked':'direct'}   # Direktverbindungen übertragen keinen Hauptstand
+        elif now-getattr(self,'mesh_prune_at',0)<self.MESH_PRUNE_EVERY:return getattr(self,'mesh_prune_status',{})
+        else:
+            self.mesh_prune_at=now
+            plan=meshjournal.prune_plan(root,journal.node,journal.nodes(),self.mesh_snapshot_head,now)
+            if not plan['segments'] and not plan['snapshots']:status={'blocked':plan['blocked'] or 'nothing'}
+            else:
+                diagnostics.event('mesh_prune',segments=len(plan['segments']),snapshots=len(plan['snapshots']),bytes=plan['bytes'])
+                files,size,error=meshjournal.prune(plan)
+                status={'files':files,'bytes':size,'at':now}
+                if error is not None:
+                    status['error']=str(error)[:200];diagnostics.error('mesh_prune_failed',error,files=files)
+                if plan['segments']:
+                    # Belege für Archive.org-Kopien stehen nicht im Hauptstand: einmal neu ansagen, damit neue Geräte sie kennen
+                    try:archive_receipts.republish(self.root)
+                    except OSError as e:diagnostics.error('mesh_receipts_republish_failed',e)
+                with self.db() as c:catalog.set_state(c,'mesh_pruned',status)
+        if 'files' not in status:
+            with self.db() as c:last=catalog.get_state(c,'mesh_pruned',None)
+            if last:status['last']=last
+        self.mesh_prune_status=status
+        return status
     def mesh_budget_own(self):
         """Heute verbrauchte Tagesbudgets dieses Systems ({'fs': {Datum: n}, 'db': …}) für node.json."""
         try:
@@ -4026,7 +4082,7 @@ class Service:
             if journal.secret!=secret:journal.secret=secret;self.mesh_beat=0
             def beat(recognizing):
                 journal.heartbeat({'version':core.UA.rsplit('/',1)[-1],'recognizing':recognizing,'rate':round(self.mesh_rate,2),'providers':providers,'host':meshjournal.host_id(self.mesh_salt()),'shares':list(self.MESH_SHARES)+(['enc:'+fp] if fp else []),
-                                   'role':role,'rules':metadata.RULES_REV,'budget':self.mesh_budget_own()});self.mesh_beat=time.time()
+                                   'role':role,'rules':metadata.RULES_REV,'budget':self.mesh_budget_own(),'read':self.mesh_read_cursors()});self.mesh_beat=time.time()
             if time.time()-self.mesh_beat>=meshjournal.HEARTBEAT:beat(recognizing)
             # 0.6.56: compressed segments only when every other system in the folder reads them; decided before
             # anything of this round is written (also the backlog of earlier results).
@@ -4073,6 +4129,7 @@ class Service:
             self.mesh_names={n:str(i.get('name') or n[:8])[:80] for n,i in nodes.items()}
             self.mesh_import(journal)
             self.mesh_snapshot_due(journal)
+            self.mesh_prune_due(journal)
             self.mesh_check_local()
             with self.db() as c:conflicts=c.execute('SELECT COUNT(*) FROM mesh_conflicts').fetchone()[0]
             with self.mesh_lock:
@@ -4080,7 +4137,7 @@ class Service:
                 self.mesh_episode_filter=None if len(episode_parts)==meshjournal.PARTS else episode_parts
                 current=time.time() if now is None else now
                 self.mesh_status={'enabled':True,'folder':folder,'node':journal.node,'name':journal.name,'partitions':len(parts),'media_shared':bool(meshjournal.sync_root(config.get('download_dir') or '')),'imported':self.mesh_imported,'invalid':self.mesh_invalid,'direct':direct,'peers':list(self.mesh_peers.values()),'backlog':self.mesh_backlog,'importing':self.mesh_pending,'episode_partitions':len(episode_parts),'saved':dict(self.mesh_saved),'conflicts':conflicts,'waiting':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.waiting)],'staged':journal.staging is not None,'compressed':journal.compress,
-                    'role':role,'follow':self.mesh_follow,'hauptstand':dict(getattr(self,'mesh_snapshot_status',None) or {}),'leader':self.mesh_names.get(self.mesh_leader,(self.mesh_leader or '')[:8]) if self.mesh_leader else '','leading':self.mesh_leads(),
+                    'role':role,'follow':self.mesh_follow,'hauptstand':dict(getattr(self,'mesh_snapshot_status',None) or {}),'prune':self.mesh_prune_view(),'leader':self.mesh_names.get(self.mesh_leader,(self.mesh_leader or '')[:8]) if self.mesh_leader else '','leading':self.mesh_leads(),
                     'encryption':{'key':bool(fp),'on':journal.encrypt,'fingerprint':fp,'missing':[self.mesh_names.get(n,n[:8]) for n in enc_missing],'quiet':[self.mesh_names.get(n,n[:8]) for n in enc_quiet],'locked':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.locked)]},'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
                     'nodes':[{'node':n,'name':str(i.get('name') or n[:8])[:80],'self':n==journal.node,'active':n in members,'recognizing':i.get('recognizing') is True,'rate':i.get('rate'),'version':str(i.get('version',''))[:20],'age':max(0,int(current-float(i.get('time') or 0))),'episodes':n==journal.node or 'episodes' in (i.get('shares') or [])} for n,i in sorted(nodes.items())]}
         except (meshjournal.MeshError,OSError) as e:

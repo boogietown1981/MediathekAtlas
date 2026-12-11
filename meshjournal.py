@@ -535,6 +535,90 @@ def read_snapshot(path):
     return head, rows()
 
 
+PRUNE_AGE = 30 * 86400      # 0.6.393 (Björn 11.12.2026): eigene Segmente erst, wenn ein Hauptstand sie seit 30 Tagen abdeckt
+PRUNE_MAX = 200             # höchstens so viele Dateien je Runde
+PRUNE_KEEP = 2              # die zwei neuesten lesbaren Hauptstände bleiben immer
+
+
+def own_segments(directory):
+    """[(Nummer, Pfad)] der veröffentlichten eigenen Segmente – nur exakt events-NNNNNN.jsonl(.gz), keine Links, kein .partial."""
+    out = []
+    try: names = os.listdir(directory)
+    except OSError: return out
+    for name in names:
+        m = _SEGMENT.match(name)
+        path = Path(directory) / name
+        if m and not path.is_symlink() and path.is_file(): out.append((int(m.group(1)), path))
+    return sorted(out)
+
+
+def prune_plan(root, node, nodes, head_of, now=None, limit=PRUNE_MAX):
+    """Was dieses System löschen darf: {'segments': [Pfad], 'snapshots': [Pfad], 'bytes': n, 'blocked': Grund oder None}.
+
+    Gelöscht wird nur Eigenes. Ein Segment nur, wenn (a) jeder lesbare Hauptstand ab dem jüngsten, der mindestens PRUNE_AGE
+    alt ist (Zeit aus dem Dateinamen, nicht mtime), es über seinen Cursor abdeckt und (b) jeder nicht stille Knoten im Ordner es
+    laut node.json ('read') gelesen hat – fehlt die Angabe oder ist node.json unlesbar, wird nichts gelöscht. Das jüngste
+    eigene Segment bleibt immer. head_of(Pfad) liefert den Kopf eines Hauptstands oder None (nicht lesbar)."""
+    now = time.time() if now is None else now
+    root = Path(root); plan = {'segments': [], 'snapshots': [], 'bytes': 0, 'blocked': None}
+    readable = [(at, nid, path, head) for at, nid, path in snapshots(root) for head in [head_of(path)] if head is not None]
+    ref = next((i for i, (at, _, _, _) in enumerate(readable) if at <= now - PRUNE_AGE), None)
+    if ref is None:
+        plan['blocked'] = 'no_snapshot'; return plan
+    cover = None
+    for at, nid, path, head in readable[:ref + 1]:
+        cur = (head.get('cursors') or {}).get(node)
+        try: n = int(cur[0])
+        except (TypeError, ValueError, IndexError):
+            plan['blocked'] = 'not_covered'; return plan
+        cover = n if cover is None else min(cover, n)
+    bound = cover
+    try: dirs = sorted(d for d in (root / 'nodes').iterdir() if _NODE.match(d.name) and d.name != node)
+    except OSError:
+        plan['blocked'] = 'folder'; return plan
+    for d in dirs:
+        info = nodes.get(d.name)
+        if d.is_symlink(): continue
+        if not isinstance(info, dict):
+            plan['blocked'] = 'no_cursor:' + d.name; return plan          # node.json fehlt/unlesbar: nie als Zustimmung zählen
+        try:
+            if now - float(info.get('time') or 0) > QUIET: continue        # seit 30 Tagen still: lädt später den Hauptstand
+        except (TypeError, ValueError): pass
+        read = info.get('read')
+        try: n = int(read[node])
+        except (TypeError, ValueError, KeyError):
+            plan['blocked'] = 'no_cursor:' + d.name; return plan
+        if n < bound: bound = n; plan['waiting'] = d.name
+    own = own_segments(root / 'nodes' / node)
+    newest = own[-1][0] if own else 0
+    for number, path in own:
+        if number >= bound or number >= newest or len(plan['segments']) >= limit: break
+        try: plan['bytes'] += path.stat().st_size
+        except OSError: continue
+        plan['segments'].append(path)
+    keep = {path for _, _, path, _ in readable[:max(PRUNE_KEEP, ref + 1)]}
+    ref_at = readable[ref][0]
+    for at, nid, path in snapshots(root):
+        if nid == node and path not in keep and at < ref_at and len(plan['segments']) + len(plan['snapshots']) < limit:
+            try: plan['bytes'] += path.stat().st_size
+            except OSError: continue
+            plan['snapshots'].append(path)
+    if not plan['segments'] and not plan['snapshots'] and plan.get('waiting'): plan['blocked'] = 'unread:' + plan['waiting']
+    return plan
+
+
+def prune(plan):
+    """Löscht die Dateien eines prune_plan. Bricht beim ersten Fehler ab. Returns (Dateien, Bytes, Fehler oder None)."""
+    files = 0; size = 0
+    for path in plan['segments'] + plan['snapshots']:
+        try:
+            if path.is_symlink(): raise OSError('Verknüpfung')
+            n = path.stat().st_size; path.unlink(); files += 1; size += n
+        except FileNotFoundError: continue
+        except OSError as e: return files, size, e
+    return files, size, None
+
+
 def valid_event(event, node):
     if not isinstance(event, dict) or event.get('v') != 1 or event.get('node') != node: return False
     if event.get('type') not in TYPES or not isinstance(event.get('data'), dict): return False

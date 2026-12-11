@@ -134,3 +134,22 @@ Beim ersten Verbinden veröffentlicht jedes System einmalig seine schon vorhande
 - Aufgenommen wird nur, was das Leitgerät selbst noch so am Werk trägt (gleiche Kennung, bei Folgen gleiche Nummer) und was hier nicht als fremde Kennung gilt – Zurückgenommenes kommt so nicht zurück.
 - Ein System, das bei einem Knoten mindestens 10 Segmente hinter den Cursorn des neuesten lesbaren Hauptstands liegt (neues Gerät, lange still), spielt ihn über dieselben Wege wie Ereignisse ein (`mesh_apply`, `mesh_genre_store` mit allen Sperren), in Runden mit Zeitbudget, und liest danach ab dessen Cursorn weiter. Fortschritt im Status `hauptstand`. Nicht lesbar (fehlender Schlüssel, verfälscht) → voriger Hauptstand bzw. die Ereignisse.
 - Ältere Versionen lesen nur `nodes/` und übersehen `hauptstand/`. Gelöscht wird nichts (Aufräumen alter Segmente erst nach eigener Freigabe).
+
+## Aufräumen alter Verbund-Dateien (0.6.393)
+
+Björn 11.12.2026: „Ja, nach 30 Tagen aufräumen“. Schalter *Einstellungen → Verbund → Rolle dieses Geräts* („Alte Verbund-Dateien
+dieses Geräts löschen …“, Einstellung `mesh_prune`, Standard an). Höchstens einmal täglich löscht jedes System **nur eigene**
+Dateien (`nodes/<eigene ID>/events-NNNNNN.jsonl(.gz)`, exakt dieses Muster, keine Links, nie `.partial` oder `node.json`):
+
+- Bezug ist der jüngste lesbare Hauptstand, der laut Dateiname mindestens 30 Tage alt ist. Er und alle jüngeren lesbaren
+  Hauptstände müssen das Segment über ihren Cursor abdecken. Nicht lesbare (falscher Schlüssel) zählen nicht.
+- Jeder nicht stille Knoten (Lebenszeichen jünger als 30 Tage) muss das Segment laut `node.json` → `read` gelesen haben.
+  Fehlt die Angabe (Version vor 0.6.393) oder ist `node.json` unlesbar, wird nichts gelöscht.
+- Das jüngste eigene Segment bleibt immer. Je Runde höchstens 200 Dateien; vorher Diagnose `mesh_prune`, ein Fehler bricht ab
+  (`mesh_prune_failed`, Wiederholung erst am nächsten Tag).
+- Eigene Hauptstände, die älter als der Bezug sind, werden gelöscht; die zwei neuesten lesbaren und der Bezug bleiben.
+- Mit Direktverbindungen (meshpeer) wird nicht gelöscht: sie übertragen keinen Hauptstand.
+- Nach dem Löschen werden die eigenen Archive.org-Belege einmal neu angesagt (stehen nicht im Hauptstand).
+
+Ein Gerät, dem nach seiner Rückkehr Segmente fehlen, spielt den Hauptstand ein, auch wenn sein Rückstand unter 10 Segmenten liegt,
+statt an der Lücke zu warten. Der Status zeigt, was zuletzt gelöscht wurde und was das Löschen aufhält.
