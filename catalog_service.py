@@ -1778,7 +1778,7 @@ class Service:
             # 0.6.345: Vorschläge eines Anbieters, der diesmal nicht geantwortet hat, gehen nicht verloren
             # 0.6.352 (PROBE-06352 H1): eine als fremd bekannte Kennung ist für diesen Sender auch kein Vorschlag – sonst steht
             # sie in „Prüfen“ ganz oben und ein Klick bringt den zurückgenommenen Fehler zurück (411 Werke am Mac)
-            m['suggestions']=catalog.without_foreign(list(result['candidates'])+catalog.kept_suggestions(m,result),entry['source'].get('channel'));m['metadata_warnings']=result['warnings']
+            m['suggestions']=catalog.without_foreign(list(result['candidates'])+catalog.kept_suggestions(m,result),entry['source'].get('channel'),entry['source'].get('title'));m['metadata_warnings']=result['warnings']
             if result.get('deferred_providers'):
                 m['deferred_providers']=list(dict.fromkeys(result['deferred_providers']))
             else:
@@ -2307,7 +2307,7 @@ class Service:
             numbered=isinstance(m.get('season'),int) and isinstance(m.get('episode'),int)
             if entry and not priority and not numbered and row['state'] in ('pending','retry','review','identified'):
                 known=catalog.series_template_candidate(c,row,entry['source'])
-                if known and catalog.foreign_identity(known,entry['source'].get('channel')):known=None   # 0.6.338
+                if known and catalog.foreign_identity(known,entry['source'].get('channel'),entry['source'].get('title')):known=None   # 0.6.338
                 # 0.6.190 (Probe 06188 C: 271 Werke „deep und deutlich“ … blieben bei der Sender-Kennung): auch die
                 # Serienvorlage tritt der Datenbank-Reihe gleichen Namens und Themas bei (wie prefer_database_series unten)
                 joined=catalog.prefer_database_series(c,known,entry['source']) if known else None
@@ -2361,7 +2361,7 @@ class Service:
             # 0.6.84: a portal („Planet Schule“ at TVDB/ARD) is never the automatic identity of a programme; it stays a suggestion.
             usable=[x for x in result['candidates'] if not catalog.portal_identity(x,entry['source'].get('topic'))]
             # 0.6.338 (Björn 9.12.): als fremd bekannte Kennungen (nano → Telenovela „Nano“) sind für diesen Sender kein Kandidat
-            usable=[x for x in usable if not catalog.foreign_identity(x,entry['source'].get('channel'))]
+            usable=[x for x in usable if not catalog.foreign_identity(x,entry['source'].get('channel'),entry['source'].get('title'))]
             judged=catalog.match_meta(m,entry['source'])
             usable=catalog.runtime_explained(judged,entry['source'],usable)   # 0.6.181: Mehrteiler-Teil, TV-Fassung
             usable=catalog.director_explained(judged,entry['source'],usable)   # 0.6.341: Regie stimmt, Jahr des Senders weicht ab

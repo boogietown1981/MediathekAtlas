@@ -65,7 +65,7 @@ class Suggestions(unittest.TestCase):
 
     def test_wired(self):
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn("catalog.without_foreign(list(result['candidates'])+catalog.kept_suggestions(m,result),entry['source'].get('channel'))", src)
+        self.assertIn("catalog.without_foreign(list(result['candidates'])+catalog.kept_suggestions(m,result),entry['source'].get('channel'),entry['source'].get('title'))", src)
         self.assertEqual(src.count('self.heal_stranded_pending();self.drop_foreign_suggestions();'), 2)
 
 

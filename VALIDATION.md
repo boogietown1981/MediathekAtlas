@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.382 – Zwei Filme getrennt, Reihenfilm erst ab 60 min (11. Dezember 2026)
+- Cloud: test_v06382, betroffene Module, volle Suite, Node-Tests.
+- Mac (frische Kopie, ohne Netz, ganze Startkette, auch von einem Stand NACH 0.6.381 aus): Neu in unserer Familie = zwei Einträge? Welche Reihenfilme von 40–59 min verlieren den Filmeintrag (Liste, von Hand: Folge oder Film)? 0 Kennungswechsel sonst.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
 ## 0.6.381 – Acht zusammengelegte Film-Einträge lösen (11. Dezember 2026)
 - Cloud: test_v06381, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
 - Mac (frische Kopie, ohne Netz): genau die acht Werke/152 Angebote gelöst, kein anderes Werk berührt; wohin die Angebote gehen (ARTE-Teile an die richtige Serie, Hungry/The Team offen, Im Schatten der Macht ohne tt0091785, Neu in unserer Familie als zwei Filme?); Rücknahme stellt Werke, Angebote, Genres und Aliase genau wieder her; echte Zweiteiler unverändert.

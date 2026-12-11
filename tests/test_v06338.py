@@ -181,8 +181,8 @@ class Block(Base):
 
     def test_search_and_template_paths_filter_the_identity(self):
         src = (Path(__file__).resolve().parents[1] / 'catalog_service.py').read_text(encoding='utf-8')
-        self.assertIn("usable=[x for x in usable if not catalog.foreign_identity(x,entry['source'].get('channel'))]", src)
-        self.assertIn("if known and catalog.foreign_identity(known,entry['source'].get('channel')):known=None", src)
+        self.assertIn("usable=[x for x in usable if not catalog.foreign_identity(x,entry['source'].get('channel'),entry['source'].get('title'))]", src)
+        self.assertIn("if known and catalog.foreign_identity(known,entry['source'].get('channel'),entry['source'].get('title')):known=None", src)
 
     def test_run_is_wired_into_the_deferred_start(self):
         events = []

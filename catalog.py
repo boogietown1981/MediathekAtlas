@@ -1099,6 +1099,7 @@ def series_film(c,wid,meta=None,cache=None):
     name=series_film_name(reihe,film)+part
     return {'title':name[:200],'year':int(found.group(1)) if found else None,'key':film_key}
 
+REIHE_FILM_MIN_SECONDS=60*60
 SERIES_FILM_CANDIDATES="""(w.state IN ('identified','matched','manual') AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id
     AND CAST(json_extract(o.payload,'$.duration') AS INTEGER)>=?) OR json_valid(w.meta) AND (json_extract(w.meta,'$.series_film')=1
     OR json_extract(w.meta,'$.reihe_episode')=1))"""
@@ -1119,7 +1120,11 @@ def mark_series_films(c,after='',limit=500,cache=None):
         except (TypeError,ValueError):continue
         was=(m.get('series_film_title'),m.get('series_film_year')) if m.get('series_film') else None
         info=series_film(c,row['id'],m,cache) if row['state'] in SERIES_FILM_STATES else None
-        if not info and m.get('reihe_episode') and row['state'] in SERIES_FILM_STATES:
+        if (not info and m.get('reihe_episode') and row['state'] in SERIES_FILM_STATES
+                and int((film_source(c,row['id']) or {}).get('duration') or 0)>=REIHE_FILM_MIN_SECONDS):
+            # 0.6.382 (BEFUND-06381 R1, Air-Diagnose 11.12.): nur ab 60 min – seit 0.6.365 tragen auch gewöhnliche Folgen von
+            # 20–59 min den Reihen-Beleg (Kommissar Freytag 25 min, Enquêtes archéologiques 26 min) und standen in der
+            # Serienkachel UND als „Reihenfilm“ in der Filmliste
             # 0.6.180: ein Film, der als IMDb-Folge seiner Reihe erkannt wurde (reihe_episode), bleibt Reihenfilm – auch ohne
             # „Spielfilm“-Text des Senders; Werke aus 0.6.177/0.6.178 ohne Filmeintrag bekommen ihn hier nachträglich
             reihe=str(m.get('title') or '').strip()
@@ -1488,7 +1493,8 @@ def save_metadata(c,wid,m,state='manual'):
         # 0.6.338: letzte Sperre für alle Wege (Vorlage, Geschwister, Verbund, Import) – eine als fremd bekannte Kennung
         # wird für diesen Sender nicht gespeichert; das Werk bleibt, wie es ist. Von Hand gewählt bleibt erlaubt.
         lead=c.execute('SELECT '+WORK_CHANNEL_SQL+' FROM works WHERE id=?',(wid,)).fetchone()
-        if foreign_identity(m,(lead[0] if lead else '') or any_channel(c,wid)):
+        titles=' | '.join(str(t or '') for (t,) in c.execute("SELECT json_extract(payload,'$.title') FROM offers WHERE work_id=? AND json_valid(payload)",(wid,)))
+        if foreign_identity(m,(lead[0] if lead else '') or any_channel(c,wid),titles):
             _foreign_blocked_event(m);return
     previous=json.loads(row['meta'])
     if any(previous.get(k)!=m.get(k) for k in ('title','kind','year','reference_id','provider')):
@@ -7985,6 +7991,10 @@ FOREIGN_FILM_IDENTITIES=(
     # Sperre; den Bestand löst dissolve_merged_films.
     {'name':'Im Schatten der Macht','provider':'','reference':'','imdb':'tt0091785','channels':('ndr',),'round':'v06381'},
     {'name':'The Team','provider':'','reference':'','imdb':'tt5074648','channels':('orf',),'round':'v06381'},
+    # 0.6.382 (BEFUND-06381 H1): IMDb führt beim Film tt5201714 („Neu in unserer Familie – Ein Baby für alle“, 2016) auch den
+    # Titel des ANDEREN ARD-Films „… – Zwei Eltern zu viel“ als deutschen Alternativtitel – nach dem Lösen fielen beide wieder
+    # zusammen. ``title``: die Sperre gilt nur für Angebote, deren Titel diese Worte trägt; „Ein Baby für alle“ behält die Kennung.
+    {'name':'Neu in unserer Familie','provider':'','reference':'','imdb':'tt5201714','channels':('ard',),'round':'v06382','title':'zwei eltern zu viel'},
 )
 FOREIGN_FILM_REASON='Kennung eines gleichnamigen fremden Films zurückgenommen (0.6.347); neu erkennen'
 FOREIGN_ROUND='v06368'
@@ -8012,7 +8022,7 @@ def _foreign_blocked_event(m):
         import diagnostics
         diagnostics.event('catalog_foreign_identity_blocked',provider=str(m.get('provider') or ''),reference_id=ref,title=str(m.get('title') or '')[:80])
     except Exception:pass
-def foreign_identity(m,channel=''):
+def foreign_identity(m,channel='',title=None):
     """Eintrag aus FOREIGN_IDENTITIES, wenn ``m`` eine dort genannte fremde Serien-Kennung trägt und der Sender passt.
     0.6.347: ebenso für Filme aus FOREIGN_FILM_IDENTITIES."""
     if not m or m.get('kind') not in ('series','movie'):return None
@@ -8021,6 +8031,7 @@ def foreign_identity(m,channel=''):
     for f in (FOREIGN_IDENTITIES if m['kind']=='series' else FOREIGN_FILM_IDENTITIES):
         hit=(f['imdb'] and f['imdb'] in (ref,imdb)) or (f['reference'] and provider==f['provider'] and ref==f['reference']) \
             or (provider,ref) in FOREIGN_ALSO.get(f['name'],())
+        if hit and f.get('title') and f['title'] not in str(title or '').lower():continue   # 0.6.382: Eintrag nur für diesen Angebotstitel
         if hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])):return f
     return None
 
@@ -8047,9 +8058,10 @@ def foreign_own(f,m,channel=''):
     hit=(f['imdb'] and f['imdb']==ref) or (f['reference'] and provider==f['provider'] and ref==f['reference'])
     return bool(hit and (not f['channels'] or any(ch.startswith(p) for p in f['channels'])))
 
-def without_foreign(candidates,channel):
-    """0.6.352: Kandidaten/Vorschläge ohne die für diesen Sender als fremd bekannten Kennungen."""
-    return [x for x in candidates or [] if not (isinstance(x,dict) and foreign_identity(x,channel))]
+def without_foreign(candidates,channel,title=None):
+    """0.6.352: Kandidaten/Vorschläge ohne die für diesen Sender als fremd bekannten Kennungen. 0.6.382: ``title`` = Titel
+    des Angebots, für Einträge mit Titelbedingung."""
+    return [x for x in candidates or [] if not (isinstance(x,dict) and foreign_identity(x,channel,title))]
 
 def drop_foreign_suggestions(c):
     """0.6.352 (PROBE-06352 H1): offene Werke, deren gespeicherte Vorschläge eine für ihren Sender gesperrte Kennung nennen –
@@ -8482,17 +8494,23 @@ def merged_film_plan(c):
         out.append({'work_id':row['id'],'name':f['name'],'offers':offers})
     return out,skipped
 
-def dissolve_merged_films(c,event=None,now=None):
+MERGED_FILMS_MARK2='merged_films_v06382'   # 0.6.382: „Neu in unserer Familie“ noch einmal, jetzt mit der Titel-Sperre
+MERGED_FILMS_AGAIN=('Neu in unserer Familie',)
+def dissolve_merged_films(c,event=None,now=None,mark=None,names=None):
     """Einmal (Merker merged_films_v06381): die Film-Einträge aus merged_film_plan lösen. Jedes Angebot zieht in das Werk, das
     ingest ihm heute gäbe (identity aus dem Angebot; ein neues Werk startet wie frisch eingelesen und wird gesucht), der
     geleerte Film-Eintrag und die Verweise alter Werk-Kennungen auf ihn entfallen. Returns Zahl gelöster Einträge."""
-    if get_state(c,MERGED_FILMS_MARK,False):return 0
+    # 0.6.382: ``mark``/``names`` – ein weiterer Lauf nur für die genannten Einträge unter eigenem Merker. Auf einem Gerät, das
+    # 0.6.381 nie gestartet hat, löst der erste Lauf alle acht und der zweite findet nichts mehr.
+    mark=mark or MERGED_FILMS_MARK
+    if get_state(c,mark,False):return 0
     now=time.time() if now is None else now
     c.execute(MERGED_TABLE)
     plan,skipped=merged_film_plan(c)
+    if names is not None:plan=[p for p in plan if p['name'] in names];skipped=0
     total=sum(len(p['offers']) for p in plan)
     if total>MERGED_FILMS_MAX_OFFERS:
-        set_state(c,MERGED_FILMS_MARK,{'dissolved':0,'too_many':total,'skipped':skipped,'at':now})
+        set_state(c,mark,{'dissolved':0,'too_many':total,'skipped':skipped,'at':now})
         if event:event('catalog_merged_films_skipped',offers=total,limit=MERGED_FILMS_MAX_OFFERS)
         return 0
     by={};moved=made=0;families={}
@@ -8523,11 +8541,16 @@ def dissolve_merged_films(c,event=None,now=None):
         if not c.execute('SELECT 1 FROM offers WHERE work_id=?',(wid,)).fetchone():
             for table in ('work_genres','film_hints','episode_queue'):c.execute('DELETE FROM '+table+' WHERE work_id=?',(wid,))
             c.execute('DELETE FROM works WHERE id=?',(wid,))
+        earlier=c.execute('SELECT before FROM merged_film_splits WHERE work_id=?',(wid,)).fetchone()
+        if earlier:
+            # derselbe Eintrag war schon einmal gelöst und fiel wieder zusammen: der Stand von damals bleibt der Stand „davor“
+            first=json.loads(earlier[0]);first['created']=sorted(set(first.get('created') or [])|set(before['created']))
+            first['offers']=sorted(set(first.get('offers') or [])|set(before['offers']));before=first
         c.execute('INSERT OR REPLACE INTO merged_film_splits VALUES(?,?,?,?)',(wid,p['name'],json.dumps(before),now))
         by[p['name']]=by.get(p['name'],0)+1
     n=sum(by.values())
-    set_state(c,MERGED_FILMS_MARK,{'dissolved':n,'offers':moved,'new_works':made,'by_name':by,'skipped':skipped,'at':now})
-    if event and (n or skipped):event('catalog_merged_films_dissolved',works=n,offers=moved,new_works=made,by_name=by,skipped=skipped)
+    set_state(c,mark,{'dissolved':n,'offers':moved,'new_works':made,'by_name':by,'skipped':skipped,'at':now})
+    if event and (n or skipped):event('catalog_merged_films_dissolved',mark=mark,works=n,offers=moved,new_works=made,by_name=by,skipped=skipped)
     return n
 
 def undo_merged_films(c,event=None,now=None):
@@ -8592,7 +8615,7 @@ def arte_sibling_plan(c):
         seen[(wid,number)]+=1
         try:length=int(o.get('duration') or 0)
         except (TypeError,ValueError):length=0
-        by.setdefault(number,{}).setdefault(wid,[str(o.get('channel') or ''),length])
+        by.setdefault(number,{}).setdefault(wid,[str(o.get('channel') or ''),length,str(o.get('title') or '')])
     out={'adopt':[],'clash':0,'length':0,'mixed':0,'reihe':0}
     for number,works in by.items():
         if len(works)<2:continue
@@ -8616,7 +8639,11 @@ def arte_sibling_plan(c):
             if c.execute('SELECT COUNT(*) FROM offers WHERE work_id=? AND active=1',(wid,)).fetchone()[0]!=seen[(wid,number)]:out['mixed']+=1;continue
             a,b=works[wid][1],works[donor][1]
             if not a or not b or abs(a-b)>max(ARTE_SIBLING_SLACK[0],ARTE_SIBLING_SLACK[1]*max(a,b)):out['length']+=1;continue
-            if foreign_identity(dm,works[wid][0]):continue
+            if foreign_identity(dm,works[wid][0],works[wid][2]):continue
+            # 0.6.382 (BEFUND-06381 H2: „Hungry - Stagione 2 (6/6)“ bekam von der deutschen Fassung den Film „Hungry Heart“):
+            # zählt der Sender Teil n von N ab drei Teilen, ist das eine Serienfolge – keine Film-Kennung vom Geschwister
+            parts=SERIES_PARTS.search(works[wid][2])
+            if dm['kind']=='movie' and parts and int(parts.group(2))>=COUNTED_PARTS_MIN:out['counted']=out.get('counted',0)+1;continue
             out['adopt'].append((wid,donor,number))
     return out
 
@@ -9235,7 +9262,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
-            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)):
+            if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)) | bool(dissolve_merged_films(c,event,mark=MERGED_FILMS_MARK2,names=MERGED_FILMS_AGAIN)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
     except Exception as e:

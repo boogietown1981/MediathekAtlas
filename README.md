@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.381
+# MediathekAtlas · 0.6.382
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.382: Zwei Filme bleiben getrennt, Folgen stehen nicht mehr unter Filme
+„Neu in unserer Familie“ besteht aus zwei Filmen, die nun getrennte Einträge behalten. Gewöhnliche Serienfolgen unter 60 Minuten erscheinen nicht mehr zusätzlich als Reihenfilm in der Filmliste.
 
 ## Neu in 0.6.381: Acht falsch zusammengelegte Film-Einträge gelöst
 Unter acht Film-Einträgen lagen die Folgen einer Serie oder zwei verschiedene Filme. Sie werden einmal gelöst, jedes Angebot wird neu gesucht. Unter „Einstellungen“ lässt sich das zurücknehmen.
