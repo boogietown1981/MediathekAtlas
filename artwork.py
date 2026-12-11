@@ -309,6 +309,86 @@ def sender_pictures(service,now=None,limit=SENDER_BATCH):
                 pass
     return found,asked,stopped
 
+# 0.6.397 (Björn 11.12.2026: „es gibt immer noch viele Serien, die kein Bild anzeigen“; PROBE-06397-KACHELBILDER: 3.801 von
+# 7.549 Serienkacheln ganz ohne Bild – 2.591 Sendungsablagen und 394 „prüfen“ haben keinen Bildweg, bei 808 erkannten liefern
+# die Anbieter kein Poster, die Filmliste liefert keine Bilder; 1.330 haben ein ARD-/ZDF-Angebot): eine Serienkachel, in der
+# kein Werk ein Bild trägt, bekommt das Bild der Sendung (ARD: Sendungsbild vor Folgenbild, ZDF: Programmdaten bzw.
+# Vorschaubild der Seite) über dieselbe gedrosselte Abfrage wie Filme und Kinderecke. Gespeichert am Werk des befragten
+# Angebots (poster_source 'Sender', tile_picture); die Kachel zeigt es über catalog.tile_poster. Je Kachel ein Versuch,
+# Ergebnis (auch „kein Bild“, „kein ARD-/ZDF-Angebot“) in tile_picture_checks, nach TILE_RETRY erneut.
+TILE_BATCH=12            # Abfragen je Durchgang (alle SENDER_EVERY); Filme und Kinderecke teilen sich das Stundenlimit
+TILE_LOOK=200            # Kacheln je Durchgang höchstens ansehen (ohne ARD-/ZDF-Angebot kostet eine nur eine Datenbankfrage)
+TILE_OFFERS=2
+TILE_RETRY=7*86400
+TILE_SCAN_EVERY=6*3600
+TILE_QUEUE={'at':None,'keys':[]}
+TILE_OFFER_SQL="(o.payload LIKE '%ardmediathek.de/%' OR o.payload LIKE '%://www.zdf.de/%' OR o.payload LIKE '%://zdf.de/%')"
+
+def tile_candidates(c,now):
+    """show_key aller Serienkacheln, in denen kein Werk ein Bild trägt und deren letzter Versuch abgelaufen ist (große zuerst)."""
+    c.execute('CREATE TABLE IF NOT EXISTS tile_picture_checks(show_key TEXT PRIMARY KEY,next_try REAL)')
+    return [r[0] for r in c.execute("""SELECT w.show_key FROM works w LEFT JOIN tile_picture_checks t ON t.show_key=w.show_key
+        WHERE w.kind='series' AND w.show_key<>'' AND (t.next_try IS NULL OR t.next_try<?) GROUP BY w.show_key
+        HAVING SUM(CASE WHEN json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.poster'),'')<>'' THEN 1 ELSE 0 END)=0
+        ORDER BY COUNT(*) DESC,w.show_key""",(now,))]
+
+def tile_offers(c,show):
+    """[(Werk, Angebot)] – aktive ARD-/ZDF-Angebote der Kachel, die sich abfragen lassen."""
+    import broadcaster
+    out=[]
+    for wid,payload in c.execute('SELECT o.work_id,o.payload FROM offers o JOIN works w ON w.id=o.work_id WHERE w.show_key=? AND o.active=1 AND '
+                                 +TILE_OFFER_SQL+' ORDER BY o.rank DESC,o.id LIMIT 12',(show,)):
+        try:row=json.loads(payload)
+        except ValueError:continue
+        if isinstance(row,dict) and (broadcaster.reference(row) or broadcaster.zdf_page(row)):out.append((wid,row))
+        if len(out)>=TILE_OFFERS:break
+    return out
+
+def tile_pictures(service,now=None,batch=None):
+    """Ein Durchgang; gibt (gefunden, gefragt, angehalten) zurück."""
+    import broadcaster
+    now=time.time() if now is None else now;batch=TILE_BATCH if batch is None else batch
+    if not service.settings().get('auto_metadata',True):return 0,0,False
+    if not TILE_QUEUE['keys'] and (TILE_QUEUE['at'] is None or now-TILE_QUEUE['at']>=TILE_SCAN_EVERY):
+        with service.db() as c:TILE_QUEUE.update(at=now,keys=tile_candidates(c,now))
+    found=asked=unasked=looked=0;stopped=False
+    while TILE_QUEUE['keys'] and asked<batch and looked<TILE_LOOK and not stopped:
+        show=TILE_QUEUE['keys'][0];looked+=1
+        with service.db() as c:
+            c.execute('CREATE TABLE IF NOT EXISTS tile_picture_checks(show_key TEXT PRIMARY KEY,next_try REAL)')
+            offers=tile_offers(c,show)
+        url='';tried=False;owner=None
+        for wid,row in offers:
+            try:url,did,_=broadcaster.picture_limited(row,series=True)
+            except broadcaster.Unavailable:
+                stopped=True;break
+            except Exception:
+                tried=True;continue
+            tried=tried or did
+            if url and valid(url):
+                owner=wid;break
+            url=''
+        if stopped:break
+        TILE_QUEUE['keys'].pop(0)
+        asked+=1 if tried else 0;unasked+=0 if tried else 1
+        with service.db() as c:
+            if owner:
+                row=c.execute('SELECT meta FROM works WHERE id=?',(owner,)).fetchone()
+                m=json.loads(row[0] or '{}') if row else None
+                if m is not None and not m.get('poster'):
+                    m.update(poster=url,poster_source='Sender',tile_picture=1)
+                    c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),owner));found+=1
+            c.execute('INSERT OR REPLACE INTO tile_picture_checks VALUES(?,?)',(show,now+TILE_RETRY))
+    if looked:
+        diagnostics.event('tile_sender_pictures',found=found,asked=asked,unasked=unasked,left=len(TILE_QUEUE['keys']),stopped=stopped)
+        if found:
+            try:
+                import catalog
+                catalog.invalidate_listings()
+            except Exception:
+                pass
+    return found,asked,stopped
+
 def shrink_zdf_pictures(c):
     """0.6.218, einmal: schon gespeicherte ZDF-Senderbilder in der kleinen Fassung (broadcaster.zdf_small)."""
     import broadcaster

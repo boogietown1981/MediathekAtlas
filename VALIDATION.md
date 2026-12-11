@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.397 – Serienkacheln ohne Bild, Teil 2 (11. Dezember 2026)
+- Cloud: test_v06397, test_v06213, test_v06216, volle Suite, Node-Tests. Kein echter Abruf bei ARD/ZDF (in der Cloud gesperrt).
+- Mac (DB-Kopie): ohne Netz – Zahl der Kandidaten (Erwartung rund 3.800, davon rund 1.330 mit abfragbarem Angebot), Dauer von tile_candidates, ohne ARD-/ZDF-Angebot wird nur vermerkt; mit Netz (öffentliche ARD-/ZDF-Abfrage ohne Schlüssel, falls freigegeben) – ein bis zwei Durchgänge: gefunden/gefragt, Stichprobe 20 Bilder passen zur Sendung, Stundenlimit wird eingehalten, Kachel zeigt das Bild; Erkennung/Kennungen unverändert.
+- Nicht ausgeführt: voller Durchlauf aller 1.330 (rund 20 Stunden bei 12 je 10 min), Air, Windows, NAS.
+
 ## 0.6.396 – Serienkacheln ohne Bild, Teil 1 (11. Dezember 2026)
 - Cloud: test_v06396, volle Suite, Node-Tests.
 - Mac (DB-Kopie, ohne Netz, im Browser): Serienkacheln ohne Bild vorher/nachher gezählt wie die Oberfläche (Serienliste und zusammengeführte Liste); „Astrobot“ hat ein Bild; Stichprobe 30 geliehene Bilder passen zur Serie; Ladezeit der Serienliste vorher/nachher (erste Seite und Blättern); Datenbank unverändert.

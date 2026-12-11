@@ -193,13 +193,14 @@ def page_image(row):
         _CACHE[key]=(time.time(),image)
     return image
 
-def picture_limited(row):
+def picture_limited(row,series=False):
     """Senderbild eines Angebots für die Bildsuche: (Adresse oder '', gefragt, Weg 'api'/'page'/''). gefragt=False, wenn das
-    Angebot weder eine ARD-/ZDF-Kennung noch eine ZDF-Seite hat – dann wurde nichts abgerufen."""
+    Angebot weder eine ARD-/ZDF-Kennung noch eine ZDF-Seite hat – dann wurde nichts abgerufen.
+    0.6.397: series=True (Serienkachel) nimmt das Bild der Sendung vor dem Bild der einzelnen Folge."""
     ref=reference(row);asked=False
     if ref:
         info=lookup_limited(row,purpose='pictures') or {};asked=True
-        url=str(info.get('image') or '')
+        url=str((series and info.get('series_image')) or info.get('image') or '')
         if url or ref[0]!='ZDF Mediathek':return url,True,'api' if url else ''
     if not zdf_page(row):return '',asked,''
     with _LOCK:cached=_CACHE.get(('ZDF Seite',zdf_page(row)))

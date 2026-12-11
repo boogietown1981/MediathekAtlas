@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.396
+# MediathekAtlas · 0.6.397
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.397: Senderbilder für Serien ohne Bild
+Serien, bei denen keine Folge ein Bild trägt, bekommen nach und nach das Bild ihrer Sendung aus der ARD- oder ZDF-Mediathek (gedrosselt, im Hintergrund; nur wenn „Metadaten automatisch“ an ist). Serien anderer Sender bleiben vorerst ohne Bild.
 
 ## Neu in 0.6.396: Serienkacheln zeigen das Bild ihrer Folgen
 Hat eine Serie Bilder an einzelnen Folgen, aber die Kachel blieb leer, zeigt die Kachel jetzt das häufigste Bild ihrer Folgen. Serien, zu denen es noch gar kein Bild gibt, bleiben vorerst ohne.

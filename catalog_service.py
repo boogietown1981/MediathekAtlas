@@ -3933,7 +3933,9 @@ class Service:
             if not task_control.wait_if_paused('artwork',self.stop):return
             try:
                 artwork.run_once(self)
-                if artwork.sender_pictures_due():artwork.sender_pictures(self)   # 0.6.215: Filme ohne Bild (ARD/ZDF)
+                if artwork.sender_pictures_due():
+                    artwork.sender_pictures(self)   # 0.6.215: Filme ohne Bild (ARD/ZDF)
+                    artwork.tile_pictures(self)     # 0.6.397: Serienkacheln ganz ohne Bild (ARD/ZDF)
             except sqlite3.OperationalError as e:
                 if not sqlite_busy(e):raise
                 # Only the short artwork claim is postponed; keep this worker alive.
