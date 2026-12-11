@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.393
+# MediathekAtlas · 0.6.394
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.394: Abos laden im Verbund nichts doppelt
+Hat ein anderes Gerät im Verbund einen Abo-Titel schon fertig geladen, lässt das Abo ihn hier aus und zeigt „auf Gerät X schon geladen“. Mit „Erneut“ oder von Hand lädt dieses Gerät ihn trotzdem.
 
 ## Neu in 0.6.393: Verbundordner räumt sich auf
 Alte Verbund-Dateien eines Geräts werden gelöscht, sobald ein mindestens 30 Tage alter Hauptstand sie abdeckt und alle aktiven Geräte sie gelesen haben. Der Schalter steht unter „Einstellungen → Verbund“ (Standard an); dort steht auch, was zuletzt gelöscht wurde oder was das Aufräumen gerade aufhält. Ein Gerät, das später zurückkommt, spielt den Hauptstand ein.

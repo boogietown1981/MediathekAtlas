@@ -1,3 +1,11 @@
+## 0.6.394 – Verbund: Abos lassen aus, was ein anderes Gerät schon hat (Björn 11.12.2026 18:39, Entscheidungskarte „Abo überspringen, Hinweis zeigen“; BEFUND-06393 H1); auf 0.6.393
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit 93896fcf1, per Merge).
+- Abo-Downloads (Mediathek- und YouTube-Abos) lassen Titel aus, die ein anderes Gerät schon fertig geladen hat, auch wenn dessen Downloadordner nicht geteilt ist (download.done ohne Pfad): Service.mesh_download_elsewhere, mesh_abo_skip; der Auftrag steht auf „remote“ mit dem Hinweis „Auf „X“ schon geladen – das Abo lädt den Titel hier nicht. „Erneut“ lädt ihn trotzdem.“ (Diagnose mesh_abo_skipped).
+- Keine harte Sperre: von Hand Gestartetes, „Erneut“, eigene Downloads und „angefangene Serien automatisch laden“ laufen wie bisher; Portal- und Offline-Aufträge sind nicht betroffen.
+- Kachel: „✓ Auf „X“ vorhanden (Abos laden ihn hier nicht, von Hand möglich)“. Ein so übersprungenes YouTube-Abo-Video gilt als abgelaufen und belegt kein Budget.
+- RULES_REV unverändert.
+- Tests: tests/test_v06394_abo_verbund.py.
+
 ## 0.6.393 – Verbund: Aufräumen alter Segmente (Björn 11.12.2026 16:10, Entscheidungskarte „Ja, nach 30 Tagen aufräumen“); auf 0.6.392
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commits 1907eda6f und 150d83498, per Merge).
 - meshjournal.prune_plan/prune, Service.mesh_prune_due (höchstens täglich, höchstens 200 Dateien je Lauf, Schalter mesh_prune – Standard an, Einstellungen → Verbund): jedes Gerät löscht nur eigene veröffentlichte Segmente (exakt events-NNNNNN.jsonl(.gz) im eigenen Knotenordner, keine Verknüpfungen, nie .partial oder node.json, das jüngste Segment bleibt) – und nur, wenn (a) der jüngste lesbare Hauptstand, der mindestens 30 Tage alt ist (Zeit aus dem Dateinamen), und alle jüngeren lesbaren sie über ihren Cursor abdecken und (b) jeder nicht stille Knoten im Ordner sie laut node.json gelesen hat. Fehlt die Angabe (ältere Version, node.json fehlt oder unlesbar), wird nichts gelöscht. Nicht bei Direktverbindungen. Eigene ältere Hauptstände entfallen bis auf die zwei neuesten lesbaren und den Bezug.

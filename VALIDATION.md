@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.394 – Verbund: Abos lassen aus, was ein anderes Gerät schon hat (11. Dezember 2026)
+- Cloud: test_v06394_abo_verbund, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread click_all.cjs.
+- Mac (Testverbund an DB-Kopien, ohne Netz, soweit ohne echten Download möglich): (a) Abo-Titel auf A fertig, B hat dasselbe Abo, kein geteilter Ordner: Auftrag auf B „remote“ mit Hinweis, Diagnose mesh_abo_skipped; (b) „Erneut“ bzw. von Hand gestarteter Download wird nicht übersprungen; (c) YouTube-Abo-Video danach abgelaufen, nicht neu angefordert, kein Budget; (d) mit geteiltem Ordner unverändert die bisherige Meldung; (e) ohne Verbund 0 Abweichungen gegenüber 0.6.393.
+- Nicht ausgeführt: echter Download über das Netz (braucht Björns Ja), zwei echte Geräte, Windows, NAS.
+
 ## 0.6.393 – Verbund: Aufräumen alter Segmente (11. Dezember 2026)
 - Cloud: test_v06393_aufraeumen, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs und click_all.cjs.
 - Mac (Testverbund an DB-Kopien, nur im Testordner): (a) Hauptstand 31 Tage alt, zwei Knoten: Zahl und Bytes gelöscht, Werkzahl beider gleich, Erkennung unverändert; (b) ein Knoten mit 0.6.390 (meldet kein 'read'): nichts gelöscht, Status nennt ihn; (c) Rückkehr mit altem Cursor nach dem Aufräumen: lädt Hauptstand, wartet nicht, liest Neues; (d) falscher/fehlender Schlüssel: nichts gelöscht; (e) fremde Knotenordner, .partial, node.json, Verknüpfungen unberührt, jüngstes Segment bleibt; (f) Schalter aus: nichts gelöscht; (g) ohne Verbund 0 Abweichungen gegenüber 0.6.392; (h) fertiger Download auf A ist auf einer frischen B nach dem Einspielen des Hauptstands bekannt, B lädt ihn nicht erneut.
