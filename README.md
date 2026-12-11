@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.397
+# MediathekAtlas · 0.6.398
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.398: Kein graues Platzhalterbild mehr
+Das Einheitsbild „kein Bild“ von TheTVDB zählt nicht mehr als Bild: Kacheln zeigen stattdessen ein echtes Bild einer anderen Folge, das Senderbild oder den Anfangsbuchstaben.
 
 ## Neu in 0.6.397: Senderbilder für Serien ohne Bild
 Serien, bei denen keine Folge ein Bild trägt, bekommen nach und nach das Bild ihrer Sendung aus der ARD- oder ZDF-Mediathek (gedrosselt, im Hintergrund; nur wenn „Metadaten automatisch“ an ist). Serien anderer Sender bleiben vorerst ohne Bild.

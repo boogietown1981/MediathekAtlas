@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.398 – Platzhalterbild zählt nicht (11. Dezember 2026)
+- Cloud: test_v06398, test_v06396, test_v06397, volle Suite, Node-Tests.
+- Mac (DB-Kopie, ohne Netz, im Browser): Kacheln mit Platzhalterbild vorher/nachher (Erwartung: keine Kachel zeigt ihn mehr; die 23 leihenden Kacheln zeigen ein echtes Bild oder den Buchstaben); Kinderecke: die 9 genannten Kacheln haben ein Bild; tile_candidates-Zahl steigt um die Gruppen nur mit Platzhalter; works-Tabelle unverändert; Serienseite und Detail ohne Platzhalter.
+- Nicht ausgeführt: Air, TV-Ansicht, Windows, NAS.
+
 ## 0.6.397 – Serienkacheln ohne Bild, Teil 2 (11. Dezember 2026)
 - Cloud: test_v06397, test_v06213, test_v06216, volle Suite, Node-Tests. Kein echter Abruf bei ARD/ZDF (in der Cloud gesperrt).
 - Mac (DB-Kopie): ohne Netz – Zahl der Kandidaten (Erwartung rund 3.800, davon rund 1.330 mit abfragbarem Angebot), Dauer von tile_candidates, ohne ARD-/ZDF-Angebot wird nur vermerkt; mit Netz (öffentliche ARD-/ZDF-Abfrage ohne Schlüssel, falls freigegeben) – ein bis zwei Durchgänge: gefunden/gefragt, Stichprobe 20 Bilder passen zur Sendung, Stundenlimit wird eingehalten, Kachel zeigt das Bild; Erkennung/Kennungen unverändert.

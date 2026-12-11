@@ -619,6 +619,17 @@ def mesh_download(c,meta,work_id=None):
     if not r or r[0]==get_state(c,'mesh_node_id') or r[2]=='release' or (r[2]=='claim' and r[3]<time.time()):return None
     return {'name':r[1],'state':'loading' if r[2]=='claim' else 'local' if r[5] else 'transfer' if r[4] else 'remote'}
 
+# 0.6.398 (BEFUND-06396 H1: 23 von 273 Kacheln liehen das TVDB-„kein Bild“ …/images/missing/series.jpg; es steht an 12.856
+# Werken in 360 Gruppen): das Platzhalterbild zählt überall wie kein Bild – die Anzeige lässt es weg (Buchstaben-Kachel statt
+# grauem Einheitsbild), Kacheln leihen es nicht, die Bildsuche speichert es nicht mehr. Gespeicherte Einträge bleiben stehen.
+PLACEHOLDER_POSTER='/images/missing/'
+def real_poster(url):
+    return url if isinstance(url,str) and url and PLACEHOLDER_POSTER not in url else ''
+def without_placeholder(meta):
+    if isinstance(meta,dict) and meta.get('poster') and not real_poster(meta.get('poster')):
+        meta=dict(meta);meta.pop('poster')
+    return meta
+
 def item(c,w):
     # A canonical merge may remove a work between listing and the detail query.
     # Treat that as an absent row, never turn a routine refresh into HTTP 500.
@@ -631,7 +642,7 @@ def item(c,w):
     if saved:
         import local_library
         file_state=local_library.file_state(saved['path'])
-    meta=json.loads(w['meta'])
+    meta=without_placeholder(json.loads(w['meta']))
     import categories
     checked=bool(w['attempts']) or w['state'] in ('matched','manual','identified','review','format')
     # 0.6.5: audio/subtitle languages of all listed versions (regular, OmU, ARTE.FR …) of this work
@@ -657,7 +668,7 @@ def alternatives(c,wid):
     w=c.execute('SELECT * FROM works WHERE id=?',(wid,)).fetchone()
     if not w:raise ValueError('Werk nicht gefunden')
     out=[];by_media={}
-    meta=json.loads(w['meta'])
+    meta=without_placeholder(json.loads(w['meta']))
     for r in c.execute('SELECT * FROM offers WHERE work_id=? ORDER BY active DESC,rank DESC,seen DESC',(wid,)):
         row=json.loads(r['payload']);row.update(offer_expiry(c,r['id']))
         active=bool(r['active'])
@@ -712,7 +723,7 @@ def show_detail(c,show,archive=False,limit=1000):
     where='w.show_key=?'+('' if archive else ' AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id AND o.active=1)')
     rows=c.execute('SELECT w.* FROM works w WHERE '+where,(show,)).fetchall()
     if not rows:raise ValueError('Serie nicht gefunden')
-    metas=[(r,json.loads(r['meta'])) for r in rows]
+    metas=[(r,without_placeholder(json.loads(r['meta']))) for r in rows]
     ranked=sorted(metas,key=lambda x:(STATE_ORDER.get(x[0]['state'],9),not x[1].get('poster'),not x[1].get('fanart')))
     summary={'show_key':show}
     for field in SHOW_FIELDS:
@@ -924,6 +935,7 @@ def tile_poster(c,show):
     row=c.execute("""SELECT json_extract(meta,'$.poster') AS p,COUNT(*) AS n,
         MIN(CASE WHEN state IN ('manual','matched','identified') THEN 0 ELSE 1 END) AS open FROM works
         WHERE show_key=? AND kind='series' AND json_valid(meta) AND COALESCE(json_extract(meta,'$.poster'),'')<>''
+        AND json_extract(meta,'$.poster') NOT LIKE '%/images/missing/%'
         GROUP BY p ORDER BY open,n DESC,p LIMIT 1""",(show,)).fetchone()
     poster=row[0] if row and isinstance(row[0],str) else ''
     with _LISTING_LOCK:

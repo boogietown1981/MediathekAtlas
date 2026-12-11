@@ -149,7 +149,8 @@ def save_image(url,stem):
 
 def apply(m,found):
     for field in ('poster','fanart','logo'):
-        if found.get(field) and not m.get(field):m[field]=found[field]
+        # 0.6.398: das TVDB-Platzhalterbild (…/images/missing/…) ist kein Bild und wird nicht mehr gespeichert
+        if found.get(field) and not m.get(field) and '/images/missing/' not in str(found[field]):m[field]=found[field]
     if m.get('rating') is None and found.get('rating') is not None:
         for field in ('rating','votes','rating_source'):m[field]=found.get(field)
     for field in ('networks','studios','ratings','imdb_id','discovery_enriched','fanart_checked'):
@@ -329,7 +330,8 @@ def tile_candidates(c,now):
     c.execute('CREATE TABLE IF NOT EXISTS tile_picture_checks(show_key TEXT PRIMARY KEY,next_try REAL)')
     return [r[0] for r in c.execute("""SELECT w.show_key FROM works w LEFT JOIN tile_picture_checks t ON t.show_key=w.show_key
         WHERE w.kind='series' AND w.show_key<>'' AND (t.next_try IS NULL OR t.next_try<?) GROUP BY w.show_key
-        HAVING SUM(CASE WHEN json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.poster'),'')<>'' THEN 1 ELSE 0 END)=0
+        HAVING SUM(CASE WHEN json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.poster'),'')<>''
+            AND json_extract(w.meta,'$.poster') NOT LIKE '%/images/missing/%' THEN 1 ELSE 0 END)=0
         ORDER BY COUNT(*) DESC,w.show_key""",(now,))]
 
 def tile_offers(c,show):
@@ -375,7 +377,7 @@ def tile_pictures(service,now=None,batch=None):
             if owner:
                 row=c.execute('SELECT meta FROM works WHERE id=?',(owner,)).fetchone()
                 m=json.loads(row[0] or '{}') if row else None
-                if m is not None and not m.get('poster'):
+                if m is not None and (not m.get('poster') or '/images/missing/' in str(m.get('poster'))):
                     m.update(poster=url,poster_source='Sender',tile_picture=1)
                     c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),owner));found+=1
             c.execute('INSERT OR REPLACE INTO tile_picture_checks VALUES(?,?)',(show,now+TILE_RETRY))
