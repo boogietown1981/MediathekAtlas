@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.390
+# MediathekAtlas · 0.6.391
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.391: Verbund – neue Geräte holen schnell auf
+Das rechnende Gerät legt höchstens wöchentlich einen Hauptstand im Verbundordner ab. Ein neues oder lange nicht genutztes Gerät spielt ihn statt aller einzelnen Ereignisse ein und liest danach nur noch das Neue. Der Fortschritt steht in der Verbund-Anzeige. Es wird nichts gelöscht.
 
 ## Neu in 0.6.390: Teil 1 und Teil 2 einer Folge bleiben getrennt
 Führt die Folgenliste unter einem Namen mehrere Teile („Umzug“, „Umzug (II)“), wird ein Beitrag mit anderer Teilnummer nicht mehr derselben Folge zugeordnet.

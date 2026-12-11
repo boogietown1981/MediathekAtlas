@@ -404,7 +404,8 @@ def title_variants(text):
 # 0.6.390 (BEFUND-06389 H1, „Eisbär, Affe & Co.“: die Angebote „Umzug“ und „Umzug (1)“ wurden beide als S02/E09 „Umzug“ bestätigt
 # und zu einem Werk zusammengelegt; die Liste führt daneben „Umzug (II)“): episode_key lässt eine Teilnummer „(1)“ fallen. Führt
 # die Liste unter demselben Namen mehrere Teile, muss die Teilnummer des Angebots zu der des Listeneintrags passen.
-PART_MARK = re.compile(r'\(\s*(\d{1,2}|[IVX]{1,4})\s*\)\s*$')
+# 0.6.391 (BEFUND-06390 H1): nur 1–9 bzw. I–X – eine größere Zahl in Klammern ist eine Folgennummer („(99)“), keine Teilnummer
+PART_MARK = re.compile(r'\(\s*([1-9]|[IVX]{1,4})\s*\)\s*$')
 _ROMAN = {'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8, 'IX': 9, 'X': 10}
 PART_REASON = 'Teilnummer passt nicht'
 

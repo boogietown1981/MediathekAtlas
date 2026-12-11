@@ -17,7 +17,7 @@ LIST = [{'season': 2, 'episode': 9, 'title': 'Umzug'}, {'season': 2, 'episode': 
 
 class Teilnummer(unittest.TestCase):
     def test_numbers(self):
-        self.assertEqual([fs.part_number(t) for t in ('Umzug', 'Umzug (1)', 'Umzug (II)', 'Umzug (12)', 'Umzug (Hörfassung)')], [None, 1, 2, 12, None])
+        self.assertEqual([fs.part_number(t) for t in ('Umzug', 'Umzug (1)', 'Umzug (II)', 'Umzug (99)', 'Umzug (Hörfassung)')], [None, 1, 2, None, None])   # 0.6.391: (99) ist eine Folgennummer
         self.assertEqual(fs.part_base('Umzug (II)'), fs.part_base('Umzug (1)'))
 
     def test_exact_title_still_hits(self):
