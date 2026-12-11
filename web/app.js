@@ -1,5 +1,5 @@
 // 0.6.242: Senderbilder (ARD/ZDF) über den eigenen Zwischenspeicher (sender_images.py)
-window.atlasArtUrl=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['img.ardmediathek.de','api.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'].includes(u.hostname)?'/api/sender-image?u='+encodeURIComponent(url)+'&token='+encodeURIComponent(document.querySelector('meta[name=atlas-token]')?.content||''):url;}catch{return url;}};
+window.atlasArtUrl=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['img.ardmediathek.de','api.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de','il.srgssr.ch','api-tvthek.orf.at','api-cdn.arte.tv','www.3sat.de','www.kika.de'].includes(u.hostname)?'/api/sender-image?u='+encodeURIComponent(url)+'&token='+encodeURIComponent(document.querySelector('meta[name=atlas-token]')?.content||''):url;}catch{return url;}};
 // 0.5.57: script errors are sent to the local diagnosis, so a view that stays empty can be explained.
 (()=>{let sent=0;const report=(message,source,line)=>{if(sent>=5)return;sent+=1;try{fetch('/api/client-error',{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Token':document.querySelector('meta[name=atlas-token]')?.content||''},body:JSON.stringify({message:String(message||''),source:String(source||'').split('/').pop(),line:String(line||''),view:String(window.atlasCurrentView?.()||'')})}).catch(()=>{});}catch(e){}};
 window.atlasReportError=m=>report(m,'','');
@@ -292,6 +292,8 @@ function catalogProgress(c){
      ['queue','Episoden-Queue: '+countLabel(c.episode_queue_total||0)+' offen'],
      ['due','Davon bereit: '+countLabel(c.episode_queue_due||0)],
      ['identified','Werke erkannt: '+countLabel(c.quality_session?.identified||0)],
+     // 0.6.318: Erkennungsquote nur für zuordenbare Titel (Regeln und Arbeitsliste unter Verwaltung → Erkennung)
+     ...(c.quota&&(c.quota.lokal||c.quota.catalog)?[['quota','Erkennungsquote (zuordenbare Titel): '+[c.quota.lokal?'lokal '+quotaPct(c.quota.lokal.recognised,c.quota.lokal.assignable):'',c.quota.catalog?'Mediatheken '+quotaPct(c.quota.catalog.recognised,c.quota.catalog.assignable):''].filter(Boolean).join(' · ')]]:[]),
      ['confirmed','Vollständig: '+countLabel(c.quality_session?.matched||0)+' · Folgen: '+countLabel(c.episode_matched_session||0)],
      ['sender','Senderbelege: '+countLabel(c.episode_sender_imported_session||0)+' · Seiten bestätigt: '+countLabel(c.episode_sender_items_session||0)],
      ['sender-matches','Sender-Folgen bestätigt: '+countLabel(c.episode_sender_matched_session||0)],
@@ -360,8 +362,18 @@ if($('genre-now-run'))$('genre-now-run').onclick=e=>busy(e.currentTarget,async()
 if($('genre-now-query'))$('genre-now-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('genre-now-run').click();}};
 // 0.6.282 (BEFUND-06281 H3): Rückfrage mit Zahl – ein erneutes Einschalten holt die Folgen erst nach 30/90 Tagen zurück
 if($('fs-trial-undo'))$('fs-trial-undo').onclick=e=>{const n=latestFsTrial?.works_now||0;if(!confirm('Testlauf beenden und '+countLabel(n)+' über fernsehserien.de bestätigte Folgen zurücknehmen?\n\nEin erneutes Einschalten prüft dieselben Sendungen erst nach 30 bis 90 Tagen wieder.'))return;busy(e.currentTarget,async()=>{const r=await api('fs-episodes-undo',{});$('fs_episodes').checked=false;notice(r.text||'Testlauf beendet.');await refresh();});};
+async function senderCountPreview(){const r=await api('sender-count');const skipped=Object.entries(r.skipped||{}).map(([k,v])=>countLabel(v)+' '+k).join('; ');$('sender-count-status').textContent='Vorschau: '+countLabel(r.works)+' Folgen in '+countLabel(r.shows)+' Sendungen würden abgelegt'+(r.examples&&r.examples.length?' (z. B. '+r.examples.slice(0,4).map(x=>x.title+' '+x.works).join(', ')+')':'')+'. Bereits so abgelegt: '+countLabel(r.filed_now)+'.'+(skipped?' Bleibt offen: '+skipped+'.':'');return r;}
+if($('sender-count-preview'))$('sender-count-preview').onclick=e=>busy(e.currentTarget,senderCountPreview);
+// 0.6.338 (Björn 9.12.): Ergebnis der einmaligen Berichtigung fremder Kennungen und ihre Rücknahme
+async function foreignIdentitiesStatus(){const out=$('foreign-identities-status');if(!out)return;try{const r=await api('foreign-identities');const b=$('foreign-identities-undo'),f=$('foreign-films-undo');if(!r.done){out.textContent='Der Lauf steht noch aus (startet kurz nach dem Programmstart).';if(b)b.disabled=true;if(f)f.disabled=true;return r;}out.textContent='Zurückgenommen: '+countLabel(r.retracted||0)+' Werke, auf „Musik“ berichtigt: '+countLabel(r.musical||0)+(r.films_done?', fremde Film-Kennungen zurückgenommen: '+countLabel(r.films||0):'')+'.'+(r.undone!==undefined?' Berichtigung zurückgenommen ('+countLabel(r.undone)+' Werke).':' Noch zurücksetzbar: '+countLabel(r.restorable||0)+(r.films_restorable?' Sendungen/Folgen und '+countLabel(r.films_restorable)+' Filme':'')+'.')+(r.films_undone!==undefined?' Film-Berichtigung zurückgenommen ('+countLabel(r.films_undone)+').':'');if(b)b.disabled=!r.restorable;if(f)f.disabled=!r.films_restorable;foreignRoundStatus(r);return r;}catch(e){out.textContent='';}}
+// 0.6.368 (Björn 10.12.2026): sechs weitere Kennungen und ergänzte Schlussklammern – eigene Zeile, eigene Rücknahmen.
+function foreignRoundStatus(r){const out=$('foreign-round-status');if(!out)return;const a=r.round||{},k=r.brackets||{},x=$('foreign-round-undo'),y=$('episode-brackets-undo');out.textContent=(a.done?'Zurückgenommen: '+countLabel(a.retracted||0)+' Werke'+(a.undone!==undefined?' (Berichtigung zurückgenommen: '+countLabel(a.undone)+')':', noch zurücksetzbar: '+countLabel(a.restorable||0))+'.':'Der Lauf steht noch aus.')+(k.done?' Klammern ergänzt: '+countLabel(k.healed||0)+(k.undone!==undefined?' (zurückgenommen: '+countLabel(k.undone)+')':'')+'.':'');if(x)x.disabled=!a.restorable;if(y)y.disabled=!k.restorable;const s=r.round2||{},z=$('foreign-round2-undo');if(s.done)out.textContent+=' „Starting Point“ (KiKA): '+countLabel(s.retracted||0)+' Werke zurückgenommen'+(s.undone!==undefined?' (Berichtigung zurückgenommen: '+countLabel(s.undone)+')':', noch zurücksetzbar: '+countLabel(s.restorable||0))+'.';if(z)z.disabled=!s.restorable;const t=r.round3||{},w=$('foreign-round3-undo');if(t.done&&(t.retracted||t.undone!==undefined))out.textContent+=' REV, Starting Point, Découverte (weitere Kennung): '+countLabel(t.retracted||0)+' Werke zurückgenommen'+(t.undone!==undefined?' (Berichtigung zurückgenommen: '+countLabel(t.undone)+')':', noch zurücksetzbar: '+countLabel(t.restorable||0))+'.';if(w)w.disabled=!t.restorable;const g=r.merged||{},v=$('merged-films-undo');if(g.done&&(g.dissolved||g.undone!==undefined))out.textContent+=' Zusammengelegte Film-Einträge: '+countLabel(g.dissolved||0)+' gelöst ('+countLabel(g.offers||0)+' Angebote neu eingelesen)'+(g.undone!==undefined?' (zurückgenommen: '+countLabel(g.undone)+')':', noch zurücksetzbar: '+countLabel(g.restorable||0))+'.';if(v)v.disabled=!g.restorable;const q=r.round4||{},u=$('foreign-round4-undo');if(q.done&&(q.retracted||q.undone!==undefined))out.textContent+=' ARTE-Beiträge mit fremder Kennung: '+countLabel(q.retracted||0)+' Werke zurückgenommen'+(q.undone!==undefined?' (Berichtigung zurückgenommen: '+countLabel(q.undone)+')':', noch zurücksetzbar: '+countLabel(q.restorable||0))+'.';if(u)u.disabled=!q.restorable;const p=r.pairs||{},o=$('film-pairs-undo');if(p.done&&(p.merged||p.undone!==undefined))out.textContent+=' Doppelte Filme: '+countLabel(p.merged||0)+' Paare zusammengelegt'+(p.undone!==undefined?' (zurückgenommen: '+countLabel(p.undone)+')':', noch zurücksetzbar: '+countLabel(p.restorable||0))+'.';if(o)o.disabled=!p.restorable;}
+// 0.6.348 (BEFUND-06347 H3): zwei Schaltflächen – die Rücknahme der drei Filme hob sonst auch die Serien-Berichtigung von 0.6.338 auf.
+function foreignUndoButton(id,part,question){const el=$(id);if(!el)return;el.onclick=e=>{if(!confirm(question))return;const b=e.currentTarget;let ok=false;Promise.resolve(busy(b,async()=>{const r=await api('foreign-identities-undo',{part});$(part==='round'||part==='round2'||part==='round3'||part==='brackets'||part==='merged'||part==='round4'||part==='pairs'?'foreign-round-status':'foreign-identities-status').textContent=r.text;ok=true;})).finally(()=>{if(ok)b.disabled=true;});};}
+foreignUndoButton('foreign-identities-undo','series','Berichtigung der Sendungen zurücknehmen? Die Werke bekommen die frühere Kennung und das frühere Genre zurück. Die drei Filme bleiben berichtigt.');foreignUndoButton('foreign-films-undo','films','Berichtigung der drei Filme zurücknehmen? Sie bekommen die frühere Kennung zurück. Die Sendungen bleiben berichtigt.');foreignUndoButton('foreign-round-undo','round','Berichtigung der sechs Sendungen zurücknehmen? Die Werke bekommen die frühere Kennung zurück.');foreignUndoButton('foreign-round2-undo','round2','Berichtigung von „Starting Point“ zurücknehmen? Die KiKA-Beiträge bekommen die frühere Kennung zurück.');foreignUndoButton('foreign-round3-undo','round3','Berichtigung von REV, Starting Point und Découverte zurücknehmen? Die Beiträge bekommen die frühere Kennung zurück.');foreignUndoButton('foreign-round4-undo','round4','Berichtigung der ARTE-Beiträge zurücknehmen? Die Beiträge bekommen die frühere Kennung zurück.');foreignUndoButton('film-pairs-undo','pairs','Zusammenlegen der fünf Film-Paare zurücknehmen? Die Filme stehen danach wieder als je zwei Einträge da.');foreignUndoButton('merged-films-undo','merged','Lösen der acht Film-Einträge zurücknehmen? Die Angebote ziehen wieder in den früheren Film-Eintrag, auch wenn sie inzwischen neu erkannt wurden.');foreignUndoButton('episode-brackets-undo','brackets','Ergänzte Klammern zurücknehmen? Die Folgetitel stehen danach wieder ohne schließende Klammer da.');if($('foreign-identities-status'))foreignIdentitiesStatus();
+if($('sender-count-undo'))$('sender-count-undo').onclick=e=>{if(!confirm('Senderzählung ausschalten und die so abgelegten Folgen wieder in „Prüfen“ stellen?'))return;busy(e.currentTarget,async()=>{const r=await api('sender-count-undo',{});$('sender_count').checked=false;$('sender-count-status').textContent=r.text;});};
 if($('db-episodes-undo'))$('db-episodes-undo').onclick=e=>{const n=latestDbEpisodes?.works_now??latestDbEpisodes?.confirmed??0;if(!confirm('Nachprüfung über TVDB/TMDB ausschalten und bisher '+countLabel(n)+' so bestätigte Folgen zurücknehmen?\n\nEin erneutes Einschalten prüft dieselben Sendungen erst nach 30 Tagen wieder.'))return;busy(e.currentTarget,async()=>{const r=await api('db-episodes-undo',{});$('db_episodes').checked=false;notice(r.text||'Ausgeschaltet.');await refresh();});};
-$('config').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('settings',{tmdb:$('tmdb').value,omdb:$('omdb').value,tvdb:$('tvdb').value,tvdb_pin:$('tvdb_pin').value,fanart:$('fanart').value,fanart_personal:$('fanart_personal').value,auto_catalog:$('auto_catalog').checked,auto_metadata:$('auto_metadata').checked,scan_priority:$('scan_priority').value,complete_series:$('complete_series').checked,metadata_workers:Number($('metadata_workers').value),episode_workers:Number($('episode_workers').value),sender_direct_lookup:$('sender_direct_lookup').checked,live_subtitles:$('live_subtitles').checked,fernsehserien:$('fernsehserien').checked,fs_episodes:$('fs_episodes').checked,db_episodes:$('db_episodes').checked,library_dirs:$('library_dirs').value});$('tmdb').value=$('omdb').value=$('tvdb').value=$('tvdb_pin').value=$('fanart').value=$('fanart_personal').value='';notice('Einstellungen gespeichert.');await refresh();});};
+$('config').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('settings',{tmdb:$('tmdb').value,omdb:$('omdb').value,tvdb:$('tvdb').value,tvdb_pin:$('tvdb_pin').value,fanart:$('fanart').value,fanart_personal:$('fanart_personal').value,auto_catalog:$('auto_catalog').checked,auto_metadata:$('auto_metadata').checked,scan_priority:$('scan_priority').value,complete_series:$('complete_series').checked,metadata_workers:Number($('metadata_workers').value),episode_workers:Number($('episode_workers').value),sender_direct_lookup:$('sender_direct_lookup').checked,live_subtitles:$('live_subtitles').checked,fernsehserien:$('fernsehserien').checked,fs_episodes:$('fs_episodes').checked,db_episodes:$('db_episodes').checked,sender_count:$('sender_count')?$('sender_count').checked:undefined,library_dirs:$('library_dirs').value});$('tmdb').value=$('omdb').value=$('tvdb').value=$('tvdb_pin').value=$('fanart').value=$('fanart_personal').value='';notice('Einstellungen gespeichert.');await refresh();});};
 $('clear-keys').onclick=e=>busy(e.target,async()=>{await api('settings',{clear_tmdb:true,clear_omdb:true,clear_tvdb:true,clear_tvdb_pin:true,clear_youtube:true,clear_fanart:true,clear_fanart_personal:true});await refresh();});
 const labels={queued:'Wartet',downloading:'Wird heruntergeladen',tagging:'Spuren prüfen & Metadaten einbetten',done:'Fertig',error:'Fehler',cancelled:'Abgebrochen',interrupted:'Durch Neustart unterbrochen',remote:'Auf anderem System',expired:'Offline-Zeitraum abgelaufen · Datei entfernt',removed:'Offline-Kopie gelöscht'};
 function renderRuntime(r){const host=$('runtime-details');host.replaceChildren();for(const k of ['python','ffmpeg','ffprobe']){const t=r[k],box=el('div',undefined,'runtime-item');box.append(el('strong',k+' · '+(t.ok?'Bereit':t.error)),el('p',t.path||'Kein verwendbarer Pfad'),el('small',t.version||''));if(t.failed_candidates?.length)box.append(el('p','Nicht startbar: '+t.failed_candidates.map(x=>x.path).join(', ')));host.append(box);}}
@@ -370,7 +382,7 @@ let refreshing=false,appStopped=false;
 // 0.5.86: while a video plays in the player, the page behind it does not reload its state every 2.5 s
 // (rebuilding lists and tables costs the browser and the local service time the video needs).
 const playerOpen=()=>!!document.getElementById('player')?.open;
-async function refresh(){if(refreshing||appStopped||playerOpen())return;refreshing=true;try{const d=await api('state');const finished=d.jobs.filter(j=>j.state==='done').map(j=>j.id).join(':');if(finished!==completedRevision){completedRevision=finished;catalogRevision='';}latestSettings=d.settings;{const sp=(d.settings.storage_problems||[]).map(x=>x.text).join(' ');if(sp&&sp!==window.atlasStorageProblem)notice(sp,'error');window.atlasStorageProblem=sp;}{const m=d.maintenance||{},text=m.phase==='running'||m.phase==='failed'?m.text||'':'',key=m.phase+':'+(m.started||'');if(text&&key!==window.atlasMaintenanceShown&&!window.atlasStorageProblem){window.atlasMaintenanceShown=key;notice(text,m.phase==='failed'?'error':'info','maintenance');}else if(!text&&noticeSource==='maintenance')notice('');}renderServer(d.server||{});if(lastArtwork!==(d.artwork_checked||0)){lastArtwork=d.artwork_checked||0;catalogRevision='';}renderImdb(d.imdb);providerPauses=d.provider_pauses||{};renderMetadata(d.metadata,d.settings,providerPauses);if((d.metadata?.checked_session||0)!==lastMetadataChecks){lastMetadataChecks=d.metadata?.checked_session||0;catalogRevision='';}if(d.maintenance?.phase==='running')$('metadata-status').append(el('small','Datenbank wird einmalig vorbereitet (seit '+Math.max(1,Math.round((Date.now()/1000-(d.maintenance.started||Date.now()/1000))/60))+' min) · Erkennung startet danach.','atlas-current-warning'));if(d.reclassification?.phase==='running')$('metadata-status').append(el('small','Neuklassifizierung läuft · '+countLabel(d.reclassification.processed)+' Werke verarbeitet. Die Restlaufzeit kann vorübergehend schwanken.','atlas-current-warning'));$('connection-status').hidden=true;catalogProgress(d.catalog);if(!$('config').contains(document.activeElement)){$('auto_catalog').checked=d.settings.auto_catalog;$('auto_metadata').checked=d.settings.auto_metadata;$('scan_priority').value=d.settings.scan_priority||'balanced';$('complete_series').checked=d.settings.complete_series!==false;$('metadata_workers').value=String(d.settings.metadata_workers||2);$('episode_workers').value=String(d.settings.episode_workers||2);$('sender_direct_lookup').checked=d.settings.sender_direct_lookup!==false;$('live_subtitles').checked=d.settings.live_subtitles===true;$('fernsehserien').checked=d.settings.fernsehserien!==false;$('fs_episodes').checked=d.settings.fs_episodes!==false;$('db_episodes').checked=d.settings.db_episodes!==false;}renderRuntime(d.runtime);renderMesh(d.mesh,d.settings);$('tools').textContent=d.tools.ffmpeg&&d.tools.ffprobe?'● FFmpeg & ffprobe bereit':'○ Werkzeugprüfung: Einstellungen öffnen';$('jobcount').textContent=d.jobs.filter(j=>['queued','downloading','tagging'].includes(j.state)).length;if(document.activeElement!==$('download_dir'))$('download_dir').value=d.settings.download_dir;if(document.activeElement!==$('library_dirs'))$('library_dirs').value=(d.settings.library_dirs||[]).join('\n');$('key-state').textContent='TMDB: '+(d.settings.tmdb_set?'hinterlegt':'nicht eingerichtet')+' · OMDb: '+(d.settings.omdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB: '+(d.settings.tvdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB-PIN: '+(d.settings.tvdb_pin_set?'hinterlegt':'nicht hinterlegt')+' · Fanart.tv: '+(d.settings.fanart_set?'hinterlegt':'nicht eingerichtet')+' · YouTube: '+(d.settings.youtube_set?'hinterlegt':'nicht eingerichtet');if(document.activeElement?.closest('.job-file-missing'))return;renderQueue(d.jobs,d.server||{});}finally{refreshing=false;}}
+async function refresh(){if(refreshing||appStopped||playerOpen())return;refreshing=true;try{const d=await api('state');const finished=d.jobs.filter(j=>j.state==='done').map(j=>j.id).join(':');if(finished!==completedRevision){completedRevision=finished;catalogRevision='';}latestSettings=d.settings;{const sp=(d.settings.storage_problems||[]).map(x=>x.text).join(' ');if(sp&&sp!==window.atlasStorageProblem)notice(sp,'error');window.atlasStorageProblem=sp;}{const m=d.maintenance||{},text=m.phase==='running'||m.phase==='failed'?m.text||'':'',key=m.phase+':'+(m.started||'');if(text&&key!==window.atlasMaintenanceShown&&!window.atlasStorageProblem){window.atlasMaintenanceShown=key;notice(text,m.phase==='failed'?'error':'info','maintenance');}else if(!text&&noticeSource==='maintenance')notice('');}renderServer(d.server||{});{const lh=(d.server||{}).legacy_hint||'';if(lh&&!window.atlasLegacyShown&&!window.atlasStorageProblem){window.atlasLegacyShown=true;notice(lh,'error');}}if(lastArtwork!==(d.artwork_checked||0)){lastArtwork=d.artwork_checked||0;catalogRevision='';}renderImdb(d.imdb);providerPauses=d.provider_pauses||{};renderMetadata(d.metadata,d.settings,providerPauses);if((d.metadata?.checked_session||0)!==lastMetadataChecks){lastMetadataChecks=d.metadata?.checked_session||0;catalogRevision='';}if((d.server||{}).legacy_hint)$('metadata-status').append(el('small',d.server.legacy_hint,'atlas-current-warning atlas-legacy-hint'));if(d.maintenance?.phase==='running')$('metadata-status').append(el('small','Datenbank wird einmalig vorbereitet (seit '+Math.max(1,Math.round((Date.now()/1000-(d.maintenance.started||Date.now()/1000))/60))+' min) · Erkennung startet danach.','atlas-current-warning'));if(d.reclassification?.phase==='running')$('metadata-status').append(el('small','Neuklassifizierung läuft · '+countLabel(d.reclassification.processed)+' Werke verarbeitet. Die Restlaufzeit kann vorübergehend schwanken.','atlas-current-warning'));$('connection-status').hidden=true;catalogProgress(d.catalog);if(!$('config').contains(document.activeElement)){$('auto_catalog').checked=d.settings.auto_catalog;$('auto_metadata').checked=d.settings.auto_metadata;$('scan_priority').value=d.settings.scan_priority||'balanced';$('complete_series').checked=d.settings.complete_series!==false;$('metadata_workers').value=String(d.settings.metadata_workers||2);$('episode_workers').value=String(d.settings.episode_workers||2);$('sender_direct_lookup').checked=d.settings.sender_direct_lookup!==false;$('live_subtitles').checked=d.settings.live_subtitles===true;$('fernsehserien').checked=d.settings.fernsehserien!==false;$('fs_episodes').checked=d.settings.fs_episodes!==false;$('db_episodes').checked=d.settings.db_episodes!==false;if($('sender_count'))$('sender_count').checked=d.settings.sender_count===true;}renderRuntime(d.runtime);renderMesh(d.mesh,d.settings);$('tools').textContent=d.tools.ffmpeg&&d.tools.ffprobe?'● FFmpeg & ffprobe bereit':'○ Werkzeugprüfung: Einstellungen öffnen';$('jobcount').textContent=d.jobs.filter(j=>['queued','downloading','tagging'].includes(j.state)).length;if(document.activeElement!==$('download_dir'))$('download_dir').value=d.settings.download_dir;if(document.activeElement!==$('library_dirs'))$('library_dirs').value=(d.settings.library_dirs||[]).join('\n');$('key-state').textContent='TMDB: '+(d.settings.tmdb_set?'hinterlegt':'nicht eingerichtet')+' · OMDb: '+(d.settings.omdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB: '+(d.settings.tvdb_set?'hinterlegt':'nicht eingerichtet')+' · TVDB-PIN: '+(d.settings.tvdb_pin_set?'hinterlegt':'nicht hinterlegt')+' · Fanart.tv: '+(d.settings.fanart_set?'hinterlegt':'nicht eingerichtet')+' · YouTube: '+(d.settings.youtube_set?'hinterlegt':'nicht eingerichtet');if(document.activeElement?.closest('.job-file-missing'))return;renderQueue(d.jobs,d.server||{});}finally{refreshing=false;}}
 function connectionError(e){$('connection-status').textContent=e.message+' Letzter Versuch: '+new Date().toLocaleTimeString('de-DE');$('connection-status').hidden=false;}
 let logPaused=false,logBusy=false;
 async function refreshLog(){if(appStopped||playerOpen()||logBusy||logPaused||$('logs').hidden)return;logBusy=true;try{const d=await api('logs');const box=$('live-log'),atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-40;box.textContent=d.text?d.text.split('\n').map(line=>{try{const r=JSON.parse(line),{time,level,event,traceback,...details}=r;return time+'  '+level+'  '+event+'\n'+JSON.stringify(details,null,2)+(traceback?'\n'+traceback:'');}catch{return line;}}).join('\n\n'):'Noch keine Ereignisse.';if(atEnd)box.scrollTop=box.scrollHeight;$('log-status').textContent='Aktualisiert: '+new Date().toLocaleTimeString('de-DE')+' · letzte 400 Zeilen · Zeitstempel im Log: UTC';}catch(e){$('log-status').textContent=e.message;}finally{logBusy=false;}}
@@ -461,12 +473,43 @@ if(settings.mesh_shared)host.append(el('p','● Freigegeben: Andere Systeme kön
 for(const url of settings.mesh_peers||[]){const p=states[url]||{};const row=el('div',undefined,'peer-row');const when=t=>new Date(t*1000).toLocaleTimeString('de-DE');
  row.append(el('span',p.error?'⚠ '+url+': '+p.error+(p.last?' · zuletzt erfolgreich '+when(p.last):''):p.time?'● Verbunden mit „'+p.peer+'“ ('+url+') · Version '+(p.peer_version||'?')+' · letzter Abgleich '+when(p.time)+' · '+p.received+' empfangen, '+p.sent+' gesendet':'◌ Verbindung zu '+url+' wird aufgebaut …'));
  const rm=el('button','Entfernen');rm.type='button';rm.onclick=()=>busy(rm,async()=>{await api('mesh-direct',{action:'remove',url});notice('Verbindung zu '+url+' entfernt.');await refresh();});row.append(rm);host.append(row);}}
-function meshDownloadLabel(m){if(!m)return '';return ({loading:'↓ Wird auf „'+m.name+'“ geladen · ',local:'✓ Auf „'+m.name+'“ geladen, hier vorhanden · ',transfer:'✓ Auf „'+m.name+'“ geladen, MeshSync überträgt · ',remote:'✓ Auf „'+m.name+'“ geladen (Downloadordner dort nicht geteilt) · '})[m.state]||'';}
+function meshDownloadLabel(m){if(!m)return '';return ({loading:'↓ Wird auf „'+m.name+'“ geladen · ',local:'✓ Auf „'+m.name+'“ geladen, hier vorhanden · ',transfer:'✓ Auf „'+m.name+'“ geladen, MeshSync überträgt · ',remote:'✓ Auf „'+m.name+'“ vorhanden (Abos laden ihn hier nicht, von Hand möglich) · '})[m.state]||'';}
 // 0.6.56: one-click Verbund over a cloud folder, savings and differing manual assignments.
+// 0.6.385: Verbund-Schlüssel (Verschlüsselung der Ereignisdateien im Cloud-Ordner)
+function showMeshSecret(code){$('mesh-secret-text').textContent=code||'';$('mesh-secret-box').hidden=!code;}
+function renderMeshSecret(m={}){const e=m.encryption||{};const el2=$('mesh-secret-status');if(!el2)return;
+ $('mesh-secret-show').hidden=!e.key;$('mesh-secret-remove').hidden=!e.key;$('mesh-secret-create').textContent=e.key?'Neuen Schlüssel erzeugen':'Schlüssel erzeugen';
+ let t;if(!m.enabled)t=e.key?'Schlüssel eingetragen (Kennung '+e.fingerprint+'). Verbund ist aus.':'Kein Schlüssel eingetragen.';
+ else if(!e.key)t='Nicht verschlüsselt: auf diesem Gerät ist kein Schlüssel eingetragen.';
+ else if(e.on)t='Verschlüsselt (Kennung '+e.fingerprint+'). Alle Geräte im Verbund haben denselben Schlüssel.';
+ else t='Noch nicht verschlüsselt (Kennung '+e.fingerprint+'): '+((e.missing||[]).length?'Schlüssel fehlt noch auf '+e.missing.map(n=>'„'+n+'“').join(', ')+'.':'wartet auf das nächste Lebenszeichen der anderen Geräte.');
+ if((e.quiet||[]).length)t+=' Nicht berücksichtigt (seit über 30 Tagen still): '+e.quiet.map(n=>'„'+n+'“').join(', ')+'.';
+ if((e.locked||[]).length)t+=' Nicht lesbar (anderer oder fehlender Schlüssel): '+e.locked.map(n=>'„'+n+'“').join(', ')+' – dort den Code dieses Geräts einfügen.';
+ el2.textContent=t;}
+$('mesh-secret-create').onclick=e=>busy(e.target,async()=>{const again=!$('mesh-secret-show').hidden;if(again&&!confirm('Neuen Verbund-Schlüssel erzeugen?\n\nAlle anderen Geräte brauchen danach den neuen Code. Bis dahin wird nicht verschlüsselt; schon verschlüsselte Dateien bleiben hier lesbar.'))return;const d=await api('mesh-secret',{action:'create',confirmed:again});showMeshSecret(d.code);notice('Verbund-Schlüssel erzeugt. Code kopieren und auf jedem anderen Gerät unter „Schlüssel eines anderen Geräts einfügen“ übernehmen.');await refresh();});
+$('mesh-secret-show').onclick=e=>busy(e.target,async()=>{const d=await api('mesh-secret',{action:'show'});showMeshSecret(d.code);});
+$('mesh-secret-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('mesh-secret-text').textContent);notice('Schlüssel kopiert.');}catch(_){notice('Kopieren nicht möglich – bitte den Code markieren und kopieren.');}};
+$('mesh-secret-set').onclick=e=>busy(e.target,async()=>{const d=await api('mesh-secret',{action:'set',code:$('mesh-secret-code').value.trim()});$('mesh-secret-code').value='';showMeshSecret('');notice('Verbund-Schlüssel übernommen (Kennung '+d.fingerprint+').');await refresh();});
+$('mesh-secret-remove').onclick=e=>busy(e.target,async()=>{if(!confirm('Verbund-Schlüssel auf diesem Gerät entfernen?\n\nDanach schreibt kein Gerät des Verbunds mehr verschlüsselt.'))return;await api('mesh-secret',{action:'remove',confirmed:true});showMeshSecret('');notice('Verbund-Schlüssel entfernt.');await refresh();});
+// 0.6.388: Rolle und Leitgerät
+function renderMeshRole(m={}){const el2=$('mesh-role-status');if(!el2)return;
+ if(!m.enabled){el2.textContent='Gilt, sobald der Verbund eingeschaltet ist.';return;}
+ let t=m.role==='follow'?(m.follow?'Übernimmt nur: dieses Gerät sucht nichts selbst.':'Übernimmt nur – aber seit 24 Stunden lebt kein rechnendes Gerät, deshalb rechnet es vorerst selbst.'):'Rechnet mit.';
+ t+=m.leading?' Dieses Gerät ist das Leitgerät für die Tagesläufe.':(m.leader?' Leitgerät für die Tagesläufe: „'+m.leader+'“.':'');
+ const h=m.hauptstand||{};if(h.loading)t+=' Hauptstand wird eingespielt: '+countLabel(h.read||0)+' Einträge gelesen, '+countLabel(h.applied||0)+' übernommen.';else if(h.loaded)t+=' Hauptstand eingespielt ('+countLabel(h.applied||0)+' übernommen).';else if(h.locked)t+=' Hauptstand nicht lesbar: Verbund-Schlüssel fehlt.';
+ el2.textContent=t;renderMeshPrune(m);}
+function renderMeshPrune(m={}){const el=$('mesh-prune-status');if(!el)return;const p=m.prune||{};const mb=b=>Math.max(1,Math.round((b||0)/1048576))+' MB';
+ const last=p.files?p:(p.last||null);let t=last&&last.files?'Zuletzt gelöscht: '+countLabel(last.files)+' Dateien, '+mb(last.bytes)+(last.at?' am '+new Date(last.at*1000).toLocaleDateString('de-DE'):'')+'.':'Noch nichts gelöscht.';
+ if(last&&last.error)t+=' Abgebrochen: '+last.error;
+ const why={off:'Ausgeschaltet.',direct:'Hält an: Direktverbindungen übertragen keinen Hauptstand.',no_snapshot:'Wartet: noch kein Hauptstand, der 30 Tage alt ist.',not_covered:'Wartet: ein Hauptstand deckt dieses Gerät noch nicht ab.',no_cursor:'Hält an: „'+(p.device||'?')+'“ meldet nicht, was es gelesen hat (ältere Version?).',unread:'Wartet, bis „'+(p.device||'?')+'“ die Dateien gelesen hat.',folder:'Verbundordner nicht lesbar.',nothing:'Nichts zu löschen.'}[p.blocked];
+ if(why)t+=' '+why;el.textContent=t;}
+$('mesh-prune').onchange=e=>busy(e.target,async()=>{await api('mesh-direct',{action:'prune',on:e.target.checked});notice(e.target.checked?'Alte Verbund-Dateien werden nach 30 Tagen gelöscht.':'Alte Verbund-Dateien bleiben erhalten.');await refresh();});
+$('mesh-role').onchange=e=>busy(e.target,async()=>{await api('mesh-direct',{action:'role',role:e.target.value});notice(e.target.value==='follow'?'Dieses Gerät übernimmt jetzt nur noch.':'Dieses Gerät rechnet jetzt mit.');await refresh();});
+$('mesh-genres-undo').onclick=e=>busy(e.target,async()=>{if(!confirm('Vom Verbund übernommene Genres zurücknehmen?\n\nDie betroffenen Werke sind danach wieder ohne Genre; der eigene Nachtrag beurteilt sie neu.'))return;const d=await api('mesh-genres-undo',{confirmed:true});notice(countLabel(d.works)+' Werke zurückgenommen.');await refresh();});
 let meshSetupLoaded=0,meshLastConflicts=-1;
 function meshFolderLabel(dir,folders){const f=(folders||[]).find(x=>x.path===dir);return f?f.label:'';}
 async function loadMeshSetup(){meshSetupLoaded=Date.now();let d;try{d=await api('mesh-setup');}catch(e){$('mesh-quick-status').textContent=e.message;return;}
- if(document.activeElement!==$('mesh-quick-name'))$('mesh-quick-name').value=d.name||'';const host=$('mesh-quick-buttons');host.replaceChildren();const active=meshFolderLabel(d.mesh_dir,d.folders);
+ if(document.activeElement!==$('mesh-quick-name'))$('mesh-quick-name').value=d.name||'';if(document.activeElement!==$('mesh-role'))$('mesh-role').value=d.role||'compute';if(document.activeElement!==$('mesh-prune'))$('mesh-prune').checked=d.prune!==false;const host=$('mesh-quick-buttons');host.replaceChildren();const active=meshFolderLabel(d.mesh_dir,d.folders);
  for(const f of d.folders||[]){const on=f.path===d.mesh_dir;const b=el('button',on?'✓ Verbunden über '+f.label:'Über '+f.label+' verbinden');b.type='button';b.className=on?'':'primary';b.disabled=on;b.title=f.path;
   b.onclick=()=>busy(b,async()=>{await api('mesh-direct',{action:'cloud',path:f.path,name:$('mesh-quick-name').value.trim()});notice('Verbund über '+f.label+' eingeschaltet. Jetzt auf den anderen Geräten ebenfalls „Über '+f.label+' verbinden“ wählen.');await loadMeshSetup();await refresh();});host.append(b);}
  if(active){const off=el('button','Verbund über '+active+' ausschalten');off.type='button';off.onclick=()=>busy(off,async()=>{if(!confirm('Verbund über '+active+' ausschalten?\n\nDieses System erkennt danach wieder alle Titel allein. Bereits übernommene Ergebnisse bleiben erhalten.'))return;await api('mesh-direct',{action:'folder-off'});notice('Verbund über '+active+' ausgeschaltet.');await loadMeshSetup();await refresh();});host.append(off);}
@@ -477,8 +520,8 @@ function renderMeshConflicts(list){const box=$('mesh-conflicts'),host=$('mesh-co
   for(const [label,action] of [['Eigene behalten','keep'],['Von „'+c.system+'“ übernehmen','adopt']]){const b=el('button',label);b.type='button';b.onclick=()=>busy(b,async()=>{await api('mesh-conflict',{work:c.work,action});notice(action==='keep'?'Eigene Zuordnung behalten.':'Zuordnung von „'+c.system+'“ übernommen.');await loadMeshSetup();});row.append(b);}
   host.append(row);}}
 function meshSize(b){return b>=1048576?(b/1048576).toLocaleString('de-DE',{maximumFractionDigits:1})+' MB':Math.max(1,Math.round(b/1024))+' KB';}
-function meshSavedLabel(s){if(!s)return '';const parts=[];if(s.results)parts.push(countLabel(s.results)+' Erkennungen');if(s.episodes)parts.push(countLabel(s.episodes)+' Episoden');if(s.episodes_skipped)parts.push(countLabel(s.episodes_skipped)+' Episodensuchen');return parts.length?' · Seit dem Start von anderen Systemen übernommen statt selbst berechnet: '+parts.join(', '):'';}
-function renderMesh(m={},settings={}){renderPeer(m,settings);
+function meshSavedLabel(s){if(!s)return '';const parts=[];if(s.results)parts.push(countLabel(s.results)+' Erkennungen');if(s.episodes)parts.push(countLabel(s.episodes)+' Episoden');if(s.episodes_skipped)parts.push(countLabel(s.episodes_skipped)+' Episodensuchen');if(s.genres)parts.push(countLabel(s.genres)+' Genres');return (parts.length?' · Seit dem Start von anderen Systemen übernommen statt selbst berechnet: '+parts.join(', '):'')+(s.older_rules?' · '+countLabel(s.older_rules)+' Ergebnisse älterer Versionen nicht übernommen (hier neu gesucht)':'');}
+function renderMesh(m={},settings={}){renderPeer(m,settings);renderMeshSecret(m);renderMeshRole(m);
  const card=$('mesh-quick').closest('details');if(card&&!card.dataset.meshHooked){card.dataset.meshHooked='1';card.addEventListener('toggle',()=>{if(card.open)loadMeshSetup();});}
  if(card&&card.open&&(Date.now()-meshSetupLoaded>60000||(m.conflicts??0)!==meshLastConflicts))loadMeshSetup();meshLastConflicts=m.conflicts??0;
  $('mesh-summary').textContent=m.enabled?'Aktiv · '+(m.nodes||[]).length+' Systeme'+(m.conflicts?' · '+m.conflicts+(m.conflicts===1?' Abweichung':' Abweichungen'):''):'Aus · Erkennung zwischen Geräten teilen (iCloud, MeshSync, NAS)';if(!$('mesh-config').contains(document.activeElement)){$('mesh_dir').value=settings.mesh_dir||'';$('mesh_name').value=settings.mesh_name||'';}const host=$('mesh-nodes');host.replaceChildren();if(!m.enabled){$('mesh-status').textContent=m.error?'Verbund nicht verfügbar: '+m.error+' Dieses System erkennt bis dahin alle Titel allein.':(settings.mesh_dir||settings.mesh_shared||(settings.mesh_peers||[]).length?'Verbund wird eingerichtet …':'Verbund ist ausgeschaltet.');return;}$('mesh-status').textContent='Verbund aktiv · dieses System bearbeitet '+m.partitions+' von 256 Bereichen · '+countLabel(m.imported||0)+' Ergebnisse anderer Systeme übernommen'+(m.media_shared?' · Downloadordner liegt in einem MeshSync-Ordner und wird verteilt':' · Downloadordner liegt nicht in einem MeshSync-Ordner, Downloads bleiben auf diesem System')+(m.invalid?' · '+m.invalid+' ungültige Einträge übersprungen':'')+(m.importing?' · Übernahme läuft, weitere Ergebnisse folgen':'')+(m.backlog&&m.backlog.done===false?' · Bisherige Ergebnisse werden geteilt: '+countLabel(m.backlog.shared||0)+' übertragen, noch '+countLabel(m.backlog.left||0)+' Werke':'')+(m.backlog&&m.backlog.paused==='size'?' · Teilen bisheriger Ergebnisse angehalten: eigener Anteil am Verbundordner hat die Grenze von '+m.backlog.limit_mb+' MB erreicht (neue Ergebnisse werden weiter geteilt)':'')+(m.usage&&m.usage.files?' · Verbundordner '+meshSize(m.usage.total)+' in '+countLabel(m.usage.files)+' Dateien, davon dieses System '+meshSize(m.usage.own)+(m.compressed?' (komprimiert)':''):'')+meshSavedLabel(m.saved)+(m.waiting&&m.waiting.length?' · Warte auf noch nicht synchronisierte Dateien von: '+m.waiting.join(', '):'')+(m.conflicts?' · '+m.conflicts+(m.conflicts===1?' abweichende manuelle Zuordnung':' abweichende manuelle Zuordnungen')+' (siehe oben)':'');for(const n of m.nodes||[]){const age=n.age<120?'gerade eben':n.age<7200?'vor '+Math.round(n.age/60)+' Min.':'vor '+Math.round(n.age/3600)+' Std.';host.append(el('p',(n.self?'● ':n.active?'● ':'○ ')+n.name+(n.self?' (dieses System)':'')+' · '+(n.recognizing?(n.active?'erkennt mit':'nicht erreichbar, Bereiche verteilt'):'Erkennung ausgeschaltet')+(n.rate?' · '+n.rate+' Titel/Min.':'')+' · Version '+(n.version||'?')+(n.self||n.episodes?'':' · teilt noch keine Episoden (ältere Version)')+' · Lebenszeichen '+age,'muted'));}}
@@ -512,13 +555,38 @@ function renderUnknownReasons(u){const box=$('unknown-reasons');if(!box)return;c
  const topics=$('unknown-reasons-topics');topics.replaceChildren();for(const t of (u.remaining_topics||[]).slice(0,20)){const tr=el('tr');tr.append(el('td',t.topic||'–'),el('td',t.channel||'–'),el('td',countLabel(t.works)),el('td',label(t.reason)));topics.append(tr);}
  const parts=[];if(u.finished)parts.push('Letzte Einordnung '+new Date(u.finished*1000).toLocaleString('de-DE'));if(u.changed!=null)parts.push(countLabel(u.changed)+' Werke eingeordnet');const aside=u.set_aside||{};if(aside.suggestions)parts.push(countLabel(aside.suggestions)+' davon trotz unpassender Vorschläge');if(u.unknown_left!=null)parts.push(countLabel(u.unknown_left)+' noch offen');if(u.unknown_expired)parts.push(countLabel(u.unknown_expired)+' ohne aktives Angebot (abgelaufen, nicht mehr prüfbar)');
  $('unknown-reasons-status').textContent=parts.join(' · ')+'. „Auswahl erneut abgleichen“ hebt eine automatische Einordnung wieder auf.';}
+const quotaPct=(n,of)=>of?(100*n/of).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'–';
+// 0.6.318 (Björn 8.12.2026: „99,9 % Erkennungsrate für bekannte Dateien“): Erkennungsquote nur für zuordenbare Titel – lokal,
+// Mediatheken gesamt und je Sender, mit offengelegten Regeln und der Arbeitsliste der häufigsten offenen Titel.
+function renderQuota(q){
+ let box=$('quota-box');
+ if(!box){box=el('div',undefined,'atlas-quota');box.id='quota-box';const host=$('recognition-status').closest('details');if(host)host.before(box);else $('recognition-status').after(box);}
+ const cat=q?.catalog,lk=q?.lokal;box.hidden=!cat&&!lk;if(box.hidden)return;
+ const open=new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.key));box.replaceChildren();
+ box.append(el('h4','Erkennungsquote – nur zuordenbare Titel'));
+ const table=(heads,rows)=>{const wrap=el('div',undefined,'table-scroll'),t=el('table'),hr=el('tr');for(const h of heads)hr.append(el('th',h));const th=el('thead');th.append(hr);const tb=el('tbody');for(const r of rows){const tr=el('tr',undefined,r.total?'total':'');for(const v of r.cells)tr.append(el('td',String(v)));tb.append(tr);}t.append(th,tb);wrap.append(t);return wrap;};
+ const fold=(key,title,...nodes)=>{const d=el('details');d.dataset.key=key;d.open=open.has(key);d.append(el('summary',title),...nodes);return d;};
+ const rows=[];
+ if(lk)for(const [k,label] of [['movie','Lokale Filme'],['series','Lokale Serien'],['episode','Lokale Folgen (über ihre Serie)']]){const v=lk[k];if(v&&v.listed)rows.push({cells:[label,countLabel(v.assignable),countLabel(v.recognised),quotaPct(v.recognised,v.assignable),'–',countLabel(v.review),countLabel(v.open),countLabel(v.not_assignable)]});}
+ if(cat){for(const [k,label] of [['movie','Mediatheken: Filme'],['series','Mediatheken: Serienfolgen']]){const v=cat.kinds[k];if(v&&v.assignable)rows.push({cells:[label,countLabel(v.assignable),countLabel(v.full),quotaPct(v.full,v.assignable-(v.single||0)),k==='series'?countLabel(v.partial):'–',countLabel(v.review),countLabel(v.open+(k==='movie'?v.partial:0)),k==='series'&&v.single?countLabel(v.single)+' Einzelbeiträge ohne Folgenliste':'–']});}
+  rows.push({total:true,cells:['Mediatheken gesamt',countLabel(cat.total.assignable),countLabel(cat.total.full),quotaPct(cat.total.full,cat.total.assignable-(cat.total.single||0)),countLabel(cat.kinds.series.partial),countLabel(cat.total.review),countLabel(cat.total.open+cat.kinds.movie.partial),countLabel((cat.excluded.nonfiction||0)+(cat.excluded.series_without_genre||0))]});}
+ box.append(table(['Bereich','Zuordenbar','Erkannt','Quote','Serie erkannt, Folge offen','Zu prüfen','Offen','Nicht gezählt'],rows));
+ const rules=[];if(lk)rules.push(el('p','Lokal: '+lk.rules,'muted'));if(cat){rules.push(el('p','Mediatheken: '+cat.rules,'muted'));rules.push(el('p','Nicht gezählt bei den Mediatheken: '+countLabel(cat.excluded.nonfiction||0)+' Titel nur mit Sachgenre, '+countLabel(cat.excluded.series_without_genre||0)+' Serienfolgen ohne Genre.','muted'));}
+ box.append(fold('rules','Nach welchen Regeln zählt „zuordenbar“?',...rules));
+ if(cat&&cat.channels.length)box.append(fold('channels','Quote je Sender',table(['Sender','Zuordenbar','Erkannt','Quote','Filme','Serienfolgen','Serie erkannt, Folge offen','Einzelbeiträge ohne Folgenliste','Zu prüfen','Offen'],cat.channels.map(r=>({cells:[r.channel,countLabel(r.assignable),countLabel(r.full),quotaPct(r.full,r.assignable-(r.single||0)),quotaPct(r.movie.full,r.movie.assignable),quotaPct(r.series.full,r.series.assignable-(r.series.single||0)),countLabel(r.series.partial),countLabel(r.series.single||0),countLabel(r.review),countLabel(r.open+r.movie.partial)]})))));
+ if(cat){const w=cat.worklist||{},parts=[];
+  if((w.series_open||[]).length)parts.push(el('h5','Serien mit den meisten offenen Folgen (Serie noch nicht sicher erkannt)'),table(['Serie','Offene Folgen','davon zu prüfen'],w.series_open.map(r=>({cells:[r.title,countLabel(r.works),countLabel(r.review)]}))));
+  if((w.episode_open||[]).length)parts.push(el('h5','Serie erkannt, Folge offen'),table(['Serie','Folgen ohne Staffel/Folge'],w.episode_open.map(r=>({cells:[r.title,countLabel(r.works)]}))));
+  if((w.movies_open||[]).length)parts.push(el('h5','Offene Filme (zu prüfende zuerst)'),table(['Film','Jahr','Stand'],w.movies_open.map(r=>({cells:[r.title,r.year||'–',r.state==='review'?'zu prüfen':'offen']}))));
+  if(parts.length)box.append(fold('worklist','Arbeitsliste: häufigste nicht zugeordnete, aber zuordenbare Titel',...parts));}
+}
 async function loadRecognition(){if(appStopped||$('review').hidden)return;try{const d=await api('recognition'),host=$('recognition-table'),total={channel:'Gesamt',works:0,matched:0,identified:0,format:0,review:0,open:0,clips:0,kinds:{}};host.replaceChildren();const pct=(n,of)=>of?(100*n/of).toLocaleString('de-DE',{maximumFractionDigits:1})+' %':'–';
  // 0.5.80: rate per media type (films, series) next to the channel's overall rate; clips/extras are only counted.
  const rate=k=>k?pct(k.matched+k.identified,k.works-k.format):'–';
  for(const r of d.channels){for(const k of ['works','matched','identified','format','review','open','clips'])total[k]+=r[k]||0;for(const [kind,v] of Object.entries(r.kinds||{})){const t=total.kinds[kind]||(total.kinds[kind]={works:0,matched:0,identified:0,format:0,review:0,open:0});for(const f in t)t[f]+=v[f]||0;}}
  for(const r of d.channels.length?[total,...d.channels]:[]){const tr=el('tr',undefined,r===total?'total':''),scan=r.works-r.format;for(const value of [r.channel,countLabel(r.works),countLabel(r.matched),countLabel(r.identified),countLabel(r.format),countLabel(r.review),countLabel(r.open),pct(r.matched+r.identified,scan),rate(r.kinds?.movie),rate(r.kinds?.series),countLabel(r===total?(total.kinds.unknown?.works||0):(r.kinds?.unknown?.works||0)),countLabel(r.clips||0)])tr.append(el('td',String(value)));host.append(tr);}
  const kinds=$('recognition-kinds');if(kinds){kinds.replaceChildren();for(const k of d.kinds||[]){const tr=el('tr');for(const value of [kindLabels[k.kind]||k.kind,countLabel(k.works),countLabel(k.matched),countLabel(k.identified),countLabel(k.format),countLabel(k.review),countLabel(k.open),k.kind==='other'?'– (wird nicht abgeglichen)':rate(k)])tr.append(el('td',String(value)));kinds.append(tr);}}
- renderUnknownReasons(d.unknown||{});
+ renderUnknownReasons(d.unknown||{});renderQuota(d.quota||{});
  $('recognition-status').textContent=(d.computed_at&&d.loading?'Letzte Auswertung vom '+new Date(d.computed_at*1000).toLocaleString('de-DE')+'. ':'')+(d.error?'Auswertung fehlgeschlagen: '+d.error:d.loading?(d.channels.length?'Wird aktualisiert …':'Auswertung wird berechnet. Bei großen Katalogen dauert das einige Sekunden.'):'Stand der letzten Auswertung; aktualisiert höchstens alle 10 Minuten.');if(d.loading)setTimeout(loadRecognition,5000);}catch(e){notice(e.message,'error');}}
 async function loadProviderStats(){if(appStopped||playerOpen()||$('review').hidden)return;try{const d=await api('provider-stats'),host=$('provider-table');host.replaceChildren();for(const r of d.rows){const tr=el('tr'),field=r.provider.toLowerCase(),sender=/Mediathek$/.test(r.provider),configured=r.provider==='IMDb Offline'?imdbReady:r.provider==='Wikidata'||sender||latestSettings[field+'_set'],paused=Boolean(providerPauses[field]?.paused);for(const value of [r.provider,paused?'Pause · '+Math.ceil(providerPauses[field].remaining_seconds/60)+' Min.':configured?(r.provider==='Wikidata'?'Rückfallquelle':sender?'Senderdaten · ohne Schlüssel':'Eingerichtet'):'Kein Zugang',r.checks,r.with_hits,r.candidates,r.errors,r.paused_skips,r.cached_skips||0,r.last_success?new Date(r.last_success*1000).toLocaleTimeString('de-DE'):'–'])tr.append(el('td',String(value)));host.append(tr);}}catch(e){notice(e.message,'error');}}
 $('review-search').onsubmit=e=>{e.preventDefault();reviewOffset=0;loadReview();};$('review-state').onchange=()=>{reviewOffset=0;loadReview();};$('review-prev').onclick=()=>{reviewOffset=Math.max(0,reviewOffset-48);loadReview();};$('review-next').onclick=()=>{reviewOffset+=48;loadReview();};$('review-all').onchange=()=>{reviewSelection=new Set($('review-all').checked?reviewRows.map(x=>x.work_id):[]);for(const c of $('review-list').querySelectorAll('input[type=checkbox]'))c.checked=$('review-all').checked;selectionStatus();};$('review-priority').onclick=e=>busy(e.target,async()=>{const d=await api('metadata-priority',{ids:[...reviewSelection]});notice(d.queued+' Einträge für den Abgleich priorisiert.'+(d.enabled?'':' Automatischen Abgleich in Einstellungen einschalten.'));});
@@ -594,7 +662,7 @@ function renderImdb(s={}){
 }
 $('imdb-update').onclick=e=>busy(e.target,async()=>{const d=await api('imdb-update',{});notice(d.queued?'IMDb-Aktualisierung angefordert.':'IMDb-Aktualisierung läuft bereits.');await refresh();});
 
-function safeArt(url){try{const u=new URL(url);return u.protocol==='https:'&&['assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de'].includes(u.hostname);}catch{return false;}}
+function safeArt(url){try{const u=new URL(url);return u.protocol==='https:'&&['assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','api.ardmediathek.de','img.ardmediathek.de','www.zdf.de','epg-image.zdf.de','www.zdfheute.de','il.srgssr.ch','api-tvthek.orf.at','api-cdn.arte.tv','www.3sat.de','www.kika.de'].includes(u.hostname);}catch{return false;}}
 let completedRevision='';
 const openJobDetails=new Set();
 function fileUrl(j,inline){return '/api/download-file?'+new URLSearchParams({id:j.id,token,inline:inline?'1':'0'});}
@@ -637,7 +705,7 @@ function jobActions(j,server){
    ctl('Zurückstellen','hold','In der Liste behalten, aber vorerst nicht laden');}}
  if(['queued','downloading','tagging'].includes(j.state))add(jobButton('Abbrechen','',async()=>{await api('cancel',{id:j.id});await refresh();}));
  if(['error','cancelled','interrupted','remote'].includes(j.state)){
-  add(jobButton('Erneut','Erneut versuchen',async()=>{await api('retry',{id:j.id});await refresh();}));
+  add(jobButton('Erneut','Erneut versuchen',async()=>{const r=await api('retry',{id:j.id});if(r&&r.hint)notice(r.hint,'info');await refresh();}));
   add(jobButton('Entfernen','Aus Liste entfernen: Auftrag löschen; heruntergeladene Dateien gibt es für diesen Auftrag nicht',async()=>{await api('job-remove',{id:j.id});await refresh();}));}
  return cell;}
 const missingGuess={};
@@ -775,7 +843,7 @@ function portalShellItem(item){
     card.classList.add('atlas-uc-expanded');
     showArchiveManifest(holder,detail,state.probes||{},item.id);
   }).then(()=>{if(card.classList.contains('atlas-uc-expanded'))card.querySelector('.atlas-uc-main').textContent='Details erneut öffnen';});   // busy() setzt den Text zurück
-  if(archive)extra.append(holder);
+  if(archive)extra.append(holder,archiveFixBox(item));
   const kind=work?(work.kind==='series'?'Serie':'Film'):'';
   card=C.shell({poster:work?.poster||'',source:portalLabel(item.source),title:item.title,
     meta:[item.year,kind].filter(Boolean).join(' · '),
@@ -787,6 +855,58 @@ function portalShellItem(item){
     main:archive?{label:'Fassungen prüfen',title:'Fassungen, Folgen und Sprachen prüfen',onClick:inspect}:target?{label:'↗ Originalseite',href:target,title:'Originalseite beim Anbieter öffnen'}:null,
     icons:archive&&target?[(()=>{const a=el('a',undefined,'atlas-uc-ico');a.href=target;a.target='_blank';a.rel='noopener noreferrer';a.title='Originalseite beim Anbieter öffnen';a.setAttribute('aria-label',a.title);const sign=el('span','↗','atlas-uc-ico-sign');sign.setAttribute('aria-hidden','true');a.append(sign,el('span',a.title,'atlas-uc-sr'));return a;})()]:[]});
   return card;
+}
+// L1/L2 (Bestandsaufnahme Archive Media, aus ArchiveMedia assign_variant/video_triage.override): Zuordnung eines Uploads
+// von Hand – erst Vorschau („wird Teil von …“), dann Klick; Einordnung Trailer/Clip/Podcast; alles zurücknehmbar
+function archiveFixBox(item){
+  const box=el('details',undefined,'archive-fix');
+  box.append(el('summary',item.video_category?'Nicht als Film/Serie eingeordnet: '+item.video_category.label+' · ändern':'Zuordnung korrigieren'));
+  box.ontoggle=async()=>{
+    if(!box.open||box.dataset.loaded)return;box.dataset.loaded='1';
+    const body=el('div',undefined,'archive-fix-body');box.append(body);
+    const render=state=>{
+      body.replaceChildren();
+      const cat=state.category||{};
+      body.append(el('small','Upload: „'+state.upload_title+'“'+(state.upload_year?' ('+state.upload_year+')':''),'muted'));
+      if(cat.category&&cat.category!=='main')body.append(el('p',(cat.origin==='manual'?'Von Hand eingeordnet als ':'Automatisch eingeordnet als ')+cat.label+(cat.reason&&cat.origin!=='manual'?' ('+cat.reason+')':'')+' – wird nicht bei IMDb, TVDB oder TMDB nachgeschlagen.','portal-match'));
+      else if(state.work)body.append(el('p','Derzeit '+(state.manual&&state.manual.title?'von Hand ':'')+'zugeordnet: '+state.work.title+(state.work.year?' ('+state.work.year+')':'')+' · '+(state.work.kind==='series'?'Serie':'Film')+(state.work.season!=null&&state.work.episode!=null?' · S'+state.work.season+'E'+state.work.episode:''),'muted'));
+      // Einordnung
+      const row=el('div',undefined,'archive-fix-row');
+      const select=el('select');select.setAttribute('aria-label','Einordnung des Uploads');
+      for(const [value,label] of [['auto','Automatisch ('+state.automatic.category_label+')'],['main','Film oder Serie'],['clip','Trailer, Clip oder Kurzvideo'],['podcast','Podcast oder Videocast'],['religious','Predigt, Gottesdienst oder Rezitation']]){const o=el('option',label);o.value=value;select.append(o);}
+      select.value=state.manual&&state.manual.category?state.manual.category:'auto';
+      const setCat=el('button','Einordnung übernehmen');setCat.type='button';
+      setCat.onclick=()=>busy(setCat,async()=>{render(await api('archive-category',{id:item.id,category:select.value}));notice('Einordnung gespeichert.');});
+      row.append(el('label','Einordnung '),select,setCat);body.append(row);
+      // Werk von Hand
+      const form=el('form',undefined,'archive-fix-form');
+      const m=state.manual&&state.manual.title?state.manual:state.automatic;
+      const kind=el('select');for(const [v,l] of [['movie','Film'],['series','Serie']]){const o=el('option',l);o.value=v;kind.append(o);}kind.value=m.kind==='series'?'series':'movie';
+      const field=(label,value,type='text',attrs={})=>{const i=el('input');i.type=type;i.value=value==null?'':value;Object.assign(i,attrs);const l=el('label',label+' ');l.append(i);form.append(l);return i;};
+      const kl=el('label','Art ');kl.append(kind);form.append(kl);
+      const title=field('Titel',m.title,'text',{maxLength:160,required:true});
+      const year=field('Jahr',m.year,'number',{min:1880,max:2100});
+      const season=field('Staffel',m.season,'number',{min:0,max:99});
+      const episode=field('Folge',m.episode,'number',{min:1,max:999});
+      const seriesOnly=()=>{season.parentNode.hidden=episode.parentNode.hidden=kind.value!=='series';};kind.onchange=seriesOnly;seriesOnly();
+      const preview=el('div',undefined,'archive-fix-preview');
+      const payload=()=>({id:item.id,kind:kind.value,title:title.value.trim(),year:year.value,season:kind.value==='series'?season.value:'',episode:kind.value==='series'?episode.value:''});
+      const check=el('button','Vorschau');check.type='button';
+      const save=el('button','Zuordnung übernehmen','primary');save.type='button';save.disabled=true;
+      for(const i of [kind,title,year,season,episode])i.addEventListener('input',()=>{save.disabled=true;preview.replaceChildren();});
+      check.onclick=()=>busy(check,async()=>{
+        const r=await api('archive-assign',payload());const t=r.target;
+        preview.replaceChildren(el('p',t.exists?'Wird Teil des Werks „'+t.title+'“'+(t.year?' ('+t.year+')':'')+' mit '+t.uploads+(t.uploads===1?' Upload':' Uploads')+(t.reference?' · erkannt: '+t.reference.provider.replace(' Offline','')+' '+t.reference.id:' · noch nicht erkannt')+'.':'Wird ein neues Werk „'+t.title+'“'+(t.year?' ('+t.year+')':'')+'; es wird danach bei IMDb, TVDB und TMDB nachgeschlagen.'));
+        save.disabled=false;});
+      save.onclick=()=>busy(save,async()=>{await api('archive-assign',{...payload(),apply:true});notice('Zuordnung gespeichert. Sie gilt auch nach jedem neuen Abgleich.');render(await api('archive-assign?'+new URLSearchParams({id:item.id})));});
+      const actions=el('div',undefined,'archive-fix-row');actions.append(check,save);
+      if(state.manual){const undo=el('button','Von Hand gesetzte Angaben zurücknehmen');undo.type='button';undo.onclick=()=>busy(undo,async()=>{render(await api('archive-assign-undo',{id:item.id}));notice('Automatische Zuordnung gilt wieder.');});actions.append(undo);}
+      form.onsubmit=e=>{e.preventDefault();check.click();};
+      body.append(form,actions,preview);
+    };
+    try{render(await api('archive-assign?'+new URLSearchParams({id:item.id})));}catch(e){body.append(el('p',e.message,'portal-match'));}
+  };
+  return box;
 }
 function portalItemCard(item){
   if(window.AtlasCards?.shell)return portalShellItem(item);
@@ -1129,25 +1249,6 @@ function showArchiveManifest(host,manifest,probes={},itemId=''){
   host.append(el('small','FFprobe/Containerindex bestätigen nur deklarierte Ton- und Untertitelspuren, nicht die tatsächlich gesprochene Sprache oder die Vollständigkeit des Films.','portal-rights'));
 }
 
-async function loadArchiveCompanion(){
-  const status=$('archive-companion-status'),open=$('archive-full-open');
-  if(!status||!open)return;
-  open.hidden=true;
-  status.textContent='Verbindung zu ArchiveMedia auf diesem Rechner wird geprüft …';
-  try{
-    const data=await api('archive-companion');
-    if(!data.connected){
-      status.textContent='ArchiveMedia läuft nicht auf 127.0.0.1:8789. Starte die eigenständige Anwendung, um ihre vollständigen Scan-, Erkennungs- und Downloadfunktionen zu nutzen.';
-    }else{
-      status.textContent='ArchiveMedia '+data.version+
-         ' · '+(data.ready?'Bereit':data.phase||'Initialisierung läuft')+
-         (data.compatible?' · eigenständiger Vollmodus':' · Aktualisierung empfohlen');
-      if(data.compatible&&data.ui_url==='http://127.0.0.1:8789/'){
-        open.hidden=false;open.href=data.ui_url;
-      }
-    }
-  }catch(e){status.textContent='ArchiveMedia-Status derzeit nicht verfügbar: '+e.message;}
-}
 function portalView(name){
   $('portals').dataset.platform=name;
   for(const b of document.querySelectorAll('.platform-tab'))
@@ -1155,7 +1256,6 @@ function portalView(name){
   $('portal-source').value=name==='archive'?'internet_archive':name==='netzkino'?'netzkino':'';
   $('portal-language').value=name==='archive'?'de':'all';
   portalOffset=0;loadPortals();
-  if(name==='archive')loadArchiveCompanion();
   if(name==='mediatheken'){catalogKey='';loadCatalog().catch(()=>{});loadTree().catch(()=>{});}
   if(name==='netzkino')window.MediathekAtlasNetzkino?.refresh?.();
   if(name==='pluto')window.MediathekAtlasPluto?.refresh?.();
@@ -1180,7 +1280,7 @@ function portalScopeState(state){
   return ({queued:'wartet',running:'läuft',paused:'pausiert',complete:'fertig',retry:'neuer Versuch geplant',error:'angehalten nach Fehler',stalled:'angehalten, kein Fortschritt'})[state]||state;
 }
 function portalScopeTitle(kind){
-  return ({item:'Einzelne Archive.org-URL',collection:'Sammlung',uploader:'Öffentlicher Uploader'})[kind]||kind;
+  return ({item:'Einzelne Archive.org-URL',collection:'Sammlung',uploader:'Öffentlicher Uploader',anime:'Anime-Themensuche'})[kind]||kind;
 }
 function displayPortalControls(data){
   const control=data.platform_control||{max_active_platforms:3,active_platforms:0,platforms:[]};
@@ -1217,6 +1317,7 @@ function displayPortalControls(data){
     $('archive-scanner-enabled').checked=archive.enabled;
     $('archive-scanner-workers').value=String(Math.min(2,archive.workers));
     $('archive-scanner-locale').value=archive.locale;
+    archiveProbeAuto().catch(()=>{});
   }
   const host=$('archive-scope-results');host.replaceChildren();
   if(!data.archive_scopes?.length)host.append(el('p','Noch keine einzelnen URLs, Sammlungen oder Uploader für diesen begrenzten Scanner hinterlegt.','muted'));
@@ -1318,18 +1419,35 @@ $('platform-archive-settings').onsubmit=e=>{
     notice('Internet-Archive-Scansteuerung gespeichert.');
   });
 };
+// L4 (Bestandsaufnahme Archive Media): Spurprüfung im Hintergrund mit Tagesbudget, Standard aus
+function archiveProbeAutoShow(st){
+  $('archive-probe-auto-enabled').checked=!!st.enabled;$('archive-probe-auto-mb').value=String(st.daily_mb);
+  $('archive-probe-auto-status').textContent=(st.enabled?'Eingeschaltet':'Ausgeschaltet')+' · heute '+String(st.used_mb).replace('.',',')+' von '+st.daily_mb+' MB'+
+    (st.enabled&&!st.budget_left?' (Budget für heute verbraucht)':'')+' · '+countLabel(st.checked)+' geprüft'+(st.skipped?' · '+countLabel(st.skipped)+' ohne prüfbare Datei':'')+(st.failed?' · '+countLabel(st.failed)+' nicht erreichbar (neuer Versuch nach 7 Tagen)':'');
+}
+async function archiveProbeAuto(){archiveProbeAutoShow(await api('archive-probe-auto'));}
+$('archive-probe-auto').onsubmit=e=>{
+  e.preventDefault();
+  busy($('archive-probe-auto').querySelector('button'),async()=>{
+    archiveProbeAutoShow(await api('archive-probe-auto',{enabled:$('archive-probe-auto-enabled').checked,daily_mb:Number($('archive-probe-auto-mb').value)}));
+    notice('Spurprüfung gespeichert.');
+  });
+};
 $('archive-scope-kind').onchange=()=>{
   const kind=$('archive-scope-kind').value;
   $('archive-scope-value').placeholder=kind==='item'?'https://archive.org/details/...':
-     kind==='collection'?'Collection-ID':'@OeffentlicherName';
-  $('archive-scope-priority').value=kind==='item'?'0':kind==='uploader'?'10':'20';
+     kind==='collection'?'Collection-ID, z. B. anime':kind==='anime'?'feste Themensuche, kein Eintrag nötig':'@OeffentlicherName';
+  // L3: die Anime-Themensuche ist eine feste Abfrage (aus Archive Media); die Sammlung „anime“ geht über Collection-ID
+  $('archive-scope-value').required=kind!=='anime';$('archive-scope-value').disabled=kind==='anime';
+  if(kind==='anime')$('archive-scope-value').value='';
+  $('archive-scope-priority').value=kind==='item'?'0':kind==='uploader'?'10':kind==='anime'?'15':'20';
 };
 $('archive-scope-add').onsubmit=e=>{
   e.preventDefault();
   const button=$('archive-scope-add').querySelector('button');
   busy(button,async()=>{
     await api('portal-scope-add',{kind:$('archive-scope-kind').value,
-      value:$('archive-scope-value').value.trim(),
+      value:$('archive-scope-kind').value==='anime'?'discovery':$('archive-scope-value').value.trim(),
       priority:Number($('archive-scope-priority').value),
       page_budget:Number($('archive-scope-budget').value)});
     $('archive-scope-value').value='';

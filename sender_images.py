@@ -15,7 +15,9 @@ import time
 import urllib.parse
 from pathlib import Path
 
-HOSTS = ('img.ardmediathek.de', 'api.ardmediathek.de', 'www.zdf.de', 'epg-image.zdf.de', 'www.zdfheute.de')
+HOSTS = ('img.ardmediathek.de', 'api.ardmediathek.de', 'www.zdf.de', 'epg-image.zdf.de', 'www.zdfheute.de',
+         # 0.6.399: Bild-Server der Seitenbilder (site_pictures.IMAGE_HOSTS)
+         'il.srgssr.ch', 'api-tvthek.orf.at', 'api-cdn.arte.tv', 'www.3sat.de', 'www.kika.de')
 DIR = ('cache', 'sender_images')
 MAX_BYTES = 4 * 1024 * 1024
 MAX_TOTAL = 300 * 1024 * 1024

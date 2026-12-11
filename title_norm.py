@@ -21,8 +21,8 @@ tests/test_v06273.py gegen die alten Fassungen):
   compact_de(...)    Kleinbuchstaben, nur a–z, 0–9 und ä/ö/ü/ß – Kinderecke (andere Akzentbuchstaben fallen weg)
 
 Bewusst eigene Fassungen (anderer Zweck, eigene Regeln): lokal._norm_words (Dateinamen, ä → ae), film_collections.key
-(ASCII ohne Zeichen außerhalb, „½“ → „12“), unified_index._words (nur Wörter ab 5 Zeichen), vendor/anime_match.folded
-(Fremdcode, von archive_recognition genutzt).
+(ASCII ohne Zeichen außerhalb, „½“ → „12“), unified_index._words (nur Wörter ab 5 Zeichen), archive_core/anime_match.folded
+(aus ArchiveMedia übernommen, von archive_recognition genutzt).
 
 Neue Vergleiche nehmen eine dieser Vorgaben; eine neue Variante nur mit Begründung hier ergänzen.
 """

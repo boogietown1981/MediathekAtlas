@@ -1,6 +1,280 @@
-# MediathekAtlas · 0.6.315
+# MediathekAtlas · 0.6.401
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.401 (mit 0.6.399): Bilder für Serien von SRF, ORF, ARTE, 3sat und KiKA
+Serien ohne Bild bekommen nach und nach das Vorschaubild ihrer öffentlichen Seite beim Sender (das Bild einer Folge). Das läuft gedrosselt im Hintergrund und nur, wenn „Metadaten automatisch“ an ist. phoenix und SR liefern auf diesem Weg kein Bild.
+
+## Neu in 0.6.398: Kein graues Platzhalterbild mehr
+Das Einheitsbild „kein Bild“ von TheTVDB zählt nicht mehr als Bild: Kacheln zeigen stattdessen ein echtes Bild einer anderen Folge, das Senderbild oder den Anfangsbuchstaben.
+
+## Neu in 0.6.397: Senderbilder für Serien ohne Bild
+Serien, bei denen keine Folge ein Bild trägt, bekommen nach und nach das Bild ihrer Sendung aus der ARD- oder ZDF-Mediathek (gedrosselt, im Hintergrund; nur wenn „Metadaten automatisch“ an ist). Serien anderer Sender bleiben vorerst ohne Bild.
+
+## Neu in 0.6.396: Serienkacheln zeigen das Bild ihrer Folgen
+Hat eine Serie Bilder an einzelnen Folgen, aber die Kachel blieb leer, zeigt die Kachel jetzt das häufigste Bild ihrer Folgen. Serien, zu denen es noch gar kein Bild gibt, bleiben vorerst ohne.
+
+## Neu in 0.6.395: Doku-Folgen stehen nicht mehr als Reihenfilm in der Filmliste
+Lange Folgen einer Doku-Reihe (zum Beispiel „Berlin – Schicksalsjahre einer Stadt“) erscheinen nur noch bei ihrer Reihe. Fernsehfilm-Reihen wie Tatort oder Utta Danella bleiben unverändert in der Filmliste.
+
+## Neu in 0.6.394: Abos laden im Verbund nichts doppelt
+Gilt für Mediathek-Abos; YouTube-Abos laden weiter je Gerät. Hat ein anderes Gerät im Verbund einen Abo-Titel schon fertig geladen, lässt das Abo ihn hier aus und zeigt „auf Gerät X schon geladen“. Mit „Erneut“ oder von Hand lädt dieses Gerät ihn trotzdem.
+
+## Neu in 0.6.393: Verbundordner räumt sich auf
+Alte Verbund-Dateien eines Geräts werden gelöscht, sobald ein mindestens 30 Tage alter Hauptstand sie abdeckt und alle aktiven Geräte sie gelesen haben. Der Schalter steht unter „Einstellungen → Verbund“ (Standard an); dort steht auch, was zuletzt gelöscht wurde oder was das Aufräumen gerade aufhält. Ein Gerät, das später zurückkommt, spielt den Hauptstand ein.
+
+## Neu in 0.6.392: Verbund – getrennte Einträge bleiben überall getrennt
+Einträge, die ein Gerät getrennt führt, werden auf anderen Geräten nicht mehr über ihre gemeinsame Herkunft zusammengelegt. Ein neuer Hauptstand entsteht höchstens wöchentlich, gezählt ab dem neuesten im Verbundordner.
+
+## Neu in 0.6.391: Verbund – neue Geräte holen schnell auf
+Das rechnende Gerät legt höchstens wöchentlich einen Hauptstand im Verbundordner ab. Ein neues oder lange nicht genutztes Gerät spielt ihn statt aller einzelnen Ereignisse ein und liest danach nur noch das Neue. Der Fortschritt steht in der Verbund-Anzeige. Es wird nichts gelöscht.
+
+## Neu in 0.6.390: Teil 1 und Teil 2 einer Folge bleiben getrennt
+Führt die Folgenliste unter einem Namen mehrere Teile („Umzug“, „Umzug (II)“), wird ein Beitrag mit anderer Teilnummer nicht mehr derselben Folge zugeordnet.
+
+## Neu in 0.6.389: Verbund übernimmt Folgen aus Folgenlisten zuverlässig
+Folgen, die ein Gerät über die Folgenlisten von TVDB/TMDB bestätigt hat, wurden auf den anderen Geräten teils fälschlich abgelehnt (z. B. „Die Pfefferkörner“). Geteilt wird nur noch die bestätigte Folge selbst, getrennte Fassungen bleiben überall getrennt.
+
+## Neu in 0.6.388: Verbund – ein Gerät rechnet, die anderen übernehmen
+Unter „Einstellungen → Verbund“ lässt sich jedes Gerät auf „rechnet mit“ oder „übernimmt nur“ stellen. Übernehmende Geräte suchen selbst nichts, solange ein rechnendes Gerät in den letzten 24 Stunden lief. Die Tagesläufe mit Netzquellen fährt nur noch ein Gerät, die Tagesgrenzen gelten für alle zusammen. Bestätigte Folgen und Genres übernehmen die anderen Geräte, mit Rücknahme.
+
+## Neu in 0.6.386: Verbund teilt Ergebnisse auch zwischen verschiedenen Versionen
+Geräte im Verbund übernehmen Ergebnisse voneinander, solange sich an den Erkennungsregeln nichts geändert hat – auch wenn sie verschiedene Versionen haben.
+
+## Neu in 0.6.385: Verbund sicherer, Dateien im Cloud-Ordner verschlüsselbar
+Im Verbund überstimmt ein Gerät mit älterer Version keine neueren Ergebnisse mehr; seine Ergebnisse werden hier neu gesucht. Als fremd bekannte Kennungen kommen über den Verbund nicht zurück. Neu unter „Einstellungen → Verbund“: ein Verbund-Schlüssel. Die Dateien im Cloud-Ordner werden verschlüsselt, sobald alle Geräte denselben Schlüssel haben.
+
+## Neu in 0.6.384: Rücknahme der ARTE-Korrektur vollständig
+Ein ARTE-Film, der nach der Korrektur eine andere falsche Kennung bekam, wird erneut gelöst. „Rückgängig“ stellt jetzt auch Beiträge wieder her, die inzwischen einem anderen Eintrag zugeordnet wurden. Ein Kurzbeitrag bleibt nach der Korrektur nicht mehr dauerhaft „wartend“.
+
+## Neu in 0.6.383: Falsch zugeordnete ARTE-Beiträge gelöst, fünf doppelte Filme zusammengelegt
+ARTE-Beiträge, die die Kennung der fremden Magazine „Culture Pop“ oder „Kino+“ trugen, und drei falsch zugeordnete Filme werden einmal gelöst und neu gesucht. Fünf Filme, die doppelt in der Liste standen, sind je ein Eintrag. Beides lässt sich unter „Einstellungen“ zurücknehmen.
+
+## Neu in 0.6.382: Zwei Filme bleiben getrennt, Folgen stehen nicht mehr unter Filme
+„Neu in unserer Familie“ besteht aus zwei Filmen, die nun getrennte Einträge behalten. Gewöhnliche Serienfolgen unter 60 Minuten erscheinen nicht mehr zusätzlich als Reihenfilm in der Filmliste.
+
+## Neu in 0.6.381: Acht falsch zusammengelegte Film-Einträge gelöst
+Unter acht Film-Einträgen lagen die Folgen einer Serie oder zwei verschiedene Filme. Sie werden einmal gelöst, jedes Angebot wird neu gesucht. Unter „Einstellungen“ lässt sich das zurücknehmen.
+
+## Neu in 0.6.380: Serienfolgen werden nicht mehr zum gleichnamigen Film
+Zählt ein Sender „Teil 3 von 10“, ist das eine Serienfolge. Solche Folgen werden nicht mehr dem gleichnamigen Film zugeordnet und landen nicht mehr gemeinsam in einem einzigen Film-Eintrag. Echte Zweiteiler bleiben, wie sie sind.
+
+## Neu in 0.6.379: Mehrteiler unter einem Folgetitel, sauberere Titel
+Führt ein Sender mehrere Teile unter demselben Folgetitel („… (Folge 1)“, „… (Folge 2)“), bekommen sie nicht mehr alle dieselbe Folge der Filmdatenbank. Folgetitel und Reihenfilm-Titel tragen keine Reste der Senderzählung und keinen doppelten Reihennamen mehr.
+
+## Neu in 0.6.378: Filme mit häufigem Namen
+Filme, deren Name es sehr oft gibt („Zero“, „Black Box“), werden erkannt, wenn der Sender das Jahr nennt und genau ein Film dieses Jahres zur Laufzeit passt. Dasselbe gilt für Filme, deren Titel zusätzlich die Sendung nennt („Sieben Tage ohne – Die Dienstagsfrauen“).
+
+## Neu in 0.6.377: Reihenfilme unter anders benannten Sendungen
+Filme wie „Kinderlieb (1991)“ unter „Tatort Schimanski“ oder „Herz ist Gold“ unter „Komödienstadel“ werden als Folge der Reihe erkannt, auch wenn die Sendung etwas anders heißt als die Reihe in der Filmdatenbank. Außerdem bleibt beim Zurücknehmen einer späteren Berichtigung der Eintrag einer früheren erhalten.
+
+## Neu in 0.6.376: zurückgekehrte fremde Kennungen bei REV, Starting Point und Découverte zurückgenommen
+Beiträge von DW („REV“), KiKA („Starting Point“) und ARTE („Découverte“), die nach der ersten Berichtigung über eine weitere Kennung derselben fremden Sendung zurückgekommen waren, werden einmal zurückgenommen und neu gesucht. Zurücknehmbar in den Einstellungen unter „Erkennung“ mit eigener Schaltfläche.
+
+## Neu in 0.6.375: weitere Sender-Zusätze stören die Filmsuche nicht mehr
+Filme mit Zusätzen wie „(swe)“, „- Romanze, Deutschland/Österreich 2015“, „- Film von …“ oder einem Teilzähler „1/4“ im Titel werden mit dem reinen Titel gesucht; offene Filme dieser Art werden einmal neu gesucht.
+
+## Neu in 0.6.374: Genres gehen bei der Wiederholungsprüfung nicht mehr verloren
+Sendungen wie „SWR Aktuell“ oder „Sport-Arena“ verloren bei der regelmäßigen Wiederholungsprüfung ihr Genre und standen bis zum nächsten Genre-Durchgang unter „ohne Genre“. Das Genre bleibt jetzt erhalten, solange die Kennung dieselbe ist.
+
+## Neu in 0.6.373: „Découverte“ bei ARTE auch über die zweite Kennung gesperrt
+Die fremde kanadische Sendung „Découverte“ wird für ARTE auch über ihre zweite Kennung nicht mehr angenommen und nicht an andere Sprachfassungen weitergegeben. Am Bestand ändert das nichts.
+
+## Neu in 0.6.372: „Starting Point“ bei KiKA auch über die zweite Kennung zurückgenommen
+KiKA-Beiträge „Starting Point“, die über eine zweite Kennung derselben fremden US-Serie zugeordnet waren, werden einmal zurückgenommen und neu gesucht; die Kennung wird für KiKA nicht wieder angenommen. Zurücknehmbar in den Einstellungen unter „Erkennung“ mit eigener Schaltfläche.
+
+## Neu in 0.6.371: Serienbeiträge werden für den Reihen-Beleg nicht neu gesucht
+0.6.370 wurde nicht ausgegeben: neu gesuchte Beiträge fanden ohne Netz eine andere Kennung für die ganze Sendung („Weltspiegel“, „Literaturclub“). Jetzt wird bei offenen Serienbeiträgen nur geprüft, ob ihr Titel Reihe und Folge belegt; alle anderen bleiben unverändert.
+
+## Neu in 0.6.370 (nicht ausgegeben): der Reihen-Beleg gilt nur für das eine Werk
+0.6.369 wurde nicht ausgegeben: die Reihe einer einzelnen Folge („Abenteuer Alpen“) ging auf alle Beiträge derselben Sendung über („DOK“). Jetzt bekommt nur der eine Beitrag die Reihe und steht als eigene Serie; die Sendung, ihre übrigen Beiträge und ihre Kennung bleiben, wie sie sind.
+
+## Neu in 0.6.369 (nicht ausgegeben): „Reihe – Folge“ auch bei Serienwerken und mit Zusätzen
+Offene Serienwerke, deren Angebotstitel Reihe und Folge nennt („Wahnsinn am Everest – Die Sherpas (Staffel 8, Folge 4)“, „Geheimnisse des BND: Braune Schatten“), werden als Folge erkannt, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt – auch mit Zusatz in Klammern am Ende und bei dreiteiligen Titeln („Die Kanarischen Inseln - Teneriffa - Im Reich des Feuers“). Die Zählung des Senders entscheidet dabei nicht, nur der Titel.
+
+## Neu in 0.6.368: sechs weitere fremde Kennungen zurückgenommen, Schlussklammern ergänzt
+Sechs Sendungen trugen die Kennung einer gleichnamigen fremden Sendung („Countdown“ und „Die Assistenzärzte“ bei SRF, je ein Beitrag zu „Olympia“, „Hanni und Nanni“, „Wölfe“ und „Immigration Game“); sie wird einmal zurückgenommen und für diese Sender nicht wieder angenommen. Gespeicherte Folgetitel ohne schließende Klammer („… (6/30“) werden ergänzt. Beides lässt sich in den Einstellungen unter „Erkennung“ getrennt zurücknehmen. Zurückgenommene Sendungen kommen nicht mehr über die Kennung eines anderen Anbieters zurück.
+
+## Neu in 0.6.367: Folgetitel mit Nummer in Klammern bleiben vollständig
+Neu erkannte Folgen heißen „Der geheimnisvolle Bungalow (6/30)“ statt „… (6/30“. Bereits gespeicherte Folgetitel bleiben unverändert, bis ihre Berichtigung bestätigt ist.
+
+## Neu in 0.6.366: Folgetitel mit Klammer bleiben vollständig
+Folgetitel wie „Padoue (Italie)“ verlieren die schließende Klammer nicht mehr; bei Zuordnung über den Originaltitel steht überall der deutsche Folgetitel.
+
+## Neu in 0.6.365: „Reihe - Folge“ auch bei Sendungen unbekannter Art
+Dokureihen und Serien, deren Angebot noch keiner Art zugeordnet ist, werden als Folge erkannt, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt – auch mit Länderzusatz in Klammern („Villa d'Este (Italie)“). Bei einer Zuordnung über den Originaltitel bleibt der deutsche Folgetitel stehen.
+
+## Neu in 0.6.364: Originaltitel der Folge aus dem Kopf der Beschreibung
+Nennt die Beschreibung gleich zu Beginn „Spielfilm Land Jahr (Originalreihe - Originalfolge)“, wird die Folge auch über ihren Originaltitel gefunden (Brokenwood). Eine freie Suche im Beschreibungstext gibt es bewusst nicht.
+
+## Neu in 0.6.363: Krimi-Reihen mit mehrteiligem Portaltitel werden als Folge erkannt
+Titel wie „Brokenwood - Mord in Neuseeland - Mörderische Seiten“ oder „Ewig Dein I Wolfsland“ nennen die Reihe in mehreren Teilen. Was nach Abzug der Sendung übrig bleibt, gilt als Folgetitel – zugeordnet wird nur, wenn die Filmdatenbank genau diese Folge unter genau dieser Reihe führt.
+
+## Neu in 0.6.362: Sendungsbeitrag ist weder gleichnamiger Spielfilm noch gleichnamige Serie
+- Wie 0.6.361 (nicht ausgegeben), zusätzlich: der Beitrag wird auch nicht zur gleichnamigen Serie („Hypnose“, „Menschen“, „Aids“), solange keine Folge bestätigt ist.
+
+## Neu in 0.6.361: Sendungsbeitrag ist kein gleichnamiger Spielfilm (nicht ausgegeben)
+- Eine Ausgabe einer Gesprächs- oder Magazinsendung, die zufällig wie ein Kinofilm heißt („Bald“ bei „nachtwach“), wird nicht mehr diesem Film zugeordnet, solange die Laufzeit das nicht belegt.
+
+## Neu in 0.6.360: Reihenfilme, die die Filmdatenbank als Folge führt
+- „Junge Liebe · Der Ranger (5)“, „Mord in Galindien · Der Masuren-Krimi“ oder „Tod einer Nonne – Die Diplomatin in Rom“ werden als Folge ihrer Reihe erkannt (und bleiben wie bisher auch unter Filme sichtbar).
+
+## Neu in 0.6.359: Mehr Reihenfilme („·“ im Titel, Reihe nur als Sendung genannt)
+- Reihenfilme wie „Junge Liebe · Der Ranger (5)“ oder „Tod einer Nonne – Die Diplomatin in Rom“ werden als Film erkannt, auch wenn der volle Reihenname nur als Sendung am Angebot steht.
+
+## Neu in 0.6.358: Nachlauf zu 0.6.357
+- Filme, die bisher an alten, unpassenden Vorschlägen hingen, werden gleich nach dem Update neu gesucht statt erst Tage später.
+
+## Neu in 0.6.357: Alte, unpassende Vorschläge halten einen belegten Film nicht mehr auf
+- Ohne Netz blieb ein sicher erkannter Film offen, wenn früher gespeicherte Vorschläge anderer Filme gleichen Namens dastanden – auch wenn deren Laufzeit gar nicht passte. Solche Vorschläge zählen nicht mehr.
+
+## Neu in 0.6.356: Reihenfilm vor gleichnamigem fremden Film
+- Heißt ein alter, fremder Film zufällig wie die Folge eines Reihenfilms („Unter einem Dach“), hält er die Erkennung nicht mehr auf: der belegte Reihenfilm geht vor.
+
+## Neu in 0.6.355: Reihenfilme mit „· NEU“
+- Neue Reihenfilme, die der Sender „Unter einem Dach (3) · NEU“ oder „Sturmtief (27) · NEU · Der Usedom-Krimi“ nennt, werden wie der Film ohne dieses Etikett erkannt.
+
+## Neu in 0.6.354: Reihenfilme mit vertauschtem Titel
+- Fernsehfilme einer Reihe, die der Sender „Der Wikinger – Die Toten am Meer“ nennt, werden als Film erkannt, wenn die Filmdatenbank sie als „Die Toten am Meer - Der Wikinger“ führt (Schule am Meer, Der Flensburg-Krimi, Die großen und die kleinen Wünsche …). Nur bei genau einem Film mit passender Laufzeit; der Folgetitel allein reicht nicht.
+
+## Neu in 0.6.353: Filme, die nur anders geschrieben sind
+- Ein Film wird jetzt auch erkannt, wenn Sender und Filmdatenbank ihn nur verschieden schreiben: mit oder ohne Artikel („Mädchen aus dem Regenwald“ / „Das Mädchen …“), andere Satzzeichen („Filmstunde 23“ / „Filmstunde_23“), „Rock & Roll“ / „Rock’n’Roll“, Fortsetzungszahl nur auf einer Seite. Nur wenn die Laufzeit passt und es genau einen solchen Film gibt.
+
+## Neu in 0.6.352: Zurückgenommene Kennungen stehen nicht mehr als Vorschlag da
+- Bei den berichtigten Sendungen und Filmen (REV, Découverte, Starting Point …) erschien die zurückgenommene fremde Kennung in „Prüfen“ weiter als bester Vorschlag. Sie wird für diese Sender nicht mehr vorgeschlagen; vorhandene Vorschläge dieser Art werden einmal entfernt.
+
+## Neu in 0.6.351: Keine zweite Kachel nach der ARTE-Übernahme
+- Übernimmt eine ARTE-Sprachfassung die Kennung einer Serienfolge, bleibt die Folge in der Kachel ihrer Reihe (vorher konnte eine zweite Kachel mit nur einer Folge entstehen).
+
+## Neu in 0.6.350: ARTE-Sprachfassungen teilen die Erkennung
+- Ist eine Sprachfassung einer ARTE-Sendung erkannt (z. B. die deutsche), übernehmen die noch offenen Fassungen (französisch, englisch, spanisch, italienisch, polnisch) mit derselben Programmnummer und derselben Länge ihre Kennung. Bei widersprüchlichen Kennungen bleibt alles offen.
+- Die YouTube-Pause nennt den Beginn der aktuellen Störung, und die Pausenstufen beginnen nach einem ruhigen Tag wieder bei sechs Stunden.
+
+## Neu in 0.6.349: YouTube-Downloads pausieren bei wiederholtem HTTP 403
+- Verweigert YouTube viermal innerhalb von sechs Stunden die Videodaten (HTTP 403), pausieren alle YouTube-Downloads (6, dann 12, dann 24 Stunden) und MediathekAtlas holt eine neuere yt-dlp-Version, sobald es eine gibt. Bisher lief alle 15 Minuten ein vergeblicher Versuch.
+- Die Diagnose nennt bei einer verdächtigen Serien-Kennung jetzt den Namen der Sendung.
+
+## Neu in 0.6.348: Rücknahme getrennt, Neu-Suchen nur mit aktivem Angebot
+- Die Berichtigung der drei Filme und die der vier Sendungen lassen sich getrennt zurücknehmen (zwei Schaltflächen unter Einstellungen → Erkennung).
+- Einmalige Neu-Suchen reihen nur noch Werke ein, die ein aktives Angebot haben; zuvor hängen gebliebene Werke stehen wieder unter „prüfen“ bzw. „später erneut“.
+- KiKA-Bastelvideos „Adventskalender“ nehmen die Kennung einer gleichnamigen französischen Miniserie nicht mehr an.
+
+## Neu in 0.6.347: Drei falsch erkannte Filme berichtigt, ausgebliebene Neu-Suchen nachgeholt
+- „Monument“ (3sat), „Im Krieg“ und „Sie sind unter uns“ (BR) trugen die Kennung eines fremden gleichnamigen Films. Die App nimmt sie einmal zurück, sucht neu und nimmt diese Kennungen dort nicht wieder an. Rücknahme unter Einstellungen, wie bei den Sendungen.
+- Auf bestehenden Installationen liefen mehrere einmalige Neu-Suchen der letzten Versionen nicht. Sie werden jetzt nachgeholt.
+
+## Neu in 0.6.346: Drei Schutzregeln gegen falsche Treffer
+- Ein langes Video wird nicht mehr einer gleichnamigen Serie mit Kurzfolgen zugeordnet.
+- Sendeplätze wie „phoenix history“ gelten nicht als Sendung; Dokumentarfilme darunter bleiben eigene Filme.
+- Eine alte gleichnamige Doku in „längerer Fassung“ gilt nicht mehr als derselbe Film.
+
+## Neu in 0.6.345 (mit 0.6.344): Kurzfilme und Filme mit Untertitel im Sendertitel
+- Vorschläge einer Filmdatenbank bleiben erhalten, wenn sie bei einer späteren Suche gerade nicht erreichbar ist (kein Netz, Pause).
+- Kurzfilme, die der Sender mit dem Produktionsjahr nennt und die Filmdatenbank mit dem Folgejahr führt, werden erkannt.
+- Filme wie „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von …“ werden über den Titelteil gefunden, wenn die genannte Regie stimmt.
+
+## Neu in 0.6.343 (mit 0.6.340 bis 0.6.342): Die vom Sender genannte Regie zählt mit
+- Nennt der Sender einen „Film von …“, wird das Video nicht mehr einer gleichnamigen Fernsehserie zugeordnet (eine Doku „Sydney“ ist nicht die Sitcom „Sydney“).
+- Ein gleichnamiger Datenbank-Film ohne Jahr, Laufzeit und Regie gilt bei „Film von …“ nicht als Treffer.
+- Stimmt die Regie mit der Filmdatenbank überein, stört ein abweichendes Jahr des Senders nicht mehr.
+- Nennt der Sender die Regie („Film von …“, „Regie: …“) und stimmt sie mit der Filmdatenbank überein, wird der Film auch in einer anderen Fassung erkannt.
+- Nennt die Filmdatenbank für den gleichnamigen Film eine andere Regie, bleibt das Werk in „prüfen“ – so landet eine Doku „Alhambra“ nicht beim Spielfilm von 1940.
+- Betroffene offene Werke werden einmal neu gesucht.
+
+## Neu in 0.6.339 (mit 0.6.338): Vier falsche Kennungen berichtigt, „Musical“ wird „Musik“
+- „nano“ (3sat), „Starting Point“ (KiKA), „REV“ (DW) und „Découverte“ (ARTE) trugen die Kennung einer gleichnamigen fremden Reihe. Die App nimmt sie einmal zurück, erkennt die Sendungen neu und nimmt diese Kennungen dort nicht wieder an.
+- Musiksendungen wie „Rockpalast“ standen unter dem Genre „Musical“; sie stehen jetzt unter „Musik“.
+- Unter Einstellungen → Erkennung steht das Ergebnis; „Berichtigung zurücknehmen“ stellt den Stand davor wieder her.
+
+## Neu in 0.6.337 (mit 0.6.336): Ohne Netz keine vorschnelle Zuordnung
+- Hat ein Anbieter (etwa TMDB) bei einer Suche nicht geantwortet, entscheidet die App nicht gegen dessen frühere Vorschläge. Das Werk bleibt in „prüfen“ und behält die Vorschläge, bis der Anbieter wieder antwortet.
+- Passt die Laufzeit und hatte der Anbieter denselben Film selbst schon vorgeschlagen, wird trotzdem zugeordnet.
+- Anlass: eine Doku „Alhambra“ wäre ohne Netz dem gleichnamigen Spielfilm von 1940 zugeordnet worden.
+
+## Neu in 0.6.335 (enthalten): Mehr Dokumentarfilme werden erkannt
+- Die Regel für gekürzte Dokumentarfilme gilt jetzt auch für Beiträge, die noch nicht als Film eingeordnet waren, und für etwas längere Fassungen (Sender 52 Minuten, Filmdatenbank 44).
+- Ob es ein Dokumentarfilm ist, sagt allein der Eintrag der Filmdatenbank – eine Sender-Rubrik „Dokumentationen“ genügt nicht. So bleibt eine Tier-Doku „Geparden“ getrennt vom gleichnamigen Spielfilm.
+- Betroffene offene Werke werden einmal neu gesucht.
+
+## Neu in 0.6.334 (mit 0.6.333): Gekürzte Dokumentarfilme werden erkannt
+- Läuft ein Dokumentarfilm im Fernsehen in einer kürzeren Fassung (etwa 52 statt 90 Minuten), gilt er als derselbe Film, wenn Titel und Gattung eindeutig passen.
+- Spielfilme ohne Jahr, Teile eines Mehrteilers und Kurzfilme bleiben wie bisher in „prüfen“; ebenso Beiträge, die noch nicht als Film eingeordnet sind.
+- Betroffene offene Filme werden einmal neu gesucht.
+
+## Neu in 0.6.332: Zwei Nachbesserungen zur Sendereihe
+- „Cinema Strikes Back“ ist eine eigene Sendung und kein Filmplatz; ihre Ausgaben werden dort eingeordnet und einmal neu gesucht.
+- Ein Vermerk zur Fassung gehört nicht zum Namen der Reihe: „Tatort Schimanski | restauriert in HD“ heißt „Tatort Schimanski“.
+
+## Neu in 0.6.331: Reihenfilme und Magazinbeiträge raus aus „prüfen“
+- Nennt der Sender zu genau diesem Angebot die Sendereihe („Die Bestatterin“, „Der Ranger – Paradies Heimat“, „MDR um 4“), wird das Werk dort eingeordnet, auch wenn es wegen eines Wortes der Beschreibung als Film vorbelegt war. Reihenfilme bleiben wie bisher zusätzlich unter Filme.
+- Filmplätze wie „FilmMittwoch im Ersten“ oder „DoX – Der Dokumentarfilm im BR“ gelten nicht als Reihe; solche Filme bleiben Filme.
+- Betroffene offene Filme werden einmal neu gesucht.
+
+## Neu in 0.6.330: Mehr offene Filme werden gefunden
+- Weitere Zusätze der Sender stören die Filmsuche nicht mehr: „- Psychothriller, Deutschland 2024“, „- Ein Nordseekrimi, Deutschland 2014“, „- Dokumentarfilm von … und …“, „(S2016/E04)“, „- Zweiteiliger Thriller“, „- Director's Cut“.
+- Nennt der Sender dabei ein Jahr, zählt es als Erscheinungsjahr.
+- Betroffene offene Filme werden einmal neu gesucht. Zugeordnet wird nur nach den üblichen Regeln.
+
+## Neu in 0.6.329: Hinweis für alte Datenbanken bleibt sichtbar
+- Der Hinweis für sehr alte Datenbanken steht jetzt dauerhaft in der Statuszeile der Erkennung und wird nicht mehr von einem Speicherhinweis verdeckt.
+- Eine weitere alte Einmal-Umstellung (0.6.92) ist entfernt.
+
+## Neu in 0.6.328: Alte Einmal-Umstellungen abgebaut (erster Teil)
+- Vier einmalige Umstellungen aus sehr alten Versionen (0.6.41, 0.6.77, 0.6.79, 0.6.121) sind entfernt. Jedes Gerät ab 0.6.140 hat sie längst hinter sich.
+- Eine Datenbank, die diese Umstellungen nie gesehen hat, bekommt beim Start einen Hinweis: erst eine Zwischenversion (0.6.140 bis 0.6.327) installieren, dann aktualisieren. Geändert wird an ihr nichts.
+- Senderzählung (weiter ausgeschaltet): Eine Sendung gilt nur noch dann als Sammelreihe, wenn ein Vorsatz der Folgentitel selbst eine andere Serie ist. Themen, Orte oder „Tag 5:“ im Folgentitel halten die Sendung nicht mehr auf.
+
+## Neu in 0.6.327: Senderzählung ohne Sammelreihen und Doppel
+- Sammelreihen, in denen der Sender mehrere Reihen unter einer Zählung führt („Guetnachtgschichtli“ mit Kater Miro und Giggelibug, „Astrid Lindgren“), bleiben bei der Senderzählung offen.
+- Die Hörfassung oder Gebärdensprach-Fassung einer Folge wird nicht als zweite Folge mit derselben Nummer abgelegt.
+- Der Schalter bleibt weiter aus, bis er eingeschaltet wird.
+- Sendung doppelt in einer Datenbank (0.6.326): gilt nur noch, wenn die doppelten Einträge dasselbe Jahr tragen – zwei gleichnamige Sendungen verschiedener Jahre („Doctor Who“ 2005 und 2024) bleiben offen.
+
+## Neu in 0.6.326: Sendung doppelt in einer Datenbank
+- Führt eine Filmdatenbank dieselbe Sendung doppelt (bei „Küchen der Welt“ hat TheTVDB zwei Einträge) und kennt eine andere sie eindeutig mit bestätigter Folge, entscheidet die eindeutige. Bisher blieben solche Folgen in „Prüfen“. Betroffene Werke werden einmal neu gesucht.
+
+## Neu in 0.6.325: Folgen mit der Zählung des Senders (Schalter, Standard aus)
+- Neue Einstellung „Folgen mit Staffel- und Folgenangabe des Senders als Folge ihrer Sendung ablegen“: Nennt der Sender selbst Staffel und Folge („(Staffel 6, Folge 3)“, „(S01/E22)“) und kennt keine Filmdatenbank die Sendung, wird die Folge mit dieser Zählung unter ihrer Sendung abgelegt statt in „Prüfen“ zu bleiben.
+- „Vorschau zeigen“ nennt vorher, wie viele Folgen welcher Sendungen betroffen wären; „Ausschalten und … zurücknehmen“ stellt alles wieder her.
+- Bleibt offen: Jahreszahl als Staffel, Sport-Rubriken, doppelte Zählung in einer Sendung, weniger als drei gezählte Folgen, Folgen mit brauchbarem Datenbank-Vorschlag.
+
+## Neu in 0.6.324: Serien-Genre nach mittlerer Folgenlänge, Archive.org-Spurprüfung
+- Ob eine Serie mit nur einem Wort im Namen zur gleichnamigen IMDb-Reihe gehört, entscheidet jetzt die mittlere Länge ihrer Folgen statt einer zufälligen Folge („HUNDERTZEHN“ wurde zurückgenommen und sofort wieder gefüllt).
+- Archive.org: Anime-Themensuche als Scanart (pausiert angelegt) und Spurprüfung im Hintergrund mit Tagesbudget (Standard aus, Schalter im Archive.org-Bereich); weitere Titelregeln, Privataufnahmen „Home Movie: Nummer“ werden nicht mehr nachgeschlagen.
+
+## Neu in 0.6.323: Filme mit Original- und Übersetzungstitel
+- Stehen im Sendertitel zwei Titel nebeneinander („Amur senza fin – Liebe ohne Ende“, „Trębaczka - (Å Øve)“) und führen beide zum selben einen Film mit passender Laufzeit, wird der Film erkannt. Passt nur ein Teil, bleibt er offen – so entstehen keine Treffer auf fremde Filme bei „Reihe – Folgentitel“.
+
+## Neu in 0.6.322: mehr Filme erkannt, Archive.org von Hand zuordnen
+- Filme, deren Sendertitel eine Beschreibung trägt („… - Nach dem Roman von …“, „… - Tiefschwarze TV-Komödie mit …“, „Edgar Wallace: …“, „… - Dokumentarfilm von …,“), werden unter ihrem eigentlichen Titel gesucht. Offene Filme mit solchen Titeln sucht die App einmal neu.
+- Bewusst nicht übernommen: „Reihenname – Folgentitel“ als Filmsuche – die Probe am echten Bestand ergab dabei jeden dritten Treffer falsch.
+- Archive.org: Zuordnung eines Uploads von Hand korrigieren (Vorschau, dann Klick, zurücknehmbar); Trailer, TV-Spots und Ähnliches werden kein Werk mehr.
+
+## Neu in 0.6.321: weniger Fehlzuordnungen, mehr erkannte Filme
+- Ein bekanntes Magazin eines Senders („nano“ bei 3sat) wird nicht mehr einer gleichnamigen fremden Spielserie zugeordnet. Bereits falsch zugeordnete Ausgaben werden erst nach einer Vorschau zurückgenommen.
+- Filme mit Zusatz wie „Spielfilm, Frankreich 2022 (Französisch)“ werden mit ihrem Jahr gesucht; Vermerke wie „(Langfassung)“ stören die Suche nicht mehr.
+- Musiksendungen, die TheTVDB als „Musical“ führt (Rockpalast), gelten als Musik.
+- Die App merkt sich Kennungen, an denen sehr viele Ausgaben hängen, aber keine einzige Folge passt (nur Hinweis in der Diagnose, keine Änderung).
+
+## Neu in 0.6.320: Serien-Genres über die Senderseite genauer
+- Serien mit nur einem Wort im Namen, die über eine gleichnamige fremde Reihe ein falsches Genre bekommen hatten („Verschollen“, „Das Phantom“ …), verlieren es wieder; reine Sachsendungen (Talk, Magazin) behalten ihres.
+- „Agatha Christies Marple“ und ähnliche Schreibweisen werden ohne Warten auf das nächste IMDb-Archiv nachgeholt.
+- Archive-Media-Funktionen sind als archive_core eingebunden (kein Begleitmodus mehr).
+
+## Neu in 0.6.319: Film-Teile, Namens-Vorschau, ehrlicher Wiederholen-Hinweis
+- Filme in mehreren Dateien ohne Kennung (CD1/CD2 …) erscheinen als eine Kachel; der Titel trägt kein „CD2“ und kein Gruppenkürzel mehr.
+- „Namen, Ordner und NFO“: eine deutsch benannte Datei in einem englisch benannten Ordner wird nicht mehr übergangen.
+- „Erneut versuchen“: nennt die Mediathek weiter dieselbe Adresse und lehnte der Sender sie ab (403), sagt die App das.
+- Erkennungsquote: Einzelbeiträge einer erkannten Sendung ohne Folgenliste stehen getrennt und zählen nicht in den Nenner.
+
+## Neu in 0.6.318: Erkennungsquote nur für zuordenbare Titel
+Unter Verwaltung → „Zuordnung“ steht jetzt die Erkennungsquote für das, was sich überhaupt zuordnen lässt: lokale Filme, Serien und Folgen sowie Filme und Serienfolgen der Mediatheken mit Erzählgenre – ohne Nachrichten, Magazine, Dokumentationen, Clips und Livestreams. Die Regeln stehen wörtlich dabei. Dazu die Quote je Sender und eine Arbeitsliste: Serien mit den meisten offenen Folgen, Serien, bei denen nur Staffel und Folge fehlen, und offene Filme. Die Kurzform steht im Status („Erkennungsquote (zuordenbare Titel): lokal … · Mediatheken …“) und in der Diagnose.
+
+## Neu in 0.6.317: Filme in mehreren Dateien statt Folgen, ruhigere Vorschau für Namen und NFO
+Liegt neben „CD1“ eines Films eine Folgen-NFO ohne Staffel und Folge und tragen die anderen Teile eine Film-NFO, gilt jetzt auch Teil 1 als Film; die Teile erscheinen als eine Kachel. Die Vorschau „Namen, Ordner und NFO erkannter Filme prüfen“ schlägt Namen nicht mehr vor, die sich nur in der Schreibweise unterscheiden („Titel - (Jahr) - 1080p“ bleibt), behält alles, was hinter dem Jahr im alten Namen steht, und lässt Filme unberührt, deren Dateiname oder Laufzeit nicht sicher zur Kennung aus der NFO passt. Nach „NFO berichtigen“ bleibt die Zuordnung erhalten. Die Vorschau rechnet bei großen Archiven deutlich schneller.
+
+## Neu in 0.6.316: Namen, Ordner und NFO erkannter Filme – nach Vorschau und Klick
+Unter Plattformen → „Lokale Medien“ → „Namen, Ordner und NFO erkannter Filme prüfen“ zeigt die App für Filme mit sicherer Kennung, was sie anpassen würde: Dateiname „Titel (Jahr)“ (Fassung, Auflösung, Codec und Ton bleiben im Namen), Begleitdateien wie Untertitel und Cover, den Namen eines eigenen Filmordners und eine fehlende oder falsche NFO (die alte bleibt als Sicherung daneben). Die Vorschau ändert nichts und nichts ist vorangekreuzt; angepasst wird nur, was angekreuzt und bestätigt ist. „Letzte Anpassung zurücknehmen“ stellt Namen und NFO wieder her. Teile (CD1/CD2), mehrere Fassungen mit gleichem Zielnamen, Folgen und Filme ohne sichere Kennung bleiben unberührt; nichts wird gelöscht oder verschoben. Verlauf und Merkliste ziehen mit.
 
 ## Neu in 0.6.315: Teile lokaler Folgen, Netzfreigaben ohne lange Pause
 Liegt neben einer lokalen Folge ein zweiter Teil ohne eigene NFO („CD2“, „Part B“), gehört er jetzt zur selben Folge statt als Film zu erscheinen; eine weitere „DVD 2“ wird derselben Serie zugeordnet. Kürzel wie „[a4e]“ am Anfang eines Namens stehen nicht mehr im Titel. Ist der Schlüsselbund des Macs gesperrt, wartet die App mit der Anmeldung an der Netzfreigabe, statt stundenlang zu pausieren; eine Anmelde-Pause dauert höchstens eine Stunde. Nach dem Wiedereinbinden gelten die Ordner sofort als erreichbar.
@@ -2237,7 +2511,7 @@ Datenordner macOS: `~/Library/Application Support/MediathekAtlas`, sonst `~/.med
 
 Tests: `python3 -m unittest discover -s tests -v`. Details der tatsächlich durchgeführten Prüfung stehen in `VALIDATION.md`.
 
-ArchiveMedia-Basis: fünf unveränderte Module aus `ArchiveMedia_v0.10.12_Source.zip` samt MIT-Lizenz unter `vendor/archivemedia`. Herkunft und Hashes: `PROVENANCE.json`. Der Archive.org-Crawler wird nicht gestartet.
+ArchiveMedia-Basis: die 18 aus ArchiveMedia v0.10.53 übernommenen Module liegen seit 8.12.2026 als MediathekAtlas-eigenes Paket `archive_core/` (MIT-Lizenz `archive_core/LICENSE-ArchiveMedia.txt`); eine installierte ArchiveMedia-Anwendung wird nicht gebraucht. Herkunft und Hashes: `PROVENANCE.json`. Der Archive.org-Crawler wird nicht gestartet.
 
 Das Paket enthält den vollständigen Quellcode und ein Git-Bundle. Ein GitHub-Remote wurde nicht angelegt; der verfügbare Connector bot keine Repository-Erstellung. Der vorbereitete Projektname bleibt MediathekAtlas.
 

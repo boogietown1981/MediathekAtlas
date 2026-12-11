@@ -284,7 +284,11 @@ async function visibleBlock(page, url, check) {
   await choice.locator('button', { hasText: 'Zurücknehmen' }).click();
   await admin.waitForFunction(() => ![...document.querySelectorAll('#kids-choices .kids-parents-row')].some(r => r.textContent.includes('Frau Holle')), null, { timeout: 10000 })
     .catch(() => check('Zurücknehmen entfernt die Sperre', false));
-  check('nach Zurücknehmen wieder da', (await kidsTitles()).includes('Frau Holle'));
+  // 0.6.318 (CI 8.12., einmal rot): die Kinderecke-Liste wird nach dem Zurücknehmen im Hintergrund neu aufgebaut – bis zu 10 s
+  // darauf warten, statt sofort nach dem Verschwinden der Zeile einmal zu fragen. Die Erwartung bleibt dieselbe.
+  let back = false;
+  for (let i = 0; i < 20 && !back; i++) { back = (await kidsTitles()).includes('Frau Holle'); if (!back) await new Promise(r => setTimeout(r, 500)); }
+  check('nach Zurücknehmen wieder da', back);
   await admin.close();
 }
 

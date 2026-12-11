@@ -7,7 +7,9 @@ folder sync) never produces conflict copies. The SQLite catalog stays local.
 Segments are appended as events-NNNNNN.jsonl.partial (skipped by MeshSync) and
 published by an atomic rename. Published segments are immutable.
 """
-import gzip, hashlib, json, math, os, platform, re, secrets, shutil, subprocess, sys, threading, time
+import gzip
+import hmac
+import hashlib, json, math, os, platform, re, secrets, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
 FORMAT = 'mediathekatlas-events-v1'
@@ -23,7 +25,11 @@ READ_LIMIT = 5000           # events per import round, keeps weak NAS responsive
 HEARTBEAT = 300
 RECEIPT = 'archive.receipt'   # 0.5.95: signed proof of an Archive.org copy (archive_receipts); older versions skip the unknown type
 EPISODE = 'episode.result'    # 0.6.56: "no episode found until …" from another system; older versions skip the unknown type
-TYPES = ('match.result', 'match.manual', 'download.claim', 'download.done', 'download.release', RECEIPT, EPISODE)
+GENRE = 'genre.result'        # 0.6.387: Genre-Nachtrag des Leitgeräts (TMDB, Wikidata, fernsehserien.de, ARD); ältere Versionen überspringen ihn
+TYPES = ('match.result', 'match.manual', 'download.claim', 'download.done', 'download.release', RECEIPT, EPISODE, GENRE)
+LEAD_FRESH = 24 * 3600       # 0.6.387: Leitgerät/rechnendes Gerät gilt so lange nach seinem letzten Lebenszeichen
+GENRE_ITEMS = 50
+QUIET = 30 * 86400            # 0.6.386: ein Knoten ohne Lebenszeichen seit 30 Tagen hält die Verschlüsselung nicht mehr auf
 GAP_WAIT = 6 * 3600           # 0.6.56: a missing earlier segment (still syncing) holds back later ones this long
 ICLOUD_SUFFIX = '.icloud'     # evicted iCloud Drive file on macOS ≤ 13: ".<name>.icloud"
 DOWNLOAD_TYPES = TYPES[2:5]
@@ -59,8 +65,74 @@ def segment_path(directory, number):
     return None
 
 
+# 0.6.385 (Björn 11.12.2026, Variante A): Ereignisdateien mit einem gemeinsamen Verbund-Schlüssel verschlüsseln, damit der
+# Cloud-Anbieter (iCloud, OneDrive, …) nur unlesbare Dateien sieht. Nur Python-Standardbibliothek (auch alte NAS):
+# Schlüsselstrom SHAKE-256(Schlüssel ‖ Nonce), Echtheit HMAC-SHA256 über Kopf, Nonce und Geheimtext (encrypt-then-MAC).
+SEALED = b'MAENC1\n'
+SECRET_PREFIX = 'MAV1-'
+_SECRETS = {}                 # Fingerabdruck → Schlüssel; gesetzt vom Dienst (set_secrets), gelesen von segment_lines
+
+
+class Locked(OSError):
+    """Verschlüsselte Datei, zu der hier kein (passender) Verbund-Schlüssel eingetragen ist."""
+
+
+def parse_secret(text):
+    """Verbund-Schlüssel aus dem angezeigten Code (MAV1-…, 64 Hex-Zeichen, Bindestriche/Leerzeichen egal) oder None."""
+    t = re.sub(r'[\s-]', '', str(text or '')).lower()
+    if t.startswith(SECRET_PREFIX.lower().rstrip('-')): t = t[len(SECRET_PREFIX) - 1:]
+    return bytes.fromhex(t) if re.fullmatch(r'[0-9a-f]{64}', t) else None
+
+
+def show_secret(key):
+    h = key.hex().upper()
+    return SECRET_PREFIX + '-'.join(h[i:i + 8] for i in range(0, 64, 8))
+
+
+def new_secret():
+    return secrets.token_bytes(32)
+
+
+def _derive(key, label):
+    return hmac.new(key, b'mediathekatlas-verbund:' + label, hashlib.sha256).digest()
+
+
+def fingerprint(key):
+    """Kurze öffentliche Kennung des Schlüssels (verrät ihn nicht), steht als enc:<fp> in node.json."""
+    return _derive(key, b'id')[:8].hex()
+
+
+def _xor(data, stream):
+    n = len(data)
+    return (int.from_bytes(data, 'big') ^ int.from_bytes(stream, 'big')).to_bytes(n, 'big') if n else b''
+
+
+def seal(key, data):
+    fp = bytes.fromhex(fingerprint(key)); nonce = secrets.token_bytes(16)
+    body = _xor(data, hashlib.shake_256(_derive(key, b'enc') + nonce).digest(len(data)))
+    head = SEALED + fp + nonce
+    return head + body + hmac.new(_derive(key, b'mac'), head + body, hashlib.sha256).digest()
+
+
+def unseal(data, keys=None):
+    """Klartext einer verschlüsselten Datei; Locked ohne passenden Schlüssel, ValueError bei verfälschtem Inhalt."""
+    if len(data) < len(SEALED) + 8 + 16 + 32: raise ValueError('Verschlüsselte Datei unvollständig')
+    fp = data[len(SEALED):len(SEALED) + 8].hex(); key = (_SECRETS if keys is None else keys).get(fp)
+    if key is None: raise Locked('Verbund-Schlüssel fehlt')
+    head, body, tag = data[:len(SEALED) + 24], data[len(SEALED) + 24:-32], data[-32:]
+    if not hmac.compare_digest(tag, hmac.new(_derive(key, b'mac'), head + body, hashlib.sha256).digest()):
+        raise ValueError('Verschlüsselte Datei verfälscht')
+    return _xor(body, hashlib.shake_256(_derive(key, b'enc') + head[-16:]).digest(len(body)))
+
+
+def set_secrets(keys):
+    """Schlüssel, mit denen dieses System lesen kann (der eigene, bei einem Wechsel auch der vorige)."""
+    _SECRETS.clear(); _SECRETS.update({fingerprint(k): k for k in keys if k})
+
+
 def segment_lines(path):
     data = path.read_bytes()
+    if data.startswith(SEALED): data = unseal(data)
     if path.name.endswith('.gz'):
         with gzip.GzipFile(fileobj=__import__('io').BytesIO(data)) as f: data = f.read(64 * 1024 * 1024)
     return data.splitlines()
@@ -225,9 +297,44 @@ def owners(members):
     return [i for i in ids for _ in range(quota[i])]
 
 
-def order(rank, providers, hlc, node):
-    """Total order of competing results; every node converges to the maximum."""
-    return (int(rank), len(providers or []), int(hlc), str(node))
+TIER = {4: 2, 3: 1, 2: 1, 1: 0}   # 0.6.385: manuell > automatisch erkannt (bestätigt/erkannt) > „nichts gefunden“ (review)
+
+
+def rules_number(text):
+    """0.6.385: Regel-Stand eines Ergebnisses = App-Version, die es berechnet hat ('0.6.385' → 6385); 0 = unbekannt
+    (Ereignisse älterer Versionen tragen keinen)."""
+    m = re.fullmatch(r'(\d{1,2})\.(\d{1,3})\.(\d{1,4})', str(text or '').strip())
+    return int(m.group(1)) * 10 ** 7 + int(m.group(2)) * 10 ** 4 + int(m.group(3)) if m else 0
+
+
+def order(rank, providers, hlc, node, rules=None):
+    """Total order of competing results; every node converges to the maximum.
+
+    0.6.385: innerhalb derselben Stufe (manuell / automatisch / review) gewinnt der neuere Regel-Stand vor Rang, Anbieterzahl
+    und Zeit – ein Gerät mit alter Version überstimmt kein Ergebnis einer neueren mehr, und eine Neu-Suche nach neuen Regeln
+    ersetzt ein altes „bestätigt“. Die erste Stelle bleibt eine Zahl (Spalte mesh_results.rank)."""
+    rank = int(rank)
+    return (TIER.get(rank, 0) * 10 ** 10 + rules_number(rules) * 10 + rank, len(providers or []), int(hlc), str(node))
+
+
+def stored_order(row):
+    """Reihenfolge einer gespeicherten Zeile (rank, providers, hlc, node); Zeilen vor 0.6.385 trugen nur den Rang 1–4."""
+    rank, providers, hlc, node = row
+    rank = int(rank or 0)
+    if rank < 10: rank = TIER.get(rank, 0) * 10 ** 10 + rank
+    return (rank, int(providers or 0), int(hlc or 0), str(node or ''))
+
+
+def quiet(info, now=None):
+    """0.6.386 (BEFUND-06385 H1): Knoten ohne node.json oder ohne Lebenszeichen seit QUIET – ein alter, nicht mehr genutzter
+    Knotenordner im Verbundordner verhinderte sonst die Verschlüsselung dauerhaft."""
+    now = time.time() if now is None else now
+    try: return not isinstance(info, dict) or now - float(info.get('time') or 0) > QUIET
+    except (TypeError, ValueError): return True
+
+
+def event_rules(event):
+    return rules_number((event.get('data') or {}).get('rules')) if isinstance(event, dict) else 0
 
 
 def _plain(value, depth=0):
@@ -254,7 +361,8 @@ def clean_meta(meta):
 SHARE_FIELDS = ('title', 'kind', 'year', 'provider', 'reference_id', 'imdb_id', 'imdb_series_id', 'season', 'episode',
                 'episode_title', 'episode_reference_id', 'episode_verified', 'episode_match', 'genres', 'genre_source',
                 'reference_runtime_seconds', 'state', 'video_role', 'video_role_needs_review', 'format_grouping',
-                'deferred_providers', 'sender_provider', 'sender_page_id', 'sender_item_verified')
+                'deferred_providers', 'sender_provider', 'sender_page_id', 'sender_item_verified',
+                'fs_path', 'fs_episode', 'episode_list_ref', 'db_episode')   # 0.6.388: Folgen des Leitgeräts mit Rücknahme-Angaben
 SUGGESTION_FIELDS = ('provider', 'reference_id', 'kind', 'title', 'year', 'similarity', 'imdb_id')
 SHARE_TEXT = 300
 SUGGESTIONS_SHARED = 3
@@ -322,6 +430,195 @@ def valid_episode(d):
     return d.get('dest') is None or (isinstance(d['dest'], str) and len(d['dest']) <= 64)
 
 
+def valid_genre(d):
+    items = d.get('items')
+    if not isinstance(items, list) or not 0 < len(items) <= GENRE_ITEMS: return False
+    for i in items:
+        if not isinstance(i, dict) or not isinstance(i.get('work'), str) or not 0 < len(i['work']) <= 64: return False
+        g = i.get('genres')
+        if not isinstance(g, list) or not 0 < len(g) <= 12 or not all(isinstance(x, str) and 0 < len(x) <= 40 for x in g): return False
+        if i.get('source') is not None and (not isinstance(i['source'], str) or len(i['source']) > 40): return False
+    return d.get('rules') is None or (isinstance(d['rules'], str) and len(d['rules']) <= 20)
+
+
+def fresh(info, now=None, limit=LEAD_FRESH):
+    now = time.time() if now is None else now
+    try: return isinstance(info, dict) and now - float(info.get('time') or 0) <= limit
+    except (TypeError, ValueError): return False
+
+
+def computing(info):
+    """Knoten, der als „rechnet mit“ eingestellt ist und erkennt – nur solche halten ein „übernimmt nur“-Gerät vom Rechnen ab
+    (zwei „übernimmt nur“-Geräte im Rückfall schalten sich so nicht gegenseitig ab)."""
+    return isinstance(info, dict) and info.get('recognizing') is True and info.get('role', 'compute') != 'follow'
+
+
+def leader(nodes, now=None):
+    """0.6.387: Leitgerät für die Tagesläufe (fernsehserien.de, Folgenlisten, Genre-Nachtrag über Netzquellen) = rechnender
+    Knoten mit Lebenszeichen in den letzten 24 h und höchstem (Regel-Stand, Anbieterzahl, Knoten); None ohne solchen."""
+    best = None
+    for nid, info in (nodes or {}).items():
+        # rechnet gerade (auch ein „übernimmt nur“-Gerät im Rückfall); „übernimmt nur“ im Normalfall meldet recognizing=False
+        if not isinstance(info, dict) or info.get('recognizing') is not True or not fresh(info, now): continue
+        key = (rules_number(info.get('rules')), len(info.get('providers') or []), str(nid))
+        if best is None or key > best[0]: best = (key, nid)
+    return best[1] if best else None
+
+
+def budget_others(nodes, own, now=None):
+    """0.6.388: Summe der Tagesbudgets (node.json „budget“: {Art: {Datum: n}}) der anderen Systeme mit Lebenszeichen in 24 h."""
+    out = {}
+    for nid, info in (nodes or {}).items():
+        if nid == own or not fresh(info, now) or not isinstance(info.get('budget'), dict): continue
+        for kind, days in info['budget'].items():
+            if not isinstance(days, dict): continue
+            for day, n in days.items():
+                if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 10000:
+                    out.setdefault(str(kind), {})[str(day)] = out.get(str(kind), {}).get(str(day), 0) + n
+    return out
+
+
+# 0.6.391 (Verbund Stufe 3): Hauptstand – Endstand je Werk im Ordner hauptstand/ neben nodes/ (ältere Versionen lesen nur
+# nodes/ und übersehen ihn). Neue oder lange stille Systeme spielen ihn zuerst ein und lesen danach die Ereignisse ab den Cursorn.
+SNAPSHOT_DIR = 'hauptstand'
+SNAPSHOT_FORMAT = 'mediathekatlas-hauptstand-v1'
+_SNAPSHOT = re.compile(r'^([0-9a-f]{32})-(\d{10})\.jsonl\.gz$')
+
+
+def snapshots(root):
+    """Gültig benannte Hauptstand-Dateien, neueste zuerst: [(Zeit, Knoten, Pfad)]."""
+    d = Path(root) / SNAPSHOT_DIR
+    try: names = os.listdir(d)
+    except OSError: return []
+    out = []
+    for name in names:
+        m = _SNAPSHOT.match(name)
+        if m: out.append((int(m.group(2)), m.group(1), d / name))
+    return sorted(out, reverse=True)
+
+
+def write_snapshot(root, node, header, lines, secret=None, now=None, tmp_dir=None):
+    """Schreibt einen Hauptstand atomar (zuerst lokal bzw. .partial, dann Umbenennung); der Name trägt Knoten und Zeit, zwei
+    Leitgeräte überschreiben sich also nie. ``lines``: iterierbare JSON-Objekte. Returns (Pfad, Einträge, Bytes)."""
+    now = int(time.time() if now is None else now)
+    d = Path(root) / SNAPSHOT_DIR; d.mkdir(exist_ok=True)
+    final = d / ('%s-%010d.jsonl.gz' % (node, now))
+    tmp = Path(tmp_dir or d) / (final.name + '.partial')
+    count = 0
+    with gzip.open(tmp, 'wb', compresslevel=6) as f:
+        f.write((json.dumps(dict(header, format=SNAPSHOT_FORMAT, node=node, time=now), ensure_ascii=False, separators=(',', ':')) + '\n').encode())
+        for obj in lines:
+            raw = (json.dumps(obj, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
+            if len(raw) <= MAX_LINE: f.write(raw); count += 1
+    data = tmp.read_bytes()
+    if secret: data = seal(secret, data)
+    _write_atomic(final, data)
+    if tmp.exists(): tmp.unlink()
+    return final, count, len(data)
+
+
+def read_snapshot(path):
+    """(Kopf, Zeilen-Iterator) eines Hauptstands, gestreamt (700.000 Werke ergeben einige 100 MB Text). Locked ohne Schlüssel,
+    ValueError bei verfälschter oder fremder Datei."""
+    import io
+    data = Path(path).read_bytes()
+    if data.startswith(SEALED): data = unseal(data)
+    f = gzip.GzipFile(fileobj=io.BytesIO(data))
+    try: head = json.loads(f.readline() or b'null')
+    except (OSError, EOFError, ValueError) as e: raise ValueError('Hauptstand unlesbar') from e
+    if not isinstance(head, dict) or head.get('format') != SNAPSHOT_FORMAT: raise ValueError('Kein Hauptstand')
+    if not isinstance(head.get('cursors'), dict): raise ValueError('Hauptstand ohne Cursor')
+    def rows():
+        for raw in f:
+            raw = raw.rstrip(b'\n')
+            if raw and len(raw) <= MAX_LINE: yield raw
+    return head, rows()
+
+
+PRUNE_AGE = 30 * 86400      # 0.6.393 (Björn 11.12.2026): eigene Segmente erst, wenn ein Hauptstand sie seit 30 Tagen abdeckt
+PRUNE_MAX = 200             # höchstens so viele Dateien je Runde
+PRUNE_KEEP = 2              # die zwei neuesten lesbaren Hauptstände bleiben immer
+
+
+def own_segments(directory):
+    """[(Nummer, Pfad)] der veröffentlichten eigenen Segmente – nur exakt events-NNNNNN.jsonl(.gz), keine Links, kein .partial."""
+    out = []
+    try: names = os.listdir(directory)
+    except OSError: return out
+    for name in names:
+        m = _SEGMENT.match(name)
+        path = Path(directory) / name
+        if m and not path.is_symlink() and path.is_file(): out.append((int(m.group(1)), path))
+    return sorted(out)
+
+
+def prune_plan(root, node, nodes, head_of, now=None, limit=PRUNE_MAX):
+    """Was dieses System löschen darf: {'segments': [Pfad], 'snapshots': [Pfad], 'bytes': n, 'blocked': Grund oder None}.
+
+    Gelöscht wird nur Eigenes. Ein Segment nur, wenn (a) jeder lesbare Hauptstand ab dem jüngsten, der mindestens PRUNE_AGE
+    alt ist (Zeit aus dem Dateinamen, nicht mtime), es über seinen Cursor abdeckt und (b) jeder nicht stille Knoten im Ordner es
+    laut node.json ('read') gelesen hat – fehlt die Angabe oder ist node.json unlesbar, wird nichts gelöscht. Das jüngste
+    eigene Segment bleibt immer. head_of(Pfad) liefert den Kopf eines Hauptstands oder None (nicht lesbar)."""
+    now = time.time() if now is None else now
+    root = Path(root); plan = {'segments': [], 'snapshots': [], 'bytes': 0, 'blocked': None}
+    readable = [(at, nid, path, head) for at, nid, path in snapshots(root) for head in [head_of(path)] if head is not None]
+    ref = next((i for i, (at, _, _, _) in enumerate(readable) if at <= now - PRUNE_AGE), None)
+    if ref is None:
+        plan['blocked'] = 'no_snapshot'; return plan
+    cover = None
+    for at, nid, path, head in readable[:ref + 1]:
+        cur = (head.get('cursors') or {}).get(node)
+        try: n = int(cur[0])
+        except (TypeError, ValueError, IndexError):
+            plan['blocked'] = 'not_covered'; return plan
+        cover = n if cover is None else min(cover, n)
+    bound = cover
+    try: dirs = sorted(d for d in (root / 'nodes').iterdir() if _NODE.match(d.name) and d.name != node)
+    except OSError:
+        plan['blocked'] = 'folder'; return plan
+    for d in dirs:
+        info = nodes.get(d.name)
+        if d.is_symlink(): continue
+        if not isinstance(info, dict):
+            plan['blocked'] = 'no_cursor:' + d.name; return plan          # node.json fehlt/unlesbar: nie als Zustimmung zählen
+        try:
+            if now - float(info.get('time') or 0) > QUIET: continue        # seit 30 Tagen still: lädt später den Hauptstand
+        except (TypeError, ValueError): pass
+        read = info.get('read')
+        try: n = int(read[node])
+        except (TypeError, ValueError, KeyError):
+            plan['blocked'] = 'no_cursor:' + d.name; return plan
+        if n < bound: bound = n; plan['waiting'] = d.name
+    own = own_segments(root / 'nodes' / node)
+    newest = own[-1][0] if own else 0
+    for number, path in own:
+        if number >= bound or number >= newest or len(plan['segments']) >= limit: break
+        try: plan['bytes'] += path.stat().st_size
+        except OSError: continue
+        plan['segments'].append(path)
+    keep = {path for _, _, path, _ in readable[:max(PRUNE_KEEP, ref + 1)]}
+    ref_at = readable[ref][0]
+    for at, nid, path in snapshots(root):
+        if nid == node and path not in keep and at < ref_at and len(plan['segments']) + len(plan['snapshots']) < limit:
+            try: plan['bytes'] += path.stat().st_size
+            except OSError: continue
+            plan['snapshots'].append(path)
+    if not plan['segments'] and not plan['snapshots'] and plan.get('waiting'): plan['blocked'] = 'unread:' + plan['waiting']
+    return plan
+
+
+def prune(plan):
+    """Löscht die Dateien eines prune_plan. Bricht beim ersten Fehler ab. Returns (Dateien, Bytes, Fehler oder None)."""
+    files = 0; size = 0
+    for path in plan['segments'] + plan['snapshots']:
+        try:
+            if path.is_symlink(): raise OSError('Verknüpfung')
+            n = path.stat().st_size; path.unlink(); files += 1; size += n
+        except FileNotFoundError: continue
+        except OSError as e: return files, size, e
+    return files, size, None
+
+
 def valid_event(event, node):
     if not isinstance(event, dict) or event.get('v') != 1 or event.get('node') != node: return False
     if event.get('type') not in TYPES or not isinstance(event.get('data'), dict): return False
@@ -332,9 +629,11 @@ def valid_event(event, node):
         import archive_receipts
         return archive_receipts.valid_data(d)
     if event['type'] == EPISODE: return valid_episode(d)
+    if event['type'] == GENRE: return valid_genre(d)
     if not isinstance(d.get('work'), str) or not 0 < len(d['work']) <= 64: return False
     if d.get('outcome') not in RANK or clean_meta(d.get('meta')) is None: return False
     if d.get('dest') is not None and (not isinstance(d['dest'], str) or len(d['dest']) > 64): return False
+    if d.get('rules') is not None and (not isinstance(d['rules'], str) or len(d['rules']) > 20): return False
     return isinstance(d.get('providers', []), list)
 
 
@@ -350,8 +649,10 @@ class Journal:
         self.staging = Path(staging) if staging else None
         if self.staging: self.staging.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock(); self.seq = 0; self.hlc = 0; self.opened = 0
-        self.segment = 1; self.size = 0; self.gaps = {}; self.waiting = {}
+        self.segment = 1; self.size = 0; self.gaps = {}; self.waiting = {}; self.locked = {}
         self.compress = False   # set by the service once every node of the folder reads .gz (0.6.56)
+        self.secret = None      # 0.6.385: Verbund-Schlüssel dieses Systems (bytes) oder None
+        self.encrypt = False    # 0.6.385: vom Dienst gesetzt, sobald jedes System im Ordner denselben Schlüssel meldet
         self._recover()
 
     def _published(self):
@@ -389,8 +690,13 @@ class Journal:
         elif published:
             self.segment = published[-1] + 1
         if last is None and published:
-            lines = segment_lines(segment_path(self.dir, published[-1]))
+            try: lines = segment_lines(segment_path(self.dir, published[-1]))
+            except (Locked, ValueError): lines = []   # 0.6.385: eigenes verschlüsseltes Segment ohne Schlüssel – Zähler aus node.json
             last = lines[-1] if lines else None
+            if last is None:
+                try: info = json.loads((self.dir / 'node.json').read_text(encoding='utf-8'))
+                except (OSError, ValueError): info = {}
+                if isinstance(info, dict) and isinstance(info.get('seq'), int): self.seq = info['seq']; self.hlc = int(time.time() * 1000)
         if last:
             try: event = json.loads(last); self.seq = int(event['seq']); self.hlc = int(event['hlc'])
             except (ValueError, KeyError, TypeError): pass
@@ -422,11 +728,14 @@ class Journal:
         """Size of the open segment before it is published. Cloud folders (iCloud & Co.) handle a few larger
         files better than hundreds of small ones; uncompressed or written straight into the shared folder
         (NAS, MeshSync) segments stay at 2 MB, which also bounds what a direct connection transfers."""
-        return STAGED_GZ_BYTES if self.compress and self.staging else SEGMENT_BYTES
+        return STAGED_GZ_BYTES if (self.compress or self.encrypt) and self.staging else SEGMENT_BYTES
 
     def _publish(self):
         partial = self._partial(); raw = partial.read_bytes()
-        if self.compress:
+        if self.encrypt and self.secret:
+            # 0.6.385: verschlüsselt immer komprimiert (Endung .gz bleibt, der Inhalt beginnt mit SEALED)
+            _write_atomic(self.dir / ('events-%06d.jsonl.gz' % self.segment), seal(self.secret, gzip.compress(raw, 6, mtime=0))); partial.unlink()
+        elif self.compress:
             _write_atomic(self.dir / ('events-%06d.jsonl.gz' % self.segment), gzip.compress(raw, 6, mtime=0)); partial.unlink()
         elif self.staging:
             _write_atomic(self.dir / ('events-%06d.jsonl' % self.segment), raw); partial.unlink()
@@ -497,7 +806,7 @@ class Journal:
         are requested and waited for the same way."""
         now = time.time() if now is None else now
         events = []; cursors = {k: list(v) for k, v in (cursors or {}).items()}; invalid = 0; seen = 0
-        self.waiting = {}
+        self.waiting = {}; self.locked = {}
         for d in sorted((self.root / 'nodes').iterdir()):
             nid = d.name
             if nid == self.node or not _NODE.match(nid) or d.is_symlink() or not d.is_dir(): continue
@@ -519,8 +828,11 @@ class Journal:
                 # 0.6.61: evicted files (macOS 14+: dataless under the same name) are fetched with a time
                 # limit; a slow or failed download is waited for (status "wartet") and tried again next round.
                 try: rows = fetch_lines(segment_path(d, number))
-                except (OSError, EOFError, TypeError, AttributeError, gzip.BadGzipFile):
-                    self.waiting[nid] = number; break
+                except (OSError, EOFError, TypeError, AttributeError, gzip.BadGzipFile, ValueError) as e:
+                    # 0.6.385: verschlüsselt ohne passenden Schlüssel (Locked) oder verfälscht: wartet, nichts wird übersprungen
+                    self.waiting[nid] = number
+                    if isinstance(e, (Locked, ValueError)): self.locked[nid] = number
+                    break
                 for raw in rows[line:]:
                     line += 1
                     try: event = json.loads(raw) if len(raw) <= MAX_LINE else None

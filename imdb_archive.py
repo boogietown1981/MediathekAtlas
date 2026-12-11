@@ -81,7 +81,7 @@ def short_name_contradiction(name,basics,duration):
     ratio=duration/(minutes*60)
     return ratio<SHORT_NAME_LOW or ratio>SHORT_NAME_HIGH
 
-NUMBERING=re.compile(r'(?i)\bS\d{1,3}[ /._-]*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b|\b(?:Staffel\s*\d+\W{0,3})?(?:Folge|Episode)\s*\d+(?:\s*/\s*\d+)?\b')
+NUMBERING=re.compile(r'(?i)\bS\d{1,4}[ /._-]*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b|\b(?:Staffel\s*\d+\W{0,3})?(?:Folge|Episode)\s*\d+(?:\s*/\s*\d+)?\b')
 
 def episode_name(raw):
     """Broadcaster episode title without numbering decoration.
@@ -94,6 +94,8 @@ def episode_name(raw):
     value=NUMBERING.sub(' ',str(raw or ''))
     value=re.sub(r'\(\s*\)|\[\s*\]','',value)
     value=' '.join(value.split()).strip(' ()-:–—|.,')
+    # 0.6.366 (BEFUND-06365 H1: „Padoue (Italie“): eine Klammer mitten im Namen bleibt geschlossen
+    if value.count('(')>value.count(')'):value+=')'
     return value
 
 MONTH_NUMBERS={'januar':1,'jänner':1,'februar':2,'feber':2,'märz':3,'maerz':3,'april':4,'mai':5,'juni':6,'juli':7,
@@ -550,6 +552,20 @@ class Archive:
         self._reader_local.queries={}
         self._reader_local.credits={}
         return c
+    def writers(self,tconst):
+        """0.6.343: Namen aus title_crew.writers (Buch) – nur um einen Regie-Widerspruch zu entkräften, nie als Beleg."""
+        return self.directors(tconst,field='writers')
+    def directors(self,tconst,field='directors'):
+        """0.6.340: Namen der Regie eines Titels (title_crew.directors); leer, wenn das Archiv keine führt."""
+        try:
+            crew=self._lookup('SELECT '+field+' FROM title_crew WHERE tconst=?',(tconst,),(field,tconst))
+            ids=[x for x in str((crew[0][0] if crew else '') or '').split(',') if x.startswith('nm')][:8]
+            out=[]
+            for person in ids:
+                name=self._lookup('SELECT primaryName FROM name_basics WHERE nconst=?',(person,),('person',person))
+                if name and name[0][0]:out.append(name[0][0])
+            return out
+        except sqlite3.OperationalError:return []
     def _lookup(self,sql,params,key):
         """Cache raw exact-match rows, never episode-specific final decisions."""
         cache=getattr(self._reader_local,'queries',None)
@@ -799,7 +815,18 @@ class Archive:
         c=self._reader()
         title=meta.get('title') or row.get('topic') or row.get('title');types=('tvSeries','tvMiniSeries') if meta.get('kind')=='series' else ('movie','tvMovie') if meta.get('kind')=='movie' else ('tvSeries','tvMiniSeries','movie','tvMovie')
         hits=self._lookup('SELECT DISTINCT b.*,r.averageRating,r.numVotes FROM names n JOIN title_basics b ON b.tconst=n.tconst LEFT JOIN title_ratings r ON r.tconst=b.tconst WHERE n.name=? AND b.titleType IN ('+','.join('?' for _ in types)+') LIMIT 21', (norm(title),*types),('title',norm(title),types))
-        if len(hits)>20:return []
+        crowded=False
+        if len(hits)>20:
+            # 0.6.378 (PROBE-06378-HALTEGRUND: 3sat „Zero - Fernsehfilm, Deutschland 2020“, „Black Box - Spielfilm, Deutschland
+            # 2022“ – mehr als 20 gleichnamige Filme, der richtige fehlte ganz): nennt der Sender das Jahr, zählen nur die
+            # Filme dieses Jahres ±1. Unter ihnen muss genau EINER zur Laufzeit passen, sonst bleiben alle nur Vorschlag.
+            year=meta.get('year')
+            if types!=('movie','tvMovie') or not isinstance(year,int) or isinstance(year,bool):return []
+            hits=self._lookup('SELECT DISTINCT b.*,r.averageRating,r.numVotes FROM names n JOIN title_basics b ON b.tconst=n.tconst LEFT JOIN title_ratings r ON r.tconst=b.tconst WHERE n.name=? AND b.titleType IN (?,?) AND b.startYear BETWEEN ? AND ? LIMIT 21', (norm(title),*types,year-1,year+1),('title_year',norm(title),year))
+            if not hits or len(hits)>20:return []
+            crowded=True
+        import metadata
+        named=metadata.named_directors(' '.join(str(row.get(k) or '') for k in ('title','description')))
         out=[]
         for h in hits:
             kind='series' if h['titleType'] in ('tvSeries','tvMiniSeries') else 'movie'
@@ -812,6 +839,16 @@ class Archive:
                 # 0.6.138 (Mac-Prüfung 0.6.136: More than Honey blieb „prüfen“): the two-year rule compares with the
                 # IMDb runtime (matching.year_two_runtime); a separate field, reference_runtime_seconds stays series-only
                 m['imdb_runtime_seconds']=h['runtimeMinutes']*60
+            # 0.6.335: the film's own IMDb genres, kept apart from ``genres`` (which later steps may fill from the
+            # broadcaster) – catalog.runtime_explained accepts a shortened documentary only on IMDb's word
+            if kind=='movie' and h['genres']:m['imdb_genres']=[g for g in h['genres'].split(',') if g]
+            if kind=='movie' and named:
+                # 0.6.340: der Sender nennt die Regie – Abgleich mit der IMDb-Regie als Beleg für oder gegen diesen Film
+                verdict=metadata.director_agrees(named,self.directors(h['tconst']))
+                # 0.6.343 (BEFUND-06342 H1: „Helden der Meere“ – der Sender nennt den Autor, IMDb führt ihn als Buch):
+                # steht der Name beim Buch dieses Films, widerspricht er nicht – er belegt aber auch nichts
+                if verdict is False and metadata.director_agrees(named,self.writers(h['tconst'])):verdict=None
+                if verdict is not None:m['director_agrees']=verdict
             if kind=='movie' and h['runtimeMinutes'] and row.get('duration'):
                 delta=abs(h['runtimeMinutes']*60-row['duration']);m['runtime_agrees']=delta<=max(300,h['runtimeMinutes']*6);m['runtime_mismatch']=not m['runtime_agrees']
             if kind=='series':m.update(self._episode(row,meta,h['tconst'],title))
@@ -827,6 +864,12 @@ class Archive:
                 m['show_credits']=self._credits(c,h['tconst']) if kind=='series' else {}
                 m.update(self._credits(c,m.get('episode_reference_id') or h['tconst']) if kind=='movie' or m.get('episode_verified') else {})
             out.append(m)
+        if crowded:
+            fits=[m for m in out if m.get('runtime_agrees') and not m.get('runtime_mismatch')]
+            for m in out:
+                m['crowded_title']=True
+                if len(fits)!=1 or m is not fits[0]:m.update(similarity=.9,confidence='possible',reason='Viele gleichnamige Filme im lokalen IMDb-Archiv; Jahr des Senders ±1, Laufzeit nicht eindeutig')
+                else:m['reason']='Viele gleichnamige Filme im lokalen IMDb-Archiv; einziger mit Jahr des Senders ±1 und passender Laufzeit'
         return out
 
 

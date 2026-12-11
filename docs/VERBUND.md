@@ -113,3 +113,43 @@ Beim ersten Verbinden veröffentlicht jedes System einmalig seine schon vorhande
 ## Ausgelagerte iCloud-Dateien (seit 0.6.61)
 - macOS 13 und älter: Platzhalter `.<name>.icloud`, Nachladen per `brctl download`.
 - macOS 14 und neuer: Datei bleibt unter ihrem Namen, nur als „dataless“ markiert (`st_flags & SF_DATALESS`). Gelesen wird in einem Hilfsfaden mit Frist (20 s je Segment, 5 s für `node.json`); bis dahin „wartet auf …“, derselbe Ladevorgang läuft weiter und wird in der nächsten Runde abgeholt. Lesefehler halten die Leseposition.
+
+## Regel-Stand und Verschlüsselung (seit 0.6.385)
+
+- **Regel-Stand:** `match.result`/`match.manual` tragen `data.rules` = Regel-Stand `metadata.RULES_REV` (Version, in der sich Suche, Abgleich, Rücknahmen oder Sperrlisten zuletzt geändert haben; steigt nicht mit jeder Version). Reihenfolge je Werk: Stufe (manuell > automatisch > `review`), dann Regel-Stand, dann wie bisher Rang, Anbieterzahl, Zeit, Knoten. Ein automatisches Ergebnis eines älteren Regel-Stands (auch ohne Angabe, also vor 0.6.385) wird gemerkt, aber nicht übernommen; das System sucht selbst. Ältere Versionen ignorieren das zusätzliche Feld.
+- **Fremde Kennungen:** Eine Kennung, die dieses System für das Werk als fremd kennt (`catalog.work_foreign_identity`, dieselbe Prüfung wie `save_metadata`), wird aus dem Verbund nicht übernommen, auch nicht vor der eigenen Suche (`mesh_adopt_stored`).
+- **Verschlüsselung:** Einstellungen → Verbund → „Schlüssel erzeugen“ auf einem Gerät, Code `MAV1-…` auf den anderen einfügen (`/api/mesh-secret`, Einstellung `mesh_secret`, der vorige Schlüssel bleibt zum Lesen in `mesh_secret_previous`). `node.json` meldet `enc:<Kennung>` in `shares` (Kennung = HMAC des Schlüssels, verrät ihn nicht). Verschlüsselt geschrieben wird erst, wenn jedes System im Ordner dieselbe Kennung meldet; der Status nennt fehlende Systeme. Format einer verschlüsselten Datei (Endung bleibt `.jsonl.gz`): `MAENC1\n` ‖ Kennung (8 Byte) ‖ Nonce (16 Byte) ‖ gzip-Inhalt XOR SHAKE-256(Schlüssel_enc ‖ Nonce) ‖ HMAC-SHA256(Schlüssel_mac, alles davor). Nur Python-Standardbibliothek. Ohne passenden Schlüssel wartet das Lesen dieses Knotens (Status „nicht lesbar“), nichts wird übersprungen.
+
+## Rollen, Leitgerät und geteilte Tagesläufe (seit 0.6.388)
+
+- **Rolle** (`mesh_role`, Einstellungen → Verbund): „rechnet mit“ (Standard) oder „übernimmt nur“. Ein übernehmendes System meldet `recognizing: false`, sucht weder Werke noch Folgen selbst (Prüfaufträge laufen weiter) und übernimmt die Ergebnisse der anderen – solange ein als „rechnet mit“ eingestelltes System seit höchstens 24 h (`LEAD_FRESH`) ein Lebenszeichen gab. Sonst rechnet es selbst (Rückfall, im Status sichtbar). `node.json` meldet `role` (eingestellt) und `recognizing` (tatsächlich).
+- **Leitgerät** (`meshjournal.leader`): rechnendes System mit Lebenszeichen in 24 h und höchstem (`rules`, Anbieterzahl, Knoten). Nur es fährt fernsehserien.de (`fernsehserien_hourly`, `fs_episodes_hourly`), TVDB/TMDB-Folgenlisten (`db_episodes_hourly`), ARD-Kinder und den TMDB-/Wikidata-Teil des Genre-Nachtrags. Der IMDb-Archiv-Teil bleibt auf jedem System. Ohne Verbund oder ohne Leitgerät: alles wie bisher.
+- **Tagesbudgets** gelten für den Verbund: `node.json` meldet `budget` (`{"fs": {Datum: n}, "db": …}`), jedes System zieht das heutige Budget der anderen ab.
+- **Folgen des Leitgeräts** gehen als `match.result` (`matched`, mit `fs_path`/`fs_episode` bzw. `episode_list_ref`) in den Verbund. Übernommen wird mit denselben Schutzprüfungen wie lokal (`_fs_episode_conflict`, Zusammenführung abgelehnt → nicht übernommen) und mit `fs_before`/`db_before`, damit die Rücknahme-Knöpfe auch dort wirken (`catalog.mesh_episode_adopt`).
+- **`genre.result`** (`data.items` ≤ 50 × {`work`, `genres`, `source`}, `data.rules`): Genre-Funde des Leitgeräts. Übernommen nur für Werke ohne jedes Genre, nur gleicher oder neuerer Regel-Stand, markiert `genre_via: "verbund"`, Diagnose `mesh_genres_adopted` (getrennt von `catalog_genres_backfilled`). Rücknahme: „Vom Verbund übernommene Genres zurücknehmen“ (`/api/mesh-genres-undo`).
+
+## Hauptstand (seit 0.6.391)
+
+- Das Leitgerät schreibt höchstens wöchentlich `hauptstand/<knoten>-<unixzeit>.jsonl.gz` (zuerst im Datenordner, dann atomar in den Verbundordner; mit aktivem Verbund-Schlüssel versiegelt wie die Segmente). Erste Zeile: Kopf `{"format": "mediathekatlas-hauptstand-v1", "node", "time", "rules", "version", "cursors": {Knoten: [Segment, Zeile]}}`, danach Ereignisse im unveränderten Ereignisformat: das beste Ergebnis je Werk aus `mesh_results` (mit eigenem `rules`, Knoten und `hlc`), noch gültige `episode.result` und `genre.result` für Genres aus Netzquellen.
+- Aufgenommen wird nur, was das Leitgerät selbst noch so am Werk trägt (gleiche Kennung, bei Folgen gleiche Nummer) und was hier nicht als fremde Kennung gilt – Zurückgenommenes kommt so nicht zurück.
+- Ein System, das bei einem Knoten mindestens 10 Segmente hinter den Cursorn des neuesten lesbaren Hauptstands liegt (neues Gerät, lange still), spielt ihn über dieselben Wege wie Ereignisse ein (`mesh_apply`, `mesh_genre_store` mit allen Sperren), in Runden mit Zeitbudget, und liest danach ab dessen Cursorn weiter. Fortschritt im Status `hauptstand`. Nicht lesbar (fehlender Schlüssel, verfälscht) → voriger Hauptstand bzw. die Ereignisse.
+- Ältere Versionen lesen nur `nodes/` und übersehen `hauptstand/`. Gelöscht wird nichts (Aufräumen alter Segmente erst nach eigener Freigabe).
+
+## Aufräumen alter Verbund-Dateien (0.6.393)
+
+Björn 11.12.2026: „Ja, nach 30 Tagen aufräumen“. Schalter *Einstellungen → Verbund → Rolle dieses Geräts* („Alte Verbund-Dateien
+dieses Geräts löschen …“, Einstellung `mesh_prune`, Standard an). Höchstens einmal täglich löscht jedes System **nur eigene**
+Dateien (`nodes/<eigene ID>/events-NNNNNN.jsonl(.gz)`, exakt dieses Muster, keine Links, nie `.partial` oder `node.json`):
+
+- Bezug ist der jüngste lesbare Hauptstand, der laut Dateiname mindestens 30 Tage alt ist. Er und alle jüngeren lesbaren
+  Hauptstände müssen das Segment über ihren Cursor abdecken. Nicht lesbare (falscher Schlüssel) zählen nicht.
+- Jeder nicht stille Knoten (Lebenszeichen jünger als 30 Tage) muss das Segment laut `node.json` → `read` gelesen haben.
+  Fehlt die Angabe (Version vor 0.6.393) oder ist `node.json` unlesbar, wird nichts gelöscht.
+- Das jüngste eigene Segment bleibt immer. Je Runde höchstens 200 Dateien; vorher Diagnose `mesh_prune`, ein Fehler bricht ab
+  (`mesh_prune_failed`, Wiederholung erst am nächsten Tag).
+- Eigene Hauptstände, die älter als der Bezug sind, werden gelöscht; die zwei neuesten lesbaren und der Bezug bleiben.
+- Mit Direktverbindungen (meshpeer) wird nicht gelöscht: sie übertragen keinen Hauptstand.
+- Nach dem Löschen werden die eigenen Archive.org-Belege einmal neu angesagt (stehen nicht im Hauptstand).
+
+Ein Gerät, dem nach seiner Rückkehr Segmente fehlen, spielt den Hauptstand ein, auch wenn sein Rückstand unter 10 Segmenten liegt,
+statt an der Lücke zu warten. Der Status zeigt, was zuletzt gelöscht wurde und was das Löschen aufhält.

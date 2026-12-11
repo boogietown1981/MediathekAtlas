@@ -92,7 +92,7 @@ class WikidataWarningTests(unittest.TestCase):
 
 class TopicTests(Worker):
     """Befund Kinderecke-Thread (22.11.2026): a move to the canonical ID dropped works.topic."""
-    def test_canonical_move_keeps_the_topic_and_old_losses_heal(self):
+    def test_canonical_move_keeps_the_topic(self):   # 0.6.329: Teil „old losses heal“ entfernt (Einmal-Lauf topic_heal_v0692 abgebaut)
         with self.db() as c:
             c.execute('CREATE TABLE IF NOT EXISTS metadata_cache(id TEXT PRIMARY KEY,payload TEXT,checked REAL)')
             catalog.ingest(c, [{'title': 'Der Film', 'topic': 'Filme für Kinder', 'duration': 5400, 'channel': 'KiKA',
@@ -103,11 +103,6 @@ class TopicTests(Worker):
             dest = catalog.save_metadata(c, wid, m, 'matched')
             self.assertNotEqual(dest, wid)
             self.assertEqual(c.execute('SELECT topic FROM works WHERE id=?', (dest,)).fetchone()[0], 'Filme für Kinder')
-            c.execute("UPDATE works SET topic='' WHERE id=?", (dest,))           # state left by older versions
-        self.svc.heal_topics()
-        with self.db() as c:
-            self.assertEqual(c.execute('SELECT topic FROM works WHERE id=?', (dest,)).fetchone()[0], 'Filme für Kinder')
-            self.assertTrue(catalog.get_state(c, 'topic_heal_v0692', False))
 
 
 class RestFromCheck0687(Worker):

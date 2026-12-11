@@ -3,8 +3,8 @@ import json,re,time,urllib.parse
 from pathlib import Path
 import core,diagnostics,metadata
 import broadcaster
-from vendor.archive_portals import fanart_client
-HOSTS={'assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','images.justwatch.com'}|broadcaster.IMAGE_HOSTS
+from archive_core import fanart_client
+HOSTS={'assets.fanart.tv','image.tmdb.org','artworks.thetvdb.com','www.thetvdb.com','m.media-amazon.com','ia.media-imdb.com','images.justwatch.com'}|broadcaster.IMAGE_HOSTS|{'il.srgssr.ch','api-tvthek.orf.at','api-cdn.arte.tv','www.3sat.de','www.kika.de'}   # 0.6.399: site_pictures.IMAGE_HOSTS
 # Portal artwork (0.5.42): Pluto TV and Netzkino deliver their covers from these hosts.
 PORTAL_HOST=re.compile(r'^(?:[a-z0-9-]+\.)*(?:pluto\.tv|netzkino\.de|cloudfront\.net|rakuten\.tv|wuaki\.tv|ytimg\.com|joyn\.de|toggo\.de|imgix\.net|crunchyroll\.com|plex\.tv|servustv\.com|redbull\.com|redbull\.tv|rtlde\.bedrock\.tech|disco-api\.com|loma-cms\.com|dmax\.de|tlc\.de|filmwerte-vod\.b-cdn\.net|dailyme\.de|selocon\.com|daygent\.de|hgtv\.com)$')
 def valid(url):
@@ -45,6 +45,10 @@ def lookup(m,s):
             if not sid and m.get('reference_id') and m.get('provider') in ('OMDb','IMDb Offline','TVDB'):
                 source='tvdb_id' if m['provider']=='TVDB' else 'imdb_id'
                 hits=core.tmdb('find/'+str(m['reference_id']),s['tmdb'],{'external_source':source}).get(kind+'_results',[])
+                if len(hits)==1:sid=hits[0]['id']
+            if not sid and kind=='tv' and str(m.get('sender_series_ref') or '').startswith('tt'):
+                # 0.6.318: Folge über die Senderseite zugeordnet, Reihe eindeutig im IMDb-Archiv – Beschreibung/Bilder über die Nummer
+                hits=core.tmdb('find/'+str(m['sender_series_ref']),s['tmdb'],{'external_source':'imdb_id'}).get('tv_results',[])
                 if len(hits)==1:sid=hits[0]['id']
             if not sid:
                 hits=core.tmdb('search/'+kind,s['tmdb'],{'query':m['title']}).get('results',[])
@@ -145,7 +149,8 @@ def save_image(url,stem):
 
 def apply(m,found):
     for field in ('poster','fanart','logo'):
-        if found.get(field) and not m.get(field):m[field]=found[field]
+        # 0.6.398: das TVDB-Platzhalterbild (…/images/missing/…) ist kein Bild und wird nicht mehr gespeichert
+        if found.get(field) and not m.get(field) and '/images/missing/' not in str(found[field]):m[field]=found[field]
     if m.get('rating') is None and found.get('rating') is not None:
         for field in ('rating','votes','rating_source'):m[field]=found.get(field)
     for field in ('networks','studios','ratings','imdb_id','discovery_enriched','fanart_checked'):
@@ -297,6 +302,103 @@ def sender_pictures(service,now=None,limit=SENDER_BATCH):
     if ids:
         diagnostics.event('film_sender_pictures',found=found,asked=asked,unasked=unasked,from_page=page,
                           candidates=len(ids),stopped=stopped)
+        if found:
+            try:
+                import catalog
+                catalog.invalidate_listings()
+            except Exception:
+                pass
+    return found,asked,stopped
+
+# 0.6.397 (Björn 11.12.2026: „es gibt immer noch viele Serien, die kein Bild anzeigen“; PROBE-06397-KACHELBILDER: 3.801 von
+# 7.549 Serienkacheln ganz ohne Bild – 2.591 Sendungsablagen und 394 „prüfen“ haben keinen Bildweg, bei 808 erkannten liefern
+# die Anbieter kein Poster, die Filmliste liefert keine Bilder; 1.330 haben ein ARD-/ZDF-Angebot): eine Serienkachel, in der
+# kein Werk ein Bild trägt, bekommt das Bild der Sendung (ARD: Sendungsbild vor Folgenbild, ZDF: Programmdaten bzw.
+# Vorschaubild der Seite) über dieselbe gedrosselte Abfrage wie Filme und Kinderecke. Gespeichert am Werk des befragten
+# Angebots (poster_source 'Sender', tile_picture); die Kachel zeigt es über catalog.tile_poster. Je Kachel ein Versuch,
+# Ergebnis (auch „kein Bild“, „kein ARD-/ZDF-Angebot“) in tile_picture_checks, nach TILE_RETRY erneut.
+TILE_BATCH=12            # Abfragen je Durchgang (alle SENDER_EVERY); Filme und Kinderecke teilen sich das Stundenlimit
+TILE_LOOK=200            # Kacheln je Durchgang höchstens ansehen (ohne ARD-/ZDF-Angebot kostet eine nur eine Datenbankfrage)
+TILE_OFFERS=2
+TILE_RETRY=7*86400
+TILE_SCAN_EVERY=6*3600
+TILE_QUEUE={'at':None,'keys':[]}
+TILE_CHECKS_MARK='tile_checks_v06399'
+TILE_OFFER_SQL="(o.payload LIKE '%ardmediathek.de/%' OR o.payload LIKE '%://www.zdf.de/%' OR o.payload LIKE '%://zdf.de/%')"
+
+def tile_candidates(c,now):
+    """show_key aller Serienkacheln, in denen kein Werk ein Bild trägt und deren letzter Versuch abgelaufen ist (große zuerst)."""
+    c.execute('CREATE TABLE IF NOT EXISTS tile_picture_checks(show_key TEXT PRIMARY KEY,next_try REAL)')
+    import catalog
+    if not catalog.get_state(c,TILE_CHECKS_MARK,None):
+        # 0.6.399: Vermerke aus 0.6.397/0.6.398 („kein ARD-/ZDF-Angebot“, 7 Tage) einmal verwerfen – die Kacheln von SRF, ORF,
+        # ARTE, 3sat und KiKA haben jetzt einen Bildweg
+        c.execute('DELETE FROM tile_picture_checks');catalog.set_state(c,TILE_CHECKS_MARK,True)
+    return [r[0] for r in c.execute("""SELECT w.show_key FROM works w LEFT JOIN tile_picture_checks t ON t.show_key=w.show_key
+        WHERE w.kind='series' AND w.show_key<>'' AND (t.next_try IS NULL OR t.next_try<?) GROUP BY w.show_key
+        HAVING SUM(CASE WHEN json_valid(w.meta) AND COALESCE(json_extract(w.meta,'$.poster'),'')<>''
+            AND json_extract(w.meta,'$.poster') NOT LIKE '%/images/missing/%' THEN 1 ELSE 0 END)=0
+        ORDER BY COUNT(*) DESC,w.show_key""",(now,))]
+
+def tile_offers(c,show):
+    """[(Werk, Angebot)] – aktive ARD-/ZDF-Angebote der Kachel, die sich abfragen lassen; 0.6.399: gibt es keines, die
+    Angebote mit einer Seite bei SRF, ORF, ARTE, 3sat oder KiKA (site_pictures)."""
+    import broadcaster,site_pictures
+    out=[]
+    for wid,payload in c.execute('SELECT o.work_id,o.payload FROM offers o JOIN works w ON w.id=o.work_id WHERE w.show_key=? AND o.active=1 AND '
+                                 +TILE_OFFER_SQL+' ORDER BY o.rank DESC,o.id LIMIT 12',(show,)):
+        try:row=json.loads(payload)
+        except ValueError:continue
+        if isinstance(row,dict) and (broadcaster.reference(row) or broadcaster.zdf_page(row)):out.append((wid,row))
+        if len(out)>=TILE_OFFERS:break
+    if out:return out
+    for wid,payload in c.execute('SELECT o.work_id,o.payload FROM offers o JOIN works w ON w.id=o.work_id WHERE w.show_key=? AND o.active=1 AND '
+                                 +site_pictures.OFFER_SQL+' ORDER BY o.seen DESC,o.id LIMIT 12',(show,)):
+        try:row=json.loads(payload)
+        except ValueError:continue
+        if isinstance(row,dict) and site_pictures.site(row):out.append((wid,row))
+        if len(out)>=TILE_OFFERS:break
+    return out
+
+def tile_pictures(service,now=None,batch=None):
+    """Ein Durchgang; gibt (gefunden, gefragt, angehalten) zurück."""
+    import broadcaster,site_pictures
+    now=time.time() if now is None else now;batch=TILE_BATCH if batch is None else batch
+    if not service.settings().get('auto_metadata',True):return 0,0,False
+    if not TILE_QUEUE['keys'] and (TILE_QUEUE['at'] is None or now-TILE_QUEUE['at']>=TILE_SCAN_EVERY):
+        with service.db() as c:TILE_QUEUE.update(at=now,keys=tile_candidates(c,now))
+    found=asked=unasked=looked=0;stopped=False
+    while TILE_QUEUE['keys'] and asked<batch and looked<TILE_LOOK and not stopped:
+        show=TILE_QUEUE['keys'][0];looked+=1
+        with service.db() as c:
+            c.execute('CREATE TABLE IF NOT EXISTS tile_picture_checks(show_key TEXT PRIMARY KEY,next_try REAL)')
+            offers=tile_offers(c,show)
+        url='';tried=False;owner=None
+        for wid,row in offers:
+            try:
+                if site_pictures.site(row):url,did=site_pictures.picture_limited(row)
+                else:url,did,_=broadcaster.picture_limited(row,series=True)
+            except broadcaster.Unavailable:
+                stopped=True;break
+            except Exception:
+                tried=True;continue
+            tried=tried or did
+            if url and valid(url):
+                owner=wid;break
+            url=''
+        if stopped:break
+        TILE_QUEUE['keys'].pop(0)
+        asked+=1 if tried else 0;unasked+=0 if tried else 1
+        with service.db() as c:
+            if owner:
+                row=c.execute('SELECT meta FROM works WHERE id=?',(owner,)).fetchone()
+                m=json.loads(row[0] or '{}') if row else None
+                if m is not None and (not m.get('poster') or '/images/missing/' in str(m.get('poster'))):
+                    m.update(poster=url,poster_source='Sender',tile_picture=1)
+                    c.execute('UPDATE works SET meta=? WHERE id=?',(json.dumps(m),owner));found+=1
+            c.execute('INSERT OR REPLACE INTO tile_picture_checks VALUES(?,?)',(show,now+TILE_RETRY))
+    if looked:
+        diagnostics.event('tile_sender_pictures',found=found,asked=asked,unasked=unasked,left=len(TILE_QUEUE['keys']),stopped=stopped)
         if found:
             try:
                 import catalog

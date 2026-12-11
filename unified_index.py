@@ -665,6 +665,8 @@ def page(root, db, kind='movies', query='', genre='', sort='title', collection='
                         row.update(series_parent=True, reihe=True, reihe_key=offer['reihe'], film_count=offer['episodes'])   # 0.6.156: show_key bleibt echt (Mac-Prüfung 0.6.155: „Serie nicht gefunden“)
                     elif kind != 'series':
                         catalog.as_series_film(row)   # 0.6.140: film title and year
+                    elif row['series_parent']:
+                        catalog.borrow_tile_poster(c, row, work['show_key'])   # 0.6.396: Kachel ohne eigenes Bild leiht das der Gruppe
                     lang = row.get('languages') or {}
                     row.update(lang=lang.get('short', ''), lang_text=lang.get('text', ''))
                     out.append({'source': 'mediatheken', 'item': row})

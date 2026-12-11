@@ -247,18 +247,8 @@ class WorkerTests(base.WorkerTests):
         self.assertEqual((samples[0]['cause'],samples[0]['title'],samples[0]['series']),
                          ('no_episode_match','Ein Abschied','Find me in Paris'))
 
-    def test_earlier_results_without_hit_are_rechecked_once_after_start(self):
-        a=self.magazine('Neues aus Leipzig','r1')
-        b=self.magazine('Neues aus Dresden','r2')
-        later=time.time()+20*86400
-        with self.db() as c:
-            c.execute("UPDATE episode_queue SET last_outcome='unresolved',next_try=? WHERE work_id=?",(later,a))
-            c.execute("UPDATE episode_queue SET last_outcome='no_imdb_episodes',next_try=? WHERE work_id=?",(later,b))
-        self.assertTrue(catalog.build_deferred_indexes(self.db))
-        self.assertEqual((self.queue(a)['next_try'],self.queue(b)['next_try']),(0,0))
-        with self.db() as c:c.execute('UPDATE episode_queue SET next_try=?',(later,))
-        catalog.build_deferred_indexes(self.db)
-        self.assertEqual(self.queue(a)['next_try'],later)
+    # 0.6.328: test_earlier_results_without_hit_are_rechecked_once_after_start entfernt – der Einmal-Lauf
+    # episode_queue_recheck_v0641 ist abgebaut (Grenzversion 0.6.140).
 
 
 # The inherited 0.6.24 cases run in their own module.

@@ -138,7 +138,7 @@ class OtherMediaTests(unittest.TestCase):
         self.assertIn("api('archive-bluray-playlist'", app)
         self.assertIn("api('archive-external-id'", app)
         for name in ('bluray_playlist.py', 'catalog_taxonomy.py', 'catalog_enrichment.py'):
-            self.assertTrue((ROOT / 'vendor' / 'archive_portals' / name).exists(), name)
+            self.assertTrue((ROOT / 'archive_core' / name).exists(), name)
 
 
 if __name__ == '__main__':

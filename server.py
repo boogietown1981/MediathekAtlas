@@ -3,8 +3,8 @@ import json, os, secrets, signal, socketserver, sqlite3, threading, time, webbro
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import download_retry,metadata,provider_stats,imdb_archive,artwork,negative_cache,http_timing,portal_title,job_queue,netcheck,task_control,ui_prefs,unified_index,portal_snapshot,download_quality,categories
-import core, downloads, runtime_tools, catalog, catalog_service, diagnostics, series_download, access, meshjournal, meshpeer, streaming, local_library, subscriptions, netzkino, video_backfill, portal_sources, portal_control, archive_companion, portal_metadata_policy, netzkino_details, yt_dlp_probe, netzkino_enrichment, netzkino_downloads, ytdl_bridge, pluto, pluto_downloads, pluto_enrichment, justwatch, justwatch_downloads, justwatch_enrichment, rakuten, rakuten_downloads, rakuten_enrichment, youtube, youtube_downloads, youtube_enrichment, live_tv, db_backup, archive_downloads, joyn, joyn_enrichment, toggo, toggo_enrichment,crunchyroll,crunchyroll_enrichment,samsung_tvplus, plex, plex_downloads, plex_enrichment, servustv, servustv_enrichment, servustv_downloads, redbulltv, redbulltv_enrichment, redbulltv_downloads, dmax, dmax_enrichment, filmfriend, filmfriend_enrichment, dailyme, dailyme_enrichment, sender_live, rtlplus, rtlplus_enrichment, youtube_abos, youtube_discover, epg
-import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_purge,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
+import core, downloads, runtime_tools, catalog, catalog_service, diagnostics, series_download, access, meshjournal, meshpeer, streaming, local_library, subscriptions, netzkino, video_backfill, portal_sources, portal_control, portal_metadata_policy, netzkino_details, yt_dlp_probe, netzkino_enrichment, netzkino_downloads, ytdl_bridge, pluto, pluto_downloads, pluto_enrichment, justwatch, justwatch_downloads, justwatch_enrichment, rakuten, rakuten_downloads, rakuten_enrichment, youtube, youtube_downloads, youtube_enrichment, live_tv, db_backup, archive_downloads, joyn, joyn_enrichment, toggo, toggo_enrichment,crunchyroll,crunchyroll_enrichment,samsung_tvplus, plex, plex_downloads, plex_enrichment, servustv, servustv_enrichment, servustv_downloads, redbulltv, redbulltv_enrichment, redbulltv_downloads, dmax, dmax_enrichment, filmfriend, filmfriend_enrichment, dailyme, dailyme_enrichment, sender_live, rtlplus, rtlplus_enrichment, youtube_abos, youtube_discover, epg
+import kids_lock,fs_browse,netshares,series_autoload,local_titles,lokal,lokal_purge,lokal_enrichment,api_keys,page_scripts,watch_state,kids_catalog,kids_rules,storage_policy,archive_recognition,archive_probe_queue,platform_registry,archive_selection,archive_uploaders,archive_transfer,archive_extras,encoder,archive_receipts,light_theme,system_monitor,planner,routing,languages,watch_home,tracks
 from version import VERSION
 from contextlib import contextmanager
 import storage_locations
@@ -92,11 +92,13 @@ with db() as c:
     c.executescript('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,payload TEXT);CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,payload TEXT,state TEXT);CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY,payload TEXT);CREATE TABLE IF NOT EXISTS metadata_cache(id TEXT PRIMARY KEY,payload TEXT,checked REAL);')
     # 0.6.35: Indizes mit vollem Tabellendurchlauf entstehen erst nach dem Start im Hintergrund.
     catalog.initialize(c,defer_heavy=__name__=='__main__')
+    catalog.note_app_version(c,VERSION,diagnostics.event)   # 0.6.328: Hinweis für Datenbanken vor der Grenzversion
     _boot('Katalogschema geprüft')
     subscriptions.initialize(c)
     series_autoload.initialize(c)
     portal_sources.initialize(c)
     portal_control.initialize(c)
+    archive_probe_queue.initialize(c)   # L4: Spurprüfung im Hintergrund (Standard aus)
     kids_rules.ensure(c);kids_rules.apply_limit(c)   # 0.6.99: Altersgrenze und Eltern-Freigaben der Kinderecke
     if not catalog.get_state(c,'legacy_imported',False):
         catalog.ingest(c,[json.loads(r[0]) for r in c.execute('SELECT payload FROM records').fetchall()])
@@ -135,8 +137,8 @@ def _settings_payload():
     return payload
 def settings():
     stored=json.loads(_settings_payload())
-    diagnostics.register_secrets(stored.get('tmdb'),stored.get('omdb'),stored.get('youtube'),stored.get('tvdb'),stored.get('tvdb_pin'),stored.get('fanart'),stored.get('fanart_personal'),stored.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(stored)])
-    return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':True,'live_subtitles':False,'fernsehserien':True,'fs_episodes':True,'db_episodes':True,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
+    diagnostics.register_secrets(stored.get('tmdb'),stored.get('omdb'),stored.get('youtube'),stored.get('tvdb'),stored.get('tvdb_pin'),stored.get('fanart'),stored.get('fanart_personal'),stored.get('mesh_key'),stored.get('mesh_secret'),stored.get('mesh_secret_previous'),*[p['key'] for p in meshpeer.peer_list(stored)])
+    return {'download_dir':DEFAULT_DOWNLOAD_DIR,'cache_dir':'','tmdb':'','omdb':'','youtube':'','tvdb':'','tvdb_pin':'','fanart':'','fanart_personal':'','auto_catalog':True,'auto_metadata':True,'scan_priority':'balanced','complete_series':True,'metadata_workers':2,'episode_workers':2,'sender_direct_lookup':True,'live_subtitles':False,'fernsehserien':True,'fs_episodes':True,'db_episodes':True,'sender_count':False,'library_dirs':[],**stored,'imdb_generation':IMDB.updated if 'IMDB' in globals() else 0}
 
 # 0.5.53: the YouTube catalogue reads the API key from the settings on each run (never cached on disk elsewhere).
 youtube.configure(lambda:settings().get('youtube',''))
@@ -423,6 +425,9 @@ def worker():
                 if blocked:
                     # Queued before the other instance's claim arrived (e.g. series packages).
                     j.update(state='remote',note=blocked);c.execute('UPDATE jobs SET payload=?,state=? WHERE id=?',(json.dumps(j),'remote',j['id']));continue
+                # 0.6.394 (Björn 11.12.2026): Mediathek-Abo-Downloads lassen Titel aus, die ein anderes Gerät
+                # schon fertig hat; von Hand („Erneut“, force_now) lädt dieses Gerät ihn trotzdem
+                if not local_only and SERVICE.mesh_abo_skip(c,j,o and o[0]):continue
                 # 0.6.13: while the provider pauses us (YouTube bot check), its jobs wait instead of extending the block.
                 # 0.6.14: subscription videos start at most N per hour, evenly spaced (single clicks are not paced).
                 forced=bool(j.get('force_now'))
@@ -610,7 +615,7 @@ def refresh_tree():
         with _TREE_LOCK:_TREE_ERROR=core.safe_error(e);_TREE_CACHE=(time.monotonic(),_TREE_CACHE[1],_TREE_CACHE[2])
     finally:
         with _TREE_LOCK:_TREE_BUSY=False
-_RECOGNITION={'at':float('-inf'),'rows':[],'busy':False,'error':'','computed':0.0,'restored':False}
+_RECOGNITION={'at':float('-inf'),'rows':[],'busy':False,'error':'','computed':0.0,'restored':False,'quota':{}}
 def _unknown_summary():
     """0.6.49: why works still have no kind, per channel and Sendung (from the last background sweep)."""
     try:
@@ -628,13 +633,14 @@ def recognition():
         try:
             with db() as c:last=catalog.get_state(c,'recognition_last',{}) or {}
             if last.get('rows') and not _RECOGNITION['rows']:
-                _RECOGNITION.update(rows=last['rows'],computed=float(last.get('at') or 0))
+                _RECOGNITION.update(rows=last['rows'],computed=float(last.get('at') or 0),quota=last.get('quota') or {})
         except Exception as e:diagnostics.error('catalog_recognition_restore_failed',e)
     with _TREE_LOCK:
         if not _RECOGNITION['busy'] and time.monotonic()-_RECOGNITION['at']>600:
             _RECOGNITION['busy']=True;threading.Thread(target=refresh_recognition,daemon=True,name='catalog_recognition').start()
         return {'channels':_RECOGNITION['rows'],'kinds':catalog.recognition_totals(_RECOGNITION['rows']),'loading':_RECOGNITION['busy'],
-                'error':_RECOGNITION['error'],'computed_at':_RECOGNITION['computed'] or None,'unknown':_unknown_summary()}
+                'error':_RECOGNITION['error'],'computed_at':_RECOGNITION['computed'] or None,'unknown':_unknown_summary(),
+                'quota':_RECOGNITION['quota']}
 def recount_recognition():
     """0.6.181 (Diagnose Pro 29.11.2026 mittags, S1: Senderzahlen nach dem Import 2,7 h alt): nach einem Filmlisten-Import
     die Senderstatistik im Hintergrund neu zählen, nicht erst beim nächsten Aufruf der Ansicht oder des Exports."""
@@ -651,10 +657,18 @@ catalog_service.AFTER_GENRES.append(_tree_stale)   # 0.6.261: neue Genres sofort
 def refresh_recognition():
     try:
         with db() as c:rows=catalog.recognition(c)
-        now=time.time()
-        with _TREE_LOCK:_RECOGNITION.update(at=time.monotonic(),rows=rows,error='',computed=now)
+        # 0.6.318: Erkennungsquote nur für zuordenbare Titel (Mediathek aus dem Katalog, lokal aus dem Abgleich); ein Fehler
+        # hier kostet die Senderstatistik nicht
+        quota=dict(_RECOGNITION['quota'] or {})
         try:
-            with db() as c:catalog.set_state(c,'recognition_last',{'at':now,'rows':rows})
+            with db() as c:quota['catalog']=catalog.assignable_quota(c)
+        except Exception as e:diagnostics.error('catalog_quota_failed',e)
+        try:quota['lokal']=lokal_enrichment.quota(ROOT)
+        except Exception as e:diagnostics.error('lokal_quota_failed',e)
+        now=time.time()
+        with _TREE_LOCK:_RECOGNITION.update(at=time.monotonic(),rows=rows,error='',computed=now,quota=quota)
+        try:
+            with db() as c:catalog.set_state(c,'recognition_last',{'at':now,'rows':rows,'quota':quota})
         except Exception as e:diagnostics.error('catalog_recognition_store_failed',e)
     except Exception as e:
         diagnostics.error('catalog_recognition_failed',e)
@@ -707,6 +721,15 @@ def catalog_status():
     rpm=scan.get('first_pass_per_minute',0)
     return {**snapshot[1],**scan,'first_pass_eta_hours':round(left/rpm/60,1) if rpm>0 else None,
             'sync':SERVICE.current or snapshot[1].get('sync',{})}
+def quota_summary():
+    """0.6.318: Erkennungsquote in Kurzform für Status und Dashboard (aus der letzten Hintergrund-Zählung; leer davor)."""
+    q=_RECOGNITION['quota'] or {};out={}
+    t=(q.get('catalog') or {}).get('total') or {}
+    if t.get('assignable'):out['catalog']={'assignable':t['assignable']-t.get('single',0),'recognised':t.get('full',0),'partial':t.get('partial',0),'single':t.get('single',0)}
+    lk=q.get('lokal') or {}
+    a=sum((lk.get(k) or {}).get('assignable',0) for k in ('movie','series'));r=sum((lk.get(k) or {}).get('recognised',0) for k in ('movie','series'))
+    if a:out['lokal']={'assignable':a,'recognised':r}
+    return out
 
 def downloads_range(header,size):
     """Single byte range from a Range header: None for the whole file, 'invalid' when unsatisfiable."""
@@ -1671,6 +1694,37 @@ def post_lokal_online(self,path,d):
     unified_index.invalidate(soft=True)
     return self.send({'allowed':len(allowed)})
 
+# 0.6.316 (Björn 8.12.2026 20:12/20:13: bei erkannten eingebundenen Filmen Name, Struktur und NFO prüfen und anpassen – „nach
+# Vorschau und Klick“): GET rechnet nur die Vorschau, POST führt allein die angekreuzten Kennungen aus (der Server rechnet sie
+# selbst neu, Pfade kommen nie aus dem Browser), lokal-tidy-undo nimmt die letzte Anpassung zurück. Protokoll ohne Dateinamen.
+TIDY_SHOWN=300
+@ROUTES.get('/api/lokal-tidy')
+def get_lokal_tidy(self,path):
+    import lokal_tidy
+    plan=lokal_tidy.plan(ROOT)
+    diagnostics.event('lokal_tidy_preview',checked=plan['checked'],proposals=len(plan['items']),ok=plan['ok'],skipped=sum(plan['skipped'].values()))
+    return self.send({'items':[lokal_tidy.public(p) for p in plan['items'][:TIDY_SHOWN]],'total':len(plan['items']),'skipped':plan['skipped'],
+                      'ok':plan['ok'],'cosmetic':plan['cosmetic'],'checked':plan['checked'],'last':lokal_tidy.last(ROOT),'running':lokal.state(ROOT).get('running',False)})
+
+@ROUTES.post('/api/lokal-tidy')
+def post_lokal_tidy(self,path,d):
+    import lokal_tidy
+    try:result=lokal_tidy.apply(ROOT,d.get('ids') if isinstance(d.get('ids'),list) else [],catalog_db=db)
+    except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.event('lokal_tidy_applied',done=result['done'],renamed=result['renamed'],folders=result['folders'],nfo=result['nfo'],
+                      failed=len(result['failed']),skipped=result['skipped'])
+    unified_index.invalidate(soft=True)
+    return self.send({**result,'failed':[{'title':f.get('title',''),'reason':f['reason']} for f in result['failed']],'last':lokal_tidy.last(ROOT)})
+
+@ROUTES.post('/api/lokal-tidy-undo')
+def post_lokal_tidy_undo(self,path,d):
+    import lokal_tidy
+    try:result=lokal_tidy.undo(ROOT,catalog_db=db)
+    except ValueError as e:return self.send({'error':str(e)},400)
+    diagnostics.event('lokal_tidy_undone',undone=result['undone'],failed=len(result['failed']))
+    unified_index.invalidate(soft=True)
+    return self.send({'undone':result['undone'],'failed':[{'reason':f['reason']} for f in result['failed']],'last':lokal_tidy.last(ROOT)})
+
 # 0.6.271 (Björn 2.12.2026 00:02, Billy Kuckuck ohne Genre): „Genre jetzt nachschlagen“ auf der Titelseite (Werk oder ganze
 # Reihe) und in den Einstellungen (Titel); Titelseiten ohne Genre merken die Reihe für die Warteschlange vor
 @ROUTES.post('/api/genre-now')
@@ -1689,6 +1743,40 @@ def post_fs_episodes_undo(self,path,d):
     return self.send({'undone':n,'text':'Testlauf beendet: %d über fernsehserien.de bestätigte Folgen zurückgenommen.'%n})
 
 # 0.6.283 (BEFUND-06282): Folgenbestätigung über TVDB/TMDB-Folgenlisten ausschalten und alle so bestätigten Folgen zurücknehmen
+@ROUTES.get('/api/sender-count')
+def get_sender_count(self,path):
+    return self.send(SERVICE.sender_count_preview())
+
+# 0.6.338 (Björn 9.12.): Ergebnis und Rücknahme der einmaligen Berichtigung fremder Kennungen (catalog.retract_foreign_identities)
+@ROUTES.get('/api/foreign-identities')
+def get_foreign_identities(self,path):
+    return self.send(SERVICE.foreign_identities_overview())
+
+@ROUTES.post('/api/foreign-identities-undo')
+def post_foreign_identities_undo(self,path,d):
+    # 0.6.348 (BEFUND-06347 H3): Serien/Genre (0.6.338) und Filme (0.6.347) getrennt – ohne Angabe nur der Serien-Lauf
+    # 0.6.368: 'round' = die sechs Kennungen vom 10.12.2026, 'brackets' = die ergänzten Schlussklammern der Folgetitel
+    part=(d or {}).get('part')
+    part=part if part in ('films','round','round2','round3','brackets','merged','round4','pairs') else 'series'   # 0.6.372: 'round2' = „Starting Point“ (KiKA) über TMDB
+    n=SERVICE.foreign_identities_undo(part)
+    texts={'films':'Film-Berichtigung zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'round':'Berichtigung der sechs Sendungen zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'round2':'Berichtigung von „Starting Point“ zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'round3':'Berichtigung von REV, Starting Point und Découverte zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'round4':'Berichtigung der ARTE-Beiträge zurückgenommen: %s Werke tragen wieder die Kennung von vorher.',
+           'pairs':'Zusammenlegen der Film-Paare zurückgenommen: %s Paare stehen wieder als je zwei Einträge da.',
+           'merged':'Lösen der Film-Einträge zurückgenommen: %s Einträge stehen wieder wie vorher.',
+           'brackets':'Schlussklammern zurückgenommen: %s Folgetitel stehen wieder wie vorher.',
+           'series':'Berichtigung zurückgenommen: %s Werke tragen wieder Kennung und Genre von vorher.'}
+    return self.send({'undone':n,'part':part,'text':texts[part]%format(n,',d').replace(',','.')})
+
+@ROUTES.post('/api/sender-count-undo')
+def post_sender_count_undo(self,path,d):
+    s=settings();s['sender_count']=False
+    _save_settings(s)
+    n=SERVICE.sender_count_undo()
+    return self.send({'undone':n,'text':'Senderzählung ausgeschaltet: %d so abgelegte Folgen stehen wieder in „Prüfen“.'%n})
+
 @ROUTES.post('/api/db-episodes-undo')
 def post_db_episodes_undo(self,path,d):
     s=settings();s['db_episodes']=False
@@ -2093,12 +2181,6 @@ def get_archive_downloads(self,path):
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
     with db() as c:return self.send(archive_downloads.listing(c,item_id=q.get('id',[None])[0]))
 
-@ROUTES.get('/api/archive-companion')
-def get_archive_companion(self,path):
-    status=archive_companion.read_status()
-    if NETWORK:status['ui_url']=None
-    return self.send(status)
-
 @ROUTES.get('/api/portal-policy')
 def get_portal_policy(self,path):
     return self.send({'sources':{k:portal_metadata_policy.source_policy(k)
@@ -2282,7 +2364,7 @@ def get_state(self,path):
     s=_timed(parts,'settings',settings)
     imdb=_timed(parts,'imdb',IMDB.status);job_list=_timed(parts,'jobs',jobs)
     tools=_timed(parts,'tools',runtime_tools.cached_report)
-    catalog_part=_timed(parts,'catalog',catalog_status)
+    catalog_part={**_timed(parts,'catalog',catalog_status),'quota':quota_summary()}     # 0.6.318: Kurzform der Erkennungsquote
     pauses=_timed(parts,'provider_pauses',lambda:{'omdb':metadata.omdb_status(s.get('omdb','')),
             'tmdb':metadata.network_provider_status('TMDB'),
             'wikidata':metadata.network_provider_status('Wikidata')})
@@ -2290,7 +2372,7 @@ def get_state(self,path):
     if total>=2:
         diagnostics.event('state_slow_parts',seconds=round(total,2),
                           parts=dict(sorted(parts.items(),key=lambda kv:-kv[1])[:4]))
-    return self.send({'maintenance':dict(catalog.MAINTENANCE),'artwork_checked':SERVICE.artwork_checked,'imdb':imdb,'jobs':job_list,'settings':{'download_dir':s['download_dir'],'cache_dir':s.get('cache_dir',''),'storage_problems':storage_locations.problems(s),'tmdb_set':bool(s.get('tmdb')),'omdb_set':bool(s.get('omdb')),'tvdb_set':bool(s.get('tvdb')),'tvdb_pin_set':bool(s.get('tvdb_pin')),'fanart_set':bool(s.get('fanart') or s.get('fanart_personal')),'youtube_set':bool(s.get('youtube')),'auto_catalog':s['auto_catalog'],'auto_metadata':s['auto_metadata'],'scan_priority':s.get('scan_priority','balanced'),'complete_series':s.get('complete_series',True),'metadata_workers':s.get('metadata_workers',2),'episode_workers':s.get('episode_workers',2),'sender_direct_lookup':s.get('sender_direct_lookup',True),'live_subtitles':s.get('live_subtitles',False),'fernsehserien':s.get('fernsehserien',True),'fs_episodes':s.get('fs_episodes',True),'db_episodes':s.get('db_episodes',True),'library_dirs':s.get('library_dirs',[]),'mesh_dir':s.get('mesh_dir',''),'mesh_name':s.get('mesh_name',''),'mesh_peers':[p['url'] for p in meshpeer.peer_list(s)],'mesh_shared':NETWORK and meshpeer.valid_key(s.get('mesh_key'))},'tools':{'ffmpeg':bool(tools['ffmpeg'].get('ok')),'ffprobe':bool(tools['ffprobe'].get('ok'))},'runtime':tools,'catalog':catalog_part,'metadata':SERVICE.metadata_status,'provider_pauses':pauses,'reclassification':SERVICE.reclassification,'server':{'network':NETWORK,'managed':MANAGED,'version':VERSION},'mesh':SERVICE.mesh_status})
+    return self.send({'maintenance':dict(catalog.MAINTENANCE),'artwork_checked':SERVICE.artwork_checked,'imdb':imdb,'jobs':job_list,'settings':{'download_dir':s['download_dir'],'cache_dir':s.get('cache_dir',''),'storage_problems':storage_locations.problems(s),'tmdb_set':bool(s.get('tmdb')),'omdb_set':bool(s.get('omdb')),'tvdb_set':bool(s.get('tvdb')),'tvdb_pin_set':bool(s.get('tvdb_pin')),'fanart_set':bool(s.get('fanart') or s.get('fanart_personal')),'youtube_set':bool(s.get('youtube')),'auto_catalog':s['auto_catalog'],'auto_metadata':s['auto_metadata'],'scan_priority':s.get('scan_priority','balanced'),'complete_series':s.get('complete_series',True),'metadata_workers':s.get('metadata_workers',2),'episode_workers':s.get('episode_workers',2),'sender_direct_lookup':s.get('sender_direct_lookup',True),'live_subtitles':s.get('live_subtitles',False),'fernsehserien':s.get('fernsehserien',True),'fs_episodes':s.get('fs_episodes',True),'db_episodes':s.get('db_episodes',True),'sender_count':s.get('sender_count',False) is True,'library_dirs':s.get('library_dirs',[]),'mesh_dir':s.get('mesh_dir',''),'mesh_name':s.get('mesh_name',''),'mesh_peers':[p['url'] for p in meshpeer.peer_list(s)],'mesh_shared':NETWORK and meshpeer.valid_key(s.get('mesh_key'))},'tools':{'ffmpeg':bool(tools['ffmpeg'].get('ok')),'ffprobe':bool(tools['ffprobe'].get('ok'))},'runtime':tools,'catalog':catalog_part,'metadata':SERVICE.metadata_status,'provider_pauses':pauses,'reclassification':SERVICE.reclassification,'server':dict({'network':NETWORK,'managed':MANAGED,'version':VERSION},**({'legacy_hint':catalog.LEGACY_HINT['text']} if catalog.LEGACY_HINT['text'] else {})),'mesh':SERVICE.mesh_status})
 
 # 0.5.97: Samsung TV Plus has live channels only (no catalogue page, see samsung_tvplus.py)
 # Programmführer (epg.py): programme of the public broadcasters for the Live-TV tab and as recognition evidence
@@ -2599,6 +2681,50 @@ def post_netzkino_download_add(self,path,d):
     diagnostics.event('netzkino_download_enqueued',created=result['created'],licensed_file=bool(d.get('file_url')))
     return self.send(result)
 
+@ROUTES.get('/api/archive-probe-auto')
+def get_archive_probe_auto(self,path):
+    # L4 (Bestandsaufnahme Archive Media): Spurprüfung im Hintergrund – Stand und Tagesbudget
+    with db() as c:return self.send(archive_probe_queue.status(c))
+
+@ROUTES.post('/api/archive-probe-auto')
+def post_archive_probe_auto(self,path,d):
+    # Einschalten ist die Bestätigung, die „Spuren prüfen“ sonst je Datei verlangt (nur Teilabruf, kein Download)
+    enabled=d.get('enabled')
+    if enabled is not None and not isinstance(enabled,bool):raise ValueError('enabled muss wahr oder falsch sein')
+    with db() as c:state=archive_probe_queue.configure(c,enabled=enabled,daily_mb=d.get('daily_mb'))
+    diagnostics.event('archive_probe_auto',enabled=state['enabled'],daily_mb=state['daily_mb'])
+    return self.send(state)
+
+@ROUTES.get('/api/archive-assign')
+def get_archive_assign(self,path):
+    # L1/L2 (Bestandsaufnahme Archive Media): was die App aus einem Upload gemacht hat und was von Hand gilt
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+    with db() as c:
+        archive_recognition.sync(ROOT,c)
+        return self.send(archive_recognition.assignment(ROOT,c,q.get('id',[''])[0]))
+
+@ROUTES.post('/api/archive-assign')
+def post_archive_assign(self,path,d):
+    # L1: ohne apply nur Vorschau (welchem Werk der Upload zugeordnet würde), mit apply=true speichern; nur auf Klick
+    apply=d.get('apply') is True
+    with db() as c:result=archive_recognition.assign(ROOT,c,d.get('id'),d,apply=apply)
+    if apply:diagnostics.event('archive_assign_manual',kind=result['entry']['kind'],joins_existing=result['target']['exists'])
+    return self.send(result)
+
+@ROUTES.post('/api/archive-assign-undo')
+def post_archive_assign_undo(self,path,d):
+    with db() as c:result=archive_recognition.undo(ROOT,c,d.get('id'))
+    diagnostics.event('archive_assign_undone',removed=result['removed'])
+    return self.send(result)
+
+@ROUTES.post('/api/archive-category')
+def post_archive_category(self,path,d):
+    # L2: Einordnung (Film/Serie, Trailer/Clip, Podcast, religiöses Format) von Hand oder zurück zur Automatik
+    category=str(d.get('category',''))
+    with db() as c:result=archive_recognition.set_category(ROOT,c,d.get('id'),category)
+    diagnostics.event('archive_category_manual',category=category)
+    return self.send(result)
+
 @ROUTES.post('/api/archive-work-check')
 def post_archive_work_check(self,path,d):
     with SERVICE.provider_slots:
@@ -2841,7 +2967,7 @@ def post_settings(self,path,d):
     for k in ('tmdb','omdb','tvdb','tvdb_pin','youtube','fanart','fanart_personal'):
         if k in d and str(d[k] or '').strip():s[k]=str(d[k]).strip()
         if d.get('clear_'+k):s[k]=''
-    for k in ('auto_catalog','auto_metadata','complete_series','sender_direct_lookup','live_subtitles','fernsehserien','fs_episodes','db_episodes'):
+    for k in ('auto_catalog','auto_metadata','complete_series','sender_direct_lookup','live_subtitles','fernsehserien','fs_episodes','db_episodes','sender_count'):
         if k in d:s[k]=bool(d[k])
     if 'background_profile' in d:
         # 0.6.0: planner profile (Verwaltung → System); auto = by cores and memory
@@ -2890,7 +3016,46 @@ def post_settings(self,path,d):
 @ROUTES.get('/api/mesh-setup')
 def get_mesh_setup(self,path):
     s=settings()
-    return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts()})
+    return self.send({'folders':meshjournal.cloud_folders(),'mesh_dir':s.get('mesh_dir',''),'name':SERVICE.mesh_display_name(s),'conflicts':SERVICE.mesh_conflicts(),'role':'follow' if s.get('mesh_role')=='follow' else 'compute','prune':s.get('mesh_prune',True) is not False})
+
+@ROUTES.post('/api/mesh-secret')
+def post_mesh_secret(self,path,d):
+    """0.6.385 (Björn 11.12.2026): Verbund-Schlüssel für verschlüsselte Ereignisdateien. Auf einem Gerät erzeugen, auf den
+    anderen den angezeigten Code einfügen. Der Schlüssel verlässt das Gerät nur über diese Anzeige, nie über den Verbundordner."""
+    s=settings();action=d.get('action');old=meshjournal.parse_secret(s.get('mesh_secret'))
+    if action=='create':
+        if old and d.get('confirmed') is not True:
+            raise ValueError('Neuen Schlüssel bestätigen: Alle anderen Geräte brauchen danach den neuen Code, bis dahin wird nicht verschlüsselt.')
+        key=meshjournal.new_secret()
+    elif action=='set':
+        key=meshjournal.parse_secret(d.get('code'))
+        if not key:raise ValueError('Bitte den vollständigen Verbund-Schlüssel einfügen (beginnt mit MAV1-, 64 Zeichen).')
+    elif action=='show':
+        if not old:raise ValueError('Auf diesem Gerät ist noch kein Verbund-Schlüssel eingetragen.')
+        return self.send({'ok':True,'code':meshjournal.show_secret(old),'fingerprint':meshjournal.fingerprint(old)})
+    elif action=='remove':
+        if d.get('confirmed') is not True:raise ValueError('Entfernen bestätigen: Danach schreibt kein Gerät des Verbunds mehr verschlüsselt.')
+        key=None
+    else:raise ValueError('Unbekannte Aktion')
+    if old and old!=key:s['mesh_secret_previous']=old.hex()   # schon verschlüsselte Dateien bleiben lesbar
+    if key:s['mesh_secret']=key.hex()
+    else:s.pop('mesh_secret',None)
+    _save_settings(s)
+    diagnostics.register_secrets(s.get('mesh_secret'),s.get('mesh_secret_previous'))
+    diagnostics.event('mesh_secret_changed',action=action)
+    threading.Thread(target=SERVICE.mesh_tick,daemon=True,name='mesh_apply').start()
+    out={'ok':True,'fingerprint':meshjournal.fingerprint(key) if key else ''}
+    if action=='create':out['code']=meshjournal.show_secret(key)
+    return self.send(out)
+
+@ROUTES.post('/api/mesh-genres-undo')
+def post_mesh_genres_undo(self,path,d):
+    """0.6.388: vom Verbund übernommene Genres zurücknehmen (Werke danach wieder ohne Genre, eigener Nachtrag beurteilt neu)."""
+    if d.get('confirmed') is not True:raise ValueError('Rücknahme bestätigen')
+    with db() as c:n=catalog.mesh_genres_undo(c)
+    catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+    diagnostics.event('mesh_genres_undone',works=n)
+    return self.send({'ok':True,'works':n})
 
 @ROUTES.post('/api/mesh-conflict')
 def post_mesh_conflict(self,path,d):
@@ -2939,6 +3104,13 @@ def post_mesh_direct(self,path,d):
         name=str(d.get('name') or '').strip()[:80]
         if name:s['mesh_name']=name
     elif action=='folder-off':s['mesh_dir']=''
+    elif action=='role':
+        # 0.6.388 (Verbund Stufe 2): „rechnet mit“ oder „übernimmt nur“ (z. B. Air M1 unterwegs)
+        if d.get('role') not in ('compute','follow'):raise ValueError('Unbekannte Rolle')
+        s['mesh_role']=d['role']
+    elif action=='prune':
+        # 0.6.393 (Björn 11.12.2026): alte, vom Hauptstand abgedeckte eigene Verbund-Dateien nach 30 Tagen löschen (Standard an)
+        s['mesh_prune']=bool(d.get('on'))
     else:raise ValueError('Unbekannte Aktion')
     _save_settings(s)
     diagnostics.register_secrets(s.get('mesh_key'),*[p['key'] for p in meshpeer.peer_list(s)])
@@ -3140,8 +3312,11 @@ def post_job_control(self,path,d):
 @ROUTES.post('/api/retry')
 def post_retry(self,path,d):
     # 0.5.43: same job again (one card), earlier failed twins disappear.
-    with db() as c:job_queue.retry(c,str(d.get('id','')))
-    return self.send({'ok':True})
+    # 0.6.317: von Hand wiederholt (im Protokoll von den automatischen Wegen unterscheidbar); Mediathek-Aufträge bekommen
+    # dabei die heutigen Dateiadressen des Angebots. 0.6.319: beides in einer Transaktion, ehrlicher Hinweis bei gleicher Adresse
+    with db() as c:job,fresh,hint=job_queue.retry_fresh(c,str(d.get('id','')),lambda offer_id:catalog.source(c,offer_id),catalog.links)
+    diagnostics.event('download_retry_manual',job_id=job['id'],origin=job.get('origin') or '',fresh_address=fresh,same_address_refused=bool(hint))
+    return self.send({'ok':True,'fresh_address':fresh,'hint':hint})
 
 @ROUTES.post('/api/watch-progress')
 def post_watch_progress(self,path,d):
@@ -3315,7 +3490,8 @@ if __name__=='__main__':
         PLANNER[0]=platform_registry.start_background(platform_context(),STOP,
             extra_catalog=[planner.CatalogJob('samsung',samsung_tvplus),planner.CatalogJob('youtube_abos',youtube_abos),planner.CatalogJob('epg',epg),planner.CatalogJob('lokal',lokal)],
             extra_enrichment=[planner.EnrichJob('archive',archive_recognition.background_pending(db),archive_recognition.enrich),
-                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich,gap=2.0)])   # 0.6.151
+                              planner.EnrichJob('lokal',lokal_enrichment.pending,lokal_enrichment.enrich,gap=2.0),   # 0.6.151
+                              planner.EnrichJob('archive_probe',*archive_probe_queue.background(db,archive_recognition.sorted_out_ids),gap=10.0)])   # L4
     if not os.environ.get('MEDIATHEKATLAS_DISABLE_BACKGROUND'):
         portal_control.Scheduler(db,STOP).start()
         # 0.6.35: Die Erkennung (viele Schreibzugriffe) startet erst, wenn der einmalige Index steht.

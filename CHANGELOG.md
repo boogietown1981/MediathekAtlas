@@ -1,3 +1,554 @@
+## 0.6.401 – BEFUND-06399 H1–H3 (Seitenbilder); auf 0.6.399 (0.6.400 ist für die Folgen ohne Nummer reserviert)
+- H1 KiKA: site_pictures.pages fragt die Seite der Folge zuerst und nur danach die Staffelseite /<sendung>/<staffel>; die Sendungsseite /<sendung> entfällt (180 Kacheln teilten sich 90 Seiten, Sammelseiten wie /filme, falsches Staffelbild bei „Abenteuer Griechenland“). Bewusste Testanpassung in tests/test_v06399.py.
+- H2: site_pictures.site liefert die Adresse immer als https und ASCII – Umlaute im Pfad (258 SRF-Adressen scheiterten vor dem Senden und galten als gefragt) und Apostrophe (883 SRF-Adressen wurden gar nicht genommen) werden kodiert; http-Adressen der festen Hosts (3sat, ARTE) werden als https gefragt.
+- H3: das TVDB-Platzhalterbild fällt auch aus meta.unknown_before.suggestions[].poster heraus (nur in der API sichtbar).
+- 0.6.399 wurde nicht ausgegeben; der echte Abruf bei den fünf Sendern ist weiter nur mit nachgestellten Antworten geprüft.
+- RULES_REV unverändert.
+
+## 0.6.399 – Serienkacheln ohne Bild, Teil 3: Vorschaubild der Sendungsseite (Björn 11.12.2026 19:38, Entscheidungskarte „Ja, Vorschaubild der Sendungsseite“); auf 0.6.398
+- Neu site_pictures.py: für Kacheln ganz ohne Bild und ohne ARD-/ZDF-Angebot ruft die Kachel-Bildsuche (artwork.tile_pictures) die öffentliche Seite eines aktiven Angebots bei SRF (www.srf.ch), ORF (on.orf.at), ARTE (www.arte.tv), 3sat (www.3sat.de) oder KiKA (www.kika.de) ab und nimmt deren Vorschaubild (og:image/twitter:image, HTML ohne JavaScript). KiKA: zuerst die Sendungsseite /<sendung> (Sendungsbild), dann die Folge. ARTE: Bild ohne den eingebrannten Titel und in 940x530. ARD-/ZDF-Angebote einer Kachel gehen weiter vor.
+- Grundlage PROBE-06398-SEITENBILDER (41 Abrufe am Mac nach Björns „seitenprobe ja“): 2.203 der 2.471 betroffenen Kacheln liegen bei diesen fünf Sendern. Nicht dabei: phoenix (Bild erst per JavaScript), SR (alte Adressen 404), DW und BR (nicht Teil der Karte).
+- Sicherheit: nur diese fünf Seiten-Hosts, nur https; das Bild muss vom festen Bild-Server des jeweiligen Senders kommen (il.srgssr.ch, api-tvthek.orf.at, api-cdn.arte.tv, www.3sat.de/assets/, www.kika.de) und dessen Pfadform haben, Ersatz- und Logobilder zählen nicht. Dieselben fünf Bild-Server stehen neu in artwork.HOSTS, sender_images.HOSTS und in app.js (safeArt, atlasArtUrl – Auslieferung über den eigenen Zwischenspeicher /api/sender-image).
+- Drosselung über broadcaster (Stundenlimit je Sender, 15 min Pause nach Fehlern, höchstens zwei Abrufe je Sekunde insgesamt), je Durchgang höchstens 12 Kacheln. Berichtigung zu 0.6.397 (BEFUND-06397 H1): 12 sind Kacheln, nicht Abrufe – je Kachel bis zu zwei Angebote, bei KiKA je Angebot bis zu zwei Seiten.
+- Einmal (Merker tile_checks_v06399): die Vermerke „kein ARD-/ZDF-Angebot“ aus 0.6.397/0.6.398 werden verworfen, damit diese Kacheln nicht erst nach 7 Tagen drankommen.
+- BEFUND-06398 (Kleinigkeit): das TVDB-Platzhalterbild fällt auch aus den angezeigten Vorschlägen (suggestions[].poster) heraus.
+- Bewusste Testanpassung: tests/test_v06397.py nutzt für „Sender ohne Bildweg“ jetzt eine phoenix-Adresse statt srf.ch.
+- RULES_REV unverändert.
+- Tests: tests/test_v06399.py.
+
+## 0.6.398 – BEFUND-06396 H1, H2 (Platzhalterbild); auf 0.6.397
+- H1: das TVDB-Platzhalterbild (…/images/missing/series.jpg, an 12.856 Werken in 360 Gruppen; 23 von 273 Kacheln liehen es in 0.6.396) zählt überall wie kein Bild: catalog.real_poster/without_placeholder – catalog.item (alle Listen, Folgenliste, Detail) und die Serienseite (show_detail) lassen es in der Anzeige weg, catalog.tile_poster leiht es nicht, artwork.tile_candidates zählt eine Kachel nur mit Platzhaltern als „ohne Bild“ (sie bekommt dann das Senderbild, das den Platzhalter am befragten Werk ersetzt), artwork.apply speichert es nicht mehr. Gespeicherte Platzhalter an anderen Werken bleiben in der Datenbank stehen (kein Bestandslauf).
+- H2 (Kinderecke: 9 Kacheln leer trotz Bild in der Gruppe): die Kinderecke leiht schon seit 0.6.164 ohne Platzhalter, übersprang aber Kacheln, deren eigenes Werk den Platzhalter trug; da catalog.item ihn jetzt weglässt, greift das Leihen dort. Am Mac zu bestätigen. Filmreihen-Kacheln unter Filme unverändert (laut Befund keine betroffen).
+- Die Seitenbilder für SRF, ORF, ARTE, 3sat, KiKA (Björns Ja 11.12. 19:38) folgen als eigene Version, sobald die genauen Bild-Server der Sender am Mac ermittelt sind (die App lädt Bilder nur von fest eingetragenen Adressen).
+- RULES_REV unverändert.
+- Tests: tests/test_v06398.py.
+
+## 0.6.397 – Serienkacheln ohne Bild, Teil 2: Senderbilder ARD/ZDF (Björn 11.12.2026 19:24, PROBE-06397-KACHELBILDER); auf 0.6.396
+- Befund der Probe: 3.801 von 7.549 Serienkacheln haben an keinem Werk ein Bild. 2.591 sind Sendungsablagen und 394 „prüfen“ – für sie gab es keinen Bildweg (die Bildprüfung nimmt nur erkannte Werke, Senderbilder gab es nur für Filme); bei 808 erkannten liefern die Anbieter kein Poster. 1.330 haben ein ARD-/ZDF-Angebot.
+- artwork.tile_pictures (im Bild-Faden direkt nach den Film-Senderbildern, alle 10 min höchstens TILE_BATCH=12 Abfragen): Kacheln ganz ohne Bild (artwork.tile_candidates, große zuerst, Liste alle 6 h neu) fragen über die vorhandene gedrosselte Abfrage (broadcaster.picture_limited(row,series=True), Zweck „pictures“, gemeinsames Stundenlimit) das Bild der Sendung ab – ARD: Sendungsbild vor Folgenbild; ZDF: Programmdaten, sonst Vorschaubild der Seite. Gespeichert am Werk des befragten Angebots (poster_source „Sender“, tile_picture); die Kachel zeigt es über catalog.tile_poster (0.6.396).
+- Je Kachel ein Versuch; Ergebnis (auch „kein Bild“ oder „kein ARD-/ZDF-Angebot“) in der neuen Tabelle tile_picture_checks, nach 7 Tagen erneut. Stundenlimit erreicht oder Sender pausiert: der Durchgang hält an, die Kachel bleibt vorn. Aus, wenn „Metadaten automatisch“ aus ist. Diagnose tile_sender_pictures.
+- Keine Abfragen bei SRF, ORF, 3sat, KiKA, ARTE (dazu Entscheidungskarte an Björn). Diese Bilder werden noch nicht lokal zwischengespeichert (sender_images nimmt nur Filme).
+- F1 der Pro-M4-Diagnose („Im Reiche des silbernen Löwen“) wird nicht gebaut: PROBE-06396-HAUPTTITEL – „Treffer per Haupttitel schlägt Treffer per Alternativtitel“ wäre bei 10 von 43 falsch; die fehlerfreie enge Fassung (Senderjahr ±1) greift nur bei 5 und nicht beim Anlass.
+- RULES_REV unverändert.
+- Tests: tests/test_v06397.py.
+
+## 0.6.396 – Serienkacheln ohne Bild, Teil 1 (Björn 11.12.2026 19:24); auf 0.6.395
+- Ursache: eine Serienkachel zeigt das Werk mit der kleinsten Kennung ihrer Gruppe. Trägt gerade dieses kein Bild, blieb die Kachel leer, auch wenn andere Folgen eines haben (die aufgeklappte Serienseite sucht schon länger über alle Folgen).
+- catalog.tile_poster/borrow_tile_poster: die Kachel leiht sich das häufigste Bild der Werke ihrer Gruppe, erkannte Werke vor offenen; zehn Minuten gemerkt, invalidate_listings verwirft. In catalog.listing (Serienliste) und unified_index (zusammengeführte Serienliste). Nur Anzeige (metadata.poster_borrowed), in der Datenbank ändert sich nichts; Folgenliste und Filmliste unverändert.
+- Noch nicht gelöst: Serien, bei denen kein Werk ein Bild trägt („Abenteuer Griechenland“) – dafür folgt eine Zählung am Mac, woher ein Bild kommen kann.
+- RULES_REV unverändert.
+- Tests: tests/test_v06396.py.
+
+## 0.6.395 – Pro-M4-Diagnose 11.12.2026 (R1b), BEFUND-06394 H1; auf 0.6.394
+- R1b: catalog.reihe_doku/REIHE_FILM_DOKU_GENRES – eine lange Folge einer Doku-Reihe (Werk-Genre Dokumentation oder Reportage) wird über den Folgen-Beleg (reihe_episode) kein Reihenfilm mehr und verliert die Markierung beim nächsten Durchgang von mark_series_films („Wahnsinn am Everest“, „Berlin – Schicksalsjahre einer Stadt“, „Sagenhaft – Die Oder“). PROBE-06395-REIHENFILME: 821 Reihenfilme, die Regel trifft genau diese 3, 30 von 30 geprüften Fiktionsfällen bleiben. Nennt der Sender den Teil selbst Film (Weg über den Sendertext), bleibt er Reihenfilm. Kein Einmal-Lauf, keine Änderung an Kennungen.
+- BEFUND-06394 H1 (Berichtigung des Textes zu 0.6.394): das Auslassen gilt nur für Mediathek-Abos. YouTube-Abo-Aufträge laufen als Portal-Aufträge je Gerät und werden im Verbund weder gemeldet noch ausgelassen; sie sollen offline auf dem jeweiligen Gerät liegen. Service.mesh_abo_skip greift deshalb nur noch bei Mediathek-Abos (subscription_id), der wirkungslose YouTube-Zweig entfällt (Commit e5d8ed386 aus dem Verbund-Thread, per Merge); Test test_youtube_abo_jobs_load_per_device ersetzt bewusst test_youtube_abo_job_is_skipped.
+- L6 der Diagnose (Lokal-Scan liest nach dem Update alles neu) ist kein Fehler: lokal.DESCRIBE_VERSION stieg in 0.6.315, 0.6.317 und 0.6.319; ein Update ohne solche Erhöhung liest nichts neu.
+- RULES_REV unverändert (Anzeige-Merkmal, keine Erkennung).
+- Tests: tests/test_v06395.py.
+
+## 0.6.394 – Verbund: Abos lassen aus, was ein anderes Gerät schon hat (Björn 11.12.2026 18:39, Entscheidungskarte „Abo überspringen, Hinweis zeigen“; BEFUND-06393 H1); auf 0.6.393
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit 93896fcf1, per Merge).
+- Abo-Downloads (Mediathek- und YouTube-Abos) lassen Titel aus, die ein anderes Gerät schon fertig geladen hat, auch wenn dessen Downloadordner nicht geteilt ist (download.done ohne Pfad): Service.mesh_download_elsewhere, mesh_abo_skip; der Auftrag steht auf „remote“ mit dem Hinweis „Auf „X“ schon geladen – das Abo lädt den Titel hier nicht. „Erneut“ lädt ihn trotzdem.“ (Diagnose mesh_abo_skipped).
+- Keine harte Sperre: von Hand Gestartetes, „Erneut“, eigene Downloads und „angefangene Serien automatisch laden“ laufen wie bisher; Portal- und Offline-Aufträge sind nicht betroffen.
+- Kachel: „✓ Auf „X“ vorhanden (Abos laden ihn hier nicht, von Hand möglich)“. Ein so übersprungenes YouTube-Abo-Video gilt als abgelaufen und belegt kein Budget.
+- RULES_REV unverändert.
+- Tests: tests/test_v06394_abo_verbund.py.
+
+## 0.6.393 – Verbund: Aufräumen alter Segmente (Björn 11.12.2026 16:10, Entscheidungskarte „Ja, nach 30 Tagen aufräumen“); auf 0.6.392
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commits 1907eda6f und 150d83498, per Merge).
+- meshjournal.prune_plan/prune, Service.mesh_prune_due (höchstens täglich, höchstens 200 Dateien je Lauf, Schalter mesh_prune – Standard an, Einstellungen → Verbund): jedes Gerät löscht nur eigene veröffentlichte Segmente (exakt events-NNNNNN.jsonl(.gz) im eigenen Knotenordner, keine Verknüpfungen, nie .partial oder node.json, das jüngste Segment bleibt) – und nur, wenn (a) der jüngste lesbare Hauptstand, der mindestens 30 Tage alt ist (Zeit aus dem Dateinamen), und alle jüngeren lesbaren sie über ihren Cursor abdecken und (b) jeder nicht stille Knoten im Ordner sie laut node.json gelesen hat. Fehlt die Angabe (ältere Version, node.json fehlt oder unlesbar), wird nichts gelöscht. Nicht bei Direktverbindungen. Eigene ältere Hauptstände entfallen bis auf die zwei neuesten lesbaren und den Bezug.
+- node.json meldet 'read' = bis zu welchem Segment dieses System die anderen gelesen hat.
+- Ein System, dem die nächsten Segmente eines Knotens fehlen (aufgeräumt), spielt den Hauptstand ein, auch bei weniger als 10 Segmenten Rückstand – sonst hinge das Lesen an der Lücke.
+- Vor dem Löschen Diagnose mesh_prune (Zahl, Bytes); ein Fehler bricht den Lauf ab (mesh_prune_failed). Status mesh_status.prune: letzter Lauf bzw. Haltegrund mit Gerätenamen. Nach einem Lauf werden die Archive.org-Belege neu angesagt (stehen nicht im Hauptstand).
+- Der Hauptstand enthält auch fertige Downloads (download.done), damit neue Geräte nichts erneut laden; Vormerkungen gehören nicht hinein.
+- Keine Rücknahme möglich (gelöschte Dateien); der Inhalt steht im Hauptstand.
+- RULES_REV unverändert.
+- Tests: tests/test_v06393_aufraeumen.py.
+
+## 0.6.392 – BEFUND-06391 B1, B2 (Verbund); auf 0.6.391
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit d461536ff, per Merge).
+- B1: catalog_service.mesh_origin_separate(c,wid,dest) – eine Ursprungs-Kennung wid eines Werks dest, die dieses System selbst als eigenes Werk führt (z. B. nach dem Trennlauf) oder die über work_aliases in ein anderes bestehendes Werk gewandert ist, wird nicht mehr als Ergebnis wid→dest geteilt: beim Nachtragen früherer Ergebnisse (mesh_backfill), beim Veröffentlichen der Folgensuche und im Hauptstand (_snapshot_keeps). Vorher legte ein anderes System beide Werke zusammen (160 Werke weniger nach dem Einspielen; der Effekt bestand über die Backfill-Ereignisse schon vor dem Hauptstand). Echte Zusammenlegungen (wid aufgelöst nach dest) werden weiter geteilt. Empfangsseite unverändert; schon gelesene alte Ereignisse bleiben wirksam.
+- B2: die Wochenfrist für einen neuen Hauptstand zählt ab dem neuesten Hauptstand im Verbundordner, gleich von wem – ein Gerät, das nach dem Einspielen Leitgerät wird, schreibt nicht sofort einen eigenen.
+- RULES_REV unverändert.
+- Tests: test_v06391_hauptstand (Klasse SeparatedWorksTests).
+
+## 0.6.391 – Verbund Stufe 3 (Hauptstand), BEFUND-06390 H1; auf 0.6.390
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit f28a853d5, per Merge 20678ad11).
+- Hauptstand: das Leitgerät schreibt höchstens wöchentlich (SNAPSHOT_EVERY) und erst ab 10 veröffentlichten Segmenten den Endstand je Werk nach <Verbundordner>/hauptstand/<Knoten>-<Zeit>.jsonl.gz (meshjournal.write_snapshot, atomar; mit Verbund-Schlüssel versiegelt, wenn die Verschlüsselung an ist; eigener Faden mesh_snapshot). Enthalten: das beste Ergebnis je Werk aus mesh_results, noch geltende episode.result-Einträge, Genres aus Netzquellen und die Cursor je Knoten. Aufgenommen wird nur, was das Leitgerät selbst noch so am Werk trägt (nichts Zurückgenommenes, keine als fremd bekannte Kennung; von Hand Bestätigtes nur, wenn es hier von Hand bestätigt ist).
+- Einspielen (mesh_snapshot_load): ein System, das bei einem Knoten 10 oder mehr Segmente zurückliegt (neu, lange still), spielt den neuesten lesbaren Hauptstand in Runden mit Zeitbudget ein – jeder Eintrag behält Regel-Stand, Knoten und Zeit und läuft über mesh_apply bzw. mesh_genre_store, also mit denselben Sperren wie ein Ereignis – und liest danach die Ereignisse ab den Cursorn des Hauptstands. Gesperrte Datei (Schlüssel fehlt): nach 1 h erneut, sonst der vorige bzw. die Ereignisse; unlesbare Datei wird übergangen. Fortschritt in mesh_status.hauptstand und der Verbund-Anzeige.
+- Es wird nichts gelöscht (Aufräumen alter Segmente ist nicht gebaut). Ältere Versionen übersehen den Ordner. Direktverbindungen (meshpeer) übertragen ihn nicht.
+- BEFUND-06390 H1: fernsehserien.PART_MARK wertet nur noch 1–9 bzw. römische Zahlen in Klammern als Teilnummer; „(99)“ ist eine Folgennummer. test_v06390 entsprechend angepasst (bewusst).
+- RULES_REV unverändert '0.6.390'.
+- Tests: tests/test_v06391_hauptstand.py.
+
+## 0.6.390 – BEFUND-06389 H1; auf 0.6.389
+- fernsehserien.title_hit (Folgenbestätigung über fernsehserien.de und TVDB/TMDB-Folgenlisten): führt die Liste unter demselben Namen mehrere Teile (part_base gleich, z. B. „Umzug“ und „Umzug (II)“), muss die Teilnummer des Angebots („(1)“, „(II)“, keine) zu der des Listeneintrags passen, sonst Grund „Teilnummer passt nicht“ (part_number, part_base, part_mismatch). Vorher ließ episode_key „(1)“ fallen: „Eisbär, Affe & Co.“ „Folge 83: Umzug“ und „Folge 63: Umzug (1)“ wurden beide S02/E09 und zu einem Werk zusammengelegt. Führt die Liste den Namen nur einmal, bleibt alles wie bisher.
+- metadata.RULES_REV = '0.6.390' (Abgleich geändert; Verbund-Ergebnisse älterer Stände werden nicht mehr übernommen).
+- Kein Einmal-Lauf: schon so zusammengelegte Werke im Bestand bleiben (erst Zählung am Mac, dann Björns Entscheidung).
+- Tests: tests/test_v06390.py.
+
+## 0.6.389 – BEFUND-06388 H1, B1 (Verbund); auf 0.6.388
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit 53c9d90c8, per Merge).
+- H1: db_episode_apply legt am bestätigten Werk zusätzlich db_episode {season, episode, title aus der Folgenliste} ab (reist über meshjournal.SHARE_FIELDS mit; db_episode_undo entfernt es). catalog.mesh_episode_adopt prüft mit dem Eintrag, mit dem das Leitgerät geprüft hat (fs_episode bzw. db_episode) – vorher mit dem Folgentitel des Angebots, der oft ein Nummernpräfix trägt („12. Das Johannisfest“): 677 Übernahmen fälschlich abgelehnt. Ereignisse aus 0.6.388 ohne das Feld werden wie bisher geprüft; kein freies Abschneiden von Nummern. Schon bestätigte Werke tragen db_episode erst ab der nächsten Bestätigung (kein Einmal-Lauf).
+- B1: mesh_publish_confirmed veröffentlicht nur noch das bestätigte Werk selbst, nicht seine früheren Ursprungs-Werke – sonst legte ein anderes Gerät Fassungen mit gleichem Folgentitel zusammen, die auf dem Leitgerät getrennt stehen, und die Rücknahme trennte sie nicht.
+- RULES_REV unverändert.
+- Tests: test_v06388_verbund_rollen (test_db_episode_checked_with_the_list_title, test_only_the_confirmed_work_is_published).
+
+## 0.6.388 – Verbund Stufe 2 (Variante A, berichte/vorschlag-verbund-erkennung-2026-12-11.md), BEFUND-06386 H1; auf 0.6.386 (0.6.387 ohne Paket)
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit b7161da93, per Merge).
+- Rolle je Gerät (Einstellung mesh_role 'compute'/'follow', Einstellungen → Verbund, Route mesh-direct action='role'): ein übernehmendes Gerät meldet recognizing=False und sucht weder Werke noch Folgen, solange ein rechnendes Gerät in den letzten 24 h ein Lebenszeichen gab (mesh_status.follow); Prüfaufträge von Hand laufen weiter; ohne rechnendes Gerät rechnet es wieder selbst.
+- Leitgerät = rechnender frischer Knoten mit dem größten (RULES_REV, Anbieterzahl, Knoten). Nur das Leitgerät fährt fernsehserien_hourly, fs_episodes_hourly, db_episodes_hourly, ard_kids_hourly und den TMDB-/Wikidata-/ARD-Teil des Genre-Nachtrags (catalog_service.mesh_leads); der IMDb-Archiv-Teil bleibt lokal. Tagesbudgets fs/db stehen in node.json, die heutigen Zahlen anderer frischer Knoten werden abgezogen (mesh_budget_used). Ohne Verbund alles wie bisher.
+- Ergebnisse des Leitgeräts gehen in den Verbund: fs/db-Folgenbestätigungen als match.result (fs_episode_apply/db_episode_apply mit optionaler Sammelliste confirmed, Zähler unverändert; mesh_publish_confirmed); ein anderes Gerät übernimmt sie nur über catalog.mesh_episode_adopt – dieselben Schutzprüfungen wie lokal (_fs_episode_conflict) und derselbe Vorher-Stand (fs_before/db_before), die vorhandenen Rücknahme-Knöpfe wirken auch dort; abgelehnt = nicht übernommen, das Gerät sucht selbst. Genre-Nachträge als neues Ereignis genre.result, nur für Werke ganz ohne Genre, Regel-Stand geprüft, markiert genre_via='verbund'; Rücknahme catalog.mesh_genres_undo (Route /api/mesh-genres-undo, Knopf), Diagnose mesh_genres_adopted getrennt von catalog_genres_backfilled.
+- Grenzen: Folgen aus fernsehserien_hourly (fs_apply) werden nicht geteilt, nur dessen Genres; ein neues Leitgerät kennt den fs-Prüfstand des alten nicht.
+- BEFUND-06386 H1: catalog.complete_round_before (einmal, Merker round_before_v06387, vor der Startkette): Einträge der Runde 4 aus einem 0.6.383-Lauf bekommen Angebote, Rubrik und eingehende Verweise nachgetragen, solange ihr Werk noch besteht – geht es später in ein anderes über, stellt die Rücknahme es wieder her. Schon überführte Werke bleiben beim neuen Stand. Am Bestand ändert sich nichts.
+- RULES_REV unverändert '0.6.385' (keine Änderung an Suche, Abgleich, Sperrlisten).
+- Tests: tests/test_v06388_verbund_rollen.py; test_v06384 (Klasse Nachgetragen). Bestandstests unverändert.
+
+## 0.6.386 – Regel-Stand des Verbunds, BEFUND-06385 H1, BEFUND-06384 K1; auf 0.6.385
+- Verbund (Commit 4defdc3d0 aus dem Thread „Erkennung im Geräteverbund teilen“, per Merge): data.rules und der Vergleich bei der Übernahme nutzen metadata.RULES_REV ('0.6.385') statt der App-Version. RULES_REV steigt nur, wenn sich Suche, Abgleich, Rücknahmen oder Sperrlisten ändern – sonst rechnete nach jeder neuen Version das neuere Gerät alles selbst. Pflege: bei jeder solchen Version auf deren Nummer setzen (Test: nicht größer als die App-Version).
+- Verbund (Commit 498addd83, BEFUND-06385 H1): Knoten ohne node.json oder ohne Lebenszeichen seit 30 Tagen (meshjournal.QUIET, meshjournal.quiet) zählen weder für die Verschlüsselung noch für die Komprimierung mit – ein alter Knotenordner verhinderte die Verschlüsselung sonst dauerhaft. Status encryption.quiet nennt sie; meldet sich so ein Gerät wieder, zählt es sofort wieder.
+- K1: retract_foreign_round merkt sich die Verweise früherer Werk-Kennungen auf das Werk (aliases_in); undo_foreign_identities richtet sie nach dem Wiederanlegen eines überführten Werks wieder auf dieses. Gilt für Läufe ab 0.6.386.
+- Nicht gebaut: K2 (ein schon bestehendes Zielwerk behält die Angaben aus der ARTE-Geschwister-Übernahme, teils den Titel – sein Stand davor ist nicht bekannt); H3 „Ponyhof“ (Einzelfall, work_choice-Regel nicht auf Verdacht ändern).
+- Tests: test_v06384 (test_incoming_alias_returns), test_v06385_verbund (RulesRevTests).
+
+## 0.6.385 – Verbund Stufe 1 (Björn 11.12.2026 „ok“ zu Variante A, berichte/vorschlag-verbund-erkennung-2026-12-11.md); auf 0.6.384
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit f33f2f87e, per Merge eingereiht).
+- Regel-Stand: jedes Verbund-Ergebnis trägt data.rules (App-Version, die es berechnet hat). meshjournal.order(...,rules) – innerhalb derselben Stufe (manuell / automatisch / „nichts gefunden“) gewinnt der neuere Regel-Stand vor Rang, Anbieterzahl und Zeit; meshjournal.stored_order liest Zeilen von vor 0.6.385. Ein automatisches Ergebnis eines älteren Regel-Stands (auch Ereignisse ohne Angabe) wird gemerkt, aber nicht übernommen – dieses System sucht selbst (mesh_status.saved.older_rules). Folge: solange Geräte verschiedene Versionen haben, übernimmt nur das ältere vom neueren.
+- Fremde Kennungen: neue Modulfunktion catalog.work_foreign_identity(c,wid,m) (save_metadata nutzt sie, verhaltensgleich); die Übernahme aus dem Verbund prüft damit vorab (saved.foreign_blocked). Vorher meldete die Übernahme Erfolg, save_metadata verwarf sie, und das Werk wurde nie selbst gesucht.
+- Verbund-Schlüssel: Route POST /api/mesh-secret (create/set/show/remove), Einstellungen mesh_secret und mesh_secret_previous (in der Diagnose geschwärzt), Oberfläche unter Einstellungen → Verbund. Ereignisdateien werden verschlüsselt (Kopf MAENC1, nur Standardbibliothek: Schlüsselstrom SHAKE-256, HMAC-SHA256 über Kopf, Nonce und Geheimtext), sobald jedes System im Ordner denselben Schlüssel meldet (enc:<Fingerabdruck> im Lebenszeichen); wer fehlt, steht im Status (encryption.missing, locked). Eine verschlüsselte Datei ohne passenden Schlüssel wartet, nichts wird übersprungen.
+- Kein Einmal-Lauf, keine Migration. Tests: tests/test_v06385_verbund.py (33); Bestandstests unverändert.
+
+## 0.6.384 – BEFUND-06383 H1, H2, H4; auf 0.6.383
+- H1: FOREIGN_FILM_IDENTITIES + „Ça reste entre nous (2026)“ tt40931792 für ARTE (Runde v06384 = catalog.FOREIGN_ROUND4B): nach der Rücknahme von tt0120564 wählte die Neu-Suche für denselben ARTE-Film (89 min) den gleichnamigen Dokumentarfilm von 2026 ohne Laufzeit. Nachtrag zur Runde 4 in der Startkette (retract_foreign_round round=v06384, Merker foreign_round_v06384, Regel foreign_v06384); gehört zu Björns „Ja, beides“ vom 11.12. (derselbe Film). Rücknahme gemeinsam mit der Runde 4 (part='round4' nimmt beide Regeln, die Übersicht zählt beide in ['round4']) – keine neue Schaltfläche, keine neue Route. Der Film bleibt danach offen; die richtige tt28106915 findet das Archiv nicht (Aka mit kyrillischem Ҫ).
+- H2: retract_foreign_round merkt sich je Werk zusätzlich Angebote, Rubrik und Änderungszeit. undo_foreign_identities legt ein Werk, das die Neu-Suche inzwischen in ein anderes überführt hat, wieder an, holt genau seine Angebote von damals zurück (ein von Hand bestätigtes Zielwerk behält sie), löst den Verweis und entfernt ein dabei geleertes Zielwerk ohne Download. Gilt für Läufe ab 0.6.384; ein Gerät, auf dem die Runde 4 schon unter 0.6.383 lief, kennt die Angebote nicht – dort bleibt es bei überführten Werken beim neuen (richtigen) Stand.
+- H4: ein Werk, das nach der Rücknahme die Art „other“ hat, wird für den Sendungs-Durchgang vorgemerkt (format_dirty) – die Suche holt nur Film/Serie/unbekannt ab, es blieb sonst dauerhaft „wartend“. catalog.heal_stranded_clips (einmal, Merker stranded_clips_v06384) merkt schon liegengebliebene Werke (other, wartend, negatives next_try) ebenso vor; am Werk selbst ändert sich nichts.
+- Nicht gebaut: H3 „Ponyhof“ (ARTE-Kurzfilm 10 min → Talkshow tt5180880) – erst Haltegrund vom Mac, nicht auf Verdacht sperren. Ҫ→Ç im Archiv-Schlüssel (bräuchte neuen Archiv-Aufbau).
+- Tests: tests/test_v06384.py.
+
+## 0.6.383 – Björn 11.12.2026 „Ja, beides“ (PROBE-06350, PROBE-06383-VIERZEHN, BEFUND-06357 H1); auf 0.6.382
+- Runde 4 der fremden Kennungen (retract_foreign_round round=v06383, Merker foreign_round_v06383, Regel foreign_v06383, in der Startkette): FOREIGN_IDENTITIES „Culture Pop“ tt3168934 und „Kino+“ tt14622282 für ARTE; FOREIGN_FILM_IDENTITIES „Ça reste entre nous“ tt0120564, „Red River“ tt1498568, „Hungry Heart“ TMDB 1701999/tt3838758 für ARTE. Die Werke werden aus ihrem Angebot neu angelegt und neu gesucht, Vorlagen dieser Kennungen entfallen, die Kennungen bleiben für ARTE gesperrt. Rücknahme undo_foreign_identities(part='round4'), Schaltfläche „Berichtigung der ARTE-Beiträge zurücknehmen“.
+- FOREIGN_IDS enthält jetzt auch die Anbieter-Kennung von Film-Einträgen (TMDB 1701999) – die letzte Sperre in save_metadata sah sie sonst nur über die IMDb-Beigabe.
+- catalog.merge_film_pairs (einmal, Merker film_pairs_v06383): fünf Filme (catalog.FILM_PAIRS), die je als IMDb-Werk und als TMDB-Werk mit derselben IMDb-Nummer doppelt lagen, werden über _merge_confirmed_movie zusammengelegt; der von Hand bestätigte Eintrag bleibt (Der Grüffelo, mit Download). Nur wenn es je genau ein Werk gibt und nicht beide von Hand bestätigt sind. Die frühere Werk-Kennung verweist auf den bleibenden Eintrag, neue Angebote über die andere Kennung kommen von selbst dorthin. Rücknahme undo_film_pairs (Tabelle film_pair_merges, part='pairs'): works, offers, work_genres, work_aliases, downloaded_items wie davor.
+- Übersicht foreign_identities_overview()['round4'] und ['pairs'].
+- Tests: tests/test_v06383.py; Klicktest foreign_identities.cjs erweitert; Verdrahtungs-Tests test_v06348/68/72/76 kennen die Routen-Teile 'round4' und 'pairs' (bewusst angepasst).
+
+## 0.6.382 – BEFUND-06381 (H1, H2, R1), Air-Diagnose 11.12.; auf 0.6.381
+- H1 „Neu in unserer Familie“: FOREIGN_FILM_IDENTITIES-Einträge können eine Titelbedingung tragen (``title``); tt5201714 ist bei der ARD für Angebote „… Zwei Eltern zu viel“ gesperrt, „Ein Baby für alle“ behält die Kennung. catalog.foreign_identity/without_foreign nehmen dazu den Angebotstitel (save_metadata: Titel der Angebote des Werks; Suche: Titel der Quelle); ohne Titel greift ein solcher Eintrag nie. Zweiter Lauf dissolve_merged_films(mark=merged_films_v06382, names=('Neu in unserer Familie',)) löst den wieder zusammengefallenen Eintrag auf Geräten, die 0.6.381 schon gestartet haben; der Stand „davor“ bleibt der des ersten Laufs, dieselbe Rücknahme.
+- H2: arte_sibling_plan gibt keine Film-Kennung an eine Fassung weiter, deren Titel Teil n von N ab drei Teilen zählt (Zähler ``counted``). Das alte Film-Werk „Hungry … (6/6) - Heart“ (TMDB 1701999) im Bestand bleibt bis zu einer Karte.
+- R1: catalog.mark_series_films macht aus einem Reihen-Beleg (reihe_episode) nur noch ab 60 min einen Reihenfilm (REIHE_FILM_MIN_SECONDS); kürzere Folgen verlieren den Filmeintrag beim nächsten Durchgang und bleiben in ihrer Serienkachel. Verhaltensänderung gegenüber 0.6.180/0.6.192 (dort ab 40 min).
+- Tests: tests/test_v06382.py; die Verdrahtungs-Tests test_v06338/test_v06352 erwarten den Angebotstitel im Aufruf (bewusst angepasst).
+
+## 0.6.381 – Björn 11.12.2026 „Ja, alle acht lösen“ (PROBE-06380-SERIE-ALS-FILM, BEFUND-06380); auf 0.6.380
+- catalog.dissolve_merged_films (einmal, Merker merged_films_v06381, in der Startkette hinter den Rücknahme-Läufen): acht Film-Einträge (catalog.MERGED_FILMS – Everything's Gonna Be Okay TMDB 528946, Mum TMDB 1594876, Trigonometry tt14584606, Canis familiaris TMDB 537594, Hungry TMDB 1242855 je ARTE; The Team tt5074648 ORF; Im Schatten der Macht tt0091785 NDR; Neu in unserer Familie tt5201714 ARD) werden gelöst: jedes Angebot bekommt das Werk, das ingest ihm heute gäbe (identity aus dem Angebot, Zustand wie frisch eingelesen) und wird neu gesucht; der geleerte Film-Eintrag und die work_aliases auf ihn entfallen. Bedingungen je Werk (merged_film_plan, nur lesend): Film mit genau dieser Kennung, nicht von Hand bestätigt, ALLE Angebote vom Sender des Eintrags, kein Download daran, bei den sieben gezählten Einträgen jedes Angebot mit Teilzählung „(n/N)“. Sicherung: über 600 Angebote wird nichts gelöst, nur gemeldet.
+- Rücknahme catalog.undo_merged_films (Tabelle merged_film_splits; Route foreign-identities-undo part='merged', Schaltfläche „Lösen der acht Film-Einträge zurücknehmen“): Film-Eintrag mit allen Spalten und Genres, Angebote und Aliase wie davor; dabei geleerte Werke entfallen; von Hand bestätigte Werke behalten ihre Angebote. Übersicht foreign_identities_overview()['merged'].
+- Sperre: tt0091785 (NDR) und tt5074648 (ORF) in FOREIGN_FILM_IDENTITIES (round v06381 – gehört keinem älteren Rücknahme-Lauf). Die fünf ARTE-Serien hält seit 0.6.380 counted_parts_film vom Film fern.
+- Tests: tests/test_v06381.py; die Verdrahtungs-Tests test_v06348/test_v06368/test_v06372/test_v06376 kennen den neuen Teil 'merged' der Rücknahme-Route (bewusst angepasst); tests/browser/foreign_identities.cjs um Übersicht und Rücknahme erweitert.
+
+## 0.6.380 – PROBE-06380-SERIE-ALS-FILM, BEFUND-06379 (Folgetitel + Teilnummer); auf 0.6.379
+- catalog.counted_parts_film / matching.COUNTED_PARTS_ISSUE: zählt der Sender Teil n von N mit N ≥ 3 („Mum - Saison 1 (1/6)“, „Trigonometry (1/8)“, „The Team (1/4)“), bleibt ein gleichnamiger Film Vorschlag – außer seine Länge erklärt die Teile (runtime_explained „mehrteiler“). Bisher wurde jede Folge der Film, und die gleiche Kennung legte alle Folgen in EIN Film-Werk (ARTE: 57, 42, 16, 6 Werke). Zweiteiler „(1/2)“ unverändert. Verdrahtet in metadata_once hinter sendung_film.
+- Bestand unberührt: die acht falschen Film-Werke der Probe (fünf Serien als Film, The Team, Im Schatten der Macht, Neu in unserer Familie) kommen erst nach Vorschau und Björns Ja an die Reihe.
+- catalog.reihe_episode (strenger Beleg): Folgetitel + Teilnummer des Senders als weitere Lesart („Die Skitour des Lebens (Staffel 2018, Folge 2)“ → IMDb „Die Skitour des Lebens 2“); trifft sie, zählt nur sie, der gezeigte Titel wird „… (2)“. Der Zwillings-Schutz aus 0.6.379 gilt für solche Treffer nicht (reihe_part_numbered).
+- Tests: tests/test_v06380.py.
+
+## 0.6.379 – Air-Diagnose 0.6.375 (A1, T2, Y4) und 0.6.366 (T1); auf 0.6.378
+- A1: catalog.reihe_part_twins – trägt in derselben Sendung ein anderes Werk mit aktivem Angebot denselben Titel mit einer anderen Teilnummer („Abenteuer Alpen – Die Skitour des Lebens (Staffel 2018, Folge 1/2/3)“), gilt der strenge Reihen-Beleg (catalog.reihe_episode) für keinen der Teile; geprüft an beiden Aufrufstellen (metadata_once, prove_reihe_series). Fassungen mit gleicher Nummer und dieselbe Folge in einer anderen Sendung zählen nicht. Schon falsch belegte Werke im Bestand bleiben unberührt (Rücknahme nur nach Vorschau und Björns Ja).
+- T2: der gezeigte Folgetitel verliert den Rest der Senderzählung („Das Heli-Business (, Folge)“ → „Das Heli-Business“; catalog.REIHE_COUNT_TAIL). Wirkt nur auf neue Belege.
+- T1: catalog.series_film_name nennt die Teile einer mehrteiligen Reihe nur einmal („Mord im Revier – Ein Ruhrpott-Krimi – Das Horrorhaus von Hünxe“). Wirkt nur auf neu gebildete Titel.
+- Y4: youtube_abo_budget_skip wird je Abo nur gemeldet, wenn sich die ausgelassenen Videos geändert haben (vorher alle 20 min dieselbe Zeile).
+- Tests: tests/test_v06379.py.
+
+## 0.6.378 – PROBE-06378-TITELTEIL-FILM/-HALTEGRUND: viele gleichnamige Filme, Titelteil mit Senderjahr; auf 0.6.377
+- imdb_archive.Archive.candidates gab bei mehr als 20 gleichnamigen Treffern nichts zurück („Zero“, „Black Box“). Nennt der Sender das Jahr und wird nur nach Filmen gesucht, zählen jetzt die Filme dieses Jahres ±1 (Merkmal crowded_title); nur der einzige mit passender Laufzeit behält die volle Übereinstimmung, alle anderen bleiben Vorschlag. Ohne Jahr, für Art unbekannt/Serie und bei mehr als 20 Filmen im Jahr unverändert nichts.
+- metadata.film_part_year_candidates: ein Titelteil, der nicht die Sendung ist, führt zu genau einem IMDb-Film mit dem Jahr des Senders (gleiches Jahr) und passender Laufzeit, ab 40 min („Sieben Tage ohne – Die Dienstagsfrauen“). Probe: Titelteil + Jahr + Laufzeit 8 von 8 richtig; nur Laufzeit 8 von 25 fremd – nicht gebaut.
+- catalog.year_film_works + Service.requeue_year_film (Merker year_film_v06378, nur Art Film, hinter requeue_reihe_sendung); SEARCH_REV v06378. tests/test_v06348.py zählt 26 Neu-Suchen, tests/test_v06375.py nennt die neue Suchrevision (bewusst angepasst).
+- Nicht gebaut: Jahr ±1 am Titelteil (Jericho Ridge), IMDb-Art „video“ (Bengtzon „Prime Time“), Rivalen nur über deutschen Zweittitel (Das blaue Wunder, Mare, Django), Laufzeit knapp außerhalb (Palace of Youth, The Faces of Carmen).
+- Tests: tests/test_v06378.py.
+
+## 0.6.377 – BEFUND-06376 H1; PROBE-06376-REIHENFILME-PORTAL: Sendung heißt anders als die Reihe; auf 0.6.376
+- H1: identity_retractions hat je Werk einen Eintrag; retract_foreign_round überschrieb den eines früheren Laufs. Jetzt reist er im neuen Eintrag mit (earlier) und undo_foreign_identities(part=…) setzt ihn nach der Rücknahme der späteren Runde wieder ein. Auf Geräten, auf denen 0.6.372/0.6.376 schon liefen, ist der überschriebene Eintrag nicht wiederherstellbar.
+- PROBE-06376 (45 Reihenfilme an der Mediathek-Sendung): catalog.reihe_sendung_names – für Titel ohne eigene Reihe zählt die Sendung auch ohne Rubrikzusatz hinter „|“, mit Artikel („Der Komödienstadel“) und, nur wenn der Titel ein Jahr „(1991)“ trägt, mit dem ersten Wort einer zweiwortigen Sendung („Tatort“). Der Beleg bleibt streng: genau eine Folge mit genau diesem Titel und passender Laufzeit. Folgetitel ohne Jahrzusatz.
+- catalog.reihe_sendung_works + Service.requeue_reihe_sendung (Merker reihe_sendung_v06377, hinter requeue_query_noise_v06375); SEARCH_REV v06377. tests/test_v06348.py zählt 25 Neu-Suchen, tests/test_v06375.py nennt die neue Kette und Suchrevision (bewusst angepasst).
+- Nicht gebaut: Bengtzon, Dänemark-Krimi, Nesser (nicht im Archiv); gleichnamige Filme zum Folgetitel (alle fremd).
+- Tests: tests/test_v06377.py.
+
+## 0.6.376 – Björn 10.12. 18:52 „Ja, zurücknehmen“: REV, Starting Point, Découverte über die weiteren Kennungen; auf 0.6.375
+- Air-Diagnose 0.6.366 B1d: nach der Rücknahme von 0.6.338 kamen am Air REV (197, TVDB 172361), Starting Point (98, TVDB 376291) und Découverte (rund 176, TVDB 266730) über eine weitere Kennung derselben fremden Reihe zurück; 0.6.368/0.6.373 sperren nur neue Treffer.
+- catalog.FOREIGN_ROUND3 'v06376', FOREIGN_ROUND3_NAMES, catalog.foreign_also: Serienwerke, deren Kennung eine FOREIGN_ALSO-Kennung dieser drei Namen ist, beim Sender des Eintrags (DW, KiKA, ARTE). foreign_identity_plan/retract_foreign_round(round=FOREIGN_ROUND3): Merker foreign_round_v06376, Regel foreign_v06376, Vorlagen in foreign_round_templates_v06376. Von Hand bestätigte Werke bleiben; „Wölfe“ (nur Sperre) ist nicht Teil des Laufs.
+- Rücknahme getrennt: undo_foreign_identities(part='round3'), Route nimmt part „round3“, Übersicht round3, Schaltfläche foreign-round3-undo. tests/test_v06348.py, test_v06368.py, test_v06372.py nennen die neue Routen-/Verdrahtungszeile (bewusst angepasst); tests/browser/foreign_identities.cjs erweitert.
+- Tests: tests/test_v06376.py.
+
+## 0.6.375 – PROBE-06375-FILME-OHNE-VORSCHLAG: weitere sichere Zusätze im Film-Suchtitel; auf 0.6.374
+- 259 offene Filme ohne Vorschlag (Roh-Zeilen des Mac): die meisten sind Gespräche, Sendungsbeiträge oder Dokus ohne Datenbankeintrag; 7 suchen mit einem Zusatz des Senders.
+- metadata.FILM_TAILS_V06375: Sprachkürzel „(swe)“/„(dan)“ auch angeklebt; „- Romanze/Western/Märchen …, Land Jahr“; „Kurzfilm, Land Jahr“ ohne Strich; „- Film von Name“; Teilzähler „1/4“ ohne Klammer (höchstens 8 Teile, „Fahrenheit 9/11“ bleibt). film_suffix_year liest das Jahr der neuen Zusätze. Gegen 2.887 offene Titel (PROBE-06359-OFFENE-TITEL) gegengeprüft: keine weiteren Änderungen außer einem „Tag 2/2“.
+- Einmalige Neu-Suche Service.requeue_query_noise_v06375 (Merker query_noise_v06375, hinter requeue_contradicted_rivals); SEARCH_REV v06375. tests/test_v06348.py zählt die Neu-Suchen jetzt mit 24 (bewusst angepasst).
+- Nicht gebaut: „- Tag der Deutschen Einheit“, „Löwenzahn-Film: …“, Originaltitel in Klammern, Gruppe A der Probe 06374 (wartet nur auf TMDB).
+- Tests: tests/test_v06375.py.
+
+## 0.6.374 – Air-Diagnose 0.6.366 G-P: Genre bleibt bei erneutem Speichern derselben Kennung; auf 0.6.373
+- Befund: rund 7.500 Werke (SWR Aktuell BW, Sport-Arena, Landesschau BW, buten un binnen, NDR Info; alle „erkannt“) wechselten während der Wiederholungsprüfung von Sachgenre nach „ohne Genre“; der Genre-Durchgang setzte sie beim nächsten Start wieder (seit 1.12. täglich 7–10 Tsd.). Am Mac ohne Netz nicht sichtbar (keine Wiederholungsprüfung).
+- Ursache: catalog.save_metadata ersetzt work_genres durch die Genres des gespeicherten Ergebnisses; nennt der Anbieter bei der Wiederholung kein Genre, war das abgeleitete Genre weg.
+- catalog.save_metadata: gleiche Kennung (Titel, Art, Jahr, Anbieter, Kennung unverändert), nicht von Hand, Ergebnis ohne Genre → Genres und genre_source des Werks bleiben. Bei anderer Kennung wie bisher.
+- Tests: tests/test_v06374.py.
+
+## 0.6.373 – Air-Diagnose 0.6.366 B1c: Découverte (ARTE) auch über TVDB 266730 gesperrt; auf 0.6.372
+- catalog.FOREIGN_ALSO 'Découverte': TVDB 266730 (am Mac bestätigt: ICI Radio-Canada, imdb tt4651048). Wirkt über foreign_identity in Suche, Vorlage (series_template_candidate, auch aus dem Zwischenspeicher – B1e), save_metadata, Vorschlägen und im ARTE-Geschwisterlauf (arte_sibling_plan prüft den Spender).
+- Nur Sperre. Der Bestand (am Air rund 176 Werke, dazu REV 197 und Starting Point 98 über TVDB) bleibt bis zu einer Vorschau und Björns Ja unberührt.
+- Tests: tests/test_v06373.py.
+
+## 0.6.372 – Björn 10.12. 11:49 „Ja, die 47 zurücknehmen“: Starting Point (KiKA) über TMDB 58266; auf 0.6.371
+- PROBE-06367-FREMDE-REIHEN: 47 KiKA-Werke „Starting Point“ tragen TMDB 58266 (dieselbe US-Serie wie tt2164979, seit 0.6.338 gesperrt).
+- catalog.FOREIGN_IDENTITIES: Eintrag TMDB 58266 für KiKA mit round v06372 (Sperre in Suche, Vorlage, save_metadata). catalog.FOREIGN_ROUND2, catalog.foreign_own (eigene Kennung des Eintrags, auch wenn die IMDb-Nummer als Beigabe am Werk steht).
+- catalog.retract_foreign_round(c,event,now,round): gleicher Lauf wie 0.6.368 je Runde – Merker foreign_round_v06372, Regel foreign_v06372 in identity_retractions, Vorlagen in foreign_round_templates_v06372. Nur Serienwerke bei KiKA; von Hand bestätigte bleiben.
+- Rücknahme getrennt: undo_foreign_identities(part='round2'), Route /api/foreign-identities-undo nimmt part „round2“, Übersicht round2, Schaltfläche foreign-round2-undo. tests/test_v06348.py und tests/test_v06368.py nennen die neue Routen-/Verdrahtungszeile (bewusst angepasst); tests/browser/foreign_identities.cjs erweitert.
+- Nicht enthalten: die am Air über TVDB zurückgekehrten Werke (REV, Starting Point) – nicht Teil der Karte.
+- Tests: tests/test_v06372.py.
+
+## 0.6.371 – BEFUND-06370 (FREIGABE NEIN): Serienwerke für den Reihen-Beleg nicht neu suchen; auf 0.6.370
+- Fehler in 0.6.370 (nie ausgegeben): die einmalige Neu-Suche reihte 2.049 Werke ein, darunter Serienwerke mit beliebigem „A – B“-Titel. Ohne Netz fand die gewöhnliche Suche die IMDb-Serie des Themas, legte eine Vorlage an und übertrug sie – 441 Kennungswechsel (Weltspiegel 266, Literaturclub 175), 6 neue Vorlagen, 1 falsch (ZDF „entweder-oder?“ → tt9731366).
+- catalog.reihe_title_works(c,series=False) nennt Serienwerke nur noch getrennt (series=True); sie werden nicht eingereiht.
+- catalog_service.Service.prove_reihe_series: für diese Werke nur der strenge Beleg (catalog.reihe_episode) – bei Beleg wie in 0.6.370 (nur das eine Werk, eigene Kachel, keine Vorlage), sonst bleibt das Werk unverändert (Zustand, Vorschläge, Fälligkeit). Ereignis catalog_reihe_series_proven. Merker reihe_title_v06371 (ersetzt v06370); tests/test_v06363/65/69/70 nennen den neuen Merker (bewusst angepasst).
+- Nicht geändert: allgemeine Vorlagen-Regel („Vorlage nur aus matched“, „keine Vorlage neben der eines anderen Anbieters“) – eigener Schritt nach Probe.
+- Tests: tests/test_v06371.py.
+
+## 0.6.370 – BEFUND-06369 (FREIGABE NEIN): Reihen-Beleg eines Serienwerks gilt nur für dieses Werk; auf 0.6.369
+- Fehler in 0.6.369 (nie ausgegeben): store_outcome gab die über catalog.reihe_episode gefundene Reihe mit catalog.propagate_series an alle Werke der Kachel des Themas weiter (show_key des Werks = Thema) und legte bei Thema = Reihe eine Vorlage an – 1.724 Kennungswechsel an erkannten und format-Werken (SRF „DOK“ → „Abenteuer Alpen“, „Krimi und Thriller“ → „Watzmann ermittelt“, Weltspiegel TMDB → IMDb).
+- catalog.reihe_episode(strict) bei Art Serie: Kandidat trägt reihe_solo; ist die gefundene Reihe das Thema selbst (Weltspiegel, Literaturclub, „daten der woche“), gibt es keinen Beleg – die Sendung behält, was sie hat.
+- catalog_service.store_outcome: bei reihe_solo an einem Serienwerk keine Vorlage (series_templates), kein Festhalten in der Kachel, kein propagate_series, keine Übernahme auf gleichnamige Werke, kein Serien-Vorrang (series_focus). Das Werk bekommt die eigene Kachel der gefundenen Reihe. metadata_once reicht das Merkmal auch nach dem Beitritt zu einer Datenbank-Reihe weiter; über den Verbund reist es im Ergebnis mit.
+- catalog.reihe_title_works: Serienwerke nur noch, wenn der Angebotstitel selbst eine Reihe nennt, die nicht das Thema ist (oder dreiteilig ist). Merker reihe_title_v06370 (ersetzt v06369); tests/test_v06363.py, test_v06365.py, test_v06369.py nennen den neuen Merker (bewusst angepasst).
+- Art „unbekannt“ (0.6.365) unverändert.
+- Tests: tests/test_v06370.py (Geschwister format/erkannt/prüfen/später bleiben Byte für Byte, Vorlagen leer, Gegenprobe ohne Merkmal, Thema = Reihe, Auswahl der Neu-Suche).
+
+## 0.6.369 – PROBE-06369-OFFENE-GRUENDE Gruppe 4: strenger Reihen-Beleg für Serienwerke; BEFUND-06368 H2; auf 0.6.368
+- PROBE-06369 Gruppe 4: 36 offene Werke „Reihe – Folge“ mit Reihe UND Folge im IMDb-Archiv, alle von Hand richtig. Mit den Roh-Zeilen des Mac (tests/data/reihe_gruppe4_v06369.jsonl) hier nachgespielt: 24 werden jetzt gefunden; 12 bleiben bewusst offen (Laufzeit weicht ab: Schulfassung 15 statt 44 min, 43 statt 52 min, 45 statt 89 min; IMDb-Folge ohne Staffel-/Folgennummer). Die 12 Gegenproben (Gruppe 5/6: Sagrada Familia, Hysteria, Talkabout …) bleiben offen.
+- catalog.reihe_episode(strict=True) auch für Art Serie: gelesen wird der Angebotstitel (im Werk steht das Thema), die Zählung des Senders zählt nicht. Aufruf in metadata_once nur, wenn das Serienwerk sonst ohne jede Zuordnung bliebe.
+- Streng zusätzlich: jede Schlussklammer als zweite Lesart (REIHE_ANY_TAIL: „(mit Untertitel)“, „(Staffel 2018, Folge 2)“), dreiteilige Titel ohne Reihen-Thema (erster Teil oder die ersten zwei = Reihe).
+- catalog.reihe_title_works nimmt auch Serienwerke (nach Angebotstitel) und dreiteilige Titel. Neu-Suche mit Merker reihe_title_v06369 (ersetzt v06365); tests/test_v06363.py und tests/test_v06365.py nennen den neuen Merker bzw. die neue Aufrufzeile (bewusst angepasst).
+- BEFUND-06368 H2: catalog.FOREIGN_ALSO sperrt TMDB 521163 („Wölfe“ 2015) für KiKA. Nur Sperre.
+- Nicht gebaut: Gruppe 5 (Nummer statt Titel), Gruppe 6 (gleicher Folgetitel ohne Reihe = Thema, 9 von 26 falsch), Folgen ohne IMDb-Nummer.
+- Tests: tests/test_v06369.py.
+
+## 0.6.368 – Björns Ja vom 10.12.: sechs fremde Kennungen, Schlussklammern im Bestand; Sperre über TVDB; auf 0.6.367
+- Björn 10.12.2026 9:48 (Entscheidungskarte „Ja, alle sechs zurücknehmen“, PROBE-06349-FREMDE-KENNUNGEN): catalog.FOREIGN_IDENTITIES um Countdown (SRF, tt0138228 und TMDB 3863), Die Assistenzärzte (SRF, tt0065305), Olympia (ZDF, tt2379365), Hanni und Nanni (ZDF, tt0493192), Wölfe (KiKA, tt3556920) und FOREIGN_FILM_IDENTITIES um Immigration Game (PHOENIX, tt7966706) erweitert, je mit ``round``. catalog.retract_foreign_round nimmt sie einmal zurück (Merker foreign_round_v06368, Regel foreign_v06368 in identity_retractions, Vorlagen in foreign_round_templates); die Läufe von 0.6.338/0.6.347 fassen diese Einträge nicht an, und der Bestand zu „Adventskalender“ bleibt unberührt. Rücknahme getrennt: undo_foreign_identities(part='round').
+- Björn 10.12.2026 9:48 (Entscheidungskarte „Ja, Klammern ergänzen“, PROBE-06367-KLAMMERN): catalog.heal_episode_brackets hängt einmal (Merker episode_brackets_v06368) die Schlussklammer an Folgetitel, wo ein Angebot des Werks den Titel genau so weiterführt; sonst ändert sich nichts. Stand davor in episode_bracket_heals, Rücknahme catalog.undo_episode_brackets (ein seither anders geschriebener Titel bleibt).
+- Air-Diagnose 0.6.344 B1: nach der Rücknahme von 0.6.338 kamen „REV“ und „Starting Point“ über die TVDB-Kennung derselben fremden Reihe zurück. catalog.FOREIGN_ALSO sperrt weitere (Anbieter, Kennung) je Eintrag – TVDB 172361 und TMDB 32539 für DW („Rev.“, BBC), TVDB 376291 für KiKA (am Mac bestätigt, PROBE-06367-FREMDE-REIHEN). TMDB 58266 (47 KiKA-Werke „Starting Point“) ist offline nicht prüfbar und bleibt unberührt. Nur die Sperre; bereits so zurückgekehrte Werke bleiben, bis Vorschau und Björns Ja vorliegen.
+- Route /api/foreign-identities-undo nimmt ``part`` 'round' und 'brackets'; Übersicht mit ``round`` und ``brackets``; Einstellungen: eigene Zeile mit zwei Schaltflächen. undo part 'series' greift nur noch die Regeln foreign/musical.
+- Tests: tests/test_v06368.py; tests/browser/foreign_identities.cjs erweitert; tests/test_v06348.py prüft die neue Zeile der Route (bewusst angepasst: ohne Angabe weiter nur der Serien-Lauf).
+
+## 0.6.367 – PROBE-06367-KLAMMERN: Folgetitel ohne Schlussklammer; auf 0.6.366
+- PROBE-06367: 1.708 erkannte Folgen mit „(“ ohne „)“ im Folgetitel, 1.490 davon nur wegen des Abschneidens von Randzeichen („Der geheimnisvolle Bungalow (6/30“). metadata.episode_title schließt eine geöffnete Klammer wieder (wie imdb_archive.episode_name seit 0.6.366).
+- imdb_archive.NUMBERING: vierstellige „Staffel“ der Sender („(S2024/E01)“) ist Zählung, kein Namensteil (Nebenbefund zu 0.6.366).
+- Bewusst nicht geändert: catalog (Serientitel ohne Sendung) und epg – dort geht es um Namen, nicht um Folgetitel. Bestand: die gespeicherten Folgetitel werden NICHT von selbst berichtigt (Reparaturlauf nur nach Vorschau und Björns Ja).
+- Tests: tests/test_v06367.py.
+
+## 0.6.366 – BEFUND-06365 H1: Folgetitel mit Klammer, Folgetitel des Angebots am Kandidaten; auf 0.6.365
+- H1: imdb_archive.episode_name schnitt bei „Padoue (Italie)“ die schließende Klammer ab („Padoue (Italie“) – eine geöffnete Klammer im Namen wird wieder geschlossen.
+- catalog.reihe_episode: bei einer zusätzlichen Lesart (Originalfolge, Länderzusatz) trägt auch der Kandidat den Folgetitel des Angebots – im Werk stand bei Brokenwood weiter „A Real Page Turner“.
+- H2 („La Roche Guyon (France)“ offen): nicht der Bindestrich – IMDb führt die Folge ohne Staffel-/Folgennummer, damit gibt es keinen Beleg; bleibt bewusst offen (Test hält das fest).
+- Kein neuer Merker, keine Bestandsänderung.
+- Tests: tests/test_v06366.py.
+
+## 0.6.365 – BEFUND-06364: strenger Reihen-Beleg für Art „unbekannt“, Länderzusatz, deutscher Folgetitel; auf 0.6.364
+- H1: bei Zuordnung über die Originalfolge wurde der Folgetitel zum IMDb-Originaltitel („A Real Page Turner“), die Suche nach dem deutschen Titel fand die Folge nicht mehr. catalog.reihe_episode behält jetzt den Folgetitel des Angebots.
+- Haltegrund Galapagos „Verstecktes Paradies“, Mordshunger „Der Heiler“: catalog.reihe_episode lief nur für Art Film. Neu ``strict=True`` – auch für Art „unbekannt“, dann NUR der strenge Beleg (genau eine IMDb-Folge mit genau diesem Titel unter genau dieser Reihe), keine ungeprüfte Reihe, kein Filmeintrag der Reihe. catalog_service ruft ihn für unbekannte Werke ohne Wahl nach dem Mehrteiler-Weg auf (Ereignis catalog_reihe_episode, unknown_kind).
+- Länderzusatz (REIHE_COUNTRY_TAIL): „Villa d'Este (Italie)“, „La Roche Guyon (France)“ – Folgetitel ohne die Schlussklammer aus Wörtern als zweite Lesart, nur für den strengen Beleg; gezeigt wird weiter der Titel des Angebots.
+- catalog.reihe_title_works: unbekannte Werke schon ab 20 min. Neu-Suche mit Merker reihe_title_v06365 (ersetzt v06364); tests/test_v06363.py nennt den neuen Merker (bewusst angepasst).
+- Tests: tests/test_v06365.py.
+
+## 0.6.364 – BEFUND-06363/PROBE-06364: Originalfolge aus dem Kopf der Beschreibung; auf 0.6.363
+- BEFUND-06363: Brokenwood „Mörderische Seiten“ blieb offen – IMDb führt die Folge nur als „A Real Page Turner“. PROBE-06364: wörtliche Suche nach IMDb-Folgentiteln im Beschreibungstext 7 von 15 richtig (Phrasen, Sendungs- und Personennamen) → NICHT gebaut.
+- catalog.reihe_original_episode / REIHE_ORIGINAL_HEAD: nur die Klammer direkt hinter dem Kopf „Gattung Land Jahr (Originalreihe - Originalfolge)“ am Anfang der Beschreibung liefert einen zusätzlichen Folgetitel für die schon genannten Reihen; catalog.reihe_episode ordnet weiter nur zu, wenn IMDb genau eine Folge mit diesem Titel unter dieser Reihe führt. Klammer ohne „ - “ (Originaltitel eines Films) zählt nicht.
+- Neu-Suche mit Merker reihe_title_v06364 (ersetzt v06363); tests/test_v06363.py nennt den neuen Merker (bewusst angepasst).
+- Tests: tests/test_v06364.py.
+
+## 0.6.363 – PROBE-06363-PORTALREIHE: mehrteilige Portaltitel von Krimi-Reihen; auf 0.6.362
+- PROBE-06363 (zehn Werke „nur Portal-Reihe“): der Suchtitel war der ganze Portaltitel, 0 IMDb-Kandidaten; der reine Folgetitel findet bei Brokenwood „Mörderische Seiten“, Wolfsland „Ewig Dein“ und Mord im Revier „Die tote Braut“ die Folge der richtigen Serie.
+- catalog.reihe_topic_rest / REIHE_ANY_SPLIT: Teile des Titels, die Stücke des Sendungsnamens sind, gehören zur Reihe; bleibt genau EIN Teil übrig, ist er der Folgetitel (auch bei drei Teilen und bei „ I “ als Trenner). catalog.reihe_title_pairs liefert diese Paare zusätzlich – für catalog.reihe_episode (streng: genau eine IMDb-Folge mit genau diesem Titel unter genau diesem Reihennamen) und metadata.film_reihe_title_candidates.
+- Bewusst nicht gelöst: Reihe steht nicht im Angebot (Tatort „Kinderlieb“), Folge fehlt im Archiv, nur fremde gleichnamige Folge (Prime Time, Dämonen) – bleiben offen.
+- Neu-Suche mit Merker reihe_title_v06363 (ersetzt v06360). metadata.SEARCH_REV v06363.
+- Tests: tests/test_v06363.py.
+
+## 0.6.362 – BEFUND-06361: gleichnamige Serie rückte nach; auf 0.6.361 (nicht ausgegeben)
+- BEFUND-06361 (FREIGABE NEIN): nach dem Wegfall des Films über catalog.sendung_film gewann bei zehn Werken die gleichnamige Serie ohne Einwand – alle falsch (Hypnose, Menschen, Monique, Aids, Trainer, USA, Die Schule, Autobahn, Geld, Leonard).
+- catalog.sendung_film: eine Serie, deren Name der GANZE Beitragstitel ist (nicht die Sendung, nicht „Reihe - Folge“), bekommt unter denselben Bedingungen ``sendung_series_unproven`` (matching.SENDUNG_SERIES_ISSUE) und gilt nur mit bestätigter Folge. Reihen im Titel („Küchen der Welt - Türkei: Baklava“) bleiben unberührt.
+- Tests: tests/test_v06361.py erweitert.
+
+## 0.6.361 – PROBE-06361-HALTEGRUND: Beitrag einer Sendung gegen gleichnamigen Film; auf 0.6.360
+- PROBE-06361 (ganze Prüfkette an den gespeicherten Vorschlägen, 231 Werke würden gewählt, Handprüfung 208 richtig + 20 Sender-Reihe, 2 unsicher, 1 falsch): die offenen Werke warten am Mac nur auf die Antwort von TMDB (ohne Netz) – keine Neu-Suche nötig.
+- catalog.sendung_film / matching.SENDUNG_FILM_ISSUE: ein Werk unbekannter Art unter einer benannten Sendung (Thema weder Rubrik noch Film-Rubrik noch der eigene Titel) wird nur mit Beleg (Laufzeit passt oder erklärt, Regie stimmt) zum gleichnamigen Film; sonst bleibt der Film ein Vorschlag. Trifft in der Probe „Bald“ (SRF nachtwach → Spielfilm 2024, falsch) und „Spiel ihres Lebens“ (ZDF Dokus, 31 min, unsicher).
+- Keine Bestandsänderung, kein Merker: wirkt nur auf künftige Entscheidungen.
+- Tests: tests/test_v06361.py.
+
+## 0.6.360 – BEFUND-06359: Reihenfilm als IMDb-Folge mit „·“ und Sendung als Reihe; auf 0.6.359
+- BEFUND-06359: 0.6.359 blieb ohne Wirkung – IMDb führt Der Ranger, Masuren-Krimi, Saarland-Krimi und Die Diplomatin als Serie mit Folgen, nicht als Filme „Reihe - Folge“.
+- catalog.reihe_episode (Weg seit 0.6.177: genau EINE IMDb-Folge mit exaktem Folgentitel unter exaktem Reihennamen): „·“ trennt jetzt wie ein Gedankenstrich, und die Sendung des Angebots ist zusätzlich Reihe (catalog.reihe_title_pairs). Die Sendung zählt nur für diesen strengen Beleg; die ungeprüfte Zuordnung „Reihe allein“ (0.6.190) bleibt den im Titel genannten Reihen vorbehalten.
+- Neu-Suche mit Merker reihe_title_v06360 (ersetzt v06359). metadata.SEARCH_REV v06360.
+- Tests: tests/test_v06360.py.
+
+## 0.6.359 – PROBE-06359-OFFENE-TITEL: „·“ als Trenner, Sendung zusätzlich als Reihe; auf 0.6.358
+- catalog.reihe_title_pairs: „·“ trennt Folge und Reihe wie ein Gedankenstrich („Junge Liebe · Der Ranger (5)“, „Mord in Galindien · Der Masuren-Krimi“); bei Titeln aus zwei Teilen ist die Sendung des Angebots zusätzlich Reihe für jeden Teil, der nicht selbst (ein Stück von) ihr Name ist („Der Ranger - Paradies Heimat“ + „Junge Liebe“, „Die Diplomatin“ + „Tod einer Nonne“). Belege unverändert wie 0.6.354 (genau ein Film „Reihe - Folge“, Laufzeit, Jahr ±2, nie der Film, der nur wie Reihe oder Folge heißt).
+- Neu-Suche mit Merker reihe_title_v06359 (ersetzt v06356). metadata.SEARCH_REV v06359.
+- Doppelkacheln (PROBE-06359-DOPPELKACHELN/-GRUENDE): bewusst nichts gebaut – mit den Regeln bis 0.6.358 fällt die Zahl nach dem Kachel-Lauf von 82 auf 65; „Gastgeber nach Gesamtgröße“ würde TATsache (ORF) in die funk-Kachel ziehen.
+- Tests: tests/test_v06359.py.
+
+## 0.6.358 – BEFUND-06357: Neu-Suche für Werke mit widerlegtem Rivalen; auf 0.6.357
+- catalog.contradicted_rival_works + einmalige Neu-Suche rivals_v06358: offene Film-/unbekannte Werke, deren gespeicherter Rivale (unanswered_rival) eine widersprechende Laufzeit trägt, werden sofort neu gesucht (am Mac kam „Unter einem Dach (3) · NEU“ sonst erst nach drei Tagen wieder dran). Nichts wird zugeordnet.
+- Geänderter Test (gewollt): test_v06348 zählt 23 statt 22 einmalige Neu-Suchen mit Angebots-Filter. Tests: tests/test_v06358.py.
+
+## 0.6.357 – BEFUND-06356 H2: widerlegte Rivalen; auf 0.6.356
+- catalog.unanswered_rivals: ein gespeicherter Film-Vorschlag eines stummen Anbieters, dessen eigene Laufzeit dem Angebot widerspricht (runtime_mismatch oder Einwand „Laufzeit widersprüchlich“), ist kein Rivale mehr – aber nur, wenn der gewählte Film einen Laufzeitbeleg hat. Ohne Beleg bleibt die strenge Regel (Alhambra).
+- Keine neue Neu-Suche: das betroffene Werk steht in „prüfen“ und wird mit der nächsten Runde der vorhandenen Neu-Suchen bzw. mit Netz erfasst – am Mac prüfen, ob dafür ein Merker nötig ist.
+- Offen (BEFUND-06356 H1): Film mit IMDb-Kennung und derselbe Film mit TMDB-Kennung bleiben zwei Werke („Küssen verboten“). Zusammenlegen über Anbieter braucht die Zuordnung TMDB↔IMDb (nur mit Netz) und ist eine Bestandsänderung – erst Vorschau und Björns Ja.
+- Tests: tests/test_v06357.py.
+
+## 0.6.356 – BEFUND-06355 H1: Reihenfilm vor dem Folgetitel-Film; auf 0.6.355
+- metadata.reihe_title_first: die Reihenfilm-Suche (0.6.354/0.6.355) läuft jetzt auch, wenn das IMDb-Archiv schon einen Film mit dem Folgetitel kennt. Findet sie den einen belegten Film „Reihe - Folge“, ersetzt er die Film-Kandidaten, die nur wie der Folgetitel heißen. Ausnahme: ein gleichnamiger Film, zu dem Laufzeit UND Jahr des Senders passen, bleibt daneben stehen – das Werk bleibt dann offen.
+- catalog.reihe_title_works nimmt auch Werke mit IMDb-Film als Vorschlag; Neu-Suche mit Merker reihe_title_v06356 (ersetzt v06355). metadata.SEARCH_REV v06356.
+- Geänderte Tests (gewollt): test_v06354 (Werk mit IMDb-Film-Vorschlag wird jetzt mit neu gesucht; Verdrahtungs-Zeile). Tests: tests/test_v06356.py.
+
+## 0.6.355 – BEFUND-06354 H2: „· NEU“ an Reihenfilmen; auf 0.6.354
+- metadata.query_title: „· NEU ·“ mitten im Titel wird zum Trenner („Sturmtief (27) · NEU · Der Usedom-Krimi“ → „Sturmtief – Der Usedom-Krimi“); am Anfang/Ende fiel es schon weg.
+- catalog.reihe_title_pairs: nennt der Titel die Reihe nicht („Unter einem Dach (3) · NEU“), dient die Sendung des Angebots („Schule am Meer“) als Reihe für die Suche von 0.6.354 – gleiche Belege (genau ein Film „Reihe - Folge“, Laufzeit, Jahr ±2, nie der Film, der nur wie Reihe oder Folge heißt).
+- Einmalige Neu-Suche mit neuem Merker reihe_title_v06355 (ersetzt reihe_title_v06354; erfasst jetzt alle offenen Filme ab 40 min mit Sendungsnamen und ohne IMDb-Film als Vorschlag). metadata.SEARCH_REV v06355.
+- Nicht geändert: der Werktitel und das Zusammenlegen der Werke selbst – ob die „· NEU“-Werke nach gleicher Kennung mit dem vorhandenen Film zusammenfallen, zeigt die Mac-Prüfung.
+- Tests: tests/test_v06355.py; test_v06354 nennt den neuen Merker (gewollt).
+
+## 0.6.354 – PROBE-06354-REIHENFILME: Reihenfilm in IMDb-Reihenfolge; auf 0.6.353
+- metadata.film_reihe_title_candidates: offene Filme/unbekannte Werke ab 40 min mit Titel „Folge – Reihe“, „Folge | Reihe“ oder „Reihe: Folge“ – der zu „Reihe - Folge“ zusammengesetzte Titel wird im lokalen IMDb-Archiv als Film gesucht. Es zählt nur genau EIN Film mit passender Laufzeit (ohne IMDb-Laufzeit: gleiches Jahr wie beim Sender), Jahr höchstens ±2, Regie widerspricht nicht. Ein Film, der nur wie die Reihe oder nur wie die Folge heißt, zählt nie (erster Teil der Reihe; „Neu in unserer Familie“, „Die Dienstagsfrauen“).
+- Handprüfung am Mac (PROBE-06354, 205 offene Werke, 76 geprüft): zusammengesetzter Titel 34 von 36 richtig, kein fremder Film. Der Folgetitel allein traf 9 von 40 fremd (Mystery Street 1950 für „Die Tote in den Dünen“) – bewusst nicht gebaut.
+- Einmalige Neu-Suche reihe_title_v06354 (catalog.reihe_title_works), wartet auf das bereite IMDb-Archiv. metadata.SEARCH_REV v06354.
+- Nicht erfasst: IMDb-Einträge der Art „video“ (Varg Veum, Annika Bengtzon), Reihenfilme unter ganz anderem IMDb-Titel.
+- Geänderter Test (gewollt): test_v06348 zählt 22 statt 21 einmalige Neu-Suchen mit Angebots-Filter. Tests: tests/test_v06354.py.
+
+## 0.6.353 – PROBE-06352-OFFENE-GRUENDE/-TITEL: Schreibweise des Filmtitels; auf 0.6.352
+- catalog.same_spelling/spelling_explained, matching.issues (title_spelling): ein Film-Kandidat mit Ähnlichkeit 0,85–0,985, Laufzeitbeleg und Jahr, dessen Titel nach Kleinschreibung, ohne Satzzeichen, ohne führenden Artikel und ohne „und/&/’n’“ dieselben Wörter hat, verliert den Einwand „Titel nicht eindeutig genug“. Zusätzlich erlaubt: eine Fortsetzungszahl (2–9, II–X) auf genau einer Seite bei mindestens drei übrigen Wörtern, das eigene Jahr am Ende des Datenbanktitels. Nur für Film/unbekannt, nur genau ein solcher Film, nicht wenn ein anderer Film schon eindeutig so heißt. Alle übrigen Einwände (Jahr, Laufzeit, Medienart) gelten weiter.
+- Lokal an der Stichprobe PROBE-06352-OFFENE-TITEL (2.985 offene Werke) nachgespielt: genau 8 Werke mehr, alle 8 in der Handprüfung am Mac als derselbe Film bestätigt; kein weiteres Werk ändert sich.
+- Einmalige Neu-Suche spelling_v06353 (catalog.spelling_works). Die acht Treffer kommen von TMDB – ohne Netz bleibt die Neu-Suche ohne Wirkung.
+- Bewusst nicht gebaut: Auswahl unter gleichnamigen Filmen über die Laufzeit (Remake-Thema, Björns frühere Entscheidung), Dokureihen-Laufzeit (Stichprobe zeigt gemischte Fälle: Doctor Who/Sherlock mit mehreren Einträgen).
+- Geänderter Test (gewollt): test_v06348 zählt 21 statt 20 einmalige Neu-Suchen mit Angebots-Filter. Tests: tests/test_v06353.py.
+
+## 0.6.352 – PROBE-06352-OFFENE-GRUENDE H1; auf 0.6.351
+- H1 (wichtig): 411 zurückgenommene Werke standen offen mit der fremden Kennung als bestem Vorschlag (REV 192, Découverte 172, Starting Point 47 …) – die Sperre galt nur für die automatische Wahl. catalog.without_foreign nimmt gesperrte Kennungen in store_outcome auch aus den gespeicherten Vorschlägen (neue und von früher behaltene). Einmal drop_foreign_suggestions (Merker foreign_suggestions_v06352): offene Werke (prüfen/später/wartend) verlieren nur diesen Vorschlag; „prüfen“ ohne übrigen Vorschlag wird „später erneut“. Erkannte Werke, Kennungen und die Wahl von Hand (Suche in der Detailansicht) bleiben unberührt.
+- Tests: tests/test_v06352.py.
+
+## 0.6.351 – BEFUND-06350 H1; auf 0.6.350
+- H1 (klein, „Agree to Disagree!“ bekam eine zweite Kachel mit einer Folge): catalog.adopt_arte_siblings behält bei Serien Reihenschlüssel (show_key) und Titel des erkannten Werks – save_metadata rechnet den Schlüssel aus der Kennung neu, die Reihe kann aber (Schreibweise, Jahr) unter einem anderen stehen. Gilt auch für Fassungen, die als eigenes Werk mit der Reihen-Kennung bleiben.
+- Test: tests/test_v06350.py (test_series_keeps_the_show_key_of_the_recognised_work).
+
+## 0.6.350 – PROBE-06350-ARTE-FASSUNGEN, BEFUND-06349 H1; auf 0.6.349
+- ARTE-Sprachfassungen (Mac-Probe: 153 Programmnummern/198 offene Werke mit erkannter Schwesterfassung, 40 von 40 Beispielen dieselbe Sendung): catalog.arte_sibling_plan/adopt_arte_siblings, stündlich über CatalogService.arte_siblings_hourly. Eine offene Fassung („prüfen“/„später erneut“) übernimmt die Kennung der erkannten Fassung mit derselben Programmnummer (url_website „…/videos/123456-00N-A/“, je Folge). Schutz: alle erkannten Fassungen der Nummer tragen dieselbe Kennung (sonst offen; die Probe fand 35 Widersprüche beim selben Anbieter, 8 echte Fehltreffer), Länge gleich (±2 min bzw. 3 %), das offene Werk hat nur Angebote dieser Nummer, keine Reihen-Kennung an „-000“ ohne bestätigte Folge („Culture Pop“/„Kino+“ an Spielfilmen), keine als fremd bekannte Kennung. Ereignis catalog_arte_siblings_adopted mit Zahlen der ausgelassenen Fälle. Am Bestand der bereits erkannten Werke ändert sich nichts.
+- H1 (seit 0.6.280): youtube_downloads.bot_failure – „since“ beginnt mit der aktuellen Serie (kein früherer Treffer im Fenster, keine laufende Pause), die Stufe beginnt von vorn, wenn die letzte Pause länger als BOT_CALM (24 h) vorbei ist.
+- Tests: tests/test_v06350.py.
+
+## 0.6.349 – Air-Diagnose 0.6.337 Y3 und D2; auf 0.6.348
+- Y3 (mittel): youtube_downloads.bot_failure(kind='forbidden') – „HTTP Error 403“ zählt getrennt von Bot-Prüfungen (hits403; FORBIDDEN_HITS 4 in FORBIDDEN_WINDOW 6 h), danach dieselben Pausenstufen (6/12/24 h, übersteht den Neustart), yt-dlp wird erneuert, eigener Text ohne „Anmeldung“. Ein erfolgreicher Download setzt wie bisher alles zurück. Ereignis youtube_bot_pause trägt kind.
+- D2 (niedrig): Ereignis identity_suspect schreibt den Sendungsnamen mit (title, höchstens 80 Zeichen; kein Dateiname).
+- Tests: tests/test_v06349.py.
+
+## 0.6.348 – BEFUND-06347 H1–H3; auf 0.6.347
+- H3: catalog.undo_foreign_identities(part='series'|'films') – die Rücknahme der drei Filme (0.6.347) und die des Serien-/Genre-Laufs (0.6.338) sind getrennt; die Schaltfläche hob vorher beides auf (am Mac 5.926 Werke). Route /api/foreign-identities-undo nimmt „part“ (ohne Angabe nur Serien, nie beides), zweite Schaltfläche „Berichtigung der drei Filme zurücknehmen“, Übersicht mit films_restorable/films_undone; „restorable“ zählt nur noch Serien/Genre.
+- H2: catalog_service.requeue_active – alle 20 einmaligen Neu-Suchen reihen nur Werke mit aktivem Angebot ein (catalog.with_active_offer); die Identitätssuche holt andere nie ab, sie blieben dauerhaft „pending“ (120 am Mac). Einmal heal_stranded_pending (Merker stranded_pending_v06348): „pending“ mit negativem next_try ohne aktives Angebot → „prüfen“ (mit Vorschlägen) bzw. „später erneut“; auch direkt nach den Rücknahme-Läufen. Kennung, Titel und Art bleiben.
+- H1: FOREIGN_IDENTITIES um „Adventskalender“ (KiKA, tt14078262) ergänzt – nur die Sperre; im Bestand wird nichts zurückgenommen (ein Werk, das mit 0.6.347 so erkannt wurde, bleibt bis zu einer Vorschau und Björns Ja).
+- Geänderte Tests (gewollt): test_v06347 (Übersicht zählt Filme getrennt), test_v06333 (Werke der Neu-Suche bekommen ein aktives Angebot), tests/browser/foreign_identities.cjs (zwei Schaltflächen, Film-Rücknahme berührt die Serien nicht). Tests: tests/test_v06348.py.
+
+## 0.6.347 – Björns Ja (9.12. 17:43) zu drei Film-Kennungen; Air-Diagnose 0.6.337 E2; auf 0.6.346
+- Björn „Ja, die drei zurücknehmen“: catalog.FOREIGN_FILM_IDENTITIES (Monument 3sat tt37775442, Im Krieg BR tt4092584, Sie sind unter uns BR tt0289361). foreign_identity gilt jetzt auch für Filme (Sperre in Suche und save_metadata, von Hand bleibt erlaubt). retract_foreign_films einmal (Merker foreign_films_v06347) in build_deferred_indexes: nur Film-Werke, deren Angebote ALLE vom genannten Sender stammen (gemischte Werke bleiben und werden gezählt), nicht von Hand bestätigte; Stand davor in identity_retractions, Rücknahme über die vorhandene Schaltfläche (undo_foreign_identities). Übersicht und Text nennen die Filme.
+- E2 (hoch): catalog_service.requeue_query_noise endete bei gesetztem Merker query_noise_v06175 mit „return 0“ – auf allen Bestandsgeräten liefen die verketteten Neu-Suchen v06322, v06323 (Doppeltitel), v06326 (doppelte Anbieter), v06330 und v06331/v06332 (Sendereihe) nie. Jetzt läuft die Kette weiter. Fehler seit 0.6.322; in der Cloud und am Mac unbemerkt, weil Tests und Proben frische Datenbanken bzw. Einzelaufrufe nutzten.
+- Geänderter Klicktest (gewollt): tests/browser/foreign_identities.cjs erwartet den Statustext mit dem Film-Teil.
+- Tests: tests/test_v06347.py (Regel, Lauf, Sperre, Rücknahme, Übersicht; Altgeräte-Weg mit gesetztem Merker v06175).
+
+## 0.6.346 – BEFUND-06345 H1–H3 (ganze Startkette an einer Kopie von Björns Stand 0.6.318); auf 0.6.345
+- H1 (SRF nachtwach „Bald“, 52 min → IMDb-Serie „Bald“, 8-Minuten-Comedy): catalog.series_guards setzt series_runtime_far – Werk nicht schon Serie, Video ab 40 min, Serie mit Folgen bis 15 min, Video mindestens viermal so lang, keine bestätigte Folge, nicht die Sendung des Senders (Thema = Serienname). matching.SERIES_RUNTIME_FAR_ISSUE. Nebenwirkung: Zusammenschnitte einer Kurzfolgen-Serie (Beutolomäus 59 min) bleiben offen.
+- H2 (ARD „Elizabeth Taylor“ 51 min → IMDb-Fernsehfilm 1996, 43 min über doku_langfassung): catalog.doc_long_recent – die Langfassung gilt nur mit Sendedatum und einem Film der letzten zehn Jahre davor. Die gekürzte Fassung (doku_fassung) bleibt unverändert.
+- H3 (zwei Dokumentarfilme → IMDb-Reihe „phoenix history“): catalog.SENDER_SLOT_SERIES („phoenix history“, „phoenix plus“) – ohne bestätigte Folge kein Treffer (matching.SENDER_SLOT_ISSUE). Die fünf Werke, die bei Björn schon so stehen, bleiben unberührt (Bestand).
+- Einmalige Neu-Suche exact_now_v06346 (catalog.exact_now_works): offene Filme ab 40 min ohne IMDb-Vorschlag, deren heutiger Suchtitel im IMDb-Archiv einen Film findet („Love around the World - Dokumentarfilm von …,“ erfasste keine frühere Neu-Suche).
+- Geänderter Test (gewollt): test_v06333 Langfassung nur mit Sendedatum. metadata.SEARCH_REV v06346. Tests: tests/test_v06346.py.
+
+## 0.6.345 – BEFUND-06344 H1; auf 0.6.344
+- catalog.kept_suggestions: bleibt ein Werk nach einer Suche offen, behalten die gespeicherten Vorschläge eines Netz-Anbieters, der in dieser Runde nicht geantwortet hat (kein Schlüssel, Pause, Fehler, kein Netz), ihren Platz (Merkmal kept_from_earlier, höchstens 10). Hat der Anbieter geantwortet – auch ohne Treffer –, gilt seine Antwort. Vorher überschrieb store_outcome die Vorschläge mit den Kandidaten der Runde: nach einer Neu-Suche ohne Netz standen offene Kurzfilme ohne ihre TMDB-Vorschläge da.
+- Geänderter Test (gewollt): test_v06336 EndToEnd – auch der gleichjährige TMDB-Vorschlag bleibt gespeichert (vorher nur die Rivalen).
+- Tests: tests/test_v06345.py (Regel; ganzer Weg: Runde ohne Netz behält, Runde mit Antwort entscheidet).
+
+## 0.6.344 – PROBE-06344-OFFENE-GRUENDE und PROBE-06344-DIAGNOSE; auf 0.6.343
+- Kurzfilm (Probe Film 5: 9 von 12 derselbe Film, Sender 2020, Datenbank 2021): catalog.short_film_year – Angebot „… - Kurzfilm, <Land> <Jahr>“, 10–45 min, genau ein Film mit Folgejahr, Titel stimmt, Laufzeit passt, kein Kandidat mit dem Senderjahr, keine widersprechende Regie → year_explained „kurzfilm“. Schabernack 2022/1936 und Outside 2024/1994 bleiben offen. Einmalige Neu-Suche short_film_v06344 nur für Werke, deren gespeicherter Vorschlag die Regel erfüllt.
+- Titelteil + Regie (Diagnose: „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von David Dietl, Deutschland 2021“, IMDb „Berlin Bouncer“ 2019 – der Titelteil-Weg von 0.6.124 verlangt Jahr ±1): metadata.film_part_director_candidates – ein Titelteil führt zu genau einem IMDb-Film, dessen Regie der Sender nennt; ab 40 min; ohne passende Laufzeit nur Vorschlag. catalog.director_explained gilt auch für diesen Treffer (Jahr des Senders weicht ab). Einmalige Neu-Suche director_part_v06344 (offene Filme ab 40 min ohne IMDb-Film-Vorschlag, mehrteiliger Titel, Regie genannt).
+- Bewusst nicht gebaut: „einziger gleichnamiger Film im Laufzeitfenster“ (Footloose 1984/2011, Casino Royale 1967/2006 liegen beide in der Toleranz – Remakes bleiben „prüfen“).
+- Diagnose-Ergebnis ohne Codeänderung: Moria Six, Wie die Liebe geht, Mein Körper mein Kunstwerk, Belarus u. a. löst der Code seit 0.6.335 (doku_fassung); sie standen auf der Kopie nur mit alten Vorschlägen.
+- metadata.SEARCH_REV v06344. Tests: tests/test_v06344.py.
+
+## 0.6.343 – BEFUND-06342 H1; auf 0.6.342
+- H1 („Helden der Meere“: der Sender nennt mit „Film von“ den Autor, IMDb führt ihn als Buch, Regie ist jemand anderes – die richtige Zuordnung wäre bei einer Neu-Suche gelöst worden): imdb_archive.Archive.writers; steht ein Sendername beim Buch des Films, gibt es kein Regie-Urteil (weder Widerspruch noch Beleg). Folge für gleichnamige Remakes mit denselben Vorlage-Autoren: wie vor 0.6.340 kein Urteil.
+- Geänderter Test (gewollt): test_v06340 erwartet für „Film von <Autorin der Vorlage>“ kein Urteil statt Widerspruch. metadata.SEARCH_REV v06343.
+
+## 0.6.342 – BEFUND-06341 H1/H2; auf 0.6.341 (0.6.340 und 0.6.341 nicht ausgegeben)
+- H1 (ARD „Pumas“, Puma-Doku → IMDb-Film „Pumas“ ohne Jahr, Laufzeit und Regie: die Serie fiel über den Einwand von 0.6.341 weg, der leere Film blieb allein): catalog.film_named_series setzt film_unproven (matching.FILM_UNPROVEN_ISSUE) an Film-Kandidaten ohne Regie-Urteil, wenn der Sender „Film von …“ nennt und (a) der Kandidat weder Jahr noch Laufzeit kennt oder (b) in dieser Runde ein Gegner über die Regie wegfiel (Serie mit Einwand, Film mit „Regie widerspricht“) – außer Laufzeit passt oder das Jahr des Senders stimmt.
+- H2 („Der Wettbewerb“, Sender 2012, IMDb-Fernsehfilm 2011 ohne Laufzeit): catalog.director_explained – ohne IMDb-Laufzeit genügen passende Regie und exakter Titel für ein Jahr Abstand.
+- Restrisiko aus BEFUND-06341 Punkt 5 verkleinert: der Serien-Einwand gilt nicht, wenn der Videotitel mit dem Seriennamen beginnt („Serie – Folge“ unter Thema „Dokumentationen“).
+- Tests: tests/test_v06341.py erweitert (Pumas, leerer Film, Gegner über Regie weg, „Serie – Folge“, Jahr ±1 ohne Laufzeit).
+
+## 0.6.341 – BEFUND-06340 H1–H3; auf 0.6.340 (0.6.340 nicht ausgegeben)
+- H1 (drei falsche Zuordnungen am Mac: PHOENIX „Sydney“ → Sitcom tt0098922, „St. Tropez“ → tt0172057, „Der Strafverteidiger“ → tt0061271 – die Film-Kandidaten fielen mit „Regie widerspricht“ weg, der gleichnamige Serien-Kandidat gewann): catalog.film_named_series setzt bei „Film von <Name>“ (metadata.named_directors(film_only=True); „Regie:“ allein zählt nicht, das steht auch bei Serienfolgen) an jedem Serien-Kandidaten ohne bestätigte Folge film_director_named; matching.issues meldet FILM_NOT_SERIES_ISSUE (auch für die Werk-Zuordnung). Nicht für Werke, die schon Serie sind, nicht mit bestätigter Folge, nicht wenn das Thema des Senders der Serienname ist und der Videotitel ein anderer (Sendung des Senders).
+- H2 (Hirschfeld, Der Wettbewerb – Regie stimmt, Jahr des Senders weicht ab): catalog.director_explained – genau ein Kandidat mit passender Regie, exakter Titel, Video ab 40 min, Längenverhältnis 0,4–1,8: year_explained „regie“ hebt „Erscheinungsjahr widersprüchlich“ auf (und die Laufzeit, falls die Jahresprüfung sie vorher übersprang). Nicht, wenn ein anderer gleichnamiger Film ohne Regie-Widerspruch genau das Senderjahr trägt.
+- H3: catalog.director_works nimmt nur Werke mit aktivem Angebot.
+- Nebenbei: der Einwand „Kurzer Ausschnitt“ hing als elif am Regie-Einwand; jetzt ausdrücklich so geschrieben (Verhalten gleich). metadata.SEARCH_REV v06341.
+- Tests: tests/test_v06341.py (echtes IMDb-Archiv; H1 und H2 gegen den alten Code gegengeprüft: ohne die Regel Serie tt… gewählt bzw. offen).
+
+## 0.6.340 – PROBE-06340-FILM-VON (Nebenbefund BEFUND-06337); auf 0.6.339
+- metadata.named_directors liest die vom Sender genannte Regie aus Titel und Beschreibung („Film von A und B“, „Dokumentarfilm von …“, „Regie: …“, „Buch und Regie: …“; nicht „von und mit“ – das sind Darsteller). Lesen endet am Satzende, Zeilenumbruch oder einem Nicht-Namen („Buch“, „Bildquelle“, Artikel); ein angeklebtes Folgewort wird abgeschnitten; Namenszusätze („van“, „von“) werden gelesen.
+- metadata.director_agrees vergleicht nur Nachnamen und nur mit der IMDb-Regie (imdb_archive.Archive.directors, title_crew.directors) – nie mit dem Buch (Aschenbrödel-Remake 2021 führt die Autoren der Vorlage). ä=ae, ein Tippfehler ab sechs Buchstaben, Doppelnamen und mitgelesene Folgewörter schaden nicht. Ergebnis am IMDb-Film-Kandidaten: director_agrees True/False (fehlt, wenn eine Seite nichts nennt).
+- Dafür: catalog.runtime_explained „regie“ – exakter Titel, genau ein Kandidat mit passender Regie, Angebot ab 40 min, Verhältnis 0,4–1,8 (Probe: 5 von 6 offenen Fällen sicher, der sechste ein 2-Minuten-Trailer).
+- Dagegen: matching.issues „Regie widerspricht der Senderangabe“ – der Film bleibt „prüfen“, wird nicht verworfen (Probe: 28 von 30 offenen Fällen ein anderer Film; Gegenbeispiel „Servus, Schwiegermutter!“ bliebe offen). Der Bestand wird NICHT angefasst; die drei Fehlzuordnungen der Probe (Monument, Im Krieg, Sie sind unter uns …) brauchen Vorschau und Björns Ja.
+- catalog.director_works + requeue_director (einmal mit bereitem IMDb-Archiv, Merker director_v06340): nur Neu-Suche. metadata.SEARCH_REV v06340 (Zwischenspeicher der Suche trägt das neue Merkmal).
+- Geänderter Test (gewollt): test_v06330 prüft SEARCH_REV ≥ v06330 statt genau v06330.
+- Tests: tests/test_v06340.py (Lesen und Urteil mit den Fällen der Probe, echtes IMDb-Archiv, Neu-Suche).
+
+## 0.6.339 – BEFUND-06338 H2/H3; auf 0.6.338
+- H2: ein Werk ohne aktives Angebot hatte keinen Sender und entging der senderbezogenen Sperre (1 „Starting Point“-Werk). catalog.any_channel nimmt den Sender dann aus allen Angeboten (Vorschau, Sperre in save_metadata); Nachlauf einmal (Merker foreign_identities_v06339, nicht nach einer Rücknahme von Hand).
+- H3: Meldung der Rücknahme mit Tausenderpunkt. Zusammengelegte Werke (2 am Mac, beide richtig) lassen sich nicht zurücksetzen – bleibt so.
+- Zur Einordnung von 0.6.338: der Lauf nimmt auch Werke im Zustand „format“ mit (am Mac Nano 4.247 statt 2.987, Musical 1.204 statt 781 – die Vorschau zählte nur erkannte Werke); geprüft, ohne Schaden.
+- Offen (H1): KiKA-Bastelvideo „Adventskalender“ (206 s) → gleichnamige französische Miniserie; Einzelfall, vorher ebenso falsch, nicht behoben.
+- Tests: test_v06338 um Nachlauf und „kein Nachlauf nach Rücknahme“ erweitert.
+
+## 0.6.338 – Björn 9.12.2026 (Entscheidungskarte „Beides, wie in der Vorschau“; PROBE-06321-VORSCHAU); auf 0.6.337
+- catalog.FOREIGN_IDENTITIES: Nano → TMDB 205001 (alle Sender), Starting Point → tt2164979 (KiKA), REV → tt1588221 (DW), Découverte → tt4651048 (ARTE). catalog.foreign_identity(meta, Sender) sperrt sie als Kandidat (Suche, Serienvorlage) und als letzte Sperre in save_metadata (Geschwister, Verbund, Import); eine Wahl von Hand bleibt möglich, andere Sender bleiben frei.
+- catalog.retract_foreign_identities (einmal, Merker foreign_identities_v06338, in build_deferred_indexes): betroffene Serienwerke werden aus ihrem Angebot neu angelegt und neu gesucht, die Serienvorlagen der Kennung entfallen; von Hand bestätigte Werke bleiben. Dazu „Musical“ als einziges Genre bei TVDB-Kennung → „Musik“ (Werke und Vorlagen). Der Stand davor steht je Werk in der Tabelle identity_retractions.
+- Rücknahme: catalog.undo_foreign_identities, Routen GET /api/foreign-identities und POST /api/foreign-identities-undo, Anzeige und Knopf unter Einstellungen → Erkennung.
+- Tests: tests/test_v06338.py (Regel je Sender, Vorschau, Lauf, Rücknahme, Sperre beim Speichern, Start-Verdrahtung), tests/browser/foreign_identities.cjs (echter HTTP-Weg, Knopf).
+
+## 0.6.337 – BEFUND-06336 H1; auf 0.6.336
+- H1: catalog.unanswered_rivals hielt zwei richtige Filme unnötig zurück („Emily“ 2022: TMDB hatte 2022, 1976, 2017 gespeichert; „Widerstandskämpfer im Ruhestand“: IMDb 1983, TMDB 1985). Mit Laufzeitbeleg am gewählten Film (runtime_agrees oder runtime_explained, kein Widerspruch) gilt: ein Vorschlag im Abstand von zwei Jahren ist derselbe Film, und ein stummer Anbieter, der den gewählten Film selbst schon vorgeschlagen hatte, stellt keine Gegner. Ohne Laufzeitbeleg bleibt die strenge Regel (Alhambra: Doku 43 min gegen Spielfilm 1940, obwohl TMDB 1940 kennt); Dinner for One bleibt offen (TMDB kennt 2021 nicht).
+- Tests: test_v06336 um die Klasse RuntimeProof erweitert.
+
+## 0.6.336 – BEFUND-06335 H1; auf 0.6.335
+- H1 (bestehendes Verhalten, durch die Neu-Suche sichtbar): ohne Netz blieb im IMDb-Archiv genau ein Film ohne Einwand und wurde zugeordnet, obwohl gespeicherte TMDB-Vorschläge andere Filme nannten (Alhambra: PHOENIX-Doku → Spielfilm 1940; Dinner for One: SRF → Drama 2021). catalog.unanswered_rivals(meta, chosen, result): gespeicherte Film-Vorschläge eines Netz-Anbieters, der in dieser Runde nicht geantwortet hat (kein provider_checks-Eintrag „checked“/„negative_cache“, kein Kandidat), mit einem um mehr als 1 abweichenden Jahr. Gibt es sie, entscheidet die Runde nicht: das Werk bleibt offen, die Vorschläge bleiben gespeichert (Merkmal unanswered_rival), Ereignis catalog_unanswered_rivals. Antwortet der Anbieter wieder, gilt seine Antwort.
+- Gilt für Film und „unbekannt“ mit gewähltem Film; Serien unverändert. 0.6.335 wird nicht ausgegeben (Inhalt enthalten).
+- Tests: tests/test_v06336.py (Regel, Gegenproben, ganzer Erkennungsweg über zwei Runden).
+
+## 0.6.335 – BEFUND-06334, PROBE-06334-LAUFZEIT-UNBEKANNT; auf 0.6.334
+- Hinweis des Mac: das Genre der Regel darf nur vom IMDb-Film stammen. imdb_archive gibt dem Film-Kandidaten ``imdb_genres`` mit (die Genres des IMDb-Eintrags, getrennt von ``genres``); catalog.runtime_explained prüft nur noch dieses Feld auf Documentary. „Dokumentation“ aus Senderangaben zählt nicht mehr (RUNTIME_DOC_GENRES entfällt) – alle Fremden der Probe (Geparden ≠ „Cheetah“, Turbulencia, Großstadtspatzen, Zirkusleben, Die Reise, Este es mi cuerpo) haben bei IMDb kein Documentary.
+- Die Regel gilt wieder für Film und „unbekannt“ (Probe: 37 von 37 derselbe Film bei Documentary, 0,5–0,9, ab 40 min). Neu „doku_langfassung“: Documentary und Verhältnis 1,1–1,25 (RUNTIME_DOC_LONG; ARTE 52 min gegen IMDb 43–44: 22 derselbe, der eine Fremde ohne Documentary). Unter 0,5 und über 1,25 bleibt alles offen.
+- catalog.runtime_doc_works(c, kinds); requeue_runtime_doc: zweiter Lauf für Film und unbekannt (Merker runtime_doc_v06335; ein Gerät ohne den ersten Lauf erledigt beides in einem).
+- Geänderte Tests (gewollt): test_v06333 – Genre nur aus imdb_genres, „unbekannt“ mit IMDb-Documentary wird zugelassen (vorher Gegenprobe), Langfassung, zweiter Lauf.
+
+## 0.6.334 – Eigenprüfung zu 0.6.333; auf 0.6.333
+- 0.6.333 wird nicht ausgegeben: die Regel „doku_fassung“ griff auch für Werke der Art „unbekannt“ (catalog.runtime_explained gilt für Film und unbekannt), die Mac-Probe hatte aber nur Filme geprüft. Stichprobe PROBE-06320: 94 unbekannte Werke mit einzigem Einwand Laufzeit, darunter „Geparden“ (ARD Dokumentationen, 43 min) gegen einen gleichnamigen IMDb-Film von 1989. Jetzt nur für Werke, die schon als Film eingeordnet sind; alles Übrige unverändert.
+- Probe für den Mac: werkzeuge/probe_06334_laufzeit_unbekannt.py (dieselbe Auswertung für „unbekannt“; nur lesend).
+- Tests: test_v06333 um die Gegenprobe erweitert.
+
+## 0.6.333 – PROBE-06332-LAUFZEIT; auf 0.6.332
+- 25 offene Filme scheiterten nur an „Laufzeit widersprüchlich“; am Mac von Hand: 17 derselbe Film, 4 Teile, 2 fremd, 2 unklar. catalog.runtime_explained lässt jetzt gekürzte Dokumentarfilme zu („doku_fassung“): IMDb-Genre Documentary, exakter Titel, genau ein gleichnamiger IMDb-Film, Verhältnis Angebot/IMDb 0,5–0,9 (RUNTIME_DOC_CUT), Angebot ab 40 min, kein „Kurzfilm/Kurzfassung/Teil n/Folge n“ im Titel, Jahr am Werk darf nicht widersprechen. In der Probe 12 Werke, alle richtig.
+- Bewusst nicht gebaut: Spielfilme 0,6–0,9 ohne Jahr (2 von 2 richtig, aber gleichnamige Remakes sind ohne Jahr nicht trennbar – Björns Regel), Langfassungen über 1,1 (2 von 4 unklar), alles unter 0,5.
+- catalog.runtime_doc_works + catalog_service.requeue_runtime_doc (einmal mit bereitem IMDb-Archiv, Merker runtime_doc_v06333): nur Neu-Suche.
+- Tests: tests/test_v06333.py (echte Fälle der Probe mit Gegenproben, Neu-Suche).
+
+## 0.6.332 – BEFUND-06331 H1/H2; auf 0.6.331
+- H1: „Cinema Strikes Back“ (funk/ARD) fiel nur über „cinema“ im Filmplatz-Muster heraus. matching.SENDER_REIHE_OWN_SHOWS nennt eigene Sendungen, deren Name nur nach Filmplatz klingt (am Mac von Hand bestätigt; kein lockereres Muster). Geräte, die den Lauf von 0.6.331 hinter sich haben, suchen einmal nach (Merker sender_reihe_v06332; frische Geräte erledigen beides im Lauf v06331).
+- H2: broadcaster.series_name nimmt den Fassungsvermerk am Ende des Reihennamens weg („| restauriert in HD“, „– digital restauriert“, „| restaurierte Fassung in 4K“); nur dieser eine Vermerk, ein zu kurzer Rest bleibt unverändert. Wirkt bei neuer Suche; bestehende Werke werden nicht umbenannt.
+- Geänderter Test: test_v06331 nennt als Filmplatz-Gegenprobe „Cinema Night“ statt „Cinema Strikes Back“ (gewollte Verhaltensänderung).
+- Tests: tests/test_v06332.py. Probe für den Mac: werkzeuge/probe_06332_laufzeit.py (offene Filme, einziger Einwand Laufzeit; nur lesend).
+
+## 0.6.331 – Björns Nachtauftrag 8.12.; Stichprobe PROBE-06320-OFFENE-TITEL; auf 0.6.330
+- 49 von 400 offenen Filmen der Stichprobe hatten als einzigen Vorschlag die Sendereihe von der Senderseite („Angaben zu genau diesem Angebot“) und blieben wegen „Medienart widerspricht der Quelle“ offen – das Werk war nur durch ein Wort der Beschreibung als Film vorbelegt. matching.sender_reihe_for_film: dieser Einwand entfällt für eine Sendereihe laut Senderseite (hohe Sicherheit), wenn das Werk keine eigene Kennung, keine Filmrubrik des Senders und kein Jahr des Senders im Titel hat und der Reihenname kein Filmplatz/keine Rubrik ist (SENDER_REIHE_FILM_SLOT, metadata.generic_topic). Stichprobe: 40 von 49 werden eingeordnet (alle 40 von Hand richtig), 9 bleiben offen (Filmplätze).
+- catalog.sender_reihe_film_works + catalog_service.requeue_sender_reihe_films (einmal, Merker sender_reihe_v06331, hinter requeue_query_noise_v06330): nur Neu-Suche.
+- Tests: tests/test_v06331.py (Regel mit Gegenproben, ganzer Erkennungsweg mit dem echten ARD-Seitenleser – ohne die Regel rot, Neu-Suche).
+
+## 0.6.330 – Björns Nachtauftrag 8.12.; Stichprobe PROBE-06320-OFFENE-TITEL; auf 0.6.329
+- Von 260 offenen Filmen ohne jeden Vorschlag suchte rund die Hälfte noch mit einem Sender-Zusatz. Neu nur sichere Beschreibungen (metadata.FILM_TAILS_V06330): FILM_TAIL_YEAR (Gattungswort + Land + Jahr, auch ohne Komma, „Ein …krimi“; Jahr über film_suffix_year), FILM_TAIL_BY („Dokumentarfil(l)m von A, B“, auch hinter „?“; Jahr dahinter zählt), FILM_TAIL_COUNT („(S2016/E04)“), FILM_TAIL_MULTIPART („- Zweiteiliger Thriller …“), FILM_TAIL_CUT („- Director's Cut“). Nicht gebaut: „| Der Bremerhaven-Krimi“ (ist die Reihe, Test 0.6.322), ARTE „Titel - (Originaltitel)“ (macht seit 0.6.323 die strengere Doppeltitel-Regel; zwei Tests von test_v06323 zeigten den Konflikt), „Titel (Originaltitel)“ ohne Strich (mehrdeutig).
+- metadata.query_title(title, noise=None), query_noise_v06330 (Suchtitel alt gegen neu), SEARCH_REV v06330; catalog_service.requeue_query_noise_v06330 (einmal, Merker query_noise_v06330, hinter requeue_duplicate_provider). Stichprobe: 20 von 1.008 offenen Film-/Unbekannt-Werken suchen anders.
+- CI-Klicktest Chromium zu 0.6.329 rot (500 auf /api/portals und /api/film-platforms, „duplicate column name: poster“): alter Wettlauf zweier gleichzeitiger Anfragen beim Anlegen der Netzkino-Spalten an einer frischen Datenbank; netzkino._connect nimmt eine schon vorhandene Spalte jetzt hin (wie lokal.py seit 0.6.197).
+- Tests: tests/test_v06330.py (mit Gegenproben echter Titel und dem Spalten-Wettlauf).
+
+## 0.6.329 – BEFUND-06328 H1; Einmal-Läufe, zweiter kleiner Teil; auf 0.6.328
+- H1: web/app.js zeigt server.legacy_hint dauerhaft in der Statuszeile der Erkennung (metadata-status), unabhängig vom Speicherhinweis; die einmalige Meldung bleibt.
+- Abgebaut: catalog_service.heal_topics + catalog.heal_missing_topics (Merker topic_heal_v0692, Zeiger topic_heal_cursor). Test test_erkennung_lernreihen: der Teil „old losses heal“ entfällt, der Teil zur lebenden Regel (Thema bleibt beim Umzug) bleibt.
+- Neu: tests/browser/legacy_hint.cjs (echter HTTP-Weg: alte Datenbank zeigt den Hinweis in der Statuszeile, auch neben einem Speicherhinweis; neue Datenbank nicht).
+- Gelesen und NICHT abgebaut: undo_short_year_close (hängt in film_heals an den Merkern film_rules_v06135/v06138, die ab 0.6.140 noch gebraucht werden).
+
+## 0.6.328 – Björn 8.12. (Grenzversion Einmal-Läufe 0.6.140, „Nur eigenständige Läufe abbauen“), erster Teil; auf 0.6.327
+- Abgebaut (eigenständig, ohne Bezug zu lebenden Regeln): catalog.recheck_episode_queue_v0641 (Merker episode_queue_recheck_v0641), catalog_service.requeue_truncated_notes + catalog.truncated_note_works (truncated_notes_v06121), catalog_service.restore_clip_episodes (clip_episodes_v0679), catalog_service.reset_old_miniseries (imdb_miniseries_v0677). Die lebenden Regeln bleiben: metadata.TRUNCATED_NOTE, catalog.clip_episodes/undo_segment, imdb_archive.old_miniseries.
+- catalog.note_app_version (beim Start nach catalog.initialize): catalog_state app_version; Datenbank mit Werken, ohne app_version und ohne einen der Merker LEGACY_SENTINELS → catalog_state legacy_start, Ereignis legacy_database, Hinweis catalog.LEGACY_HINT → /api/state server.legacy_hint → Meldung in der Oberfläche. Verschwindet von selbst, sobald eine Zwischenversion die Merker gesetzt hat. An Werken wird nichts geändert.
+- Mit entfernte Tests (prüften nur den abgebauten Lauf): test_v06121.test_open_works_requeued_once, test_v0679.ClipEpisodes.test_numbered_episodes_come_back, test_v0677.test_existing_identities_are_reset_once, test_v0641_episode_editions.test_earlier_results_without_hit_are_rechecked_once_after_start. /api/state nennt server.legacy_hint nur, wenn der Hinweis gilt (Antwort sonst unverändert). Neu: tests/test_v06328.py.
+- BEFUND-06327 H1 (Senderzählung, Schalter weiter aus): „zwei Vorsätze“ nahm 19 Sendungen heraus, nur 4 richtig. catalog.sender_count_plan: Sammelreihe nur noch über SENDER_COUNT_COLLECTIONS (von Hand bestätigt: Astrid Lindgren, Guetnachtgschichtli, Außenperspektiven, SRF bi de Lüt – Goldies) oder wenn ein wiederholter Vorsatz selbst der Titel einer anderen Serie im Katalog ist. Damit greift die Fassungs-Regel (H2) wieder (Kick It Like Trudi, Stubete). tests/test_v06325.py und tests/browser/sender_count.cjs: Zahlen 7 → 11 (gewollte Änderung, neue Fälle „Talkabout“).
+- Noch nicht abgebaut: die übrigen Kandidaten aus berichte/einmal-laeufe-bestand-0.6.313.md (teilen Funktionen mit lebenden Regeln oder tragen mehrere Merker; einzeln zu lesen).
+
+## 0.6.327 – BEFUND-06325 H1/H2 (Senderzählung); auf 0.6.326
+- Mac-Prüfung 0.6.325: Vorschau 1.492 Folgen/136 Sendungen, 30 von Hand 29 richtig; Serien „prüfen“ 3.802 → 2.310; Rücknahme exakt. H1: „Astrid Lindgren“ (19) und „Guetnachtgschichtli“ (13) wurden abgelegt, obwohl Sammelreihen.
+- catalog.sender_count_plan: Sammelreihe = zwei verschiedene Vorsätze „<Reihe> – “/„<Reihe>: “, jeder mindestens zweimal (oder alle Folgen tragen einen von mehreren Vorsätzen) → ganze Sendung offen; kurze Liste SENDER_COUNT_COLLECTIONS („Astrid Lindgren“ – dort tragen die Titel keinen Vorsatz). H2: Fassung mit Hörfassungs-/Gebärdensprach-Vermerk bleibt offen, wenn dieselbe Staffel/Folge ohne Vermerk abgelegt wird; allein wird sie abgelegt.
+- BEFUND-06326 H1 (0.6.326 nicht ausgegeben): matching.duplicate_provider_choice gilt nur noch, wenn die doppelten Einträge dasselbe Jahr tragen (echtes Doppel – „Doctor Who“ 2005/2024 und „The Deal“ 2023/2025 sind zwei Sendungen), der eindeutige Anbieter dieses Jahr ±1 nennt und – falls der Sender Staffel/Folge nennt – seine Zählung dazu passt. Am Mac gezählt: 177 neu gesuchte Werke (Küchen der Welt 166, Doctor Who 5, The Deal 5, Back to Life 1).
+- Tests: tests/test_v06325.py erweitert (Zahlen 8 → 7 durch H2 – gewollte Änderung), tests/browser/sender_count.cjs.
+
+## 0.6.326 – Björns Nachtauftrag 8.12.; Mac-Stichprobe PROBE-06320-OFFENE-TITEL; auf 0.6.325
+- matching.duplicate_provider_choice (in choose vor dem Aufgeben): Kandidaten widersprechen sich nur, weil EIN Anbieter die Sendung doppelt führt (TVDB 460720/467633 „Küchen der Welt“); alle sind Serien mit bestätigter Folge und demselben Sendungsnamen → es entscheidet der Anbieter mit genau einem Eintrag (mehrere solche müssen sich einig sein). Ohne eindeutigen Anbieter und bei Zählungs-Widerspruch zwischen zwei Anbietern mit je einem Eintrag bleibt es wie bisher offen. Markierung duplicate_provider_resolved.
+- catalog.duplicate_provider_works + catalog_service.requeue_duplicate_provider (einmal, Merker duplicate_provider_v06326): betroffene offene Werke neu suchen. In der Stichprobe 64 von 400 „unbekannt/prüfen“ (alle „Küchen der Welt“).
+- Tests: tests/test_v06326.py.
+
+## 0.6.325 – Björns Nachtauftrag 8.12.; Mac-Probe PROBE-06325-SENDER-ZAEHLUNG (+ Handprüfung); auf 0.6.324
+- Befund: 2.307 Serienwerke in „prüfen“/„später erneut“ (268 Sendungen, v. a. SRF) tragen eine Staffel-/Folgenangabe des Senders; 30 größte von Hand: 22 glaubwürdig, 8 nicht (Jahreszahl als Staffel, ZDF-Sport-Clipnummern, Teil-Zähler in Sammelsendungen, Sammelreihe).
+- catalog.sender_count / sender_count_plan (nur lesend) / sender_count_apply / sender_count_undo / sender_count_overview: Serienwerk in „prüfen“ mit aktivem Angebot, ohne Datenbank-Kennung und ohne Vorschlag ohne Einwand, Zählung „(Staffel n, Folge n)“, „(Snn/Enn)“ oder „(Folge n)“ → file_under_sendung (state format, Gruppierung contribution, season/episode vom Sender, sender_count_before für die Rücknahme). Schutz: Staffel ≥ 1900, Sport-Rubrik, Rubrik statt Sendung, doppelte Zählung mit verschiedenen Titeln (Fassungsvermerke zählen nicht als verschieden), weniger als 3 gezählte Folgen. „(n/m)“ zählt nie.
+- Einstellung sender_count (Standard AUS, bis Björn entschieden hat); catalog_service.sender_count_hourly im Stundenlauf; Routen GET /api/sender-count (Vorschau), POST /api/sender-count-undo; Schalter, „Vorschau zeigen“ und Rücknahme-Knopf unter Einstellungen.
+- Tests: tests/test_v06325.py, tests/browser/sender_count.cjs (echter HTTP-Weg).
+
+## 0.6.324 – BEFUND-06321 Hinweis 2; PR #118 (Archive-Thread); auf 0.6.323
+- catalog.show_median_duration; sender_series_candidates und sender_series_filled geben der Laufzeitprobe (metadata.sender_series_identity, Ein-Wort-Namen ±25 %) den Median der Folgenlängen der Reihe statt der Länge einer zufälligen Probefolge. Nachprüfung und Nachtrag urteilen damit gleich.
+- PR #118: portal_control Scanart „anime“ (ANIME_DISCOVERY_QUERY, pausiert angelegt); archive_probe_queue (Spurprüfung gespeicherter Uploads, Teilabruf ≤ 8 MB, Tagesbudget 512 MB, Fehlschlag ruht 7 Tage, Standard aus, /api/archive-probe-auto, Planer enrich:archive_probe); Titelregeln Runde 3 (PARSE_VERSION p4; „Home Movie: Nummer“ wird nicht nachgeschlagen).
+- Tests: tests/test_v06324.py, tests/test_archive_probe_queue_l4.py, test_archive_assign_l1_l2 (AnimeScope), tests/browser/archive_fix.cjs.
+
+## 0.6.323 – Björns Nachtauftrag 8.12.; Mac-Probe PROBE-06321-FILM-VARIANTEN (Handprüfung); auf 0.6.322
+- metadata.film_double_title_candidates: Film ohne Titeljahr und ohne Treffer unter dem ganzen Titel, Titel aus genau zwei Teilen „A – B“ (Klammern um einen Teil zählen nicht), mindestens 40 min: führen BEIDE Teile im lokalen IMDb-Archiv zum selben einen Film mit passender Laufzeit und passt unter keinem Teil ein anderer Film, ist es dieser Film (reason DOUBLE_TITLE_REASON, double_title). In der Handprüfung waren alle solchen Treffer richtig; falsch waren nur Treffer auf einen Teil.
+- catalog_service.requeue_double_titles (einmal, Merker query_noise_v06323, erst mit IMDb-Archiv): offene Filme der Form „A – B“ einmal neu suchen. SEARCH_REV v06323.
+- Tests: tests/test_v06323.py (echtes imdb_archive.Archive).
+
+## 0.6.322 – Björns Nachtauftrag 8.12.; Mac-Probe PROBE-06321-FILM-VARIANTEN (+ Handprüfung); PR #117 (Archive-Thread); auf 0.6.321
+- Mac-Probe: 474 offene Filmtitel, 67 mit eindeutigem Treffer über Titelvarianten, von 36 handgeprüften 14 falsch (fast alle „Reihenname – Folgentitel“/„Reihe: Titel“ → fremder älterer Film). Deshalb keine allgemeine Titelteil-Suche, nur sichere Beschreibungs-Zusätze im Suchtitel (metadata.QUERY_NOISE): FILM_TAIL_SOURCE („ - (Frei) nach dem … Roman …“), FILM_TAIL_GENRE (Gattung als Beschreibung, mit Eigenschaftswort/„mit …“; nicht „Krimi“/„Dokumentation“; nicht, wenn davor nur ein Gattungswort steht), FILM_PREFIX („Edgar Wallace:“, „Junger Dokumentarfilm:“, „Astrid Lindgrens:“), FILM_SUFFIX_CUT mit Komma am Ende; GENRE_WORD um Krimidrama, Satire, Krimikomödie, Liebeskomödie, TV-Komödie, Melodram (Jahr aus „… - Krimidrama, Deutschland 2022“).
+- SEARCH_REV v06322; catalog_service.requeue_query_noise_v06322 (einmal, Merker query_noise_v06322): offene Filme/„unbekannt“ in „prüfen“/„später erneut“, deren Suchtitel sich mit 0.6.321/0.6.322 ändert, einmal neu suchen. Keine Zuordnung durch den Lauf.
+- PR #117: archive_recognition.archive_manual (Zuordnung von Hand, gilt vor jeder Neuberechnung, zurücknehmbar), archive_triage (Trailer, TV-Spots, Featurettes, Podcasts, Predigten kein Werk), bessere Titel-Zerlegung (Probe mit 11.657 Archive.org-Titeln), Runde 2: Sendedatum-Folgen → Serie (nur bei zwei verschiedenen Daten), „part N of M“/„(Teil N)“ = ein Werk, „Titel - 1997“ liefert das Jahr. PARSE_VERSION p3 in der Abgleich-Signatur (einmalige Neuberechnung – Archive.org-Werk-IDs ändern sich, Werke werden nach und nach neu nachgeschlagen). Routen /api/archive-assign, /api/archive-assign-undo, /api/archive-category; „Zuordnung korrigieren“ an Archive.org-Uploads.
+- Tests: tests/test_v06322.py, tests/test_archive_assign_l1_l2.py, tests/browser/archive_fix.cjs.
+
+## 0.6.321 – Björns Nachtauftrag 8.12. (Erkennung, Fehlzuordnungen); Mac-Stichproben PROBE-06320; auf 0.6.320
+- metadata.candidates ist jetzt Hülle um _candidates mit Magazin-Schutz: ist Titel/Thema ein bekanntes Magazin des eigenen Senders (broadcaster.MAGAZINE_GENRES), bekommt eine Datenbank-Serie mit Erzählgenre oder ohne Genre magazine_contradicted, solange keine Folge bestätigt ist; matching.issues lehnt sie ab. Reihen mit reinem Sachgenre bleiben (die echte Reihe des Magazins). Anlass: 4.256 Ausgaben „nano“ (3sat) an TMDB 205001, argentinische Telenovela 1994. Der Bestand wird NICHT von selbst zurückgenommen (Vorschau + Björns Ja).
+- metadata.film_suffix_year: Jahr auch hinter Sprach-/Fassungsvermerk („… - Spielfilm, Frankreich 2022 (Französisch)“). VERSION_NOTE („(Langfassung)“, „(Türkische Fassung)“, „(Kinofassung)“ …) in QUERY_NOISE.
+- metadata.tvdb_series_genres: einziges TVDB-Genre „Musical“ → Musik (Rockpalast, TVDB-Typ „Live Event“); neben einem Erzählgenre bleibt Musical. Bestand unverändert.
+- catalog._note_identity_suspect (in db_episode_apply): vollständige Folgenliste, ≥ 50 Werke, mehr als das Dreifache der Folgen, keine bestätigte Folge → catalog_state identity_suspects, Ereignis identity_suspect, Zahl in db_episode_stats der Diagnose. Nur merken.
+- Tests: tests/test_v06321.py.
+
+## 0.6.320 – Björns Nachtauftrag 8.12. (Erkennung, Fehlzuordnungen); Mac-Zwischenstand zu 0.6.319; auf 0.6.319 + PR #116
+- metadata.sender_series_identity: Ein-Wort-Reihenname ohne Laufzeitbeleg gilt, wenn die IMDb-Reihe nur Sachgenres trägt (_only_nonfiction; Kontrovers, Umschau, Nordseereport). Erzählgenres brauchen weiter die passende Laufzeit.
+- catalog_service.recheck_sender_series (einmal, Merker sender_series_recheck_v06320): jede über sender_series_ref gefüllte Reihe mit der heutigen Regel prüfen; nicht mehr bestätigt → nur dieses Genre und sender_series_ref zurücknehmen (catalog.sender_series_retract). Am Mac vorab gezählt: 9 Reihen/683 Werke mit der Regel aus 0.6.319, mit der Sachgenre-Ausnahme weniger.
+- Merker sender_series_tried trägt jetzt Archivstand + Regelstand (SENDER_SERIES_RULES), damit eine Regeländerung beim selben Archiv noch einmal fragt.
+- PR #116 eingemischt: vendor/archivemedia und vendor/archive_portals → archive_core, kein ArchiveMedia-Begleitmodus.
+- Tests: tests/test_v06320.py.
+
+## 0.6.319 – BEFUND-06317 (Mac 8.12.) H1–H3, Quote nach Folgenliste; auf 0.6.318
+- H1 lokal.group_parts: Teile ohne Kennung mit ausdrücklicher Teilnummer zählen über den Dateinamen ohne Teilangabe (_part_key) im selben Ordner – auch ohne Jahr (Steamboy, Devil Man, Porco Rosso …). Geänderte Regel gegenüber 0.6.279 („ohne Jahr kein Schlüssel“); Test test_v06279_lokal angepasst.
+- H1b/H1c lokal.clean_part_title: Titel eines Films in Teilen ohne Gruppenkürzel und ohne Datenträger-Angabe (CD/Disc/Disk/DVD n) am Ende; „Teil 1“/„Part 2“ bleibt (kann zum Titel gehören), außer der Titel stammt aus der NFO eines anderen Teils. DESCRIBE_VERSION 6319 (NFO einmal neu lesen).
+- H2 lokal_tidy: „Dateiname passt nicht sicher zur NFO-Kennung“ prüft zusätzlich den Dateistamm (Ordner englisch, Datei deutsch).
+- H3 job_queue.retry_fresh: Wiederholen und Adress-Auffrischung in einer Transaktion; Hinweis, wenn der Auftrag an HTTP 403 scheiterte und die Adresse dieselbe ist (/api/retry → hint, Ereignis same_address_refused).
+- Quote (Analyse MediathekViewWeb 8.12., E1): catalog.assignable_quota weist „single“ aus – Serie erkannt, Folgensuche ruht mit sendung_only (keine Folgenliste in den Datenbanken); nicht im Nenner der Quote, nicht in der Arbeitsliste „Folge offen“.
+- BEFUND-06318 M1: metadata.sender_series_identity fragt bei 0 Treffern zusätzlich die Genitiv-Variante („Agatha Christies Marple“ → „Agatha Christie's Marple“); alle Antworten zusammen müssen genau eine Reihe sein.
+- M2 („Verschollen“, „Das Phantom“, „ANGST“, „Hookline“ fraglich): ein Reihenname aus nur einem tragenden Wort braucht zusätzlich die passende Laufzeit (Folge gegen IMDb-Laufzeit der Reihe, ±25 %); sonst bleibt die Reihe offen. Bereits eingetragene Genres aus 0.6.318 bleiben (Rücknahme nur nach Mac-Liste).
+- M3 Quote: Serienfolgen zählen nur mit Erzählgenre und ohne Sachgenre; „Historie“ ist kein Erzählgenre mehr (Nano, Terra X, Rockpalast fielen in die Arbeitsliste).
+- Tests: tests/test_v06319.py.
+
+## 0.6.318 – Björn 8.12. 21:46 („99,9 % Erkennungsrate für bekannte Dateien“); auf 0.6.317
+- catalog.assignable_quota: Quote nur für zuordenbare Mediathek-Titel mit aktivem Angebot (Erzählgenre laut categories, oder Film ohne Sachgenre); gesamt, je Medienart, je Sender; nicht gezählt werden Titel nur mit Sachgenre und Serienfolgen ohne Genre (als Zahl ausgewiesen). Film mit „Werk erkannt“ = erkannt, Serienfolge mit „Werk erkannt“ = „Serie erkannt, Folge offen“ (zählt nicht). Arbeitsliste: Serien mit den meisten offenen Folgen, Serien mit offenen Folgennummern, offene Filme (je 30). 8 s bei 686.000 Werken, läuft mit der Senderstatistik im Hintergrund, Ergebnis in recognition_last.
+- lokal_enrichment.quota: lokale Filme/Serien/Folgen – zuordenbar = nicht „Nicht zugeordnet“, erkannt = genau eine sichere Kennung, Bericht passt zur heutigen Zeile; nur Zahlen.
+- server: /api/recognition trägt quota (damit auch die Diagnose), die Statusroute trägt quota (Kurzform). web/app.js: renderQuota in Verwaltung → Zuordnung, Status-Chip.
+- Genre (Björn 8.12. 22:16, „Die Toten am Meer – Tod an der Klippe“, TMDB-Kennung, dort ohne Genre): catalog.film_series_genres – erkannter Film „<Reihe> – <Titel>“ ohne Genre übernimmt die Erzählgenres, die alle anderen erkannten Filme derselben Filmreihe tragen (mindestens 2 mit eigenem Genre, nachgetragene zählen nicht, nichts bei Uneinigkeit, keine Sachgenres); im Genre-Nachtrag nach TMDB und beim Knopf „Genre jetzt nachschlagen“. Quelle „Filmreihe (einhellig, nachgetragen)“.
+- Serie (Björn 8.12. 22:18, „Agatha Christies Marple“: Folgen zugeordnet, Serie „Datenquelle ARD Mediathek“ ohne Genre/Beschreibung). Ursache: mit „Direkte Sendermetadaten“ (Standard seit 0.6.314) endet die Suche für Serienfolgen bei der Senderseite (metadata.candidates, sender_first) – Staffel/Folge kommen von dort, die Filmdatenbank wird nicht mehr gefragt, also keine Reihen-Kennung, kein Genre. Jetzt: metadata.sender_series_identity sucht die eine IMDb-Reihe gleichen Namens im lokalen Archiv (genau eine, ohne Einwände zu Jahr/Kurzname/alter Miniserie) und ergänzt Genre, Mitwirkende und sender_series_ref am Sender-Kandidaten; für den Bestand catalog.sender_series_candidates/apply_sender_series im Genre-Nachtrag (je Archivstand einmal, 300 Reihen je Lauf) und beim Knopf; artwork holt Beschreibung/Bilder bei TMDB über diese Nummer. Die Zuordnung der Folge bleibt die der Senderseite, nichts wird zusammengeführt.
+- tests/browser/kids_corner.cjs wartet nach dem Zurücknehmen auf den neu aufgebauten Katalog (CI einmal rot).
+- Tests: tests/test_v06318.py, tests/browser/quota.cjs.
+
+## 0.6.317 – BEFUND-06315 und BEFUND-06316 (Mac M4, 8.12.); auf 0.6.316
+- lokal.describe/movie_part_sibling: Datei mit Teilangabe und <episodedetails>-NFO ohne Staffel und Folge, deren anderer Teil im selben Ordner eine <movie>-NFO hat, ist ein Film – Titel, Jahr, Kennungen wie beim anderen Teil, Laufzeit die eigene; NFO-Datei unberührt. Folgen mit Nummer und Dateien ohne Film-Geschwister bleiben Folgen. DESCRIBE_VERSION 6317 (einmal alles neu lesen). Gruppenkürzel: „[A-Flux]_Titel“ ohne führenden Unterstrich.
+- lokal_tidy H1: Name mit „(Jahr)“ und denselben Wörtern in derselben Reihenfolge = nur Schreibweise, kein Vorschlag für Datei bzw. Ordner (Zähler „cosmetic“); others() über einmal gezählte Ordner statt jede Zeile gegen alle Pfade; Vorschau im Browser mit 4 min Wartezeit. H2: Abgleich bleibt nach NFO-Schreiben unter der neuen Identität der Zeile (_keep_check). H3: alles hinter dem Jahr im alten Namen bleibt wörtlich (_tail); ohne Jahr im Namen die erkannten Merkmale. H4: Kennung aus der NFO und Dateiname mit Wort, das weder im gezeigten noch im Kennungstitel steht, oder Laufzeit > 25 % neben der IMDb-Laufzeit → übergangen.
+- /api/retry („Erneut versuchen“): Ereignis download_retry_manual; Mediathek-Aufträge übernehmen dabei die heutigen Dateiadressen des Angebots, wenn sie sich seit dem Einreihen geändert haben (job_queue.refresh_source). Anlass M4-Diagnose 8.12.: Auftrag zweimal HTTP 403 an derselben ARD-Adresse; im Datensatz retries 0/not_before 0 – so setzt nur der Knopf zurück, kein Startpfad reiht Aufträge ohne origin neu ein.
+- Tests: tests/test_v06317.py.
+
+## 0.6.316 – Björn 8.12. 20:12/20:13 („Name und Struktur sowie NFO geprüft und angepasst“ – „nach Vorschau und Klick“); auf 0.6.315
+- Neu lokal_tidy.py: plan (nur rechnen), apply (nur angekreuzte Kennungen, vom Server neu gerechnet), undo (letzte Anpassung), Protokoll lokal_tidy_log in lokal.sqlite3 (Bewegungen, NFO-Sicherung, Abgleich von vorher). Nur Filme mit sicherer Kennung (portal_reference.selected, Bericht passt zur heutigen Zeile) und Jahr. Datei „Titel (Jahr)[ - Fassung Auflösung Codec Ton]“, Begleitdateien gleichen Stamms, Filmordner nur bei eigenem Unterordner mit genau einem Video (nie ein eingetragener Archivordner), NFO anlegen/berichtigen über lokal_details.write_nfo (Sicherung .bak-…); passende NFO bleibt. Übergangen: Teile, gleiche Zielnamen, Folgen, vorhandene Ziele, nicht erreichbare Dateien. Scheitert eine Umbenennung, werden die Schritte dieses Films zurückgedreht. Kennung der Datei (Prüfsumme des Pfads) zieht um: lokal_items, lokal_reference_checks, lokal_media, lokal_online_ok, Verlauf/Merkliste (auch Kinderprofile), kids_choices. Nicht während des Einlesens.
+- server: GET/POST /api/lokal-tidy, POST /api/lokal-tidy-undo; Ereignisse lokal_tidy_preview/_applied/_undone nur mit Zahlen. web/lokal_archive.js: aufklappbarer Bereich in „Lokale Medien“, Vorschau erst beim Aufklappen.
+- archive_scan_recovery.migrate: „duplicate column name“ bei zwei gleichzeitigen ersten Abfragen ist kein Fehler (CI 8.12., dmax_joyn 500 /api/portals).
+- Tests: tests/test_v06316.py, tests/browser/lokal_tidy.cjs.
+
 ## 0.6.315 – M4-Diagnose 8.12. abends (0.6.304), PROBE-LOKAL-SERIENFILME-0812, Björns Foto „[a4e]Chinese Ghost Story“; auf 0.6.314
 - lokal.describe: Teil 2 ff. ohne eigene NFO (first_part_sibling: gleicher Name ohne Teilangabe im selben Ordner, „CD/Part/Teil/Pt n“, auch „Part B“ und „DVD/Disc n“), dessen Teil 1 eine Folge ist, wird Folge derselben Serie – „CD2/Part 2“ dieselbe Folge („… (Teil 2)“), „DVD 2/Disc 2“ dieselbe Serie und Staffel mit offener Folgennummer. Ist Teil 1 ein Film, bleibt alles wie bisher (group_parts). Vorher Film nach dem Dateinamen (Mac-Probe: 15 Dateien, u. a. Hogfather CD2–4, Going Postal Part 2, Arslan Senki Part B, Cosprayer DVD 02/03). DESCRIBE_VERSION 6315 (einmal alles neu lesen).
 - lokal.strip_group_tag: kurzes Kürzel in eckigen Klammern am Anfang von Datei-/Ordnername oder NFO-Titel ist kein Titel.

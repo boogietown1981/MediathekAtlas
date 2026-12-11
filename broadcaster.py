@@ -193,13 +193,14 @@ def page_image(row):
         _CACHE[key]=(time.time(),image)
     return image
 
-def picture_limited(row):
+def picture_limited(row,series=False):
     """Senderbild eines Angebots für die Bildsuche: (Adresse oder '', gefragt, Weg 'api'/'page'/''). gefragt=False, wenn das
-    Angebot weder eine ARD-/ZDF-Kennung noch eine ZDF-Seite hat – dann wurde nichts abgerufen."""
+    Angebot weder eine ARD-/ZDF-Kennung noch eine ZDF-Seite hat – dann wurde nichts abgerufen.
+    0.6.397: series=True (Serienkachel) nimmt das Bild der Sendung vor dem Bild der einzelnen Folge."""
     ref=reference(row);asked=False
     if ref:
         info=lookup_limited(row,purpose='pictures') or {};asked=True
-        url=str(info.get('image') or '')
+        url=str((series and info.get('series_image')) or info.get('image') or '')
         if url or ref[0]!='ZDF Mediathek':return url,True,'api' if url else ''
     if not zdf_page(row):return '',asked,''
     with _LOCK:cached=_CACHE.get(('ZDF Seite',zdf_page(row)))
@@ -443,6 +444,15 @@ def genres(*texts,names=None):
         out=['Kinder']+[g for g in out if g!='Kinder']
     return out[:2]
 
+SERIES_EDITION_TAIL=re.compile(r'(?i)\s*[|–-]\s*(?:digital\s+)?restauriert(?:e\s+fassung)?(?:\s+in\s+(?:hd|4k|uhd))?\s*$')
+def series_name(name):
+    """0.6.332 (BEFUND-06331 H2): the Sendereihe „Tatort Schimanski | restauriert in HD“ is the series „Tatort
+    Schimanski“ – a note about the restored edition is no part of the name. Only this one trailing note goes; an
+    empty rest keeps the name as it was."""
+    name=str(name or '')
+    short=SERIES_EDITION_TAIL.sub('',name).strip()
+    return short if len(short)>=3 else name
+
 def candidate(row,meta,info):
     """Turn programme data into a conservative catalogue candidate.
 
@@ -465,6 +475,7 @@ def candidate(row,meta,info):
     runtime_agrees=bool(duration and own and abs(duration-own)<=max(120,own*.05))
     if own_series:
         title=series if core.title_similarity(series,meta.get('title') or '')<.985 else meta.get('title') or series
+        title=series_name(title)
         c={**base,'title':title,'kind':'series','year':None,'reference_id':info.get('series_id') or 'reihe:'+core.hashlib.sha256(series.casefold().encode()).hexdigest()[:16],
            'episode_title':info.get('title') or meta.get('episode_title') or row.get('title',''),'similarity':max(core.title_similarity(meta.get('title') or '',series),core.title_similarity(topic,series)),
            'season':info.get('season') if info.get('season') is not None else meta.get('season'),'episode':info.get('episode') if info.get('episode') is not None else meta.get('episode'),

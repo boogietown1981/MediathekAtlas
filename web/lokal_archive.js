@@ -91,6 +91,51 @@ async function unassigned(){
   sec.append(ul);box.append(sec);}
  if(d.total>d.items.length)box.append(el('p','… und '+num(d.total-d.items.length)+' weitere','muted'));
 }
+// 0.6.316 (Björn 8.12.2026: bei erkannten Filmen Name, Ordner und NFO prüfen und anpassen – „nach Vorschau und Klick“): die
+// Vorschau rechnet nur; angepasst wird allein, was hier angekreuzt und mit dem Knopf bestätigt ist. Rücknahme der letzten Anpassung.
+(function(){
+ const box=el('details',undefined,'lokal-unassigned lokal-tidy');box.id='lokal-tidy';
+ const sum=el('summary');sum.append(el('strong','Namen, Ordner und NFO erkannter Filme prüfen'));box.append(sum);
+ const body=el('div');box.append(body);$('lokal-archive-folders').after(box);
+ const base=p=>String(p||'').split(/[\\/]/).filter(Boolean).pop()||'';
+ function show(d){
+  body.replaceChildren();
+  body.append(el('p','Für Filme mit sicherer Kennung schlägt die App den Namen „Titel (Jahr)“ vor, für Filme im eigenen Unterordner auch den Ordnernamen, und legt eine fehlende NFO an oder berichtigt eine falsche (die alte bleibt als Sicherung daneben). Geändert wird nur, was Sie ankreuzen und bestätigen. Es wird nichts gelöscht oder verschoben.','muted'));
+  const status=el('p');status.id='lokal-tidy-status';status.setAttribute('role','status');
+  status.textContent=num(d.checked)+' Filme geprüft: '+num(d.total)+(d.total===1?' Vorschlag':' Vorschläge')+', '+num(d.ok)+' passen schon'+(d.cosmetic?' (davon '+num(d.cosmetic)+' nur in der Schreibweise anders, sie bleiben wie sie sind)':'')+'.';body.append(status);
+  const reasons=Object.entries(d.skipped||{});
+  if(reasons.length)body.append(el('p','Nicht angefasst: '+reasons.map(([k,v])=>num(v)+' × '+k).join(' · '),'muted'));
+  if(d.items.length){
+   const bar=el('div',undefined,'lokal-unassigned-head');
+   const all=el('button','Alle auswählen');all.type='button';all.id='lokal-tidy-all';
+   const go=el('button','Ausgewählte anpassen');go.type='button';go.id='lokal-tidy-apply';go.disabled=true;
+   const ul=el('ul',undefined,'lokal-unassigned-list lokal-tidy-list');
+   const boxes=()=>[...ul.querySelectorAll('input[type=checkbox]')];
+   const count=()=>{const n=boxes().filter(b=>b.checked).length;go.disabled=!n;go.textContent=n?'Ausgewählte anpassen ('+num(n)+')':'Ausgewählte anpassen';all.textContent=n===boxes().length?'Keine auswählen':'Alle auswählen';};
+   for(const it of d.items){
+    const li=el('li');const lab=el('label',undefined,'lokal-tidy-item');const cb=document.createElement('input');cb.type='checkbox';cb.value=it.id;cb.onchange=count;
+    const text=el('span',undefined,'lokal-tidy-text');
+    text.append(el('strong',it.new_title+' ('+it.new_year+')'));
+    if(it.other_title)text.append(el('span','Titel der Kennung: '+it.other_title+' – der gezeigte Titel bleibt','lokal-tidy-line muted'));
+    if(it.new_file!==it.file){const l=el('span',undefined,'lokal-tidy-line');l.append(el('span','Datei: '+it.file,'muted'),el('span',' → '+it.new_file));if(it.sidecars)l.append(el('span',' (+ '+num(it.sidecars)+(it.sidecars===1?' Begleitdatei)':' Begleitdateien)'),'muted'));text.append(l);}
+    if(it.new_dir){const l=el('span',undefined,'lokal-tidy-line');l.append(el('span','Ordner: '+base(it.dir),'muted'),el('span',' → '+base(it.new_dir)));text.append(l);}
+    if(it.nfo)text.append(el('span',it.nfo==='anlegen'?'NFO: wird angelegt':'NFO: wird berichtigt, die alte bleibt als Sicherung','lokal-tidy-line'));
+    text.title=it.dir;lab.append(cb,text);li.append(lab);ul.append(li);}
+   all.onclick=()=>{const on=boxes().some(b=>!b.checked);boxes().forEach(b=>{b.checked=on;});count();};
+   go.onclick=()=>busy(go,async()=>{const ids=boxes().filter(b=>b.checked).map(b=>b.value);const r=await api('lokal-tidy',{ids});
+    notice(num(r.done)+(r.done===1?' Film angepasst':' Filme angepasst')+(r.failed.length?' · '+num(r.failed.length)+' mit Hinweis: '+r.failed[0].reason:'')+'. Rücknahme über „Letzte Anpassung zurücknehmen“.');
+    await refresh();load();window.AtlasUnified?.refresh?.();});
+   bar.append(all,go);body.append(bar,ul);
+   if(d.total>d.items.length)body.append(el('p','Gezeigt sind die ersten '+num(d.items.length)+' von '+num(d.total)+' – nach dem Anpassen folgen die nächsten.','muted'));}
+  if(d.last){const undo=el('button','Letzte Anpassung zurücknehmen ('+num(d.last.items)+(d.last.items===1?' Film, ':' Filme, ')+when(d.last.at)+')');undo.type='button';undo.id='lokal-tidy-undo';
+   undo.onclick=()=>busy(undo,async()=>{const r=await api('lokal-tidy-undo',{});notice(num(r.undone)+(r.undone===1?' Film':' Filme')+' wieder wie vorher'+(r.failed.length?' · '+num(r.failed.length)+' mit Hinweis: '+r.failed[0].reason:'')+'.');await refresh();load();window.AtlasUnified?.refresh?.();});
+   body.append(undo);}
+  const again=el('button','Vorschau neu berechnen');again.type='button';again.id='lokal-tidy-refresh';again.onclick=()=>busy(again,refresh);body.append(again);}
+ // große Archive auf Netzfreigaben: die Vorschau listet jeden Filmordner einmal – bis zu 4 min warten (BEFUND-06316: 130 s)
+ const apiTidy=async()=>{const r=await request('lokal-tidy',undefined,240000);const d=await r.json();if(!r.ok)throw Error(d.error||'Anfrage fehlgeschlagen');return d;};
+ async function refresh(){body.replaceChildren(el('p','Vorschau wird berechnet – bei großen Archiven auf Netzfreigaben kann das ein paar Minuten dauern …','muted'));try{show(await apiTidy());}catch(e){body.replaceChildren(el('p',e.message,'muted'));}}
+ box.addEventListener('toggle',()=>{if(box.open)refresh();});
+})();
 $('lokal-archive-dirs')?.addEventListener('input',e=>{e.target.dataset.dirty='1';});
 async function save(dirs,text,ex){
  const box=$('lokal-archive-dirs');const d=await api('lokal-dirs',{dirs:Array.isArray(dirs)?dirs.join('\n'):dirs,...(ex?{excludes:ex}:{})});if(box)delete box.dataset.dirty;render(d);

@@ -1,5 +1,430 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.401 – Seitenbilder, Nachbesserung (11. Dezember 2026)
+- Cloud: test_v06399, test_v06398, test_v06397, volle Suite, Node-Tests.
+- Mac ohne Netz: Zuordnung Kachel → Seite je Sender (SRF mit Umlaut/Apostroph jetzt dabei, 3sat/ARTE http), KiKA Folge zuerst; Stub-Lauf. Mit Netz nach Björns Freigabe: je Sender höchstens 5 Kacheln – Bild gefunden und passend, Auslieferung über /api/sender-image, 404 ohne Pause, zweiter Durchgang ohne Doppelabruf.
+- Nicht ausgeführt: voller Durchlauf, Air, Windows, NAS.
+
+## 0.6.399 – Serienkacheln ohne Bild, Teil 3: Seitenbilder (11. Dezember 2026)
+- Cloud: test_v06399, test_v06397, test_v06398, test_v06242, test_v06243, volle Suite, Node-Tests. Kein echter Abruf (Sender in der Cloud gesperrt).
+- Mac: ohne Netz – Kandidaten und Zuordnung Kachel → Seite je Sender, Host-Listen, works unverändert; mit Netz (Björns „seitenprobe ja“ deckt Abrufe öffentlicher Seiten dieser Sender; je Sender höchstens 5 Kacheln) – Bild gefunden?, Bild wird über /api/sender-image ausgeliefert und in der Kachel gezeigt, ARTE-Bild ohne Titeltext lädt, SRF-Weiterleitungen, 404-Seiten bleiben ohne Bild und ohne Pause, zweiter Durchgang fragt nicht erneut.
+- Nicht ausgeführt: voller Durchlauf (rund 2.200 Kacheln, etwa 30 Stunden), Air, Windows, NAS.
+
+## 0.6.398 – Platzhalterbild zählt nicht (11. Dezember 2026)
+- Cloud: test_v06398, test_v06396, test_v06397, volle Suite, Node-Tests.
+- Mac (DB-Kopie, ohne Netz, im Browser): Kacheln mit Platzhalterbild vorher/nachher (Erwartung: keine Kachel zeigt ihn mehr; die 23 leihenden Kacheln zeigen ein echtes Bild oder den Buchstaben); Kinderecke: die 9 genannten Kacheln haben ein Bild; tile_candidates-Zahl steigt um die Gruppen nur mit Platzhalter; works-Tabelle unverändert; Serienseite und Detail ohne Platzhalter.
+- Nicht ausgeführt: Air, TV-Ansicht, Windows, NAS.
+
+## 0.6.397 – Serienkacheln ohne Bild, Teil 2 (11. Dezember 2026)
+- Cloud: test_v06397, test_v06213, test_v06216, volle Suite, Node-Tests. Kein echter Abruf bei ARD/ZDF (in der Cloud gesperrt).
+- Mac (DB-Kopie): ohne Netz – Zahl der Kandidaten (Erwartung rund 3.800, davon rund 1.330 mit abfragbarem Angebot), Dauer von tile_candidates, ohne ARD-/ZDF-Angebot wird nur vermerkt; mit Netz (öffentliche ARD-/ZDF-Abfrage ohne Schlüssel, falls freigegeben) – ein bis zwei Durchgänge: gefunden/gefragt, Stichprobe 20 Bilder passen zur Sendung, Stundenlimit wird eingehalten, Kachel zeigt das Bild; Erkennung/Kennungen unverändert.
+- Nicht ausgeführt: voller Durchlauf aller 1.330 (rund 20 Stunden bei 12 je 10 min), Air, Windows, NAS.
+
+## 0.6.396 – Serienkacheln ohne Bild, Teil 1 (11. Dezember 2026)
+- Cloud: test_v06396, volle Suite, Node-Tests.
+- Mac (DB-Kopie, ohne Netz, im Browser): Serienkacheln ohne Bild vorher/nachher gezählt wie die Oberfläche (Serienliste und zusammengeführte Liste); „Astrobot“ hat ein Bild; Stichprobe 30 geliehene Bilder passen zur Serie; Ladezeit der Serienliste vorher/nachher (erste Seite und Blättern); Datenbank unverändert.
+- Nicht ausgeführt: Air, Kinderecke- und TV-Ansicht, Windows, NAS.
+
+## 0.6.395 – Doku-Folgen kein Reihenfilm (11. Dezember 2026)
+- Cloud: test_v06395, test_v06382, volle Suite, Node-Tests.
+- Mac (DB-Kopie, ohne Netz): Reihenfilme vorher 821, nachher 818; genau die drei Doku-Werke verlieren die Markierung, kein anderes Werk ändert sich; 0 Kennungswechsel; die drei stehen weiter in ihrer Serienkachel.
+- Nicht ausgeführt: Air, Windows, NAS.
+
+## 0.6.394 – Verbund: Abos lassen aus, was ein anderes Gerät schon hat (11. Dezember 2026)
+- Cloud: test_v06394_abo_verbund, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread click_all.cjs.
+- Mac (Testverbund an DB-Kopien, ohne Netz, soweit ohne echten Download möglich): (a) Abo-Titel auf A fertig, B hat dasselbe Abo, kein geteilter Ordner: Auftrag auf B „remote“ mit Hinweis, Diagnose mesh_abo_skipped; (b) „Erneut“ bzw. von Hand gestarteter Download wird nicht übersprungen; (c) YouTube-Abo-Video danach abgelaufen, nicht neu angefordert, kein Budget; (d) mit geteiltem Ordner unverändert die bisherige Meldung; (e) ohne Verbund 0 Abweichungen gegenüber 0.6.393.
+- Nicht ausgeführt: echter Download über das Netz (braucht Björns Ja), zwei echte Geräte, Windows, NAS.
+
+## 0.6.393 – Verbund: Aufräumen alter Segmente (11. Dezember 2026)
+- Cloud: test_v06393_aufraeumen, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs und click_all.cjs.
+- Mac (Testverbund an DB-Kopien, nur im Testordner): (a) Hauptstand 31 Tage alt, zwei Knoten: Zahl und Bytes gelöscht, Werkzahl beider gleich, Erkennung unverändert; (b) ein Knoten mit 0.6.390 (meldet kein 'read'): nichts gelöscht, Status nennt ihn; (c) Rückkehr mit altem Cursor nach dem Aufräumen: lädt Hauptstand, wartet nicht, liest Neues; (d) falscher/fehlender Schlüssel: nichts gelöscht; (e) fremde Knotenordner, .partial, node.json, Verknüpfungen unberührt, jüngstes Segment bleibt; (f) Schalter aus: nichts gelöscht; (g) ohne Verbund 0 Abweichungen gegenüber 0.6.392; (h) fertiger Download auf A ist auf einer frischen B nach dem Einspielen des Hauptstands bekannt, B lädt ihn nicht erneut.
+- Nicht ausgeführt: echter Cloud-Ordner (iCloud/OneDrive: Löschen synchronisiert auf alle Geräte), zwei echte Geräte, Windows, NAS.
+
+## 0.6.392 – Verbund: getrennte Werke, Wochenfrist des Hauptstands (11. Dezember 2026)
+- Cloud: test_v06391_hauptstand, volle Suite, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs.
+- Mac: Lauf wie BEFUND-06391 – Werkzahl B = A nach dem Einspielen (Backfill und Hauptstand), kein zweiter Hauptstand von B; übrige Punkte a–g wie 0.6.391; ohne Verbund 0 Abweichungen gegenüber 0.6.390.
+- Nicht ausgeführt: echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
+
+## 0.6.391 – Verbund Stufe 3, Hauptstand (11. Dezember 2026)
+- Cloud: test_v06391_hauptstand, test_v06390, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs.
+- Mac (DB-Kopie mit rund 700.000 Werken, Testverbund): (a) mesh_snapshot_write – Größe und Zeit, mit und ohne Schlüssel, läuft die Erkennung dabei weiter; (b) frische Kopie einhängen – Ladezeit, Stichprobe 50 Werke gegen das Leitgerät, danach liest sie nur noch Neues; (c) falscher Schlüssel – gesperrt, nichts übernommen; (d) ein zurückgenommenes fremdes Werk (Rev./Culture Pop) steht nicht im Hauptstand und kommt beim Einspielen nicht zurück; (e) 0.6.390 im selben Ordner läuft unverändert; (f) ohne Verbund 0 Abweichungen gegenüber 0.6.390, im Verbundordner wird nichts gelöscht.
+- Nicht ausgeführt: echter Cloud-Ordner (ausgelagerte Dateien bei iCloud), zwei echte Geräte, Air M1, Windows, NAS.
+
+## 0.6.390 – Teilnummer bei der Folgenbestätigung (11. Dezember 2026)
+- Cloud: test_v06390, volle Suite, Node-Tests.
+- Mac (frische Kopie, ohne Netz, Folgenliste wie in BEFUND-06389 aus dem IMDb-Archiv): „Eisbär, Affe & Co.“ – „Umzug“ wird S02/E09, „Umzug (1)“ bleibt offen, keine Zusammenlegung; Zahl der Bestätigungen gegenüber 0.6.389 (welche fallen weg, sind sie zu Recht weg?); lesende Zählung im Bestand: Werke mit bestätigter Folge über fs/db, deren Angebote verschiedene Teilnummern tragen.
+- Nicht ausgeführt: echte TMDB/TVDB-Listen, fernsehserien.de, Windows, NAS.
+
+## 0.6.389 – Verbund: Folgenlisten-Titel, nur bestätigtes Werk (11. Dezember 2026)
+- Cloud: test_v06388_verbund_rollen, volle Suite, Node-Tests.
+- Mac: Lauf wie BEFUND-06388 c) – Folgen aus tmdb_find (Die Pfefferkörner) werden auf B übernommen, wenn A neu bestätigt; keine der 33 Zusammenlegungen mehr; Rücknahme-Knöpfe auf B; Folgensuche mehrere Runden; ohne Verbund 0 Abweichungen gegenüber 0.6.386.
+- Nicht ausgeführt: echte Netzquellen, echter Cloud-Ordner, zwei echte Geräte, Windows, NAS.
+
+## 0.6.388 – Verbund Stufe 2, Vorher-Stand der Runde 4 nachtragen (11. Dezember 2026)
+- Cloud: test_v06388_verbund_rollen, test_v06384, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs und click_all.cjs (Chromium).
+- Mac (zwei Datenordner an DB-Kopien im Testverbund, ohne Netz bzw. mit nachgestellten Antworten): (a) B „übernimmt nur“ → keine Werk-/Folgensuche auf B, mesh_status.follow; node.json von A 25 h alt → B rechnet wieder selbst; (b) fs_episodes/db_episodes nur auf Leitgerät A; Budget: fs_episode_day auf A = 30 → B höchstens 10; (c) fs-Bestätigung von A ist auf B matched mit fs_before, der fs-Rücknahme-Knopf auf B setzt sie zurück; eine Bestätigung, die lokal an _fs_episode_conflict scheitert, wird nicht übernommen, keine Schleife in der Folgensuche (mehrere Runden laufen lassen); (d) Genre-Nachtrag auf A: B übernimmt nur Werke ohne Genre (genre_via), Sender-Genres unverändert, Rücknahme-Knopf; (e) ohne Verbund 0 Abweichungen gegenüber 0.6.386, zweiter Start keine Läufe; (f) Björns Weg 0.6.383 → 0.6.388: complete_round_before ergänzt die noch vorhandenen Werke, undo round4 unverändert 41.
+- Nicht ausgeführt: echte Netzquellen, echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
+
+## 0.6.386 – Regel-Stand RULES_REV, Verweise nach Rücknahme (11. Dezember 2026)
+- Cloud: test_v06384, test_v06385_verbund, volle Suite, Node-Tests.
+- Mac: wie 0.6.385, zusätzlich: ein Knotenordner ohne Lebenszeichen seit über 30 Tagen (oder ohne node.json) hält die Verschlüsselung nicht auf und steht unter encryption.quiet, ein frischer Knoten ohne Schlüssel weiterhin unter missing; Ergebnis eines Knotens mit anderer App-Version, aber gleichem RULES_REV wird übernommen; mit älterem RULES_REV nicht; nach undo round4 (von 0.6.382 aus) zeigen die zwei eingehenden Verweise wieder auf das wiederhergestellte Werk.
+- Nicht ausgeführt: echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
+
+## 0.6.385 – Verbund Stufe 1 (11. Dezember 2026)
+- Cloud: test_v06385_verbund, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread zusätzlich mesh_two_nodes.cjs und click_all.cjs (Chromium) auf dem Stand vor dem Merge.
+- Mac (zwei Datenordner an DB-Kopien, gemeinsamer Testordner als Verbund, ohne Netz): (1) Ergebnis eines Knotens mit älterer VERSION wird nicht übernommen, saved.older_rules zählt; (2) REV/Starting-Point-Kennung aus dem Verbund bleibt geblockt, saved.foreign_blocked, das Werk wird selbst gesucht; (3) Schlüssel auf A erzeugen, auf B einfügen → Status „Verschlüsselt“, neue Dateien beginnen mit MAENC1, B übernimmt weiter; falscher/fehlender Schlüssel → wartet; Schlüssel steht nicht in Diagnose/Log; (4) Zeit fürs Entschlüsseln eines 8-MB-Segments.
+- Nicht ausgeführt: echter Cloud-Ordner (iCloud/OneDrive), zwei echte Geräte, Air M1, Windows, NAS.
+
+## 0.6.384 – Nachtrag ARTE-Korrektur, Rücknahme überführter Werke (11. Dezember 2026)
+- Cloud: test_v06384, test_v06383, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
+- Mac (frische Kopie, ohne Netz, ganze Startkette; einmal von 0.6.382 aus, einmal von einem 0.6.383-Endstand aus): Runde 4 wie in BEFUND-06383, Nachtrag nimmt tt40931792 an „Ça reste entre nous“ zurück (von 0.6.382 aus: entsteht sie gar nicht erst?) und wohin der Film dann geht; Rücknahme round4 von 0.6.382 aus jetzt 57 von 57 exakt, auch die 13 überführten (Zielwerke unverändert bzw. entfernt); von 0.6.383 aus wie bisher 44; „Kurzschluss – Das Magazin“ nicht mehr dauerhaft wartend; sonst 0 Kennungswechsel; zweiter Start keine Läufe.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit lokal, Windows, Linux-Desktop, NAS.
+
+## 0.6.383 – ARTE-Fehlzuordnungen, fünf Film-Paare (11. Dezember 2026)
+- Cloud: test_v06383, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
+- Mac (frische Kopie, ohne Netz, ganze Startkette): Zahl und Liste der zurückgenommenen Werke je Name (erwartet 25 Culture Pop, 24–29 Kino+, je 1 Film), nur ARTE; wohin die Werke nach der neuen Suche gehen und ob eine der Kennungen über einen anderen Weg (Vorlage, Geschwister, TVDB/TMDB derselben Sendung) zurückkommt; fünf Paare zusammengelegt, Grüffelo in Richtung des von Hand bestätigten Eintrags, Download-Vermerk bleibt; beide Rücknahmen genau; 0 Kennungswechsel sonst.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit lokal, Windows, Linux-Desktop, NAS.
+
+## 0.6.382 – Zwei Filme getrennt, Reihenfilm erst ab 60 min (11. Dezember 2026)
+- Cloud: test_v06382, betroffene Module, volle Suite, Node-Tests.
+- Mac (frische Kopie, ohne Netz, ganze Startkette, auch von einem Stand NACH 0.6.381 aus): Neu in unserer Familie = zwei Einträge? Welche Reihenfilme von 40–59 min verlieren den Filmeintrag (Liste, von Hand: Folge oder Film)? 0 Kennungswechsel sonst.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.381 – Acht zusammengelegte Film-Einträge lösen (11. Dezember 2026)
+- Cloud: test_v06381, betroffene Module, volle Suite, Node-Tests, Klicktest foreign_identities.cjs (Chromium).
+- Mac (frische Kopie, ohne Netz): genau die acht Werke/152 Angebote gelöst, kein anderes Werk berührt; wohin die Angebote gehen (ARTE-Teile an die richtige Serie, Hungry/The Team offen, Im Schatten der Macht ohne tt0091785, Neu in unserer Familie als zwei Filme?); Rücknahme stellt Werke, Angebote, Genres und Aliase genau wieder her; echte Zweiteiler unverändert.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit lokal, Windows, Linux-Desktop, NAS.
+
+## 0.6.380 – Serienfolge ist kein gleichnamiger Film; Folgetitel + Teilnummer (10. Dezember 2026)
+- Cloud: test_v06380, betroffene Module, volle Suite, Node-Tests.
+- Mac (Rohzustand, ganze Startkette, ohne Netz, Vorher/Nachher gegen 0.6.379): welche Film-Zuordnungen fallen weg (erwartet nur Angebote „(n/N)“ mit N ≥ 3), und WAS wird aus diesen Werken – bleibt offen oder gewinnt eine gleichnamige Serie (richtig/fremd von Hand)? Echte Mehrteiler unverändert. Abenteuer Alpen Folge 2/3 → E2/E3.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.379 – Mehrteiler unter einem Folgetitel, Titelreste, Budget-Meldung (10. Dezember 2026)
+- Cloud: test_v06379, betroffene Module, volle Suite, Node-Tests.
+- Mac (Kopie, ohne Netz): Gegenprobe „Europas starke Frauen“ (Folge 1 → E3, Folge 3 → E1) und „Wahnsinn am Everest“; lesende Zählung, wie viele Werke im Bestand mehrere Angebote mit gleichem Titel und verschiedener Teilnummer unter einer Folge tragen; 0 Kennungswechsel an erkannten Werken.
+- Nicht ausgeführt: Suche mit Netz, echter YouTube-Abo-Lauf, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.378 – Filme mit häufigem Namen, Titelteil mit Senderjahr (10. Dezember 2026)
+- Cloud: test_v06378 (kleines IMDb-Archiv mit 26 gleichnamigen Filmen), betroffene Module, volle Suite, Node-Tests.
+- Mac (Kopie, ganze Startkette, ohne Netz): Zahl der Neu-Suche year_film_v06378; jede neue Zuordnung von Hand (erwartet Zero → tt14858664, Black Box → tt17055924, Sieben Tage ohne → tt2215511), auch Zuordnungen über alte Regeln; kein Kennungswechsel an erkannten Werken.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.377 – Sendung heißt anders als die Reihe; Rücknahme-Eintrag bleibt (10. Dezember 2026)
+- Cloud: test_v06377 (kleines IMDb-Archiv mit den Mac-Zeilen), betroffene Module, volle Suite, Node-Tests.
+- Mac (Kopie, ganze Startkette, ohne Netz): Zahl der Neu-Suche; jede neue Zuordnung von Hand (erwartet Kinderlieb → Tatort 250, Duisburg Ruhrort ×2 → Tatort 126, Herz ist Gold → Der Komödienstadel 111); Loverboy, Bengtzon bleiben offen; kein Kennungswechsel an erkannten Werken; H1 an nachgestellten Werken (Eintrag 0.6.338 nach Runde 3 + Rücknahme wieder da).
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.376 – Runde 3: REV, Starting Point, Découverte über weitere Kennungen (10. Dezember 2026)
+- Cloud: test_v06376, betroffene Module, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
+- Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): auf der M4-Kopie erwartet 0 Werke (dort hängen die Sendungen an IMDb und gehen über den ersten Lauf) – Lauf darf nichts anderes anfassen; dazu nachgestellte Werke mit TVDB 172361/376291/266730 und TMDB 32539 bei DW/KiKA/ARTE: zurückgenommen, bei anderem Sender nicht; Rücknahme per Klick stellt den Stand her; ältere Läufe unberührt.
+- Nicht ausgeführt: Air-Bestand (Wirkung zeigt die nächste Air-Diagnose), Suche mit Netz, übrige Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.375 – weitere Zusätze im Film-Suchtitel (10. Dezember 2026)
+- Cloud: test_v06375, Gegenprobe an 2.887 offenen Titeln, volle Suite, Node-Tests.
+- Mac (Kopie, ganze Startkette, ohne Netz): Zahl der Neu-Suche; jede neue Zuordnung von Hand (erwartet u. a. Breaking Surface, Erwartung, Ein Sommer im Burgenland, Allmen); kein Kennungswechsel an erkannten Werken.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.374 – Genre bleibt bei der Wiederholungsprüfung (10. Dezember 2026)
+- Cloud: test_v06374, volle Suite, Node-Tests.
+- Mac (Kopie, ohne Netz): Startkette und drei Genre-Durchgänge gegen 0.6.373 – keine neuen Genre-Wechsel; ein erkanntes Werk mit „Sender (abgeleitet)“ über die Identitätssuche erneut speichern lassen (Vorlage oder gespeichertes Ergebnis), Genre bleibt.
+- Nicht ausgeführt: Wiederholungsprüfung mit Netz (dort tritt der Fehler auf; Wirkung zeigt die nächste Air-Diagnose: catalog_genres_backfilled deutlich unter 7 Tsd.), Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.373 – Découverte über TVDB gesperrt (10. Dezember 2026)
+- Cloud: test_v06373, volle Suite, Node-Tests.
+- Mac (Kopie, ohne Netz): Sperre greift für ARTE-Sender bei TVDB 266730 (Vorlage, gespeicherte Vorschläge, ARTE-Geschwister), nicht für andere Sender; sonst kein Unterschied zu 0.6.372.
+- Nicht ausgeführt: Suche mit Netz am echten TVDB-Treffer, Air-Bestand, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.372 – Starting Point (KiKA) über TMDB zurückgenommen (10. Dezember 2026)
+- Cloud: test_v06372, betroffene Module, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
+- Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): Lauf nimmt genau die 47 KiKA-Werke zurück, nichts sonst; wohin gehen sie danach; Rücknahme per Klick stellt den Stand davor her; Läufe von 0.6.338/0.6.347/0.6.368 und Klammern unberührt.
+- Nicht ausgeführt: Suche mit Netz, übrige Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.371 – Serienwerke: nur Beleg, keine Neu-Suche (10. Dezember 2026)
+- Cloud: test_v06371, betroffene Module, volle Suite, Node-Tests.
+- Mac (Kopie s368, ganze Startkette, ohne Netz, Vergleich mit 0.6.368): Kennungswechsel an erkannten und format-Werken = 0 (Weltspiegel, Literaturclub); series_templates unverändert; die Reihen-Belege aus BEFUND-06370 weiter da; Zahl neu gesuchter Werke und „prüfen“ → „später erneut“.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.370 – Reihen-Beleg nur für das eine Werk (10. Dezember 2026)
+- Cloud: test_v06370, test_v06369 (Nachspiel der 48 Mac-Zeilen: weiter 24 gefunden), volle Suite, Node-Tests.
+- Mac (Kopie s368, ganze Startkette, ohne Netz, Vergleich mit 0.6.368): Kennungswechsel an erkannten und format-Werken = 0; neue Zuordnungen nur an den Werken mit eigenem Beleg, jede von Hand; series_templates unverändert; Zahl der neu gesuchten Werke und der Wechsel „prüfen“ → „später erneut“; Kachel-Lauf danach zieht nichts zurück ins Thema.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.369 – strenger Reihen-Beleg für Serienwerke (10. Dezember 2026)
+- Cloud: test_v06369 (Nachspiel der 48 Mac-Zeilen im kleinen IMDb-Archiv), volle Suite, Node-Tests.
+- Mac (Kopie s368, ganze Startkette, ohne Netz): die 24 erwarteten Werke als Folge; JEDE weitere neue Zuordnung von Serien-/unbekannten Werken von Hand; die 12 Gegenproben offen; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.368 – sechs fremde Kennungen, Schlussklammern, TVDB-Sperre (10. Dezember 2026)
+- Cloud: test_v06368, volle Suite, Node-Tests, Browser-Test foreign_identities.cjs (Chromium).
+- Mac (Kopie von Björns Stand, ganze Startkette, ohne Netz): Lauf nimmt genau die 30 Werke zurück (Countdown 15, Assistenzärzte 11, je 1 Olympia/Hanni und Nanni/Wölfe/Immigration Game), nichts sonst; wohin gehen sie danach; Klammer-Lauf: Zahl, Stichprobe, Kennungen unverändert; beide Rücknahmen stellen den Stand davor her; ältere Rücknahmen unberührt.
+- Nicht ausgeführt: Suche mit Netz (TVDB-Sperre am echten Treffer), übrige Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.367 – Folgetitel ohne Schlussklammer (10. Dezember 2026)
+- Cloud: test_v06367, volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.366, ganze Startkette, ohne Netz): neu geschriebene Folgetitel mit Klammer vollständig; Zuordnungen und Kennungen unverändert (NUMBERING wirkt auf die Folgensuche); Zahl bestätigter Folgen vorher/nachher.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.366 – Folgetitel mit Klammer (10. Dezember 2026)
+- Cloud: test_v06366, volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.363, ganze Startkette, ohne Netz): Padoue/Alcazar mit vollständigem Folgetitel, Brokenwood episode_title deutsch; die 48 Zuordnungen aus BEFUND-06365 unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.365 – strenger Reihen-Beleg für Art „unbekannt“ (10. Dezember 2026)
+- Cloud: test_v06365 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.364, ganze Startkette mit IMDb-Archiv, ohne Netz): Galapagos, Mordshunger, Villa d'Este, La Roche Guyon als Folge; Brokenwood mit deutschem Folgetitel; JEDE neue Zuordnung unbekannter Werke von Hand; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.364 – Originalfolge aus dem Kopf der Beschreibung (10. Dezember 2026)
+- Cloud: test_v06364 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.363, ganze Startkette mit IMDb-Archiv, ohne Netz): Brokenwood „Mörderische Seiten“ als tt3640276 S6E2; jede weitere neue Zuordnung von Hand; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.363 – mehrteilige Portaltitel von Krimi-Reihen (10. Dezember 2026)
+- Cloud: test_v06363 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.362, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06363; Brokenwood „Mörderische Seiten“, Wolfsland „Ewig Dein“, Mord im Revier „Die tote Braut“ als Folge der richtigen Serie; jede weitere neue Zuordnung von Hand; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.362 – gleichnamige Serie rückt nicht nach (10. Dezember 2026)
+- Cloud: test_v06361, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.360-Lauf, ohne Netz): werkzeuge/probe_06361_haltegrund.py aus dem 0.6.362-Checkout – „WÜRDE GEWÄHLT“ gegenüber 0.6.360 (231): heraus nur Bald, NICHTS neu hinein (die zehn Serien aus BEFUND-06361 bleiben offen), Küchen der Welt (166) unverändert drin; echte Suche an der Kopie: keine neue Serien-Zuordnung; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.361 – Beitrag einer Sendung gegen gleichnamigen Film (10. Dezember 2026)
+- Cloud: test_v06361, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.360-Lauf, ohne Netz): werkzeuge/probe_06361_haltegrund.py erneut (spielt ab 0.6.361 den neuen Schritt mit) – welche der 231 Werke fallen aus „WÜRDE GEWÄHLT“ heraus (Erwartung: Bald, Spiel ihres Lebens, evtl. #uploading_holocaust ohne Laufzeitbeleg)? Kein richtiger Film darf herausfallen außer ohne Beleg; Startkette: erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.360 – Reihenfilm als IMDb-Folge (10. Dezember 2026)
+- Cloud: test_v06360 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.358, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06360; die zehn Werke aus BEFUND-06359 jetzt als Folge (Ranger E1/E4–E8 von tt8792478, Masuren S4E2, Saarland S1E1, Diplomatin S1E8/E9)?; jede weitere neue Zuordnung von Hand – vor allem Filme, die über die SENDUNG als Reihe zur Folge wurden; Kacheln: fallen sie in die vorhandene Reihenkachel, keine neue Doppelkachel; erkannte Werke unverändert.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.359 – „·“ als Trenner, Sendung zusätzlich als Reihe (10. Dezember 2026)
+- Cloud: test_v06354–test_v06359, volle Suite, Node-Tests. Ohne IMDb-Archiv nicht nachspielbar, welche echten Werke treffen.
+- Mac (Kopie auf Stand 0.6.358, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06359; jede neue Zuordnung von Hand (erwartet: Der Ranger ×6, Masuren-Krimi, Saarland-Krimi, Die Diplomatin ×2 – sofern IMDb sie als „Reihe - Folge“ führt); die neun Fallen aus PROBE-06354 bleiben offen; erkannte Werke unverändert; Doppelkacheln.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.358 – Neu-Suche für Werke mit widerlegtem Rivalen (10. Dezember 2026)
+- Cloud: test_v06358, volle Suite, Node-Tests.
+- Mac (Kopie auf Stand 0.6.356, ganze Startkette, ohne Netz): Zahl rivals_v06358 (Erwartung klein, mindestens „Unter einem Dach (3) · NEU“); dieses Werk danach tt38682329 und mit dem vorhandenen Werk in einer Kachel; sonst keine andere Zuordnung als in BEFUND-06357 nachgespielt.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.357 – widerlegte Rivalen (10. Dezember 2026)
+- Cloud: test_v06357, test_v06336, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.356-Lauf, ohne Netz): „Unter einem Dach (3) · NEU“ gezielt neu suchen lassen – jetzt tt38682329 und mit dem vorhandenen Werk zusammen?; Gegenprobe Alhambra/Dinner for One bleiben offen; über alle offenen Film-/unbekannten Werke nachspielen, wo catalog_unanswered_rivals bisher hielt und jetzt nicht mehr – jede dieser Zuordnungen von Hand.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.356 – Reihenfilm vor dem Folgetitel-Film (10. Dezember 2026)
+- Cloud: test_v06354–test_v06356, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.355-Lauf, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06356; „Unter einem Dach (3) · NEU“ → tt38682329 und „Küssen verboten (5) · NEU“ → tt38682335 erkannt?; jede weitere neue Zuordnung von Hand; vor allem: wird irgendwo ein bisher als Vorschlag stehender RICHTIGER Film durch einen Reihenfilm ersetzt?; die neun Fallen bleiben offen; erkannte Werke unverändert; Doppelkacheln.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.355 – „· NEU“ an Reihenfilmen (10. Dezember 2026)
+- Cloud: test_v06355, test_v06354, volle Suite, Node-Tests.
+- Mac (Kopie nach 0.6.354-Lauf, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06355; die elf „· NEU“-Werke (Unter einem Dach, Küssen verboten, Usedom-Krimi Sturmtief/Geisternetze/Wendepunkt) – erkannt? fallen sie mit dem vorhandenen Film zusammen oder bleiben zwei Kacheln?; jede weitere neue Zuordnung von Hand; die neun Fallen aus PROBE-06354 bleiben offen; kein erkanntes Werk ändert sich.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.354 – Reihenfilm in IMDb-Reihenfolge (10. Dezember 2026)
+- Cloud: test_v06354 (echtes IMDb-Archiv im Kleinen), volle Suite, Node-Tests.
+- Mac (Kopie, ganze Startkette mit IMDb-Archiv, ohne Netz): Zahl reihe_title_v06354; welche Werke werden neu zugeordnet (Erwartung: die „K passt“-Fälle der Probe mit Art movie/tvMovie, rund 30) – jede Zuordnung von Hand prüfen; „Neu in unserer Familie“ (1)/(2), „Die Tote in den Dünen“, Kundschafter, Dällebach Kari, Tanja müssen offen bleiben; Kacheln: keine neue Doppelkachel; Gegenprobe: kein bisher erkanntes Werk ändert sich.
+- Nicht ausgeführt: Suche mit Netz, Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.353 – Schreibweise des Filmtitels (10. Dezember 2026)
+- Cloud: test_v06353, volle Suite, Node-Tests; Nachspiel an PROBE-06352-OFFENE-TITEL.jsonl (vorher/nachher: +8, keine andere Änderung).
+- Mac (Kopie nach vollem Lauf): Zahl spelling_v06353 (Erwartung 8), ohne Netz keine neue Zuordnung und keine verlorenen Vorschläge; Regel an den gespeicherten Vorschlägen nachspielen (catalog.spelling_explained + auto_choice) – welche Werke würden zugeordnet, von Hand prüfen; Gegenprobe an ERKANNTEN Filmen: wie viele haben einen zweiten Kandidaten, den die Regel jetzt zuließe (darf die Wahl nicht ändern).
+- Nicht ausgeführt: Suche mit Netz (TMDB) – die tatsächliche Zuordnung der acht Filme ist damit nur nachgespielt, nicht am echten Ablauf gesehen. Klicktests, Windows, Linux-Desktop, NAS.
+
+## 0.6.352 – Gesperrte Kennungen nicht als Vorschlag (10. Dezember 2026)
+- Cloud: test_v06352, volle Suite, Node-Tests.
+- Mac (Kopie nach vollem Lauf mit 0.6.351, dann 0.6.352): Zahl der Werke/Vorschläge des einmaligen Laufs (Erwartung um 411), danach kein offenes Werk mit gesperrter Kennung als Vorschlag beim gesperrten Sender; eine Neu-Suche eines REV-Werks speichert den Vorschlag nicht wieder; andere Sender behalten ihn; identified/matched unverändert.
+- Nicht ausgeführt: Klicktests (keine Oberflächenänderung), Suche mit Netz, Windows, Linux-Desktop, NAS.
+
+## 0.6.351 – Reihenschlüssel bei der ARTE-Übernahme (10. Dezember 2026)
+- Cloud: test_v06350 (8 Tests) und Node-Tests. Die volle Suite lief auf 0.6.350 (4.041 grün) und nicht erneut – geändert ist nur catalog.adopt_arte_siblings.
+- Mac (Kopie nach vollem Lauf): ARTE-Übernahme wie in BEFUND-06350 (175), Doppelkacheln bleiben bei 73, „Agree to Disagree!“ eine Kachel; volle Suite.
+- Nicht ausgeführt: volle Suite in der Cloud, Klicktests, Suche mit Netz, Windows, Linux-Desktop, NAS.
+
+## 0.6.350 – ARTE-Sprachfassungen, YouTube-Pause beginnt neu (10. Dezember 2026)
+- Cloud: test_v06350, test_v06349, test_v06280_y2, volle Suite, Node-Tests.
+- Mac (Kopie von Björns Stand nach vollem Lauf, IMDb-Klon): Zahl der übernommenen Werke (Erwartung um 198 abzüglich Schutzfälle), 40 davon von Hand, kein Werk mit widersprüchlicher Schwester zugeordnet, die 8 bekannten Fehltreffer breiten sich nicht aus (Culture Pop, Kino+, Ça reste entre nous, Red River), zweiter Lauf 0, Dauer des Laufs.
+- Nicht ausgeführt: Suche mit Netz, Klicktests (keine Oberflächenänderung; click_all lief auf 0.6.349), Windows, Linux-Desktop, NAS.
+
+## 0.6.349 – YouTube-Pause bei HTTP 403, Titel im Verdachts-Ereignis (10. Dezember 2026)
+- Cloud: test_v06349, test_v06280_y2, test_v06321, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac: Suite; ein YouTube-Abo-Download an einer Kopie geht weiter durch (kein Fehlalarm: ein einzelner 403 pausiert nichts); Text der Pause im Abo-Bereich lesbar. Die echte 403-Serie ist nur am Air beobachtbar (nächste Air-Diagnose).
+- Nicht ausgeführt: echter YouTube-Abruf aus der Cloud, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.348 – Rücknahme getrennt, Neu-Suchen nur mit aktivem Angebot (10. Dezember 2026)
+- Cloud: test_v06348, test_v06347, test_v06338, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
+- Mac (Kopie von Björns Stand, IMDb-Klon, ganze Startkette): nach dem Lauf kein Werk „pending“ ohne aktives Angebot; Film-Rücknahme stellt genau die drei Filme zurück, die Serien bleiben berichtigt (und umgekehrt); KiKA „Adventskalender“ bleibt offen; Zahlen der Neu-Suchen gegenüber 0.6.347.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.347 – Drei Film-Kennungen zurücknehmen, Kette der Neu-Suchen (9. Dezember 2026)
+- Cloud: test_v06347, test_v06338, test_v06175, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
+- Mac (Kopie von Björns Stand, IMDb-Klon, GANZE Startkette): die drei Filme werden zurückgenommen (Zahl, übersprungene gemischte Werke), wohin gehen sie nach der Neu-Suche, die Kennungen kommen nicht zurück, Rücknahme stellt her; Merker v06322/v06323/v06326/v06330/v06331 werden gesetzt, Zahl der Werke je Lauf, jede neue Zuordnung daraus von Hand (diese Läufe liefen an Björns Stand noch nie); Dauer; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.346 – Schutzregeln Serie/Sendeplatz/Langfassung (9. Dezember 2026)
+- Cloud: test_v06346, test_v06333, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie von Björns Stand, IMDb-Klon, ganze Startkette): Bald, Elizabeth Taylor, Holocaust-Film und Geheimnisvolles Amerika bleiben offen; Love around the World wird zugeordnet; Zahl exact_now_v06346 und jede Zuordnung daraus von Hand; Vergleich der 149 Zuordnungen von 0.6.345 – welche fallen durch die Schutzregeln weg, zu Recht?
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.345 – Vorschläge stummer Anbieter bleiben (9. Dezember 2026)
+- Cloud: test_v06345, test_v06336, volle Suite, Node-Tests; click_all lief auf 0.6.344 und nicht erneut (keine Oberflächenänderung).
+- Mac (Kopie, ohne Netz): die eingereihten Kurzfilme behalten ihre TMDB-Vorschläge; nichts wird dadurch neu zugeordnet; die ganze Startkette (nicht nur einzelne Neu-Suchen) erfasst Moria Six, Wie die Liebe geht, Mein Körper mein Kunstwerk (runtime_doc) und Love around the World (query_noise).
+- Nicht ausgeführt: click_all, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.344 – Kurzfilm-Folgejahr, Titelteil mit Regie (9. Dezember 2026)
+- Cloud: test_v06344, test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon; Kurzfilme brauchen TMDB – mit Netz nur nach Björns Ja, sonst nur die IMDb-Fälle): Zahlen short_film_v06344 und director_part_v06344; jede neue Zuordnung von Hand; Berlin Bouncer → tt9584906; Schabernack, Outside bleiben offen; nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.343 – Autor als „Film von“ (9. Dezember 2026)
+- Cloud: test_v06340, test_v06341, test_v06330, test_v06333, test_v06336; Node-Tests; alle Pakete. Volle Suite und click_all liefen auf 0.6.342 und nicht erneut (Änderung nur in imdb_archive.candidates).
+- Mac (Kopie, IMDb-Klon): Helden der Meere bleibt bei Neu-Suche zugeordnet; die „Regie widerspricht“-Fälle (Alhambra, Che Guevara, Pearl Harbor, Herbst, Route 66) bleiben zurückgehalten; Gegenprobe 259 „Film von“-Werke gegen 0.6.342.
+- Nicht ausgeführt: volle Suite, click_all, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.342 – Regie: leerer Film, Jahr ohne Laufzeit (9. Dezember 2026)
+- Cloud: test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Pumas bleibt offen; Der Wettbewerb wird erkannt; Sydney, St. Tropez, Der Strafverteidiger offen; Hirschfeld und die sechs richtigen bleiben; hält der neue Film-Einwand sonst etwas zurück?
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.341 – Regie: Serie, Jahr, aktive Angebote (9. Dezember 2026)
+- Cloud: test_v06340, test_v06341, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Sydney, St. Tropez, Der Strafverteidiger bleiben offen; Hirschfeld und Der Wettbewerb werden erkannt; Das erste Jahr wird nicht eingereiht; die sechs richtigen Zuordnungen von 0.6.340 bleiben; hält FILM_NOT_SERIES_ISSUE sonst etwas zurück, das vorher richtig Serie wurde?
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.340 – Regie des Senders gegen IMDb-Regie (9. Dezember 2026)
+- Cloud: test_v06340, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl director_v06340; jede neue Zuordnung über „regie“ von Hand (erwartet Hirschfeld, Der Wettbewerb, Aschenbrödel 1973, Lotte Tobisch, Glückskind – soweit kein anderer Einwand bleibt); Vor der Morgenröte (2 min) bleibt offen; welche Werke hält „Regie widerspricht“ zurück und zu Recht? Die neun Fehlalarme der Probe (Grabe, Heberlein, Ko, ORF-Bildquelle, Dörholt) dürfen bei einer Neu-Suche nicht mehr widersprechen. Nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.339 – Nachlauf fremde Kennungen (9. Dezember 2026)
+- Cloud: test_v06338, test_v0635_deferred_index, test_nas_packages, Klicktest foreign_identities; volle Suite lief auf 0.6.338 und nicht erneut; Node-Tests; alle Pakete.
+- Mac (Kopie): frisch von Björns Stand – das eine Starting-Point-Werk ohne aktives Angebot wird mitgenommen (98 statt 97); von 0.6.338 kommend – Nachlauf zählt 1; Meldung mit Tausenderpunkt.
+- Nicht ausgeführt: volle Suite, click_all, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.338 – Fremde Kennungen zurücknehmen, Musical → Musik (9. Dezember 2026)
+- Cloud: test_v06338, volle Suite, Node-Tests, Klicktests Chromium (click_all, foreign_identities).
+- Mac (Kopie): Zahlen des Laufs gegen die Vorschau (Nano 2.987, Starting Point 98, REV 197, Découverte 177, Musical 781; Abweichungen erklären); wohin gehen die zurückgenommenen Werke nach der Neu-Suche, kommt keine der vier Kennungen zurück (auch nicht über Vorlage/Geschwister); Rücknahme stellt den Stand davor her (Abgleich je ID); nichts sonst verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: echte Daten, Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.337 – Gegner-Regel mit Laufzeitbeleg (9. Dezember 2026)
+- Cloud: test_v06336 (neu RuntimeProof), test_v06333; volle Suite lief auf 0.6.336 und nicht erneut (Änderung nur in catalog.unanswered_rivals); Node-Tests; alle Pakete.
+- Mac (Kopie, ohne Netz): Emily und Widerstandskämpfer im Ruhestand werden wieder zugeordnet; Alhambra, Dinner for One, Alceste bleiben offen; Flaschendrehen von Hand ansehen; 98 Doku-Zuordnungen; nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: volle Suite, Klicktest (keine Oberflächenänderung), Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.336 – Unvollständige Suche entscheidet nicht gegen gespeicherte Vorschläge (9. Dezember 2026)
+- Cloud: test_v06336, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Alhambra, Dinner for One, Alceste bleiben offen und behalten ihre TMDB-Vorschläge; die 98 Dokumentarfilm-Zuordnungen aus 0.6.335 – wie viele bleiben, welche hält die neue Regel zurück (Zahl catalog_unanswered_rivals)? Nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz (dort antwortet TMDB, die Regel greift nicht), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.335 – Dokumentarfilm-Fassungen: Genre nur von IMDb, auch „unbekannt“, Langfassung (9. Dezember 2026)
+- Cloud: test_v06333 und ältere Laufzeit-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl runtime_doc_v06335; jede neue Zuordnung über doku_fassung/doku_langfassung von Hand (Film und unbekannt); die Fremden der Probe (Geparden, Turbulencia, Großstadtspatzen, Zirkusleben, Die Reise, Este es mi cuerpo, Befreiung) bleiben offen; die 13 Zuordnungen aus 0.6.334 bleiben; nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.334 – Gekürzte Dokumentarfilme nur für Filme (9. Dezember 2026)
+- Cloud: test_v06333 (mit Gegenprobe „unbekannt“), ältere Laufzeit-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac: Prüfpunkte wie 0.6.333; zusätzlich: kein Werk der Art „unbekannt“ wird über „doku_fassung“ zugeordnet.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.333 – Gekürzte Dokumentarfilme (9. Dezember 2026)
+- Cloud: test_v06333 und die älteren Laufzeit-Tests (test_v06181_runtime, test_v06183, test_v06184), volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl runtime_doc_v06333; jede neue Zuordnung von Hand (erwartet rund 12 Dokumentarfilme, kein Spielfilm, kein Teil); nichts verlässt identified/matched; keine Schleife.
+- Nicht ausgeführt: Suche mit Netz, Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.332 – Sendereihe: eigene Sendung, Fassungsvermerk (9. Dezember 2026)
+- Cloud: test_v06332, test_v06331, test_broadcaster, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie): sender_reihe_v06332 zählt die drei Ausgaben von „Cinema Strikes Back“; kein anderer Filmplatz kommt durch; kein Werk verlässt identified/matched.
+- Nicht ausgeführt: echte Senderseiten (aus der Cloud gesperrt), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.331 – Sendereihe des Senders für als Film vorbelegte Werke (9. Dezember 2026)
+- Cloud: test_v06331 (Regel, Gegenproben, ganzer Weg), volle Suite, Node-Tests, Klicktest Chromium (click_all). Stichprobe: 40 von 49 Fällen, von Hand richtig.
+- Mac (Kopie, mit ARD-/ZDF-Seiten wie in der App üblich oder aus dem Zwischenspeicher): Zahl sender_reihe_v06331; wohin gehen die Werke (Reihe, Reihenfilm unter Filme, Magazin)? Jede neue Einordnung von Hand; kein echter Einzelfilm darf in einer Reihe landen.
+- Nicht ausgeführt: echte Senderseiten (aus der Cloud gesperrt), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.330 – Film-Suchtitel: weitere Sender-Zusätze (9. Dezember 2026)
+- Cloud: test_v06330 und ältere Suchtitel-Tests, volle Suite, Node-Tests, Klicktest Chromium (click_all). Stichprobe PROBE-06320-OFFENE-TITEL: 20 von 1.008 Titeln suchen anders, von Hand durchgesehen.
+- Mac (Kopie, IMDb-Klon, ohne Netz): Zahl der neu gesuchten Werke (query_noise_v06330), neue Treffer von Hand gegenprüfen (richtig/falsch), nichts verlässt identified/matched.
+- Nicht ausgeführt: Suche mit Netz (TMDB/TVDB), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.329 – Hinweis sichtbar, heal_topics abgebaut (9. Dezember 2026)
+- Cloud: betroffene Module (test_v06328, test_erkennung_lernreihen, test_v0601_routing), volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac: Gegenprobe wie in BEFUND-06328 mit gesetztem Speicherhinweis (externes Downloadlaufwerk fehlt): Hinweis steht in der Statuszeile. Update-Kopie: kein Hinweis, Zahlen unverändert.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.328 – Einmal-Läufe abgebaut, erster Teil (9. Dezember 2026)
+- Cloud: test_v06328, volle Suite, Node-Tests, Klicktest Chromium (click_all).
+- Mac (Kopie Stand 0.6.207 oder neuer): Update startet ohne Hinweis, Ereignis legacy_database fehlt, Zahlen identified/review unverändert zum Start mit 0.6.327. Frische Installation: kein Hinweis, auch nicht beim zweiten Start mit Werken. Gegenprobe an einer Kopie, der die Merker episode_queue_recheck_v0641/truncated_notes_v06121 entfernt wurden: Hinweis erscheint, Werke unverändert.
+- Mac, Senderzählung: Vorschau gegen 1.290/117 aus BEFUND-06327 (erwartet rund 1.440: die 15 falsch offenen Sendungen kommen zurück, ohne ihre Hörfassungen); die 4 richtigen bleiben offen; keine doppelten Nummern.
+- Nicht ausgeführt: echtes Gerät mit Stand vor 0.6.121 (keines bekannt), Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.327 – Senderzählung: Sammelreihen und Fassungen (9. Dezember 2026)
+- Cloud: test_v06325, volle Suite, Node-Tests, Klicktests Chromium (click_all, sender_count).
+- Mac (Kopie): Vorschau-Zahl gegen 1.492 (erwartet rund 1.450: ohne Astrid Lindgren 19, Guetnachtgschichtli 13, 9 Fassungen); welche Sendungen fallen NEU heraus (Liste – falsch herausgefallene melden); Kick It Like Trudi/Stubete ohne doppelte Nummern; Rücknahme exakt.
+- Doppelte Anbieter-Einträge (H1 aus BEFUND-06326): an den gespeicherten Vorschlägen der 177 Werke nachrechnen – Küchen der Welt wird entschieden, Doctor Who/The Deal bleiben offen; mit Netz nur nach Björns Ja.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.326 – doppelte Einträge eines Anbieters (9. Dezember 2026)
+- Cloud: test_v06326, volle Suite, Node-Tests, Klicktest Chromium.
+- Mac (Kopie, mit Netz zu TVDB/TMDB nötig – sonst nicht bewertbar): Ereignis catalog_duplicate_provider_requeued (Zahl, welche Sendungen); nach der Suche: „Küchen der Welt“-Folgen erkannt über TMDB 287363 mit Staffel/Folge; 20 von Hand (Folgentitel = TMDB-Folge?); andere betroffene Sendungen einzeln ansehen (sind die doppelten Einträge wirklich dieselbe Sendung?).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.325 – Senderzählung als Schalter (9. Dezember 2026)
+- Cloud: test_v06325, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopie): Schalter ist aus und bleibt beim Update aus, ohne Schalter keine Änderung; „Vorschau zeigen“ – Zahl gegen PROBE-06325 (erwartet deutlich unter 2.307: nur „prüfen“, ohne die vier Fehlmuster und kleine Sendungen); Schalter an → Stundenlauf legt ab; 30 abgelegte Folgen von Hand (Zählung = Sendertitel?), Forum/Jahresrückblick/Sport/DOK/SRF school bleiben offen; Rücknahme stellt den Stand genau wieder her; Folgensuche ohne Schleife.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.324 – Median-Laufzeit für Serien über die Senderseite, Archive.org L3/L4 (9. Dezember 2026)
+- Cloud: test_v06324, test_archive_probe_queue_l4, volle Suite, Node-Tests, Klicktests Chromium (click_all, archive_fix).
+- Mac (Kopie): HUNDERTZEHN – Nachtrag und (auf einer Kopie ohne Merker sender_series_recheck_v06320) Nachprüfung kommen zum selben Urteil, kein Zurücknehmen-und-wieder-Füllen; Archive.org: Spurprüfungs-Schalter bleibt aus, Anime-Themensuche wird pausiert angelegt, Neuberechnung nach PARSE_VERSION p4.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.323 – Doppeltitel Original/Übersetzung (9. Dezember 2026)
+- Cloud: test_v06323, volle Suite, Node-Tests, Klicktest Chromium.
+- Mac (Kopie + IMDb-Archiv als Klon): Ereignis catalog_query_noise_requeued rules=v06323 (Zahl); alle Werke mit reason „Originaltitel und zweiter Titel …“ auflisten und JEDEN von Hand gegenprüfen (Erwartung: Amur senza fin, I see the sun, Trębaczka/Practice = Å Øve, Die Welt braucht mehr Zauberer; kein Treffer bei Reihenfilmen).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.322 – sichere Film-Zusätze im Suchtitel, Archive.org-Zuordnung von Hand (9. Dezember 2026)
+- Cloud: test_v06322, test_archive_assign_l1_l2, volle Suite, Node-Tests, Klicktests Chromium (click_all, archive_fix).
+- Mac (Kopie + IMDb-Archiv als Klon): Ereignis catalog_query_noise_requeued (rules v06322) – wie viele Werke; nach dem Durchlauf: wie viele davon erkannt, und JEDEN neuen Treffer von Hand gegenprüfen (Erwartung aus der Probe: Alma & Oskar, Mutter muss weg, Hüftkreisen mit Nancy, Edgar Wallace, Erde, Endlich Tacheles …; kein Treffer bei Maria Wern/Dänemark-Krimi/Legenden/Schule am Meer). Archive.org: „Zuordnung korrigieren“, Neuberechnung nach PARSE_VERSION.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.321 – Magazin-Schutz, Filmjahr hinter Vermerk, TVDB „Musical“, Verdachtsliste (9. Dezember 2026)
+- Cloud: test_v06321, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopie): neue „nano“-Ausgabe bleibt ohne TMDB 205001; Quarks/Einstein mit ihrer echten Reihe (Sachgenre) weiter erkannt – Gegenprobe, ob eine richtige Magazin-Kennung verloren geht; „prüfen“-Filme mit Jahr hinter Sprachvermerk vorher/nachher zählen; nach einem db_episodes-Lauf Liste identity_suspects von Hand prüfen (wie viele sind wirklich fremde Reihen?).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.320 – Serien-Genres über die Senderseite genauer, archive_core (8./9. Dezember 2026)
+- Cloud: test_v06320, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopie mit Stand 0.6.318 bzw. 0.6.319): Ereignis catalog_sender_series_recheck – welche Reihen verlieren das Genre (Liste; erwartet Verschollen, Das Phantom, ANGST, Hookline, evtl. vince/Die Pilgerin), Kontrovers/Umschau/Nordseereport behalten es; Marple/Poirot bekommen es im selben Lauf; zweiter Start: kein weiterer Lauf. Archive.org-Reiter und „Fassungen prüfen“ (PR #116).
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echtes Netz.
+
+## 0.6.319 – Film-Teile, Namens-Vorschau, Wiederholen-Hinweis, Quote nach Folgenliste (8. Dezember 2026)
+- Cloud: test_v06319, volle Suite, Node-Tests, Klicktests Chromium.
+- Mac (Kopien): Neu-Lesen – die 8 Filme aus BEFUND-06317 H1 jetzt je eine Kachel mit Teilen, Titel ohne „CD2“/Kürzel; keine Datei, deren Titel zu Recht „Teil n“ trägt, verliert ihn; keine fremden Dateien als Teile verbunden. Namens-Vorschau: die 12 Fälle aus H2 nicht mehr übergangen, „Peter Pan und Wendy“ weiter übergangen. Quote: Zahl „Einzelbeiträge ohne Folgenliste“ je Sender plausibel?
+- Mac, Serien über Senderseite: „Agatha Christies Marple“ jetzt mit Genre? Liste der Treffer erneut (vor allem Ein-Wort-Namen: welche fallen weg, sind die vier fraglichen dabei?). Die vier fraglichen aus 0.6.318 tragen ihr Genre im Bestand noch – Liste der Werke mit sender_series_ref, deren Reihe jetzt nicht mehr bestätigt würde, für eine Rücknahme.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS, echter 403-Fall.
+
+## 0.6.318 – Erkennungsquote nur für zuordenbare Titel (8. Dezember 2026)
+- Cloud: test_v06318, quota.cjs (Chromium), Laufzeit an synthetischem Katalog mit 686.000 Werken (8 s), volle Suite, Node-Tests.
+- Mac (Kopie von catalog.db und lokal.sqlite3): Zahlen der Quote an Björns Bestand (lokal, Mediatheken, je Sender), Dauer der Zählung, Stichprobe „nicht gezählt“ (stehen dort Spielfilme/Serien, die zuordenbar wären?) und der Arbeitsliste (sind das wirklich fiktionale Reihen?).
+- Mac, Filmreihen-Genre: wie viele Filme bekommen ein Genre, Liste der Reihen mit Genre zur Sichtprüfung (stimmt jedes?), „Die Toten am Meer – Tod an der Klippe“ danach mit Genre? Vorher prüfen, ob TMDB 1384484 selbst ein Genre nennt.
+- Mac, Serien über Senderseite: wie viele Reihen/Folgen sind betroffen (Anbieter ARD/ZDF Mediathek, ohne Genre), wie viele bekommen ein Genre; Liste Reihe → IMDb-Reihe zur Sichtprüfung (jede richtig?); „Agatha Christies Marple“ danach mit Genre und Beschreibung? Dauer des Laufs.
+- Nicht ausgeführt: Firefox/WebKit (CI), Windows, Linux-Desktop, NAS.
+
+## 0.6.317 – Film-Teile mit Folgen-NFO, Hinweise 1–4 zur Namens-Vorschau (8. Dezember 2026)
+- Cloud: test_v06317, test_v06316, test_v06315, lokal_tidy.cjs, volle Suite, Node-Tests.
+- Mac (Kopien, NAS nur lesend, Björns Ja): Neu-Lesen – wechseln genau die Teil-1-Dateien der Sammelserien (erwartet um 15) von Folge zu Film, keine anderen; Teile als eine Kachel. Vorschau am echten Bestand: Zahl der Vorschläge (vorher 2.086), Zahl „nur Schreibweise“, neue Übergangen-Gründe mit Stichprobe (trifft „Dateiname passt nicht sicher zur NFO-Kennung“ zu viele richtige?), Dauer. Anpassen/Rücknahme an Kopien wie bei 0.6.316, dazu „NFO berichtigen“ → Zuordnung bleibt.
+- Nicht ausgeführt: SMB-Schreiben, Windows, Linux-Desktop, NAS im Betrieb.
+
+## 0.6.316 – Namen, Ordner und NFO erkannter Filme nach Vorschau und Klick (8. Dezember 2026)
+- Cloud: test_v06316 (Vorschau ändert nichts, nur sichere Kennung, Teile/Fassungen/Folgen übergangen, Anpassen + Rücknahme stellen den Dateibaum Byte für Byte wieder her, Verlauf zieht um, Rückrollen bei Fehler), tests/browser/lokal_tidy.cjs (Chromium), volle Suite, Node-Tests.
+- Mac (nur an einer Kopie: eigener Datenordner, Kopie von lokal.sqlite3, Testordner mit Kopien weniger Dateien – nicht am Archiv; Björns Ja): Vorschau am echten Bestand lesen (Zahl der Vorschläge, Stichprobe der Zielnamen, Dauer auf der Netzfreigabe), Anpassen und Rücknahme an den Kopien auf APFS und auf einer SMB-Freigabe (Umlaute NFD/NFC, Groß-/Kleinschreibung).
+- Nicht ausgeführt: Windows, Linux-Desktop, NAS-Pakete im Betrieb.
+
 ## 0.6.315 – Teile lokaler Folgen, Gruppenkürzel, NS3/L4b (8. Dezember 2026)
 - Cloud: test_v06315, test_v06298/06308/06309 (Netzfreigaben), volle Suite, Node-Tests, Klicktests.
 - Mac (Kopie von lokal.sqlite3 + Archiv lesend, Björns Ja): Vorschau – welche Dateien wechseln von Film zu Folge (erwartet die 15 aus der Probe, keine weiteren), Dauer des einmaligen Neu-Lesens (DESCRIBE_VERSION), Chinese Ghost Story; Netzfreigabe: Protokoll netshare_ensure mit keychain-Feld bei gesperrtem Mac.

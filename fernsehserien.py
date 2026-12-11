@@ -401,6 +401,34 @@ def title_variants(text):
     return out
 
 
+# 0.6.390 (BEFUND-06389 H1, „Eisbär, Affe & Co.“: die Angebote „Umzug“ und „Umzug (1)“ wurden beide als S02/E09 „Umzug“ bestätigt
+# und zu einem Werk zusammengelegt; die Liste führt daneben „Umzug (II)“): episode_key lässt eine Teilnummer „(1)“ fallen. Führt
+# die Liste unter demselben Namen mehrere Teile, muss die Teilnummer des Angebots zu der des Listeneintrags passen.
+# 0.6.391 (BEFUND-06390 H1): nur 1–9 bzw. I–X – eine größere Zahl in Klammern ist eine Folgennummer („(99)“), keine Teilnummer
+PART_MARK = re.compile(r'\(\s*([1-9]|[IVX]{1,4})\s*\)\s*$')
+_ROMAN = {'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8, 'IX': 9, 'X': 10}
+PART_REASON = 'Teilnummer passt nicht'
+
+
+def part_number(text):
+    m = PART_MARK.search(str(text or ''))
+    if not m:
+        return None
+    return int(m.group(1)) if m.group(1).isdigit() else _ROMAN.get(m.group(1))
+
+
+def part_base(text):
+    return norm(PART_MARK.sub('', str(text or '')))
+
+
+def part_mismatch(episodes, own, hit):
+    """True, wenn die Liste unter dem Namen von ``own`` mehrere Teile führt und die Teilnummer nicht zu ``hit`` passt."""
+    base = part_base(own)
+    if not base or sum(1 for e in episodes or [] if part_base(e.get('title')) == base) < 2:
+        return False
+    return part_number(own) != part_number(hit.get('title'))
+
+
 def title_hit(episodes, offer_title, show_title):
     """(Folge, Grund) nur über den Folgentitel (eindeutig im Führer), ohne Datum."""
     import metadata
@@ -427,10 +455,14 @@ def title_hit(episodes, offer_title, show_title):
             if number is not None and found[0].get('episode') is not None and int(found[0]['episode']) != number \
                and running_number(episodes, found[0]) != number:
                 return None, 'Nummer im Titel weicht ab'
+            if part_mismatch(episodes, variant, found[0]):
+                return None, PART_REASON
             return _unique_number(episodes, found[0])
         return None, 'Titel nicht im Episodenführer'
     if len(hits) > 1:
         return None, 'Titel mehrdeutig'
+    if part_mismatch(episodes, own, hits[0]):
+        return None, PART_REASON
     return _unique_number(episodes, hits[0])
 
 

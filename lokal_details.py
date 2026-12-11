@@ -349,7 +349,7 @@ def media(root, item_id, ffprobe=None, runner=subprocess.run, now=None):
 PROVIDER_TAG = {'IMDb Offline': 'imdb', 'OMDb': 'imdb', 'IMDb': 'imdb', 'TMDB': 'tmdb', 'TVDB': 'tvdb'}
 
 
-def nfo_document(row, report, media=None):
+def nfo_document(row, report, media=None, title=None):
     """Kodi-/Jellyfin-NFO (<movie>) aus dem Abgleich; die gemessene Laufzeit der Datei bleibt. 0.6.248: media (Spuren aus
     ffprobe oder der alten NFO) kommt als <fileinfo><streamdetails> mit Bild, Tonspuren und Untertiteln dazu."""
     import portal_reference
@@ -362,8 +362,11 @@ def nfo_document(row, report, media=None):
     def add(tag, value, parent=root, **attrs):
         if value not in (None, '', []):
             ET.SubElement(parent, tag, attrs).text = str(value)
-    add('title', sel.get('title') or meta.get('title') or row.get('title'))
-    add('originaltitle', meta.get('original_title'))
+    # 0.6.316: ``title`` – der Titel, den die App für den Film zeigt und nach dem die Datei heißt (z. B. der deutsche), wenn der
+    # Titel der Kennung in einer anderen Sprache steht; der Titel der Kennung bleibt dann als Originaltitel erhalten
+    shown = title or sel.get('title') or meta.get('title') or row.get('title')
+    add('title', shown)
+    add('originaltitle', meta.get('original_title') or (sel.get('title') if title and sel.get('title') and sel['title'] != title else None))
     add('year', sel.get('year') or meta.get('year'))
     add('plot', meta.get('description'))
     if isinstance(meta.get('duration_seconds'), (int, float)) and meta['duration_seconds']:
@@ -409,7 +412,7 @@ def _nfo_target(path, single):
     return Path(existing) if existing else Path(path).with_suffix('.nfo')
 
 
-def write_nfo(root, item_id, now=None, runner=None):
+def write_nfo(root, item_id, now=None, runner=None, title=None):
     """NFO der Datei schreiben (berichtigen oder anlegen). Alte NFO bleibt als „….nfo.bak-JJJJMMTT-hhmmss“ daneben."""
     import lokal_enrichment
     row = _row(root, item_id)
@@ -429,7 +432,7 @@ def write_nfo(root, item_id, now=None, runner=None):
         tracks = media(root, item_id, runner=runner) if runner else media(root, item_id)
     except ValueError:
         tracks = None
-    data = nfo_document(row, report, tracks)
+    data = nfo_document(row, report, tracks, title=title)
     stamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() if now is None else now))
     backup = None
     if target.exists():

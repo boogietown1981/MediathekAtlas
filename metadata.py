@@ -1,5 +1,6 @@
 """Provider metadata and evidence-based episode reconciliation."""
 import title_norm
+import unicodedata
 import re,time,threading,hashlib,json,socket,ssl,http.client,urllib.error
 import core,diagnostics,provider_stats,negative_cache
 _CACHE={};_WD_CACHE={};_LOCK=threading.Lock()
@@ -118,7 +119,9 @@ def episode_title(title,show):
     title=re.sub(r'\s{2,}',' ',title)
     if norm(title).startswith(norm(show)):
         title=re.sub(re.escape(show)+r'\s*[:\-–]?\s*','',title,count=1,flags=re.I)
-    return title.strip(' ()-:')
+    # 0.6.367 (PROBE-06367: 1.490 Folgetitel wie „Der geheimnisvolle Bungalow (6/30“): die Klammer am Ende bleibt geschlossen
+    title=title.strip(' ()-:')
+    return title+')' if title.count('(')>title.count(')') else title
 _OMDB_PAUSED={}
 _OMDB_FILE=None
 _OMDB_REQUEST_LOCK=threading.Lock()
@@ -399,7 +402,7 @@ def tvdb_candidates(row,meta,credential,kind,title):
            'description':(hit.get('overviews') or {}).get('deu') or d.get('overview') or meta.get('description',''),
            'show_description':(hit.get('overviews') or {}).get('deu') or d.get('overview') or '',
            'poster':d.get('image') or hit.get('image_url') or '',
-           'genres':genres(g['name'] for g in (d.get('genres') or []) if g.get('name')),'genre_source':'TVDB',
+           'genres':tvdb_series_genres(d.get('genres')),'genre_source':'TVDB',
            'similarity':score,'year_mismatch':False,'runtime_mismatch':False,'runtime_agrees':False,
            'episode_verified':False,'episode_title':meta.get('episode_title') or row['title'],
            'reason':'TVDB-Serientitel und deutsche Episodentitel; offizielle ausgestrahlte Reihenfolge.'}
@@ -469,7 +472,7 @@ def wikidata(title,kind,year):
         if 'zu groß' not in str(e):raise
         diagnostics.event('wikidata_too_many_hits',title=title,kind=kind);d=None
     if d:
-        from external_metadata import fetch_json
+        from archive_core.external_metadata import fetch_json
         try:
             ent=fetch_json('https://www.wikidata.org/w/api.php',{'action':'wbgetentities','ids':d['candidate_id'],'props':'claims','format':'json'}).get('entities',{}).get(d['candidate_id'],{})
             if not wikidata_media(ent,d):
@@ -564,16 +567,108 @@ LANGUAGE_NOTE=re.compile(r'(?i)\s*\((?:englisch|französisch|franzoesisch|italie
                          r'english|french|ov|omu|omdu|originalfassung|original version|version originale|vo|vost(?:fr)?)\)\s*$')
 GENRE_WORD=(r'(?:spielfilm|fernsehfilm|dokumentarfilm|kurzfilm|animationsfilm|trickfilm|fernsehspiel|stummfilm|musikfilm|kinofilm|'
             r'fernsehkrimi|krimi|fernsehkomödie|komödie|tragikomödie|jugendfilm|kinderfilm|familienfilm|märchenfilm|heimatfilm|liebesfilm|'
-            r'abenteuerfilm|historienfilm|politthriller|thriller|drama|filmdrama|dokumentation|dokudrama)')
+            r'abenteuerfilm|historienfilm|politthriller|thriller|drama|filmdrama|dokumentation|dokudrama|'
+            r'krimidrama|krimikomödie|liebeskomödie|tv-komödie|satire|melodram)')   # 0.6.322: Mac-Probe PROBE-06321
 FILM_SUFFIX_MORE=re.compile(r'(?i)\s+[-–]\s+'+GENRE_WORD+r'(?:\s+(?:von|nach|mit)\s+[^,]{2,80})?,\s*[^,]{2,80}?\s+((?:18|19|20)\d{2})\s*$')
 FILM_SUFFIX_CUT=re.compile(r'(?i)\s+[-–]\s+(?:spielfilm|fernsehfilm|dokumentarfilm|kurzfilm|animationsfilm|trickfilm|fernsehspiel|stummfilm|kinofilm|fernsehkrimi)'
-                           r'(?:\s+(?:von|nach|mit)\b[^,]*|,[^,]*)?$')
+                           r'(?:\s+(?:von|nach|mit)\b[^,]*,?\s*|,[^,]*)?$')   # 0.6.322: „… von Nikolaus Geyrhalter,“ (Komma am Ende)
 SRF_QUOTED=re.compile(r'^«([^«»]{2,120})»\s*[-–]\s*(?!«).{3,}$')
 RUBRIC_PIPE=re.compile(r'(?i)\s+\|\s+(?:märchen|film|spielfilm|fernsehfilm|komödie|krimi|drama|dokumentation|doku|kinderfilm|familienfilm|heimatfilm)\s*$')
 # 0.6.184 (Mac-Prüfung 0.6.183, b: „Das Konto, 2. Teil“ als dritte Karte neben „Das Konto (1)/(2)“): Teilangabe als
 # Ordnungszahl am Ende („, 2. Teil“, „ – Teil 2“) – gesucht wird der Film, der Teil folgt aus der Laufzeit
 PART_ORDINAL=re.compile(r'(?i)\s*(?:,|\s[-–])\s*(?:([1-4])\.\s*teil|teil\s+([1-4]))\s*$')
-QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(LANGUAGE_NOTE,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL)
+# 0.6.321 (Mac-Stichprobe PROBE-06320): Fassungsvermerke in Klammern am Ende, die keine Filmdatenbank im Titel führt –
+# „(Türkische Fassung)“, „(Langfassung)“, „(English Version)“, „(klare Sprache)“. Nur im Suchtitel entfernt.
+VERSION_NOTE=re.compile(r'(?i)\s*\((?:[a-zäöüß]+e\s+fassung|langfassung|kurzfassung|kinofassung|tv-fassung|english version|deutsche version|'
+                        r'(?:video\s+in\s+)?klarer?\s+sprache)\)\s*$')
+# 0.6.322 (Mac-Probe PROBE-06321-FILM-VARIANTEN, Handprüfung: Titelteile allein wären zu einem Drittel falsch – übernommen
+# werden nur Zusätze, die sicher eine BESCHREIBUNG sind; gesucht wird dann der Titel davor, mit den üblichen strengen Regeln):
+# * „ - (Frei) nach dem (gleichnamigen) Roman …“ (Alma & Oskar, Die geschützten Männer, Hüftkreisen mit Nancy),
+# * Gattung als Beschreibung, auch mit Eigenschaftswort und „mit/von/frei nach …“ („ - Tiefschwarze TV-Komödie mit Bastian
+#   Pastewka“, „ - Komödie“, „ - Komödie frei nach den Romanfiguren …“). „Krimi“ und „Dokumentation“ allein gehören nicht dazu
+#   (Reihennamen, Sendungen).
+# * Rubrik oder Verfasser vor dem Doppelpunkt, die keine Filmdatenbank im Titel führt („Edgar Wallace: Der Zinker“,
+#   „Junger Dokumentarfilm: Born To Fake“, „Astrid Lindgrens: …“). Bewusst eine kurze Liste.
+FILM_TAIL_SOURCE=re.compile(r'(?i)\s+[-–]\s+(?:frei\s+)?nach\s+(?:dem|der|den|einem|einer|motiven)\b[^|]{0,60}?'
+                            r'(?:roman|romans|romanen|romanfiguren|erzählung|novelle|bestseller|theaterstück|bühnenstück|kinderbuch|buch)\b.*$')
+FILM_TAIL_GENRE=re.compile(r'(?i)\s+[-–]\s+(?:[a-zäöüß]{3,}e\s+)?(?:tv-)?(?:komödie|tragikomödie|krimikomödie|liebeskomödie|fernsehkomödie|krimidrama|'
+                           r'filmdrama|drama|thriller|politthriller|satire|melodram|liebesfilm|heimatfilm|familienfilm|kinderfilm|jugendfilm|'
+                           r'märchenfilm|abenteuerfilm|historienfilm)(?:\s+(?:mit|von|nach|frei\s+nach|um|über)\b.*)?\s*$')
+class _TailAfterTitle:
+    """Wie ein Muster (sub/search), gilt aber nicht, wenn davor selbst nur ein Gattungswort steht – „Thriller - Drama“ ist ein
+    Titel, keine Beschreibung (Test 0.6.175)."""
+    def __init__(self,rx):self.rx=rx;self.pattern=rx.pattern
+    def search(self,text):
+        m=self.rx.search(str(text or ''))
+        if m and re.fullmatch(r'(?i)\W*'+GENRE_WORD+r'\W*',str(text)[:m.start()]):return None
+        return m
+    def sub(self,repl,text):
+        m=self.search(text)
+        return text[:m.start()]+repl+text[m.end():] if m else text
+FILM_TAIL_GENRE=_TailAfterTitle(FILM_TAIL_GENRE)
+FILM_PREFIX=re.compile(r'(?i)^(?:edgar\s+wallace|junger\s+dokumentarfilm|astrid\s+lindgrens?)\s*:\s+(?=\S.{3,})')
+QUERY_NOISE=(FILM_SUFFIX_MORE,)+QUERY_NOISE+(VERSION_NOTE,LANGUAGE_NOTE,VERSION_NOTE,FILM_SUFFIX_MORE,FILM_SUFFIX,FILM_SUFFIX_CUT,RUBRIC_PIPE,PART_ORDINAL,
+                                             FILM_TAIL_SOURCE,FILM_TAIL_GENRE,FILM_PREFIX)
+# 0.6.330 (Björns Nachtauftrag 8.12.; Stichprobe PROBE-06320-OFFENE-TITEL: von 260 offenen Filmen ohne jeden Vorschlag suchte die
+# Hälfte noch mit einem Zusatz des Senders). Nur Zusätze, die sicher Beschreibung sind:
+#  „… - Psychothriller, Deutschland 2024“, „… - Ein Nordseekrimi, Deutschland 2014“, „… - Fernsehfilm Deutschland/Österreich 2023“,
+#  „… - Dokudrama, 2022“: Gattungswort (endet auf film/krimi/thriller/drama/komödie/satire/doku) + Land + Jahr; das Jahr zählt
+FILM_TAIL_YEAR=re.compile(r'(?i)\s+[-–]\s+(?:eine?\s+)?[a-zäöüß-]*(?:film|krimi|thriller|drama|komödie|satire|doku)'
+                          r'(?:\s+von\s+[^,]{2,80})?,?\s+(?:[A-Za-zÄÖÜäöüß./-]{2,40}(?:\s+[A-Za-zÄÖÜäöüß./-]{2,30}){0,2}\s+)?((?:19|20)\d{2})\s*$')
+#  „… - Dokumentarfillm von Ruán Magan, Großbritannien 2022“ (Tippfehler), „… und was dann? Dokumentarfilm von A und B“,
+#  „… - Dokumentarfilm von A, B,“ (zwei Namen)
+FILM_TAIL_BY=re.compile(r'(?i)(?:\s+[-–]\s+|(?<=[?!.])\s+)dokumentarfill?m\s+von\s+\S.*$')
+#  (ARTE „Bez tchu - (Hors d'haleine)“ bleibt bei film_double_title_candidates, 0.6.323 – beide Teile müssen derselbe Film sein)
+#  „… (S2016/E04)“, „… - Zweiteiliger Thriller - hochklassig besetzt“, „… - Director's Cut“ („| Der Bremerhaven-Krimi“ bleibt: Reihe, Test 0.6.322)
+FILM_TAIL_COUNT=re.compile(r'(?i)\s*\(S\d{1,4}\s*/\s*E\d{1,3}\)')
+FILM_TAIL_MULTIPART=re.compile(r'(?i)\s+[-–]\s+(?:zwei|drei|vier|fünf|sechs|mehr)teilige[rs]?\s+'+GENRE_WORD+r'\b.*$')
+FILM_TAIL_CUT=re.compile(r"(?i)\s+[-–]\s+director[’']?s\s+cut\s*$")
+FILM_TAILS_V06330=(FILM_TAIL_YEAR,FILM_TAIL_BY,FILM_TAIL_COUNT,FILM_TAIL_MULTIPART,FILM_TAIL_CUT)
+QUERY_NOISE=QUERY_NOISE+FILM_TAILS_V06330
+# 0.6.375 (PROBE-06375-FILME-OHNE-VORSCHLAG: 259 offene Filme ohne jeden Vorschlag, Roh-Zeilen des Mac). Wieder nur Zusätze,
+# die sicher Beschreibung sind:
+#  „Breaking Surface - Tödliche Tiefen(swe)“, „Erwartung(dan)“: Sprachkürzel des ZDF, auch angeklebt
+FILM_TAIL_LANGCODE=re.compile(r'\s*\((?:swe|dan|nor|fin|isl|eng|fra|fre|ita|spa|nld|pol|ces|por|tur)\)\s*$')
+#  „Ein Sommer im Burgenland - Romanze, Deutschland/Österreich 2015“: Gattungen, die FILM_TAIL_YEAR nicht kennt – nur mit Land UND Jahr
+FILM_TAIL_YEAR2=re.compile(r'(?i)\s+[-–]\s+(?:eine?\s+)?(?:romanze|märchen|western|abenteuer|melodram|groteske|biopic|musical|roadmovie|liebesgeschichte)'
+                           r',?\s+[A-Za-zÄÖÜäöüß./-]{2,40}(?:\s+[A-Za-zÄÖÜäöüß./-]{2,30}){0,2}\s+((?:19|20)\d{2})\s*$')
+#  „ma nouvelle vie européenne - Mein Leben in Europa Kurzfilm, Deutschland 2019“: Gattung ohne Strich davor, mit Komma, Land, Jahr
+FILM_TAIL_YEAR3=re.compile(r'(?i)\s+(?:kurz|spiel|dokumentar|animations|fernseh)film,\s+[A-Za-zÄÖÜäöüß./-]{2,40}(?:\s+[A-Za-zÄÖÜäöüß./-]{2,30}){0,2}\s+((?:19|20)\d{2})\s*$')
+#  „Jung, Papa, Witwer – Ein Roadtrip - Film von Christian Blome“
+FILM_TAIL_FILM_BY=re.compile(r'(?i)\s+[-–]\s+(?:ein\s+)?film\s+von\s+[A-ZÄÖÜ]\S.*$')
+#  „Allmen und das Geheimnis der Libellen 1/4“: Teilzähler ohne Klammer, höchstens 8 Teile („Fahrenheit 9/11“, „24/7“ bleiben)
+FILM_TAIL_BARE_PART=re.compile(r'(?<=[a-zäöüß])\s+([1-8])/([2-8])\s*$')
+class _BarePart:
+    pattern=FILM_TAIL_BARE_PART.pattern
+    def search(self,text):
+        m=FILM_TAIL_BARE_PART.search(str(text or ''))
+        return m if m and int(m.group(1))<=int(m.group(2)) else None
+    def sub(self,repl,text):
+        m=self.search(text)
+        return text[:m.start()]+repl+text[m.end():] if m else text
+FILM_TAILS_V06375=(FILM_TAIL_LANGCODE,FILM_TAIL_YEAR2,FILM_TAIL_YEAR3,FILM_TAIL_FILM_BY,_BarePart())
+QUERY_NOISE=QUERY_NOISE+FILM_TAILS_V06375
+def query_noise_v06375(title):
+    """True, wenn 0.6.375 diesen Titel anders sucht als davor (einmal neu suchen, catalog.query_noise_works)."""
+    t=str(title or '')
+    return query_title(t)!=query_title(t,tuple(rx for rx in QUERY_NOISE if rx not in FILM_TAILS_V06375))
+def query_noise_v06330(title):
+    """True, wenn 0.6.330 diesen Titel anders sucht als davor (einmal neu suchen, catalog.query_noise_works): anderer Suchtitel
+    oder ein Jahr des Senders, das erst jetzt gelesen wird."""
+    t=str(title or '')
+    old=query_title(t,tuple(rx for rx in QUERY_NOISE if rx not in FILM_TAILS_V06330))
+    if query_title(t)!=old:return True
+    bare=t
+    for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
+    return bool(FILM_TAIL_YEAR.search(bare)) and not (FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare))
+def query_noise_v06322(title):
+    """True, wenn 0.6.321/0.6.322 diesen Titel anders sucht (einmal neu suchen, catalog.query_noise_works)."""
+    t=str(title or '')
+    bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',t))
+    return bool(VERSION_NOTE.search(t) or FILM_TAIL_SOURCE.search(bare) or FILM_TAIL_GENRE.search(bare) or FILM_PREFIX.search(t)
+                or (bare!=t and (FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare)))
+                or re.search(r'(?i)\s[-–]\s+\S*film\s+(?:von|nach|mit)\b[^,]*,\s*$',bare)
+                or re.search(r'(?i)\s[-–]\s+(?:krimidrama|krimikomödie|liebeskomödie|tv-komödie|satire|melodram),',bare))
 def query_noise_v06175(title):
     """True if 0.6.175 searches this title differently (requeue once, catalog.query_noise_works)."""
     t=str(title or '')
@@ -583,7 +678,11 @@ def query_noise_v06175(title):
 # 0.6.124 (Diagnose Air 0.6.120, N-D): the result cache (catalog_service, 24 h) was keyed by the stored title only, so
 # requeued works got the answer of the old search („from_cache“) after a change of the search. The revision and the
 # search title are part of the key now; raise SEARCH_REV whenever the queries change.
-SEARCH_REV='v06184'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+SEARCH_REV='v06378'   # 0.6.175: Sprachfassung, abgeschnittene Gattung, „| Märchen“, «…»; 0.6.184: „, 2. Teil“
+# 0.6.385 (Verbund): Regel-Stand der Erkennung = Version, in der sich Suche, Abgleich, Rücknahmen oder Sperrlisten zuletzt
+# geändert haben. Nur dann erhöhen (nicht bei jeder Version): Verbund-Ergebnisse eines älteren Regel-Stands werden nicht
+# übernommen (catalog_service.mesh_adopt), Ergebnisse gleichen Regel-Stands schon – auch zwischen verschiedenen App-Versionen.
+RULES_REV='0.6.390'
 def film_title_parts(title):
     """0.6.124 (Diagnose Air 0.6.120, 3sat-Filme „prüfen“ ohne IMDb-Treffer): 3sat joins series/author and film
     title or original and German title – „The Pledge - Das Versprechen“, „Jussi Adler-Olsen: Erlösung“. The local
@@ -636,20 +735,37 @@ def film_number_variants(title):
     return out
 def film_suffix_year(title):
     """Year of a 3sat film title „… - Spielfilm, USA 1993“ (0.6.175: also „Fernsehkrimi“, „Komödie“ …), else None."""
-    m=FILM_SUFFIX.search(str(title or '')) or FILM_SUFFIX_MORE.search(str(title or ''))
+    text=str(title or '')
+    m=FILM_SUFFIX.search(text) or FILM_SUFFIX_MORE.search(text)
+    if not m:
+        # 0.6.321 (Mac-Stichprobe PROBE-06320: „Bleib bei uns - Spielfilm, Frankreich 2022 (Französisch)“ blieb „prüfen“,
+        # obwohl der Sender das Jahr nennt): ein Sprach- oder Fassungsvermerk hinter dem Jahr verdeckte den Zusatz
+        bare=text
+        for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
+        if bare!=text:m=FILM_SUFFIX.search(bare) or FILM_SUFFIX_MORE.search(bare)
+    if not m:
+        bare=text
+        for _ in range(2):bare=VERSION_NOTE.sub('',LANGUAGE_NOTE.sub('',bare))
+        m=FILM_TAIL_YEAR.search(bare) or FILM_TAIL_YEAR2.search(bare) or FILM_TAIL_YEAR3.search(bare)   # 0.6.330, 0.6.375
+        if not m:
+            by=FILM_TAIL_BY.search(bare)
+            m=re.search(r',\s*[^,]{2,60}?\s+((?:19|20)\d{2})\s*$',by.group(0)) if by else None
     return int(m.group(1)) if m else None
 PART=re.compile(r'\s*\(\d{1,3}\s*/\s*\d{1,3}\)')
-def query_title(title):
+NEW_LABEL_INSIDE=re.compile(r'(?i)\s*[·|]\s*neu\s*[·|]\s*(?=\S)')
+def query_title(title,noise=None):
     """Title without language-version or accessibility suffixes such as "(Originalversion mit Untertitel)",
     episode counters "(12)", "(2/6)", season labels and "NEU" (0.6.39)."""
     import catalog
     base=catalog.cleaned(title) or str(title or '')
     text=base
+    # 0.6.355 (BEFUND-06354 H2): „Sturmtief (27) · NEU · Der Usedom-Krimi“ – das Etikett steht auch mitten im Titel
+    text=NEW_LABEL_INSIDE.sub(' – ',text)
     # 0.6.175: Zusätze stehen auch doppelt oder hintereinander („… - Audiodeskription - Audiodeskription“,
     # „… (2/2) - Audiodeskription“): bis nichts mehr wegfällt, höchstens dreimal
     for _ in range(3):
         before=text
-        for rx in QUERY_NOISE:text=rx.sub('',text)
+        for rx in (noise or QUERY_NOISE):text=rx.sub('',text)
         if text==before:break
     # SRF: „«Robust» – Französisches Drama“, „«Dan Sommerdahl – Tödliche Idylle» – «Family Affairs»“: der Titel steht in
     # «…», dahinter eine Beschreibung oder der Originaltitel (der als Titelteil gesucht wird)
@@ -685,7 +801,267 @@ def film_part_candidates(row,meta,year):
             if not (h.get('runtime_agrees') and int(h['year'])==int(year)):h.update(similarity=.9,confidence='possible')
             found.setdefault(h['reference_id'],h)
     return list(found.values())
+YEAR_PART_REASON='Titelteil „%s“ im lokalen IMDb-Archiv; Jahr des Senders und Laufzeit passen'
+def film_part_year_candidates(row,meta):
+    """0.6.378 (PROBE-06378-TITELTEIL-FILM, Handprüfung: Titelteil + Senderjahr ±1 + Laufzeit 8 von 8 richtig, nur Laufzeit
+    8 von 25 fremd): „Sieben Tage ohne – Die Dienstagsfrauen“ (ARD, Jahr 2014 nur im Feld, nicht im Titel) – ein Titelteil,
+    der nicht die Sendung ist, führt zu genau EINEM IMDb-Film mit dem Jahr des Senders und passender Laufzeit. Nur ab
+    40 min. Hier nur das gleiche Jahr (catalog wertet Titelteil-Treffer nur dann wie einen exakten Titel)."""
+    import imdb_archive
+    year=meta.get('year')
+    if (row.get('duration') or 0)<40*60 or not isinstance(year,int) or isinstance(year,bool):return []
+    topic=norm(row.get('topic') or '')
+    found={}
+    for part in film_title_parts(meta['title']):
+        if norm(part)==topic:continue
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':part}):
+            if h.get('kind')!='movie' or h.get('crowded_title') or h.get('year')!=year or h.get('director_agrees') is False:continue
+            if not (h.get('runtime_agrees') and not h.get('runtime_mismatch')):continue
+            found.setdefault(h['reference_id'],dict(h,reason=YEAR_PART_REASON%part,title_part=part,year_part=True))
+    return list(found.values()) if len(found)==1 else []
+DIRECTOR_PART_REASON='Titelteil „%s“ im lokalen IMDb-Archiv, Regie stimmt mit der Senderangabe überein'
+def film_part_director_candidates(row,meta):
+    """0.6.344 (PROBE-06344-DIAGNOSE: 3sat „Berlin Bouncer - Die Macht der Nacht - Dokumentarfilm von David Dietl,
+    Deutschland 2021“ – IMDb „Berlin Bouncer“ 2019, 87 min, Regie David Dietl; der Titelteil-Weg von 0.6.124 verlangt
+    das Jahr ±1 und fand nichts): ein Titelteil führt zu genau EINEM IMDb-Film, dessen Regie der Sender nennt. Ein Teil
+    allein belegt nichts (PROBE-06321: jeder dritte Treffer fremd) – die Regie ist der Beleg. Nur ab 40 min; ohne passende
+    Laufzeit bleibt der Treffer ein Vorschlag."""
+    import imdb_archive
+    if (row.get('duration') or 0)<40*60:return []
+    if not named_directors(' '.join(str(row.get(k) or '') for k in ('title','description'))):return []
+    found={}
+    for part in film_title_parts(meta['title'])+film_number_variants(meta['title']):
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':part}):
+            if h.get('kind')!='movie' or h.get('director_agrees') is not True:continue
+            found.setdefault(h['reference_id'],dict(h,reason=DIRECTOR_PART_REASON%part,title_part=part,director_part=True))
+    if len(found)!=1:return []
+    h=next(iter(found.values()))
+    if not (h.get('runtime_agrees') and not h.get('runtime_mismatch')):h.update(similarity=.9,confidence='possible')
+    return [h]
+REIHE_TITLE_REASON='IMDb führt den Reihenfilm als „%s“; Laufzeit passt'
+def film_reihe_title_candidates(row,meta):
+    """0.6.354 (PROBE-06354-REIHENFILME, Handprüfung: 34 von 36 richtig, kein fremder): die ARD nennt Reihenfilme
+    „Der Wikinger – Die Toten am Meer“, IMDb führt den Fernsehfilm als „Die Toten am Meer - Der Wikinger“. Der in IMDb-
+    Reihenfolge zusammengesetzte Titel führt zu genau EINEM Film mit passender Laufzeit (ohne IMDb-Laufzeit: gleiches Jahr),
+    Jahr ±2, Regie widerspricht nicht. Der Film, der nur wie die Reihe heißt, ist der erste Teil und zählt nie („Neu in
+    unserer Familie“, „Die Dienstagsfrauen“). Der Folgetitel allein belegt nichts (9 von 40 fremd) – nicht gebaut.
+    0.6.355 (BEFUND-06354 H2): nennt der Titel die Reihe nicht („Unter einem Dach (3) · NEU“, Sendung „Schule am Meer“),
+    steht sie als Sendung am Angebot – dieselbe Suche mit dem Sendungsnamen als Reihe."""
+    import catalog,imdb_archive
+    if (row.get('duration') or 0)<40*60:return []
+    year=meta.get('year') if isinstance(meta.get('year'),int) and not isinstance(meta.get('year'),bool) else None
+    found={}
+    for series,ep in catalog.reihe_title_pairs(meta.get('title'),row.get('topic')):
+        if len(series)<4 or len(ep)<3 or generic_topic(series) or norm(series)==norm(ep):continue
+        alone={h['reference_id'] for name in (series,ep) for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':name})}
+        joined='%s - %s'%(series,ep)
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':joined}):
+            if h.get('kind')!='movie' or h['reference_id'] in alone or h.get('director_agrees') is False:continue
+            if h.get('runtime_mismatch'):continue
+            if year and h.get('year') and abs(h['year']-year)>2:continue
+            if not h.get('runtime_agrees') and not (year and h.get('year')==year and not h.get('imdb_runtime_seconds')):continue
+            found.setdefault(h['reference_id'],dict(h,title=meta.get('title'),reason=REIHE_TITLE_REASON%joined,reihe_title=joined))
+    return list(found.values()) if len(found)==1 else []
+def reihe_title_first(row,meta,local):
+    """0.6.356 (BEFUND-06355 H1: „Unter einem Dach (3) · NEU“ – ein fremder Film „Unter einem Dach“ stand als Kandidat da und
+    hielt die Reihenfilm-Suche auf): der belegte Reihenfilm „Reihe - Folge“ geht dem Film vor, der nur wie der Folgetitel
+    heißt. Ein gleichnamiger Film bleibt daneben stehen (Werk bleibt offen), wenn Laufzeit UND Jahr des Senders zu ihm passen."""
+    found=film_reihe_title_candidates(row,meta)
+    if not found:return local
+    ref=found[0]['reference_id'];year=meta.get('year')
+    def rival(x):
+        return (x.get('kind')=='movie' and x.get('reference_id')!=ref and x.get('runtime_agrees') and not x.get('runtime_mismatch')
+                and bool(year) and x.get('year')==year)
+    kept=[x for x in local if x.get('kind')!='movie' or rival(x)]
+    return kept+([] if any(x.get('reference_id')==ref for x in kept) else found)
+DOUBLE_TITLE_SPLIT=re.compile(r'\s+[-–]\s+')
+DOUBLE_TITLE_REASON='Originaltitel und zweiter Titel führen im lokalen IMDb-Archiv zum selben Film, Laufzeit passt'
+def double_title_shape(title):
+    """True für „A – B“ aus genau zwei Teilen (einmal neu suchen, catalog.query_noise_works, Merker query_noise_v06323)."""
+    pieces=[p.strip().strip('()').strip() for p in DOUBLE_TITLE_SPLIT.split(query_title(title))]
+    return len(pieces)==2 and all(len(p)>=4 and not generic_topic(p) and not re.fullmatch(r'[\d\s/.]+',p) for p in pieces)
+def film_double_title_candidates(row,meta):
+    """0.6.323 (Mac-Probe PROBE-06321-FILM-VARIANTEN, Handprüfung: „Amur senza fin – Liebe ohne Ende“, „I see the sun - (Widzę
+    słońce)“, „Trębaczka - (Å Øve)“ richtig; falsch waren nur Treffer auf EINEN Titelteil): ARTE und 3sat stellen Original-
+    und Übersetzungstitel nebeneinander. Führen BEIDE Teile zum selben einen Film, dessen Laufzeit passt, und passt unter
+    keinem der Teile ein anderer Film, ist es dieser Film. Ein Teil allein belegt nichts („Reihe – Folgentitel“)."""
+    import imdb_archive
+    if (row.get('duration') or 0)<40*60:return []
+    pieces=[p.strip().strip('()').strip() for p in DOUBLE_TITLE_SPLIT.split(str(meta.get('title') or ''))]
+    if len(pieces)!=2 or any(len(p)<4 or generic_topic(p) or re.fullmatch(r'[\d\s/.]+',p) for p in pieces):return []
+    if norm(pieces[0])==norm(pieces[1]):return []
+    fitting=[]
+    for part in pieces:
+        hits={}
+        for h in imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'movie','title':part}):
+            if h.get('kind')=='movie' and h.get('runtime_agrees') and not h.get('runtime_mismatch'):hits.setdefault(h['reference_id'],h)
+        fitting.append(hits)
+    both=set(fitting[0])&set(fitting[1])
+    if len(both)!=1 or len(set(fitting[0])|set(fitting[1]))!=1:return []
+    h=fitting[0][next(iter(both))]
+    return [dict(h,reason=DOUBLE_TITLE_REASON,title_part=pieces[0],double_title=True)]
+SENDER_SERIES_FILLER=frozenset({'der','die','das','ein','eine','the','a','an','und','and'})
+GENITIVE_WORD=re.compile(r"(?<![\w'’])([A-ZÄÖÜ][a-zäöüß]{4,})s(?![\w'’])")
+def genitive_variants(title,limit=3):
+    """„Agatha Christies Marple“ → [„Agatha Christie's Marple“]; je großgeschriebenem Wort auf -s eine Variante."""
+    out=[]
+    for m in GENITIVE_WORD.finditer(title):
+        out.append(title[:m.start()]+m.group(1)+"'s"+title[m.end():])
+        if len(out)>=limit:break
+    return out
+
+def _only_nonfiction(raw):
+    import catalog,categories
+    labels=genres(raw or [])
+    cats=[set(categories.of_label(g)) for g in labels]
+    return bool(labels) and all(c&catalog.QUOTA_NONFICTION and not c&catalog.QUOTA_FICTION for c in cats)
+
+# 0.6.340 (PROBE-06340-FILM-VON, am Mac von Hand: 249 erkannte und 126 offene Werke mit genannten Machern): der Sender nennt
+# die Regie – „Film von Robert Wiezorek und Norbert Porta“, „Dokumentarfilm von …“, „Regie: …“. Stimmt ein Nachname mit der
+# IMDb-Regie überein, ist es derselbe Film (211 erkannte: Stichprobe 30/30; offen 5 von 6); stimmt keiner, war es in 28 von
+# 30 offenen Fällen ein anderer Film (Alhambra, Che Guevara, Pearl Harbor). Verglichen wird nur mit der Regie, nie mit dem
+# Buch (norwegisches Aschenbrödel-Remake führt die Autoren der Vorlage); „von und mit“ nennt Darsteller und zählt nicht.
+DIRECTOR_LEAD=re.compile(r'(?:\b(?:Ein\s+)?(?:Dokumentar|Spiel|Fernseh|Kurz|Animations)?[Ff]ilm\s+von(?!\s+und\s+mit\b)|\bRegie(?:\s+führte)?\s*:?|\bBuch\s+und\s+Regie\s*:?)[ \t]+')
+DIRECTOR_STOP=frozenset('buch bildquelle bild produktion kamera mit musik schnitt redaktion darsteller besetzung drehbuch nach aus in im der die das ein eine über ueber fuer für deutschland österreich schweiz frankreich usa'.split())
+DIRECTOR_PARTICLES=frozenset('van von de del della di le la den der ten zu da dos du'.split())
+def _name_fold(s):
+    s=str(s or '').lower().replace('ä','ae').replace('ö','oe').replace('ü','ue').replace('ß','ss')
+    s=unicodedata.normalize('NFKD',s).encode('ascii','ignore').decode()
+    return re.sub(r"[^a-z]+",'',s)
+def named_directors(text,film_only=False):
+    """Die vom Sender genannten Regie-Namen (höchstens vier), jeder als Liste seiner Wörter. Gelesen wird bis zum Satzende,
+    Zeilenumbruch oder einem Wort, das kein Name ist („Buch“, „Bildquelle“, Artikel); ein angeklebtes Folgewort
+    („KoSpielfilm“) wird abgeschnitten. ``film_only`` (0.6.341): nur Angaben der Form „Film von …“ – der Sender nennt das
+    Video selbst einen Film („Regie:“ steht auch bei Serienfolgen)."""
+    out=[]
+    for m in DIRECTOR_LEAD.finditer(str(text or '')):
+        if film_only and 'ilm' not in m.group(0):continue
+        tail=re.split(r'[\n\r;:(|]',text[m.end():m.end()+160])[0]
+        person=[]
+        def close():
+            while person and person[-1].lower() in DIRECTOR_PARTICLES:person.pop()
+            if len(person)>=2 and person not in out:out.append(list(person))
+            person.clear()
+        for raw in tail.split():
+            word=raw.strip(',')
+            ends=raw.endswith(',') or (word.endswith('.') and len(word)>2)
+            word=word.rstrip('.') if len(word)>2 else word
+            glued=re.match(r"^([A-ZÄÖÜ][a-zäöüßé]+)(?=[A-ZÄÖÜ][a-zäöü])",word) if not re.match(r"^(?:Mc|Mac|De|Di|Le|La|Van|O)[A-Z]",word) else None
+            if glued:word=glued.group(1);ends=True
+            low=word.lower()
+            if low in ('und','&'):close();continue
+            if person and low in DIRECTOR_PARTICLES and len(person)<4:person.append(word);continue
+            if not re.match(r"^(?:[A-ZÄÖÜ]\.|[A-ZÄÖÜÉÈÁÓÚÍÇŠŽČ][\w'’-]*)$",word) or low in DIRECTOR_STOP or len(person)>=4:
+                close();break
+            person.append(word)
+            if ends:
+                last=bool(glued) or raw.endswith('.');close()
+                if last:break
+        close()
+        if len(out)>=4:break
+    return out[:4]
+def director_agrees(named,imdb_names):
+    """True: ein Nachname des Senders passt zu einem Nachnamen der IMDb-Regie (ä=ae, Tippfehler von einem Zeichen ab sechs
+    Buchstaben); False: Namen auf beiden Seiten, keiner passt; None: eine Seite nennt nichts."""
+    want={_name_fold(w) for person in named or [] for w in person[1:] if w.lower() not in DIRECTOR_PARTICLES}
+    have={_name_fold(w) for name in imdb_names or [] for w in str(name).split()[1:] if w.lower() not in DIRECTOR_PARTICLES}
+    want={w for w in want if len(w)>=2};have={w for w in have if len(w)>=2}
+    if not want or not have:return None
+    if want&have:return True
+    for a in want:
+        for b in have:
+            if len(a)>=6 and len(b)>=6 and abs(len(a)-len(b))<=1 and _edit1(a,b):return True
+    return False
+def _edit1(a,b):
+    if len(a)==len(b):return sum(x!=y for x,y in zip(a,b))<=1
+    if len(a)>len(b):a,b=b,a
+    return any(a==b[:i]+b[i+1:] for i in range(len(b)))
+
+def tvdb_series_genres(raw):
+    """0.6.321 (Mac-Handprüfung: Rockpalast, TVDB 261799, Typ „Live Event“, einziges Genre „Musical“): TVDB kennt kein Genre
+    „Musik“ und führt Konzert- und Musiksendungen als „Musical“. Steht es allein, ist es eine Musiksendung; neben einem
+    Erzählgenre (Drama, Komödie …) bleibt es das Musical."""
+    names=[g['name'] for g in (raw or []) if isinstance(g,dict) and g.get('name')]
+    found=genres(names)
+    return ['Musik'] if found==['Musical'] else found
+
+def known_magazine(row,meta):
+    """Genres, wenn Titel/Thema ein bekanntes Wissens-/Kulturmagazin des eigenen Senders ist (broadcaster.MAGAZINE_GENRES)."""
+    import broadcaster
+    channel=(row or {}).get('channel') or ''
+    for name in ((meta or {}).get('title'),(row or {}).get('topic')):
+        found=broadcaster.magazine_genres(name,channel) if name else []
+        if found:return found
+    return []
+
+def sender_series_identity(row,meta,archive=None):
+    """0.6.318 (Björn 8.12.: „Agatha Christies Marple“ – Folgen über die ARD-Seite zugeordnet, Serie ohne Genre/Beschreibung):
+    die eine IMDb-Reihe dieses Namens im lokalen Archiv, oder None. Streng: genau eine Reihe mit diesem Namen, keine
+    Einwände (Jahr, Kurzname, alte Miniserie). Dient nur der Ergänzung von Genre/Mitwirkenden – die Zuordnung der Folge
+    über die Senderseite bleibt, es wird nichts zusammengeführt."""
+    import imdb_archive,matching
+    archive=archive or imdb_archive.ACTIVE
+    title=query_title(str(meta.get('title') or ''))
+    if not archive or not getattr(archive,'updated',None) or not title or generic_topic(title):return None
+    import title_norm
+    def ask(name):
+        probe={k:v for k,v in meta.items() if k in ('title','year')};probe.update(kind='series',title=name)
+        try:local=archive.candidates(row,probe)
+        except Exception:return []
+        return [c for c in local if c.get('kind')=='series' and not matching.issues(probe,c,work_only=True)]
+    good=ask(title)
+    if not good:
+        # 0.6.319 (BEFUND-06318 Hinweis 1: „Agatha Christies Marple“ – IMDb schreibt „Agatha Christie's Marple“): deutsche
+        # Genitivform ohne Apostroph; je Wort eine Variante mit „'s“, alle Antworten zusammen müssen dieselbe eine Reihe sein
+        found={}
+        for name in genitive_variants(title):
+            for c in ask(name):found[c['reference_id']]=c
+        good=list(found.values())
+    if len(good)!=1:return None
+    pick=good[0]
+    # 0.6.319 (BEFUND-06318: „Verschollen“ → RTL-Serie 2004, „Das Phantom“ → US-Miniserie, „ANGST“, „Hookline“ fraglich): ein Name
+    # aus nur einem tragenden Wort ist kein Beleg – dann muss die Länge der Folge zur IMDb-Laufzeit der Reihe passen (±25 %)
+    words=[w for w in title_norm.loose(title).split() if w not in SENDER_SERIES_FILLER]
+    if len(words)<2 and not _only_nonfiction(pick.get('genres')):
+        # 0.6.320 (Mac zu 0.6.319: Kontrovers/Umschau/Nordseereport fielen mit weg): trägt die IMDb-Reihe nur Sachgenres
+        # (Talk, Nachrichten, Doku …), genügt der Name – ein falsches Erzählgenre kann so nicht entstehen
+        want=pick.get('reference_runtime_seconds') or 0;have=row.get('duration') or 0
+        try:want=float(want);have=float(have)
+        except (TypeError,ValueError):return None
+        if not want or not have or abs(have-want)/want>.25:return None
+    return pick
+
+def sender_series_supplement(row,meta,candidate):
+    """Genre, Mitwirkende und Reihen-Nummer der IMDb-Reihe an den Sender-Kandidaten hängen (nur leere Felder)."""
+    if candidate.get('kind')!='series' or candidate.get('sender_series_ref'):return False
+    pick=sender_series_identity(row,{**meta,'title':candidate.get('title') or meta.get('title')})
+    if not pick:return False
+    candidate['sender_series_ref']=pick['reference_id']
+    if pick.get('genres') and not candidate.get('genres'):
+        candidate['genres']=list(pick['genres']);candidate['genre_source']='IMDb Offline (Reihe)'
+    if pick.get('show_credits') and not candidate.get('show_credits'):candidate['show_credits']=pick['show_credits']
+    return True
+
 def candidates(row,meta,settings):
+    """Kandidaten wie _candidates; danach der Magazin-Schutz (0.6.321, Mac-Handprüfung: 4.256 Ausgaben des 3sat-Magazins
+    „nano“ hingen an TMDB 205001, einer argentinischen Telenovela „Nano“ von 1994): ein bekanntes Magazin des eigenen Senders
+    nimmt keine gleichnamige Datenbank-Serie mit Erzählgenre (oder ganz ohne Genre) an, solange keine Folge bestätigt ist."""
+    result=_candidates(row,meta,settings)
+    try:
+        import broadcaster
+        if known_magazine(row,meta):
+            for c in result.get('candidates') or []:
+                # die richtige Reihe eines Magazins trägt in der Datenbank nur Sachgenres (Doku, Nachrichten, Talk) – die bleibt;
+                # verdächtig ist ein Erzählgenre oder gar keins
+                if (c.get('kind')=='series' and c.get('provider') not in broadcaster.PROVIDERS and not c.get('episode_verified')
+                        and not _only_nonfiction(c.get('genres'))):
+                    c['magazine_contradicted']=True
+                    c['plausibility_issues']=sorted(set((c.get('plausibility_issues') or [])+[MAGAZINE_ISSUE]))
+    except Exception as e:diagnostics.error('magazine_guard_failed',e)
+    return result
+
+MAGAZINE_ISSUE='Bekanntes Magazin des Senders – gleichnamige Datenbank-Serie nur mit bestätigter Folge'
+def _candidates(row,meta,settings):
     meta={k:v for k,v in meta.items() if k not in ('suggestions','metadata_warnings','deferred_providers')};kind=meta['kind'];topic=row.get('topic','');queries=[]
     suffix_year=film_suffix_year(meta['title']) or film_suffix_year(row.get('title'))
     meta['title']=query_title(meta['title'])
@@ -736,12 +1112,25 @@ def candidates(row,meta,settings):
     sender_first=bool(settings.get('sender_direct_lookup',False) and kind!='movie' and broadcaster.reference(row))
     if sender_first:
         direct=from_broadcaster()
-        if direct and direct['candidates']:return direct
+        if direct and direct['candidates']:
+            # 0.6.318: die Senderseite nennt Staffel/Folge, aber kein Genre – die eindeutige IMDb-Reihe ergänzt es
+            for c in direct['candidates']:
+                try:sender_series_supplement(row,meta,c)
+                except Exception as e:diagnostics.error('sender_series_supplement_failed',e)
+            return direct
     if imdb_archive.ACTIVE and imdb_archive.ACTIVE.updated:
         try:
             local=imdb_archive.ACTIVE.candidates(row,meta)
             if suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
                 local.extend(film_part_candidates(row,meta,suffix_year))
+            if not suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_double_title_candidates(row,meta))
+            if not suffix_year and kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_part_year_candidates(row,meta))   # 0.6.378: Titelteil + Jahr des Senders + Laufzeit
+            if kind in ('movie','unknown') and not any(x.get('kind')=='movie' for x in local):
+                local.extend(film_part_director_candidates(row,meta))   # 0.6.344: Titelteil + Regie des Senders
+            if kind in ('movie','unknown'):
+                local=reihe_title_first(row,meta,local)   # 0.6.354: Reihenfilm in IMDb-Reihenfolge; 0.6.356: vor dem Folgetitel
             if meta.get('kind') not in ('movie','series') and row.get('topic') and row['topic']!=meta.get('title'):
                 local.extend(imdb_archive.ACTIVE.candidates(row,{**meta,'kind':'series','title':row['topic']}))
             out.extend(local)

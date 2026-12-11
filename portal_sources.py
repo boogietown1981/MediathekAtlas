@@ -19,13 +19,13 @@ from pathlib import PurePosixPath
 
 import core
 # ArchiveMedia v0.10.53 helpers, vendored with original MIT license.
-from vendor.archivemedia import catalog_identity as archive_identity
-from vendor.archive_portals import item_language_hints as archive_languages
-from vendor.archive_portals import unified_inventory as archive_inventory
-from vendor.archive_portals import video_triage as archive_triage
-from vendor.archive_portals import catalog_repair as archive_families
-from vendor.archivemedia import media_probe as archive_probe
-from vendor.archivemedia import linguistics as archive_tracks
+from archive_core import catalog_identity as archive_identity
+from archive_core import item_language_hints as archive_languages
+from archive_core import unified_inventory as archive_inventory
+from archive_core import video_triage as archive_triage
+from archive_core import catalog_repair as archive_families
+from archive_core import media_probe as archive_probe
+from archive_core import linguistics as archive_tracks
 
 MAX_SEARCH_RESULTS=30
 MAX_RESPONSE_BYTES=2*1024*1024

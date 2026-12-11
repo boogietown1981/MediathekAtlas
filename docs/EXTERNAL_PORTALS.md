@@ -24,19 +24,33 @@ Regressionstests unter Linux, macOS und NAS.
   Die Ausgabe verwendet die bisherige gemeinsame Funktion
   `vendor.archivemedia.package_media.canonical_target`.
 
-## ArchiveMedia: voller Funktionsumfang
+## ArchiveMedia: in MediathekAtlas integriert
 
-Das vollständige ArchiveMedia **0.10.53** mit Clean Scan, Uploader-Priorität,
-Sammlungsfenstern, AniList, TVmaze, IMDb-Offline-Referenzen, technischen
-Probe-Warteschlangen, Wiederaufnahme, Clip-Filtern, Backups, Export und
-separaten Downloadregeln wird **nicht entfernt oder durch einen
-Teilnachbau ersetzt**.
+Seit 8.12.2026 braucht MediathekAtlas keine installierte ArchiveMedia-Anwendung mehr. Die Archive.org-Regeln
+(Werkidentität, Fassungen, Containerspuren, Blu-ray-Playlists, Video-Einordnung, Fanart.tv, Sicherungen) liegen im
+eigenen Paket `archive_core/` (aus ArchiveMedia v0.10.53, MIT, Herkunft in `PROVENANCE.json`). Clean Scan und
+Wiederaufnahme (`archive_scan_recovery`), Folgenauswahl (`archive_selection`), Uploader-Vormerkung
+(`archive_uploaders`), Listen-Austausch (`archive_transfer`), Werkerkennung mit Jahresreparatur und AniList
+(`archive_recognition`) und Downloads (`archive_downloads`) sind nachgebaut. Noch offene Punkte und bewusst
+ausgelassene Teile: `berichte/bestandsaufnahme-archivemedia-2026-12-08.md` (Projektablage).
 
-Wenn die bestehende ArchiveMedia-Anwendung lokal auf Port 8789 läuft,
-zeigt MediathekAtlas ihren Read-only-Health-Status an und öffnet die
-Originaloberfläche. Der Adapter sendet keinerlei Konfigurationsänderung
-an ArchiveMedia und startet dort keine Scans oder Downloads. So können
-beide Programme gleichzeitig ohne Datenbankmigration arbeiten.
+Zuordnung von Hand und Einordnung (L1/L2, aus ArchiveMedia `assign_variant` und `video_triage.override`): An jedem
+Archive.org-Upload öffnet „Zuordnung korrigieren“ ein Formular (Film/Serie, Titel, Jahr, Staffel/Folge). Zuerst kommt die
+Vorschau („wird Teil des Werks …“), gespeichert wird erst auf Klick. Die Angabe steht in `archive_manual` und gilt vor
+jeder automatischen Neuberechnung. Sie lässt sich zurücknehmen. Trailer, TV-Spots, Featurettes, Podcasts und Predigten
+ordnet `video_triage` automatisch aus (`archive_triage`). Sie werden kein Werk und nicht nachgeschlagen, sonst wäre
+„Titel (1984) Trailer“ der Film. Die Einordnung lässt sich von Hand ändern. Neue Titelregeln (`PARSE_VERSION`) führen
+einmal zur Neuberechnung aller Werke. Sendungen, die nach dem Sendedatum benannt sind („You Asked For It - 26 July 1951“),
+werden zur Serie, aber nur, wenn derselbe Name mit zwei verschiedenen Daten vorkommt. „part N of M“ zählt immer als Teil
+eines Werks, „(Teil N)“ nur, wenn ein zweiter Teil mit gleichem Titel und Jahr vorliegt.
+
+Anime-Themensuche (L3, aus ArchiveMedia `ANIME_DISCOVERY_QUERY`): Scanbereich „Anime-Themensuche“ mit fester Abfrage
+(subject anime/animation), pausiert angelegt. Die Sammlung `anime` bleibt eine normale Collection.
+
+Spurprüfung im Hintergrund (L4, aus ArchiveMedia `remote_probe_enabled`/`probe_daily_mb`, Modul `archive_probe_queue`):
+standardmäßig aus. Eingeschaltet prüft sie je gespeichertem Upload die größte Videodatei mit demselben Teilabruf wie
+„Spuren prüfen“ (höchstens 8 MB), innerhalb eines Tagesbudgets (Standard 512 MB). Trailer und Clips überspringt sie.
+Läuft im gemeinsamen Planer als Aufgabe `enrich:archive_probe`. Ein nicht erreichbarer Upload ruht 7 Tage.
 
 Der im MediathekAtlas-Reiter integrierte Archive-Light-Scanner ist bewusst
 begrenzter: explizite Archive-Item-URLs, konkrete Collection-IDs und
@@ -83,11 +97,15 @@ automatisch historische Uploader-Nachverfolgung oder Clean-Scan-Fenster.
 - `POST /api/portal-archive-inspect`: gezielte Dateiübersicht
 - `POST /api/portal-archive-probe`: kontrollierte technische Teilprüfung
 - `GET /api/portal-archive-detail`: zwischengespeicherte Dateiübersicht
-- `GET /api/archive-companion`: Read-only-Status des lokalen ArchiveMedia
 - `GET /api/portal-policy`: source-spezifische Metadatenrichtlinien
 - `POST /api/portal-controls`: Quelle, Worker, Sprachansicht, Aktivierung
 - `POST /api/portal-scope-add`: Item-/Collection-/Uploader-Scope
 - `POST /api/portal-scope-control`: Start, Pause, Priorität, Löschen
+- `GET /api/archive-assign?id=`: Zuordnung und Einordnung eines Archive.org-Uploads
+- `POST /api/archive-assign`: Vorschau einer Zuordnung von Hand, mit `apply: true` speichern
+- `POST /api/archive-assign-undo`: Angaben von Hand zurücknehmen
+- `POST /api/archive-category`: Einordnung (auto/main/clip/podcast/religious)
+- `GET`/`POST /api/archive-probe-auto`: Spurprüfung im Hintergrund (`enabled`, `daily_mb`)
 
 Die API verwendet die bestehende MediathekAtlas-Authentifizierung;
 ArchiveMedia besitzt weiterhin seine unabhängige Loopback-Sicherheitsgrenze.

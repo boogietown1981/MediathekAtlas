@@ -119,29 +119,8 @@ def database():
     return c
 
 
+# 0.6.328: test_numbered_episodes_come_back entfernt – der Einmal-Lauf clip_episodes_v0679 ist abgebaut (Grenzversion 0.6.140).
 class ClipEpisodes(unittest.TestCase):
-    def test_numbered_episodes_come_back(self):
-        c = database()
-        catalog.ingest(c, [{'title': 'Moin Piet Folge %d' % i, 'topic': 'Moin Piet', 'duration': 330, 'channel': 'NDR',
-                            'description': 'x' * 70 + str(i), 'url_video': 'https://example.org/m%d.mp4' % i, 'timestamp': 1782086400}
-                           for i in range(3)])
-        for n, row in enumerate(c.execute('SELECT * FROM works').fetchall()):
-            m = json.loads(row['meta'])
-            m.update(kind='series', title='Moin Piet', provider='TMDB', reference_id='123', state='format',
-                     format_grouping='segment', format_rule='clip_show_v0677', episode_verified=False,
-                     season=1 if n < 2 else None, episode=n + 1 if n < 2 else None)
-            c.execute("UPDATE works SET kind='series',title='Moin Piet',state='format',meta=? WHERE id=?", (json.dumps(m), row['id']))
-
-        class Ctx:
-            def __enter__(self_):return c
-            def __exit__(self_, *a):c.commit()
-        svc = catalog_service.Service(lambda: Ctx(), lambda: {}, threading.Event(), None)
-        svc.restore_clip_episodes()
-        rows = c.execute("SELECT state,json_extract(meta,'$.format_undone') u,(SELECT 1 FROM episode_queue q WHERE q.work_id=works.id) q FROM works ORDER BY CAST(json_extract(meta,'$.episode') IS NULL AS INTEGER)").fetchall()
-        self.assertEqual([r['state'] for r in rows], ['identified', 'identified', 'format'])
-        self.assertTrue(all(r['u'] == 'v0679' and r['q'] for r in rows[:2]))
-        self.assertEqual(catalog.get_state(c, 'clip_episodes_v0679', {})['works'], 2)
-
     def test_has_episode(self):
         self.assertTrue(catalog.has_episode({'episode': 4}))
         self.assertTrue(catalog.has_episode({'episode_reference_id': 'tt1'}))

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 import re
-from vendor.archivemedia.linguistics import normalize_language
+from archive_core.linguistics import normalize_language
 
 LATAM=re.compile(r"(?i)\b(?:espa[nñ]ol\s+(?:latino(?:americano)?|latam)|spanish\s+(?:latin\s+america(?:n)?|latam)|latino\s+dub|doblaje\s+latino|audio\s+latino)\b")
 CASTELLANO=re.compile(r"(?i)\b(?:castellano|espa[nñ]ol\s+de\s+espa[nñ]a)\b")

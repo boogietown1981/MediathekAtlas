@@ -42,8 +42,11 @@ class PartsWithoutId(unittest.TestCase):
         out = lokal.group_versions([loose(1, d + 'Spring Walk 1.avi', title='Spring Walk', year=2002),
                                     loose(2, d + 'Spring Walk 3.avi', title='Spring Walk', year=2002)])
         self.assertFalse(any(r.get('parts') for r in out))
-        # ohne Jahr: kein Titel-Schlüssel
+        # ohne Jahr: kein Titel-Schlüssel – seit 0.6.319 (BEFUND-06317 H1, Steamboy/Porco Rosso) zählt dann der gleiche Dateiname
+        # ohne Teilangabe im selben Ordner; verschiedene Namensstämme bleiben getrennt
         out = lokal.group_versions([loose(1, d + 'Firefox CD1.avi', year=None), loose(2, d + 'Firefox CD2.avi', year=None)])
+        self.assertEqual([len(r.get('parts') or []) for r in out], [2])
+        out = lokal.group_versions([loose(1, d + 'Firefox CD1.avi', year=None), loose(2, d + 'Firefox II CD2.avi', year=None)])
         self.assertFalse(any(r.get('parts') for r in out))
 
 

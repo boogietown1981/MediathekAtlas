@@ -5,12 +5,13 @@ remote downloads are never promoted to a complete-media verification.
 Temporary sample bytes are removed after each probe.
 """
 from __future__ import annotations
-import json, math, os, re, shutil, subprocess, tempfile, threading, time, urllib.request, urllib.error
+import json, math, re, subprocess, tempfile, threading, time, urllib.request, urllib.error
 from pathlib import Path
 from contextlib import contextmanager
 from urllib.parse import urlsplit
-from vendor.archivemedia.linguistics import normalize_language
-from vendor.archive_portals import container_tracks
+from archive_core.linguistics import normalize_language
+from archive_core import container_tracks
+import runtime_tools
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS media_probe_jobs (
@@ -80,40 +81,13 @@ VALID_CODES=re.compile(r'^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$')
 
 
 def resolve_ffprobe(explicit=None):
-    """Locate ffprobe in macOS GUI apps and Homebrew's keg-only ffmpeg-full.
+    """Absoluter Pfad zu ffprobe oder None.
 
-    Do not change the global PATH, require manual symlinks, or invoke a shell.
-    Returns an absolute executable path (or None). Recheck when called so an
-    installation made after app startup is picked up automatically.
+    8.12.2026 (Bestandsaufnahme Archive Media, Code-Review D3): MediathekAtlas sucht Werkzeuge an genau einer Stelle,
+    ``runtime_tools`` (Finder-Start, Homebrew ffmpeg-full, NAS-Pakete, MEDIATHEKATLAS_FFPROBE). Die frühere eigene
+    Suche dieses Moduls (ARCHIVEMEDIA_FFPROBE, nur Desktop-Pfade) ist entfallen.
     """
-    candidates=[]
-    if explicit:candidates.append(os.path.expanduser(str(explicit)))
-    if os.environ.get('ARCHIVEMEDIA_FFPROBE'):
-        candidates.append(os.path.expanduser(os.environ['ARCHIVEMEDIA_FFPROBE']))
-    for prefix in ('/opt/homebrew','/usr/local','/home/linuxbrew/.linuxbrew'):
-        candidates.extend((prefix+'/opt/ffmpeg-full/bin/ffprobe',
-                           prefix+'/opt/ffmpeg/bin/ffprobe',
-                           prefix+'/bin/ffprobe'))
-    normal=shutil.which('ffprobe')
-    if normal:candidates.append(normal)
-    # The usual paths are fast; only ask Homebrew when none is executable.
-    for candidate in candidates:
-        if candidate and os.path.isfile(candidate) and os.access(candidate,os.X_OK):
-            return str(Path(candidate).resolve())
-    # Allow a custom Homebrew installation without relying on Finder's PATH.
-    for brew in ('/opt/homebrew/bin/brew','/usr/local/bin/brew',shutil.which('brew')):
-        if not brew or not os.path.isfile(brew):continue
-        for formula in ('ffmpeg-full','ffmpeg'):
-            try:
-                out=subprocess.run([brew,'--prefix',formula],capture_output=True,
-                      text=True,timeout=3)
-                if out.returncode==0 and out.stdout.strip():
-                    candidates.append(str(Path(out.stdout.strip())/'bin'/'ffprobe'))
-            except (OSError,subprocess.TimeoutExpired):pass
-    for candidate in candidates:
-        if candidate and os.path.isfile(candidate) and os.access(candidate,os.X_OK):
-            return str(Path(candidate).resolve())
-    return None
+    return runtime_tools.status('ffprobe', explicit).get('path')
 
 
 def tool_status():

@@ -67,7 +67,7 @@ class PartSiblings(unittest.TestCase):
         self.assertEqual(lokal.describe(self.video('Porco Rosso CD2.avi'), False)['kind'], 'movie')
 
     def test_describe_version_bumped(self):
-        self.assertEqual(lokal.DESCRIBE_VERSION, '6315')
+        self.assertGreaterEqual(int(lokal.DESCRIBE_VERSION), 6315)      # 0.6.317 erhöht erneut
 
 
 class GroupTag(unittest.TestCase):

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import sqlite3
 import time
 import urllib.error
 
@@ -73,7 +74,13 @@ def migrate(c):
     fresh = 'mode' not in have
     for name, definition in COLUMNS:
         if name not in have:
-            c.execute('ALTER TABLE portal_scopes ADD COLUMN %s %s' % (name, definition))
+            try:
+                c.execute('ALTER TABLE portal_scopes ADD COLUMN %s %s' % (name, definition))
+            except sqlite3.OperationalError as exc:
+                # 0.6.316 (CI 8.12., dmax_joyn: 500 „duplicate column name: kind“): zwei gleichzeitige erste Abfragen prüfen das
+                # Schema zugleich – die Spalte hat dann schon die andere Verbindung angelegt
+                if 'duplicate column name' not in str(exc).lower():
+                    raise
     if fresh:
         # A scan that is in the middle of unsorted pages finishes the way it began; changing the
         # order under a stored page number would skip uploads.

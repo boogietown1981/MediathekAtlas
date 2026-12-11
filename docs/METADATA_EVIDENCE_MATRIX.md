@@ -104,18 +104,9 @@ nicht als bewiesener Teil des Dateinamens.
 
 ## 5. Vollständigkeit und Grenzen der Integration
 
-Die ArchiveMedia-Vollversion ist eine eigenständige Anwendung mit eigener
-Datenbank, UI, Clean Scan, Wiederaufnahme, Erkennung, Uploadernachlauf,
-Metadaten-Worker, Datei-Diagnose, Sprachen, Downloadablage, Datenexport,
-Backups und Diagnosen. Sie wird nicht durch den vereinfachten
-MediathekAtlas-Adapter ersetzt oder migriert.
+Seit 8.12.2026 sind die ArchiveMedia-Funktionen in MediathekAtlas integriert (Paket `archive_core/` und die
+`archive_*`-Module); eine zweite Anwendung wird weder gebraucht noch abgefragt. Der Bereich hat zwei Ebenen:
 
-Der neue MediathekAtlas-Bereich hat drei getrennte Ebenen:
-
-- **Vollmodus**: Read-only Verbindung zur optional lokal gestarteten
-  ArchiveMedia-Instanz (127.0.0.1:8789); Öffnen der Original-UI im Browser.
-  Dadurch bleiben alle bestehenden ArchiveMedia-Funktionen erreichbar.
-  Die Integration startet/stoppt oder verändert diese App **nicht**.
 - **Gezielter leichter Scan**: opt-in URL-, Collection- und öffentliche
   Uploader-ID-Suche, persistenter Cursor, maximal 25 Seiten pro Start.
   **Nicht gleichwertig** mit dem Clean Scan, der historischen
@@ -132,9 +123,8 @@ Scanner angeschlossen; Netzkino bleibt manuell.
 
 ## 6. Sicherungs- und Regressionstests vor Releases
 
-- ArchiveMedia in der bisherigen Installation starten und seine
-  vollständige Oberfläche und Scan-/Uploader-/Downloadfunktionen
-  unabhängig weiterhin ausführen
+- MediathekAtlas ohne installierte ArchiveMedia-Anwendung starten;
+  Archive.org-Reiter, Scan, Erkennung und Downloads funktionieren allein
 - MediathekAtlas allein starten; kein Archivscan läuft ohne
   ausdrückliche Aktivierung
 - Import der Archiv-Dateiliste darf keine ursprüngliche Medien-

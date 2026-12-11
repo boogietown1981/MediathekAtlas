@@ -106,23 +106,7 @@ class OldMiniseries(base.Base):
         self.assertFalse(self.archive.old_miniseries('tt0108215', year=2000))
         self.assertFalse(self.archive.old_miniseries('tt0862592', year=2026))     # a series, not a miniseries
 
-    def test_existing_identities_are_reset_once(self):
-        c = database()
-        add(c, 'stark', [896] * 3, topic='stark!')
-        for row in c.execute('SELECT * FROM works').fetchall():
-            m = json.loads(row['meta'])
-            m.update(kind='series', title='stark!', provider='IMDb Offline', reference_id='tt0108215', year=1993, episode_verified=False)
-            c.execute("UPDATE works SET state='identified',meta=? WHERE id=?", (json.dumps(m), row['id']))
-
-        class Ctx:
-            def __enter__(self_):return c
-            def __exit__(self_, *a):c.commit()
-        svc = catalog_service.Service(lambda: Ctx(), lambda: {}, threading.Event(), None)
-        with mock.patch.object(imdb_archive, 'ACTIVE', self.archive):
-            svc.reset_old_miniseries()
-        rows = c.execute("SELECT state,json_extract(meta,'$.reference_id') ref FROM works").fetchall()
-        self.assertTrue(rows and all(r['state'] == 'pending' and r['ref'] != 'tt0108215' for r in rows))
-        self.assertTrue(catalog.get_state(c, 'imdb_miniseries_v0677', False))
+    # 0.6.328: test_existing_identities_are_reset_once entfernt – der Einmal-Lauf imdb_miniseries_v0677 ist abgebaut.
 
 
 if __name__ == '__main__':
