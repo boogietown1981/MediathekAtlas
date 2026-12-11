@@ -1,3 +1,10 @@
+## 0.6.389 – BEFUND-06388 H1, B1 (Verbund); auf 0.6.388
+- Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit 53c9d90c8, per Merge).
+- H1: db_episode_apply legt am bestätigten Werk zusätzlich db_episode {season, episode, title aus der Folgenliste} ab (reist über meshjournal.SHARE_FIELDS mit; db_episode_undo entfernt es). catalog.mesh_episode_adopt prüft mit dem Eintrag, mit dem das Leitgerät geprüft hat (fs_episode bzw. db_episode) – vorher mit dem Folgentitel des Angebots, der oft ein Nummernpräfix trägt („12. Das Johannisfest“): 677 Übernahmen fälschlich abgelehnt. Ereignisse aus 0.6.388 ohne das Feld werden wie bisher geprüft; kein freies Abschneiden von Nummern. Schon bestätigte Werke tragen db_episode erst ab der nächsten Bestätigung (kein Einmal-Lauf).
+- B1: mesh_publish_confirmed veröffentlicht nur noch das bestätigte Werk selbst, nicht seine früheren Ursprungs-Werke – sonst legte ein anderes Gerät Fassungen mit gleichem Folgentitel zusammen, die auf dem Leitgerät getrennt stehen, und die Rücknahme trennte sie nicht.
+- RULES_REV unverändert.
+- Tests: test_v06388_verbund_rollen (test_db_episode_checked_with_the_list_title, test_only_the_confirmed_work_is_published).
+
 ## 0.6.388 – Verbund Stufe 2 (Variante A, berichte/vorschlag-verbund-erkennung-2026-12-11.md), BEFUND-06386 H1; auf 0.6.386 (0.6.387 ohne Paket)
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit b7161da93, per Merge).
 - Rolle je Gerät (Einstellung mesh_role 'compute'/'follow', Einstellungen → Verbund, Route mesh-direct action='role'): ein übernehmendes Gerät meldet recognizing=False und sucht weder Werke noch Folgen, solange ein rechnendes Gerät in den letzten 24 h ein Lebenszeichen gab (mesh_status.follow); Prüfaufträge von Hand laufen weiter; ohne rechnendes Gerät rechnet es wieder selbst.
