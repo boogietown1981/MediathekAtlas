@@ -907,6 +907,38 @@ def _listing_groups(c,where,args,grouping,order,search=False,wait=True):
     _listing_store(key,rows,seconds,search,gen)
     return rows
 
+# 0.6.396 (Björn 11.12.2026: „viele Serien, die kein Bild anzeigen, manche haben ein Bild, wenn man die Serie aufklappt“):
+# die Serienkachel zeigt das Werk mit der kleinsten Kennung ihrer Gruppe; hat gerade dieses kein Bild, blieb die Kachel leer,
+# auch wenn andere Folgen eines tragen. Die Kachel leiht sich dann das häufigste Bild der Gruppe (erkannte Werke zuerst).
+# Nur Anzeige, nichts wird gespeichert.
+TILE_POSTER_TTL=600.0
+_TILE_POSTER={}
+def tile_poster(c,show):
+    """Bild für eine Serienkachel ohne eigenes Bild: das häufigste Bild der Werke dieser Kachel, erkannte vor offenen; '' wenn
+    keines. Zehn Minuten gemerkt (auch „keines“), invalidate_listings verwirft."""
+    if not show:return ''
+    now=time.monotonic()
+    with _LISTING_LOCK:
+        hit=_TILE_POSTER.get(show)
+        if hit and now-hit[0]<=TILE_POSTER_TTL:return hit[1]
+    row=c.execute("""SELECT json_extract(meta,'$.poster') AS p,COUNT(*) AS n,
+        MIN(CASE WHEN state IN ('manual','matched','identified') THEN 0 ELSE 1 END) AS open FROM works
+        WHERE show_key=? AND kind='series' AND json_valid(meta) AND COALESCE(json_extract(meta,'$.poster'),'')<>''
+        GROUP BY p ORDER BY open,n DESC,p LIMIT 1""",(show,)).fetchone()
+    poster=row[0] if row and isinstance(row[0],str) else ''
+    with _LISTING_LOCK:
+        if len(_TILE_POSTER)>5000:_TILE_POSTER.clear()
+        _TILE_POSTER[show]=(now,poster)
+    return poster
+
+def borrow_tile_poster(c,entry,show):
+    """Serienkachel ohne eigenes Bild bekommt das Bild ihrer Gruppe (nur im Eintrag, nicht in der Datenbank)."""
+    m=entry.get('metadata') or {}
+    if m.get('poster'):return entry
+    borrowed=tile_poster(c,show)
+    if borrowed:entry['metadata']=dict(m,poster=borrowed,poster_borrowed=True)
+    return entry
+
 def invalidate_listings(drop=False):
     """After an import, a download or a manual change: renew on next use. Slow aggregations keep
     answering from memory while they are renewed in the background."""
@@ -915,6 +947,7 @@ def invalidate_listings(drop=False):
         languages.forget_filters()   # 0.6.5: language filter of the unified catalogue
     with _LISTING_LOCK:
         _LISTING_GEN[0]+=1               # 0.6.167: aggregations begun before this change are not stored
+        _TILE_POSTER.clear()
         _LISTING_FAILED.clear()
         # waiting callers wake up; a new request starts a fresh first build instead of waiting for the old one
         for done in _LISTING_QUEUED.values():done.set()
@@ -1218,6 +1251,7 @@ def listing(c,query='',kind='',genre='',show='',offset=0,archive=False,state='',
         if entry:
             entry.update(episodes=row['episodes'],series_parent=w['kind']=='series' and not show and kind!='movie')
             if kind=='movie':as_series_film(entry)
+            elif entry['series_parent']:borrow_tile_poster(c,entry,w['show_key'])
             out.append(entry)
     return {'items':out,'total':total,'offset':offset}
 

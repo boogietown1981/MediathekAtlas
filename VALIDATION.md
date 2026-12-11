@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.396 – Serienkacheln ohne Bild, Teil 1 (11. Dezember 2026)
+- Cloud: test_v06396, volle Suite, Node-Tests.
+- Mac (DB-Kopie, ohne Netz, im Browser): Serienkacheln ohne Bild vorher/nachher gezählt wie die Oberfläche (Serienliste und zusammengeführte Liste); „Astrobot“ hat ein Bild; Stichprobe 30 geliehene Bilder passen zur Serie; Ladezeit der Serienliste vorher/nachher (erste Seite und Blättern); Datenbank unverändert.
+- Nicht ausgeführt: Air, Kinderecke- und TV-Ansicht, Windows, NAS.
+
 ## 0.6.395 – Doku-Folgen kein Reihenfilm (11. Dezember 2026)
 - Cloud: test_v06395, test_v06382, volle Suite, Node-Tests.
 - Mac (DB-Kopie, ohne Netz): Reihenfilme vorher 821, nachher 818; genau die drei Doku-Werke verlieren die Markierung, kein anderes Werk ändert sich; 0 Kennungswechsel; die drei stehen weiter in ihrer Serienkachel.

@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.395
+# MediathekAtlas · 0.6.396
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.396: Serienkacheln zeigen das Bild ihrer Folgen
+Hat eine Serie Bilder an einzelnen Folgen, aber die Kachel blieb leer, zeigt die Kachel jetzt das häufigste Bild ihrer Folgen. Serien, zu denen es noch gar kein Bild gibt, bleiben vorerst ohne.
 
 ## Neu in 0.6.395: Doku-Folgen stehen nicht mehr als Reihenfilm in der Filmliste
 Lange Folgen einer Doku-Reihe (zum Beispiel „Berlin – Schicksalsjahre einer Stadt“) erscheinen nur noch bei ihrer Reihe. Fernsehfilm-Reihen wie Tatort oder Utta Danella bleiben unverändert in der Filmliste.

@@ -1,3 +1,10 @@
+## 0.6.396 – Serienkacheln ohne Bild, Teil 1 (Björn 11.12.2026 19:24); auf 0.6.395
+- Ursache: eine Serienkachel zeigt das Werk mit der kleinsten Kennung ihrer Gruppe. Trägt gerade dieses kein Bild, blieb die Kachel leer, auch wenn andere Folgen eines haben (die aufgeklappte Serienseite sucht schon länger über alle Folgen).
+- catalog.tile_poster/borrow_tile_poster: die Kachel leiht sich das häufigste Bild der Werke ihrer Gruppe, erkannte Werke vor offenen; zehn Minuten gemerkt, invalidate_listings verwirft. In catalog.listing (Serienliste) und unified_index (zusammengeführte Serienliste). Nur Anzeige (metadata.poster_borrowed), in der Datenbank ändert sich nichts; Folgenliste und Filmliste unverändert.
+- Noch nicht gelöst: Serien, bei denen kein Werk ein Bild trägt („Abenteuer Griechenland“) – dafür folgt eine Zählung am Mac, woher ein Bild kommen kann.
+- RULES_REV unverändert.
+- Tests: tests/test_v06396.py.
+
 ## 0.6.395 – Pro-M4-Diagnose 11.12.2026 (R1b), BEFUND-06394 H1; auf 0.6.394
 - R1b: catalog.reihe_doku/REIHE_FILM_DOKU_GENRES – eine lange Folge einer Doku-Reihe (Werk-Genre Dokumentation oder Reportage) wird über den Folgen-Beleg (reihe_episode) kein Reihenfilm mehr und verliert die Markierung beim nächsten Durchgang von mark_series_films („Wahnsinn am Everest“, „Berlin – Schicksalsjahre einer Stadt“, „Sagenhaft – Die Oder“). PROBE-06395-REIHENFILME: 821 Reihenfilme, die Regel trifft genau diese 3, 30 von 30 geprüften Fiktionsfällen bleiben. Nennt der Sender den Teil selbst Film (Weg über den Sendertext), bleibt er Reihenfilm. Kein Einmal-Lauf, keine Änderung an Kennungen.
 - BEFUND-06394 H1 (Berichtigung des Textes zu 0.6.394): das Auslassen gilt nur für Mediathek-Abos. YouTube-Abo-Aufträge laufen als Portal-Aufträge je Gerät und werden im Verbund weder gemeldet noch ausgelassen; sie sollen offline auf dem jeweiligen Gerät liegen. Service.mesh_abo_skip greift deshalb nur noch bei Mediathek-Abos (subscription_id), der wirkungslose YouTube-Zweig entfällt (Commit e5d8ed386 aus dem Verbund-Thread, per Merge); Test test_youtube_abo_jobs_load_per_device ersetzt bewusst test_youtube_abo_job_is_skipped.
