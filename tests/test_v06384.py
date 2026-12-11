@@ -127,6 +127,39 @@ class Ueberfuehrt(Base):
             self.assertIsNone(c.execute('SELECT 1 FROM works WHERE id=?', (wid,)).fetchone())
 
 
+class Nachgetragen(Ueberfuehrt):
+    """0.6.387 (BEFUND-06386 H1): Einträge aus einem 0.6.383-Lauf bekommen Angebote und Verweise nachgetragen."""
+    def test_completed_then_moved_work_returns(self):
+        with self.db() as c:
+            before = dump(c)
+            catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND4)
+            for wid, raw in c.execute('SELECT work_id,before FROM identity_retractions').fetchall():   # Stand wie 0.6.383
+                b = json.loads(raw)
+                for k in ('offers', 'aliases_in', 'topic', 'updated'):b.pop(k, None)
+                c.execute('UPDATE identity_retractions SET before=? WHERE work_id=?', (json.dumps(b), wid))
+            state = dump(c)
+            self.assertEqual(catalog.complete_round_before(c), 6)
+            self.assertEqual(dump(c), state)                      # am Bestand ändert sich nichts
+            self.assertEqual(catalog.complete_round_before(c), 0)   # einmal
+            self.moved(c, 'river', False)
+            self.assertEqual(catalog.undo_foreign_identities(c, part='round4'), 6)
+            after = dump(c)
+            for t in ('offers', 'work_genres', 'work_aliases'):self.assertEqual(after[t], before[t], t)
+
+    def test_already_moved_work_is_left(self):
+        with self.db() as c:
+            catalog.retract_foreign_round(c, round=catalog.FOREIGN_ROUND4)
+            wid, target = self.moved(c, 'river', True)
+            b = json.loads(c.execute('SELECT before FROM identity_retractions WHERE work_id=?', (wid,)).fetchone()[0]);b.pop('offers')
+            c.execute('UPDATE identity_retractions SET before=? WHERE work_id=?', (json.dumps(b), wid))
+            self.assertEqual(catalog.complete_round_before(c), 0)
+            self.assertNotIn('offers', json.loads(c.execute('SELECT before FROM identity_retractions WHERE work_id=?', (wid,)).fetchone()[0]))
+
+    def test_wired_before_chain(self):
+        src = (Path(__file__).resolve().parents[1] / 'catalog.py').read_text(encoding='utf-8')
+        self.assertIn('complete_round_before(c)   # 0.6.387', src)
+
+
 class Kurzbeitrag(Base):
     """H4."""
     def test_other_goes_to_format_pass(self):

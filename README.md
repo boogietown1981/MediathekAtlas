@@ -1,6 +1,9 @@
-# MediathekAtlas · 0.6.386
+# MediathekAtlas · 0.6.388
 
 **Mediatheken, Live-TV und eigenes Archiv. Geordnet.**
+
+## Neu in 0.6.388: Verbund – ein Gerät rechnet, die anderen übernehmen
+Unter „Einstellungen → Verbund“ lässt sich jedes Gerät auf „rechnet mit“ oder „übernimmt nur“ stellen. Übernehmende Geräte suchen selbst nichts, solange ein rechnendes Gerät in den letzten 24 Stunden lief. Die Tagesläufe mit Netzquellen fährt nur noch ein Gerät, die Tagesgrenzen gelten für alle zusammen. Bestätigte Folgen und Genres übernehmen die anderen Geräte, mit Rücknahme.
 
 ## Neu in 0.6.386: Verbund teilt Ergebnisse auch zwischen verschiedenen Versionen
 Geräte im Verbund übernehmen Ergebnisse voneinander, solange sich an den Erkennungsregeln nichts geändert hat – auch wenn sie verschiedene Versionen haben.

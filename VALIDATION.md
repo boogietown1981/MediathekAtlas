@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.388 – Verbund Stufe 2, Vorher-Stand der Runde 4 nachtragen (11. Dezember 2026)
+- Cloud: test_v06388_verbund_rollen, test_v06384, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread mesh_two_nodes.cjs und click_all.cjs (Chromium).
+- Mac (zwei Datenordner an DB-Kopien im Testverbund, ohne Netz bzw. mit nachgestellten Antworten): (a) B „übernimmt nur“ → keine Werk-/Folgensuche auf B, mesh_status.follow; node.json von A 25 h alt → B rechnet wieder selbst; (b) fs_episodes/db_episodes nur auf Leitgerät A; Budget: fs_episode_day auf A = 30 → B höchstens 10; (c) fs-Bestätigung von A ist auf B matched mit fs_before, der fs-Rücknahme-Knopf auf B setzt sie zurück; eine Bestätigung, die lokal an _fs_episode_conflict scheitert, wird nicht übernommen, keine Schleife in der Folgensuche (mehrere Runden laufen lassen); (d) Genre-Nachtrag auf A: B übernimmt nur Werke ohne Genre (genre_via), Sender-Genres unverändert, Rücknahme-Knopf; (e) ohne Verbund 0 Abweichungen gegenüber 0.6.386, zweiter Start keine Läufe; (f) Björns Weg 0.6.383 → 0.6.388: complete_round_before ergänzt die noch vorhandenen Werke, undo round4 unverändert 41.
+- Nicht ausgeführt: echte Netzquellen, echter Cloud-Ordner, zwei echte Geräte, Air M1, Windows, NAS.
+
 ## 0.6.386 – Regel-Stand RULES_REV, Verweise nach Rücknahme (11. Dezember 2026)
 - Cloud: test_v06384, test_v06385_verbund, volle Suite, Node-Tests.
 - Mac: wie 0.6.385, zusätzlich: ein Knotenordner ohne Lebenszeichen seit über 30 Tagen (oder ohne node.json) hält die Verschlüsselung nicht auf und steht unter encryption.quiet, ein frischer Knoten ohne Schlüssel weiterhin unter missing; Ergebnis eines Knotens mit anderer App-Version, aber gleichem RULES_REV wird übernommen; mit älterem RULES_REV nicht; nach undo round4 (von 0.6.382 aus) zeigen die zwei eingehenden Verweise wieder auf das wiederhergestellte Werk.

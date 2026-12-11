@@ -9094,6 +9094,26 @@ def heal_stranded_pending(c,now=None):
         c.execute('UPDATE works SET state=?,next_try=? WHERE id=?',('review' if m.get('suggestions') else 'retry',now,wid));n+=1
     return n
 
+def complete_round_before(c):
+    """0.6.387, einmal (Merker round_before_v06387; BEFUND-06386 H1): Einträge der Runde 4, die noch unter 0.6.383 entstanden,
+    kennen Angebote, Rubrik und eingehende Verweise ihres Werks nicht – ging das Werk später in ein anderes über, fehlte es
+    bei der Rücknahme. Für Werke, die es noch gibt, wird das nachgetragen (Angebote wechseln ihr Werk nur beim Überführen).
+    Am Bestand ändert sich nichts. Returns Anzahl ergänzter Einträge."""
+    if get_state(c,'round_before_v06387',False):return 0
+    try:rows=c.execute('SELECT work_id,before FROM identity_retractions WHERE rule IN (?,?)',('foreign_'+FOREIGN_ROUND4,'foreign_'+FOREIGN_ROUND4B)).fetchall()
+    except sqlite3.OperationalError:rows=[]
+    n=0
+    for wid,before in rows:
+        try:b=json.loads(before)
+        except ValueError:continue
+        row=c.execute('SELECT topic,updated FROM works WHERE id=?',(wid,)).fetchone()
+        if 'offers' in b or not row:continue
+        b.update(topic=row[0],updated=row[1],offers=[o for (o,) in c.execute('SELECT id FROM offers WHERE work_id=? ORDER BY id',(wid,))],
+                 aliases_in=[o for (o,) in c.execute('SELECT old_id FROM work_aliases WHERE new_id=? ORDER BY old_id',(wid,))])
+        c.execute('UPDATE identity_retractions SET before=? WHERE work_id=?',(json.dumps(b),wid));n+=1
+    set_state(c,'round_before_v06387',{'works':n,'at':time.time()})
+    return n
+
 def heal_stranded_clips(c):
     """0.6.384, einmal (Merker stranded_clips_v06384; BEFUND-06383 H4): Beiträge der Art „other“, die eine Rücknahme auf
     „wartend“ gesetzt hat (negatives next_try), holt die Suche nie ab – sie gehen in den Sendungs-Durchgang (assign_formats).
@@ -9478,6 +9498,7 @@ def build_deferred_indexes(connect,event=None,error=None):
         if error:error('catalog_split_mixed_failed',e)
     try:
         with connect() as c:
+            complete_round_before(c)   # 0.6.387 (BEFUND-06386 H1): nur Vorher-Stand ergänzen, vor allem anderen
             if any(retract_foreign_identities(c,event)) | bool(retract_foreign_films(c,event)) | bool(retract_foreign_round(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND2)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND3)) | bool(heal_episode_brackets(c,event)) | bool(dissolve_merged_films(c,event)) | bool(dissolve_merged_films(c,event,mark=MERGED_FILMS_MARK2,names=MERGED_FILMS_AGAIN)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND4)) | bool(merge_film_pairs(c,event)) | bool(retract_foreign_round(c,event,round=FOREIGN_ROUND4B)) | bool(heal_stranded_clips(c)):
                 heal_stranded_pending(c)   # 0.6.348 (BEFUND-06347 H2): zurückgenommene Werke ohne aktives Angebot nicht „pending“ lassen
                 import kids_catalog,unified_index;invalidate_listings(drop=True);drop_genre_listings();unified_index.invalidate();kids_catalog.invalidate()
