@@ -1,5 +1,10 @@
 # Validierung · MediathekAtlas 0.4.0 Preview
 
+## 0.6.395 – Doku-Folgen kein Reihenfilm (11. Dezember 2026)
+- Cloud: test_v06395, test_v06382, volle Suite, Node-Tests.
+- Mac (DB-Kopie, ohne Netz): Reihenfilme vorher 821, nachher 818; genau die drei Doku-Werke verlieren die Markierung, kein anderes Werk ändert sich; 0 Kennungswechsel; die drei stehen weiter in ihrer Serienkachel.
+- Nicht ausgeführt: Air, Windows, NAS.
+
 ## 0.6.394 – Verbund: Abos lassen aus, was ein anderes Gerät schon hat (11. Dezember 2026)
 - Cloud: test_v06394_abo_verbund, volle Suite auf dem zusammengeführten Stand, Node-Tests; im Verbund-Thread click_all.cjs.
 - Mac (Testverbund an DB-Kopien, ohne Netz, soweit ohne echten Download möglich): (a) Abo-Titel auf A fertig, B hat dasselbe Abo, kein geteilter Ordner: Auftrag auf B „remote“ mit Hinweis, Diagnose mesh_abo_skipped; (b) „Erneut“ bzw. von Hand gestarteter Download wird nicht übersprungen; (c) YouTube-Abo-Video danach abgelaufen, nicht neu angefordert, kein Budget; (d) mit geteiltem Ordner unverändert die bisherige Meldung; (e) ohne Verbund 0 Abweichungen gegenüber 0.6.393.

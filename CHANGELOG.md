@@ -1,3 +1,10 @@
+## 0.6.395 – Pro-M4-Diagnose 11.12.2026 (R1b), BEFUND-06394 H1; auf 0.6.394
+- R1b: catalog.reihe_doku/REIHE_FILM_DOKU_GENRES – eine lange Folge einer Doku-Reihe (Werk-Genre Dokumentation oder Reportage) wird über den Folgen-Beleg (reihe_episode) kein Reihenfilm mehr und verliert die Markierung beim nächsten Durchgang von mark_series_films („Wahnsinn am Everest“, „Berlin – Schicksalsjahre einer Stadt“, „Sagenhaft – Die Oder“). PROBE-06395-REIHENFILME: 821 Reihenfilme, die Regel trifft genau diese 3, 30 von 30 geprüften Fiktionsfällen bleiben. Nennt der Sender den Teil selbst Film (Weg über den Sendertext), bleibt er Reihenfilm. Kein Einmal-Lauf, keine Änderung an Kennungen.
+- BEFUND-06394 H1 (Berichtigung des Textes zu 0.6.394): das Auslassen gilt nur für Mediathek-Abos. YouTube-Abo-Aufträge laufen als Portal-Aufträge je Gerät und werden im Verbund weder gemeldet noch ausgelassen; sie sollen offline auf dem jeweiligen Gerät liegen. Service.mesh_abo_skip greift deshalb nur noch bei Mediathek-Abos (subscription_id), der wirkungslose YouTube-Zweig entfällt (Commit e5d8ed386 aus dem Verbund-Thread, per Merge); Test test_youtube_abo_jobs_load_per_device ersetzt bewusst test_youtube_abo_job_is_skipped.
+- L6 der Diagnose (Lokal-Scan liest nach dem Update alles neu) ist kein Fehler: lokal.DESCRIBE_VERSION stieg in 0.6.315, 0.6.317 und 0.6.319; ein Update ohne solche Erhöhung liest nichts neu.
+- RULES_REV unverändert (Anzeige-Merkmal, keine Erkennung).
+- Tests: tests/test_v06395.py.
+
 ## 0.6.394 – Verbund: Abos lassen aus, was ein anderes Gerät schon hat (Björn 11.12.2026 18:39, Entscheidungskarte „Abo überspringen, Hinweis zeigen“; BEFUND-06393 H1); auf 0.6.393
 - Aus dem Thread „Erkennung im Geräteverbund teilen“ (Commit 93896fcf1, per Merge).
 - Abo-Downloads (Mediathek- und YouTube-Abos) lassen Titel aus, die ein anderes Gerät schon fertig geladen hat, auch wenn dessen Downloadordner nicht geteilt ist (download.done ohne Pfad): Service.mesh_download_elsewhere, mesh_abo_skip; der Auftrag steht auf „remote“ mit dem Hinweis „Auf „X“ schon geladen – das Abo lädt den Titel hier nicht. „Erneut“ lädt ihn trotzdem.“ (Diagnose mesh_abo_skipped).

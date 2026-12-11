@@ -1100,6 +1100,14 @@ def series_film(c,wid,meta=None,cache=None):
     return {'title':name[:200],'year':int(found.group(1)) if found else None,'key':film_key}
 
 REIHE_FILM_MIN_SECONDS=60*60
+REIHE_FILM_DOKU_GENRES=('Dokumentation','Reportage')
+
+def reihe_doku(c,wid):
+    """0.6.395 (Pro-M4-Diagnose 11.12.2026 R1b, PROBE-06395-REIHENFILME: 3 von 242, alle falsch – „Wahnsinn am Everest“ 91 min,
+    „Berlin – Schicksalsjahre einer Stadt“ 88 min, „Sagenhaft – Die Oder“ 89 min): eine lange Folge einer Doku-Reihe ist kein
+    Reihenfilm. Gilt nur für den Weg über den Folgen-Beleg (reihe_episode); nennt der Sender den Teil selbst Film, bleibt er."""
+    return bool(c.execute('SELECT 1 FROM work_genres WHERE work_id=? AND genre IN (%s) LIMIT 1'%','.join('?'*len(REIHE_FILM_DOKU_GENRES)),
+                          (wid,*REIHE_FILM_DOKU_GENRES)).fetchone())
 SERIES_FILM_CANDIDATES="""(w.state IN ('identified','matched','manual') AND EXISTS(SELECT 1 FROM offers o WHERE o.work_id=w.id
     AND CAST(json_extract(o.payload,'$.duration') AS INTEGER)>=?) OR json_valid(w.meta) AND (json_extract(w.meta,'$.series_film')=1
     OR json_extract(w.meta,'$.reihe_episode')=1))"""
@@ -1121,7 +1129,7 @@ def mark_series_films(c,after='',limit=500,cache=None):
         was=(m.get('series_film_title'),m.get('series_film_year')) if m.get('series_film') else None
         info=series_film(c,row['id'],m,cache) if row['state'] in SERIES_FILM_STATES else None
         if (not info and m.get('reihe_episode') and row['state'] in SERIES_FILM_STATES
-                and int((film_source(c,row['id']) or {}).get('duration') or 0)>=REIHE_FILM_MIN_SECONDS):
+                and int((film_source(c,row['id']) or {}).get('duration') or 0)>=REIHE_FILM_MIN_SECONDS and not reihe_doku(c,row['id'])):
             # 0.6.382 (BEFUND-06381 R1, Air-Diagnose 11.12.): nur ab 60 min – seit 0.6.365 tragen auch gewöhnliche Folgen von
             # 20–59 min den Reihen-Beleg (Kommissar Freytag 25 min, Enquêtes archéologiques 26 min) und standen in der
             # Serienkachel UND als „Reihenfilm“ in der Filmliste
