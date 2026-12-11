@@ -496,6 +496,7 @@ function renderMeshRole(m={}){const el2=$('mesh-role-status');if(!el2)return;
  if(!m.enabled){el2.textContent='Gilt, sobald der Verbund eingeschaltet ist.';return;}
  let t=m.role==='follow'?(m.follow?'Übernimmt nur: dieses Gerät sucht nichts selbst.':'Übernimmt nur – aber seit 24 Stunden lebt kein rechnendes Gerät, deshalb rechnet es vorerst selbst.'):'Rechnet mit.';
  t+=m.leading?' Dieses Gerät ist das Leitgerät für die Tagesläufe.':(m.leader?' Leitgerät für die Tagesläufe: „'+m.leader+'“.':'');
+ const h=m.hauptstand||{};if(h.loading)t+=' Hauptstand wird eingespielt: '+countLabel(h.read||0)+' Einträge gelesen, '+countLabel(h.applied||0)+' übernommen.';else if(h.loaded)t+=' Hauptstand eingespielt ('+countLabel(h.applied||0)+' übernommen).';else if(h.locked)t+=' Hauptstand nicht lesbar: Verbund-Schlüssel fehlt.';
  el2.textContent=t;}
 $('mesh-role').onchange=e=>busy(e.target,async()=>{await api('mesh-direct',{action:'role',role:e.target.value});notice(e.target.value==='follow'?'Dieses Gerät übernimmt jetzt nur noch.':'Dieses Gerät rechnet jetzt mit.');await refresh();});
 $('mesh-genres-undo').onclick=e=>busy(e.target,async()=>{if(!confirm('Vom Verbund übernommene Genres zurücknehmen?\n\nDie betroffenen Werke sind danach wieder ohne Genre; der eigene Nachtrag beurteilt sie neu.'))return;const d=await api('mesh-genres-undo',{confirmed:true});notice(countLabel(d.works)+' Werke zurückgenommen.');await refresh();});

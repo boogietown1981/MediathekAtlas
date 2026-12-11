@@ -478,6 +478,63 @@ def budget_others(nodes, own, now=None):
     return out
 
 
+# 0.6.391 (Verbund Stufe 3): Hauptstand – Endstand je Werk im Ordner hauptstand/ neben nodes/ (ältere Versionen lesen nur
+# nodes/ und übersehen ihn). Neue oder lange stille Systeme spielen ihn zuerst ein und lesen danach die Ereignisse ab den Cursorn.
+SNAPSHOT_DIR = 'hauptstand'
+SNAPSHOT_FORMAT = 'mediathekatlas-hauptstand-v1'
+_SNAPSHOT = re.compile(r'^([0-9a-f]{32})-(\d{10})\.jsonl\.gz$')
+
+
+def snapshots(root):
+    """Gültig benannte Hauptstand-Dateien, neueste zuerst: [(Zeit, Knoten, Pfad)]."""
+    d = Path(root) / SNAPSHOT_DIR
+    try: names = os.listdir(d)
+    except OSError: return []
+    out = []
+    for name in names:
+        m = _SNAPSHOT.match(name)
+        if m: out.append((int(m.group(2)), m.group(1), d / name))
+    return sorted(out, reverse=True)
+
+
+def write_snapshot(root, node, header, lines, secret=None, now=None, tmp_dir=None):
+    """Schreibt einen Hauptstand atomar (zuerst lokal bzw. .partial, dann Umbenennung); der Name trägt Knoten und Zeit, zwei
+    Leitgeräte überschreiben sich also nie. ``lines``: iterierbare JSON-Objekte. Returns (Pfad, Einträge, Bytes)."""
+    now = int(time.time() if now is None else now)
+    d = Path(root) / SNAPSHOT_DIR; d.mkdir(exist_ok=True)
+    final = d / ('%s-%010d.jsonl.gz' % (node, now))
+    tmp = Path(tmp_dir or d) / (final.name + '.partial')
+    count = 0
+    with gzip.open(tmp, 'wb', compresslevel=6) as f:
+        f.write((json.dumps(dict(header, format=SNAPSHOT_FORMAT, node=node, time=now), ensure_ascii=False, separators=(',', ':')) + '\n').encode())
+        for obj in lines:
+            raw = (json.dumps(obj, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
+            if len(raw) <= MAX_LINE: f.write(raw); count += 1
+    data = tmp.read_bytes()
+    if secret: data = seal(secret, data)
+    _write_atomic(final, data)
+    if tmp.exists(): tmp.unlink()
+    return final, count, len(data)
+
+
+def read_snapshot(path):
+    """(Kopf, Zeilen-Iterator) eines Hauptstands, gestreamt (700.000 Werke ergeben einige 100 MB Text). Locked ohne Schlüssel,
+    ValueError bei verfälschter oder fremder Datei."""
+    import io
+    data = Path(path).read_bytes()
+    if data.startswith(SEALED): data = unseal(data)
+    f = gzip.GzipFile(fileobj=io.BytesIO(data))
+    try: head = json.loads(f.readline() or b'null')
+    except (OSError, EOFError, ValueError) as e: raise ValueError('Hauptstand unlesbar') from e
+    if not isinstance(head, dict) or head.get('format') != SNAPSHOT_FORMAT: raise ValueError('Kein Hauptstand')
+    if not isinstance(head.get('cursors'), dict): raise ValueError('Hauptstand ohne Cursor')
+    def rows():
+        for raw in f:
+            raw = raw.rstrip(b'\n')
+            if raw and len(raw) <= MAX_LINE: yield raw
+    return head, rows()
+
+
 def valid_event(event, node):
     if not isinstance(event, dict) or event.get('v') != 1 or event.get('node') != node: return False
     if event.get('type') not in TYPES or not isinstance(event.get('data'), dict): return False

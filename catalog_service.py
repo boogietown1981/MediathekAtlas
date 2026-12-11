@@ -175,6 +175,168 @@ def mesh_genre_store(svc,c,event):
     return n
 
 
+
+# 0.6.391 (Verbund Stufe 3): Hauptstand – das Leitgerät schreibt wöchentlich den Endstand je Werk, neue oder lange stille
+# Systeme spielen ihn über dieselben Wege wie Ereignisse ein (mesh_apply, mesh_genre_store) und lesen danach ab seinen Cursorn.
+SNAPSHOT_EVERY=7*86400
+SNAPSHOT_BEHIND=10          # Segmente Rückstand eines Knotens, ab dem der Hauptstand statt der Ereignisse eingespielt wird
+SNAPSHOT_GENRE_SOURCES=None
+def _snapshot_genre_sources():
+    import fernsehserien,genre_sources
+    return (catalog.TMDB_GENRE_SOURCE,genre_sources.WIKIDATA_SOURCE,genre_sources.ARD_SOURCE,fernsehserien.SOURCE)
+
+def _snapshot_keeps(c,event):
+    """Eintrag nur, wenn das Leitgerät das Ergebnis selbst noch so am Werk trägt (nichts Zurückgenommenes) und die Kennung hier
+    nicht als fremd gilt."""
+    d=event.get('data') or {}
+    if event.get('type')==meshjournal.EPISODE:return True
+    row=next((r for r in (c.execute('SELECT id,state,kind,meta FROM works WHERE id=?',(i,)).fetchone() for i in (d.get('dest'),d.get('work')) if i) if r),None)
+    if row is None:return False
+    try:m=json.loads(row['meta'] or '{}')
+    except ValueError:return False
+    theirs=d.get('meta') or {}
+    if d.get('outcome')=='review':return row['state'] in ('review','retry','pending')
+    if d.get('outcome')=='manual':
+        if row['state']!='manual':return False
+    elif row['state'] not in ('matched','identified'):return False
+    keys=('provider','reference_id','kind')+(('season','episode') if meshjournal.episode_meta(theirs) else ())
+    if any(str(m.get(k) or '')!=str(theirs.get(k) or '') for k in keys):return False
+    return d.get('outcome')=='manual' or not catalog.work_foreign_identity(c,row['id'],dict(theirs,kind=theirs.get('kind') or row['kind']))
+
+def mesh_snapshot_rows(svc,now):
+    """Zeilen des Hauptstands (Generator; eigene kurze Lesetransaktionen, damit die Erkennung weiterläuft)."""
+    after='';kept=0;skipped=0
+    while True:
+        with svc.db() as c:
+            batch=c.execute('SELECT work_id,payload FROM mesh_results WHERE work_id>? ORDER BY work_id LIMIT 2000',(after,)).fetchall()
+            out=[]
+            for wid,payload in batch:
+                try:event=json.loads(payload)
+                except ValueError:continue
+                if _snapshot_keeps(c,event):out.append(event);kept+=1
+                else:skipped+=1
+        if not batch:break
+        after=batch[-1][0]
+        yield from out
+    with svc.db() as c:
+        node=svc.mesh.node
+        for wid,until,archive,sender,origin in c.execute('SELECT work_id,until,archive,sender,node FROM mesh_episodes WHERE until>?',(now,)):
+            yield {'v':1,'id':'%s:hs'%origin,'node':origin,'seq':0,'hlc':0,'type':meshjournal.EPISODE,
+                   'data':{'works':[wid],'dest':wid,'outcome':'unresolved','until':int(until),'archive':int(archive or 0),'sender':bool(sender)}}
+        items=[]
+        for wid,src in c.execute("SELECT id,json_extract(meta,'$.genre_source') FROM works WHERE json_valid(meta) AND json_extract(meta,'$.genre_source') IN (%s)"%','.join('?'*len(_snapshot_genre_sources())),_snapshot_genre_sources()):
+            genres=[g for (g,) in c.execute('SELECT genre FROM work_genres WHERE work_id=? ORDER BY genre',(wid,))][:12]
+            if genres:items.append({'work':wid,'genres':[str(g)[:40] for g in genres],'source':str(src)[:40]})
+            if len(items)>=meshjournal.GENRE_ITEMS:
+                yield {'v':1,'id':node+':hs','node':node,'seq':0,'hlc':0,'type':meshjournal.GENRE,'data':{'items':items,'rules':metadata.RULES_REV}};items=[]
+        if items:yield {'v':1,'id':node+':hs','node':node,'seq':0,'hlc':0,'type':meshjournal.GENRE,'data':{'items':items,'rules':metadata.RULES_REV}}
+    svc.mesh_snapshot_stats={'kept':kept,'skipped':skipped}
+
+def mesh_snapshot_write(svc,now=None):
+    """Hauptstand schreiben (nur Leitgerät, höchstens wöchentlich – das prüft der Aufrufer). Returns (Pfad, Einträge, Bytes)."""
+    with svc.mesh_lock:journal=svc.mesh
+    if journal is None:return None
+    now=time.time() if now is None else now
+    started=time.monotonic()
+    journal.flush(force=True)
+    with svc.db() as c:cursors=dict(catalog.get_state(c,'mesh_cursors',{}) or {})
+    published=journal._published()
+    if published:
+        last=published[-1]
+        try:lines=len(meshjournal.segment_lines(meshjournal.segment_path(journal.dir,last)))
+        except (OSError,ValueError,EOFError):lines=0
+        cursors[journal.node]=[last,lines]
+    head={'cursors':cursors,'rules':metadata.RULES_REV,'version':version.VERSION}
+    tmp=Path(svc.root)/'verbund-staging';tmp.mkdir(exist_ok=True)
+    path,count,size=meshjournal.write_snapshot(journal.root,journal.node,head,mesh_snapshot_rows(svc,now),
+                                               journal.secret if journal.encrypt else None,now,tmp)
+    with svc.db() as c:catalog.set_state(c,'mesh_snapshot_written',{'at':now,'name':path.name,'entries':count,'bytes':size})
+    diagnostics.event('mesh_snapshot_written',entries=count,bytes=size,seconds=round(time.monotonic()-started,1),
+                      **(getattr(svc,'mesh_snapshot_stats',None) or {}))
+    return path,count,size
+
+def mesh_segment_count(journal):
+    """Veröffentlichte Segmente aller Knoten im Verbundordner (0 ohne Ordner)."""
+    root=getattr(journal,'root',None)
+    if not root:return 0
+    try:return sum(1 for d in (Path(root)/'nodes').iterdir() if d.is_dir() for f in d.iterdir() if meshjournal._SEGMENT.match(f.name))
+    except OSError:return 0
+
+def _behind(head,cursors,own):
+    for nid,cur in (head.get('cursors') or {}).items():
+        if nid==own or not isinstance(cur,list) or not cur:continue
+        mine=(cursors.get(nid) or [0,0])[0]
+        try:
+            if int(cur[0])-int(mine)>=SNAPSHOT_BEHIND:return True
+        except (TypeError,ValueError):continue
+    return False
+
+def mesh_snapshot_load(svc,journal,seconds=None):
+    """Hauptstand einspielen, wenn dieses System weit zurück ist. Returns True, solange eingespielt wird (die Ereignisse werden
+    dann in dieser Runde nicht gelesen), sonst False. Arbeitet in Runden mit Zeitbudget; die eigene Erkennung läuft weiter."""
+    state=getattr(svc,'mesh_snapshot',None)
+    budget=svc.MESH_IMPORT_SECONDS if seconds is None else seconds
+    if state is None:
+        root=getattr(journal,'root',None)
+        found=meshjournal.snapshots(root) if root is not None else []
+        if not found:return False
+        with svc.db() as c:
+            cursors=catalog.get_state(c,'mesh_cursors',{}) or {}
+            seen=set(catalog.get_state(c,'mesh_snapshot_seen',[]) or [])
+        before=set(seen)
+        for at,nid,path in found:
+            if nid==journal.node or path.name in seen:continue
+            locked=svc.__dict__.setdefault('mesh_snapshot_locked',{})
+            if time.time()-locked.get(path.name,-1e9)<3600:continue
+            try:head,rows=meshjournal.read_snapshot(path)
+            except meshjournal.Locked:
+                # Schlüssel fehlt: vorigen versuchen, diesen in einer Stunde erneut
+                locked[path.name]=time.time();svc.mesh_snapshot_status={'locked':path.name};continue
+            except (OSError,ValueError,EOFError) as e:
+                diagnostics.error('mesh_snapshot_unreadable',e);seen.add(path.name);continue
+            if not _behind(head,cursors,journal.node):
+                seen.add(path.name);break   # der neueste lesbare reicht nicht weiter als die Ereignisse
+            state=svc.mesh_snapshot={'name':path.name,'head':head,'rows':rows,'applied':0,'read':0,'started':time.time()}
+            diagnostics.event('mesh_snapshot_loading',name=path.name[:8])
+            break
+        if seen!=before:   # 0.6.42: eine Runde ohne Neues schreibt nichts
+            with svc.db() as c:catalog.set_state(c,'mesh_snapshot_seen',sorted(seen)[-20:])
+        if state is None:return False
+    started=time.monotonic();done=False
+    while not svc.stop.is_set() and time.monotonic()-started<budget:
+        chunk=[]
+        for raw in state['rows']:
+            chunk.append(raw)
+            if len(chunk)>=svc.MESH_IMPORT_BATCH:break
+        if not chunk:done=True;break
+        with svc.db() as c:
+            for raw in chunk:
+                state['read']+=1
+                try:event=json.loads(raw)
+                except ValueError:continue
+                if not meshjournal.valid_event(event,event.get('node') if isinstance(event,dict) else None):continue
+                if event['type']==meshjournal.GENRE:ok=mesh_genre_store(svc,c,event)>0
+                else:ok=svc.mesh_apply(c,event)
+                if ok:state['applied']+=1
+    svc.mesh_snapshot_status={'loading':state['name'],'read':state['read'],'applied':state['applied']}
+    if not done:return True
+    with svc.db() as c:
+        cursors=dict(catalog.get_state(c,'mesh_cursors',{}) or {})
+        for nid,cur in (state['head'].get('cursors') or {}).items():
+            if nid==journal.node or not meshjournal._NODE.match(str(nid)) or not isinstance(cur,list) or len(cur)<2:continue
+            if list(cursors.get(nid) or [0,0])[:2]<[int(cur[0]),int(cur[1])]:cursors[nid]=[int(cur[0]),int(cur[1])]
+        catalog.set_state(c,'mesh_cursors',cursors)
+        seen=set(catalog.get_state(c,'mesh_snapshot_seen',[]) or []);seen.add(state['name'])
+        catalog.set_state(c,'mesh_snapshot_seen',sorted(seen)[-20:])
+        catalog.set_state(c,'mesh_snapshot_loaded',{'name':state['name'],'read':state['read'],'applied':state['applied'],'at':time.time()})
+    diagnostics.event('mesh_snapshot_loaded',read=state['read'],applied=state['applied'],seconds=round(time.time()-state['started'],1))
+    svc.mesh_snapshot=None;svc.mesh_snapshot_status={'loaded':state['name'],'applied':state['applied']}
+    if getattr(svc,'mesh_genres_changed',False):
+        svc.mesh_genres_changed=False
+        catalog.invalidate_listings();catalog.drop_genre_listings();catalog.kids_signal_invalidate()
+    return False
+
+
 class Service:
     # 0.6.274 (Mac-Befund 0.6.273 W1: nach Neustart sofort wieder zwei 429 binnen 8 s): die Wikidata-Pause (Retry-After,
     # mind. 1 h, höchstens 1 Tag) liegt in catalog_state und übersteht einen Neustart; Knopf und Hintergrundlauf lesen dieselbe
@@ -3765,6 +3927,22 @@ class Service:
     def mesh_off(self,**state):
         with self.mesh_lock:self.mesh=None;self.mesh_filter=None;self.mesh_episode_filter=None;self.mesh_follow=False;self.mesh_leader=None;self.mesh_budget_others={};self.mesh_status={'enabled':False,**state}
     def mesh_leads(self):return mesh_leads(self)
+    def mesh_snapshot_due(self,journal):
+        """0.6.391: das Leitgerät schreibt höchstens wöchentlich einen Hauptstand, im Hintergrund (eigener Faden)."""
+        if not mesh_leads(self) or getattr(self,'mesh_snapshot',None) is not None or self.mesh_backlog.get('done') is False:return False
+        running=self.__dict__.setdefault('mesh_snapshot_running',threading.Lock())
+        if running.locked():return False
+        with self.db() as c:
+            last=catalog.get_state(c,'mesh_snapshot_written',None) or {}
+            if not c.execute('SELECT 1 FROM mesh_results LIMIT 1').fetchone():return False
+        if time.time()-float(last.get('at') or 0)<SNAPSHOT_EVERY:return False
+        if mesh_segment_count(journal)<SNAPSHOT_BEHIND:return False   # kleiner Verbund: Ereignisse sind schneller als ein Hauptstand
+        def run():
+            with running:
+                try:mesh_snapshot_write(self)
+                except Exception as e:diagnostics.error('mesh_snapshot_failed',e)
+        threading.Thread(target=run,daemon=True,name='mesh_snapshot').start()
+        return True
     MESH_BUDGETS=(('fs','fs_episode_day'),('db','db_episode_day'))
     def mesh_budget_own(self):
         """Heute verbrauchte Tagesbudgets dieses Systems ({'fs': {Datum: n}, 'db': …}) für node.json."""
@@ -3879,6 +4057,7 @@ class Service:
             episode_parts=journal.assignment({n:r for n,r in members.items() if n==journal.node or 'episodes' in (nodes.get(n,{}).get('shares') or [])})
             self.mesh_names={n:str(i.get('name') or n[:8])[:80] for n,i in nodes.items()}
             self.mesh_import(journal)
+            self.mesh_snapshot_due(journal)
             self.mesh_check_local()
             with self.db() as c:conflicts=c.execute('SELECT COUNT(*) FROM mesh_conflicts').fetchone()[0]
             with self.mesh_lock:
@@ -3886,7 +4065,7 @@ class Service:
                 self.mesh_episode_filter=None if len(episode_parts)==meshjournal.PARTS else episode_parts
                 current=time.time() if now is None else now
                 self.mesh_status={'enabled':True,'folder':folder,'node':journal.node,'name':journal.name,'partitions':len(parts),'media_shared':bool(meshjournal.sync_root(config.get('download_dir') or '')),'imported':self.mesh_imported,'invalid':self.mesh_invalid,'direct':direct,'peers':list(self.mesh_peers.values()),'backlog':self.mesh_backlog,'importing':self.mesh_pending,'episode_partitions':len(episode_parts),'saved':dict(self.mesh_saved),'conflicts':conflicts,'waiting':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.waiting)],'staged':journal.staging is not None,'compressed':journal.compress,
-                    'role':role,'follow':self.mesh_follow,'leader':self.mesh_names.get(self.mesh_leader,(self.mesh_leader or '')[:8]) if self.mesh_leader else '','leading':self.mesh_leads(),
+                    'role':role,'follow':self.mesh_follow,'hauptstand':dict(getattr(self,'mesh_snapshot_status',None) or {}),'leader':self.mesh_names.get(self.mesh_leader,(self.mesh_leader or '')[:8]) if self.mesh_leader else '','leading':self.mesh_leads(),
                     'encryption':{'key':bool(fp),'on':journal.encrypt,'fingerprint':fp,'missing':[self.mesh_names.get(n,n[:8]) for n in enc_missing],'quiet':[self.mesh_names.get(n,n[:8]) for n in enc_quiet],'locked':[self.mesh_names.get(n,n[:8]) for n in sorted(journal.locked)]},'usage':{k:v for k,v in self.mesh_usage.items() if k in ('own','total','files')},
                     'nodes':[{'node':n,'name':str(i.get('name') or n[:8])[:80],'self':n==journal.node,'active':n in members,'recognizing':i.get('recognizing') is True,'rate':i.get('rate'),'version':str(i.get('version',''))[:20],'age':max(0,int(current-float(i.get('time') or 0))),'episodes':n==journal.node or 'episodes' in (i.get('shares') or [])} for n,i in sorted(nodes.items())]}
         except (meshjournal.MeshError,OSError) as e:
@@ -3916,6 +4095,8 @@ class Service:
         # Small transactions and a time budget per round: a large backlog from another system
         # (e.g. tens of thousands of earlier results) must not starve the web UI, the
         # heartbeat or the direct connection on a weak NAS. The rest follows next round.
+        # 0.6.391: weit zurück (neues Gerät, lange still) → erst den Hauptstand einspielen
+        if mesh_snapshot_load(self,journal):self.mesh_pending=True;return
         with self.db() as c:cursors=catalog.get_state(c,'mesh_cursors',{})
         started=time.monotonic();self.mesh_pending=False
         while not self.stop.is_set():
