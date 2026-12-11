@@ -4455,9 +4455,10 @@ class Service:
         if not r or r['node']==journal.node or r['state']!='done' or r['path']:return None
         return r['name'] or r['node'][:8]
     def mesh_abo_skip(self,c,job,work_id=None):
-        """Abo-Auftrag (Mediathek-Abo, YouTube-Abo, nicht von Hand wiederholt), dessen Titel ein anderes Gerät fertig hat: Auftrag
-        auf 'remote' mit Hinweis setzen. Returns True, wenn übersprungen."""
-        if job.get('force_now') or not (job.get('subscription_id') or job.get('youtube_abo')):return False
+        """Mediathek-Abo-Auftrag (nicht von Hand wiederholt), dessen Titel ein anderes Gerät fertig hat: Auftrag auf 'remote' mit
+        Hinweis setzen. Returns True, wenn übersprungen. YouTube-Abos laden bewusst je Gerät (Portal-Aufträge, local_only:
+        offline unterwegs, z. B. Air im Auto; BEFUND-06394 H1)."""
+        if job.get('force_now') or not job.get('subscription_id'):return False
         elsewhere=self.mesh_download_elsewhere(c,job['metadata'],work_id)
         if not elsewhere:return False
         job.update(state='remote',note='Auf „%s“ schon geladen – das Abo lädt den Titel hier nicht. „Erneut“ lädt ihn trotzdem.'%elsewhere,

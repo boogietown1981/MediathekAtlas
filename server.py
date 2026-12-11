@@ -425,7 +425,7 @@ def worker():
                 if blocked:
                     # Queued before the other instance's claim arrived (e.g. series packages).
                     j.update(state='remote',note=blocked);c.execute('UPDATE jobs SET payload=?,state=? WHERE id=?',(json.dumps(j),'remote',j['id']));continue
-                # 0.6.394 (Björn 11.12.2026): Abo-Downloads (Mediathek-Abo, YouTube-Abo) lassen Titel aus, die ein anderes Gerät
+                # 0.6.394 (Björn 11.12.2026): Mediathek-Abo-Downloads lassen Titel aus, die ein anderes Gerät
                 # schon fertig hat; von Hand („Erneut“, force_now) lädt dieses Gerät ihn trotzdem
                 if not local_only and SERVICE.mesh_abo_skip(c,j,o and o[0]):continue
                 # 0.6.13: while the provider pauses us (YouTube bot check), its jobs wait instead of extending the block.

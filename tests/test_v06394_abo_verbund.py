@@ -36,9 +36,12 @@ class AboSkipTests(ServiceTests):
         self.assertTrue(out); self.assertEqual(state, 'remote')
         self.assertIn('„Air“', payload['note']); self.assertEqual(payload['mesh_skipped'], 'Air')
 
-    def test_youtube_abo_job_is_skipped(self):
+    def test_youtube_abo_jobs_load_per_device(self):
+        # BEFUND-06394 H1: YouTube-Abos sind Portal-Aufträge (local_only) und laden bewusst auf jedem Gerät
+        import netzkino_downloads
+        self.assertTrue(netzkino_downloads.is_portal({'origin': 'youtube'}))
         self.done_elsewhere()
-        self.assertTrue(self.skip(self.job(youtube_abo=7, origin='youtube'))[0])
+        self.assertFalse(self.skip(self.job(youtube_abo=7, origin='youtube'))[0])
 
     def test_manual_and_retried_jobs_still_load(self):
         self.done_elsewhere()
